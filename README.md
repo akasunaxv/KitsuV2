@@ -2,9 +2,9 @@
 
 Fork maintenu par [akasunaxv](https://github.com/akasunaxv), basé sur le projet original de [Drien95](https://github.com/Drien95/kitsu-ai).
 
-Conseiller et guide complet pour **KITSU** (kitsu.games), le jeu de cartes anime au tour par tour.
+Conseiller et guide complet pour **KITSU** (kitsu.games), le jeu de cartes anime au tour par tour. Le conseil de combat public fonctionne aussi en Arène ; ses estimations sont indicatives face à un joueur humain. Le conseil de combat public fonctionne aussi en Arène ; ses estimations sont indicatives face à un joueur humain.
 
-Version documentée : **5.71.3**. Historique détaillé : `CHANGELOG.md`. Mon dépôt : https://github.com/akasunaxv/KitsuV2 · Projet source : https://github.com/Drien95/kitsu-ai (copie locale : `C:\Project\PROJECT_KITSU`).
+Version documentée : **5.71.4**. Historique détaillé : `CHANGELOG.md`. Mon dépôt : https://github.com/akasunaxv/KitsuV2 · Projet source : https://github.com/Drien95/kitsu-ai (copie locale : `C:\Project\PROJECT_KITSU`).
 
 ## Télécharger
 
@@ -56,7 +56,7 @@ Fichiers : `kitsu_ai.user.js` (le script Tampermonkey à installer, qui contient
 | **Aucun clic automatique** | Il ne clique jamais à ta place. Il met en évidence l'endroit où cliquer, et c'est toi qui cliques. |
 | **Aucune requête forgée** | Il n'envoie aucune action au serveur du jeu. Les seules requêtes sont des lectures (état de la guilde) et le chargement des fichiers du jeu déjà présents dans la page. |
 | **Respect de l'anti-robot** | Le jeu vérifie que chaque clic vient d'un humain (`isTrusted`) et affiche une « Petite vérification » en cas de doute. Le script ne contourne rien et, sur cet écran, te dit simplement de cocher la case toi-même. |
-| **Arène désactivée** | Le conseiller se coupe en arène (joueur contre joueur), volontairement. |
+| **Arène publique** | Le script classe les actions en direct. Les résultats PvP ne sont pas utilisés pour calibrer les conseils PvE. |
 | **Tout est simulé localement** | Les conseils viennent de simulations faites avec le propre moteur du jeu (`BattleCore`, `setupBattle`), dans ton navigateur. |
 
 ---
