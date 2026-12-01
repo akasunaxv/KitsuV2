@@ -4,6 +4,12 @@ Les versions les plus récentes en premier. Les versions 1.x à 3.x sont résum�
 
 ---
 
+## 5.74.10
+
+- Intègre le coach Arène au script livré avec l’application. La lecture prend en charge les états de match imbriqués et indique où la détection échoue.
+- Ajoute **Analyser ma collection** dans l’onglet Arène. Le moteur classe les trios éligibles aux niveaux actuels sur un échantillon de cartes de référence.
+- Ajoute **Contre-picks** en jeu avant le combat. Choisis les cartes adverses visibles pour comparer tes trios. Le score utilise les statistiques, dégâts estimés et rôles, avec des adversaires de niveau 99 par défaut.
+
 ## 5.71.4
 
 - Arène rendue publique : le conseiller classe les coups pendant les combats PvP, sans clic automatique. Les conseils PvP restent hors de l’historique et de la calibration PvE ; les pourcentages affichés sont indicatifs contre un joueur humain.

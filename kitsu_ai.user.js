@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name         KitsuV2 - conseiller de combat, d'equipe et de tirage
 // @namespace    https://github.com/akasunaxv/KitsuV2
-// @version      5.71.4
-// @description  Conseiller en direct pour kitsu.games (lecture seule, aucun clic automatique, conseils aussi en arène)
+// @version      5.74.10
+// @description  Coach manuel connecté au serveur local KitsuV2, avec conseils en Arène et en Raids
 // @match        https://kitsu.games/*
 // @match        https://*.kitsu.games/*
-// @run-at       document-idle
+// @run-at       document-start
+// @homepageURL  https://github.com/akasunaxv/KitsuV2
 // @updateURL    https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js
 // @downloadURL  https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js
-// @homepageURL  https://github.com/akasunaxv/KitsuV2/wiki
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
 // @connect      localhost
@@ -16,7 +16,81 @@
 
 (function () {
   function kitsuMain() {
-    console.log('KitsuV2 : script charge, attente du jeu...');
+    console.log('KitsuAI : script charge, attente du jeu...');
+    // L'Arène en direct transporte son état par WebSocket. Le script injecté
+    // démarre à document-start : brancher l'écouteur maintenant, avant que le
+    // client du jeu ne crée sa socket. On ne conserve que les objets de combat.
+    const installPvpSocketObserver = () => {
+      if (window.__kitsuArenaSocketObserver || typeof window.WebSocket !== 'function') return;
+      const Native = window.WebSocket;
+      const inspect = data => {
+        try {
+          if (typeof data !== 'string' || data.length > 2_000_000) return;
+          const root = JSON.parse(data), queue = [{ value: root, depth: 0 }], seen = new WeakSet(), matches = [], events = [];
+          let scanned = 0;
+          while (queue.length && scanned++ < 5000) {
+            const { value: o, depth } = queue.pop();
+            if (!o || typeof o !== 'object' || seen.has(o) || depth > 12) continue;
+            seen.add(o);
+            if (Array.isArray(o.units) && o.units.length >= 2 && Array.isArray(o.actions)
+              && Array.isArray(o.players) && Number.isFinite(+o.me) && 'seed' in o) matches.push({ value: o, kind: 'match' });
+            else if (Array.isArray(o.units) && o.units.length >= 2 && o.units.some(u => u && 'side' in u && 'key' in u)
+              && ('cycle' in o || 'elapsed' in o)) matches.push({ value: o, kind: 'state' });
+            if (typeof o.type === 'string' && /^(start|act|end)$/i.test(o.type)) events.push(o);
+            if (depth < 12) for (const key of Object.keys(o)) {
+              let v; try { v = o[key]; } catch { continue; }
+              if (v && typeof v === 'object') queue.push({ value: v, depth: depth + 1 });
+            }
+          }
+          const now = Date.now();
+          for (const candidate of matches) {
+            const frame = { at: now, path: 'websocket-' + candidate.kind, payload: candidate.kind === 'match' ? { match: candidate.value } : { state: candidate.value } };
+            if (candidate.kind === 'match') window.__kitsuArenaLastMatchFrame = frame;
+            const frames = Array.isArray(window.__kitsuArenaSocketFrames) ? window.__kitsuArenaSocketFrames : [];
+            frames.push(frame); while (frames.length > 36) frames.shift(); window.__kitsuArenaSocketFrames = frames;
+          }
+          for (const event of events) {
+            let cached = window.__kitsuArenaLastMatchFrame;
+            if (event.type === 'start' && event.match && typeof event.match === 'object'
+              && Array.isArray(event.match.units) && Array.isArray(event.match.actions)) {
+              cached = { at: now, path: 'websocket-event-start', payload: { match: event.match } };
+              window.__kitsuArenaLastMatchFrame = cached;
+            } else if (cached?.payload?.match && (!event.match || typeof event.match !== 'object')
+              && String(cached.payload.match.id) === String(event.match)) {
+              const match = cached.payload.match;
+              if (event.type === 'act' && event.act) {
+                const actions = Array.isArray(match.actions) ? match.actions : (match.actions = []);
+                const i = actions.findIndex(a => String(a.n) === String(event.act.n));
+                if (i >= 0) actions[i] = event.act; else actions.push(event.act);
+                actions.sort((a, b) => (+a.n || 0) - (+b.n || 0));
+              } else if (event.type === 'end') match.result = event.result || match.result;
+              cached.at = now;
+            }
+          }
+        } catch {}
+      };
+      try {
+        const Wrapped = new Proxy(Native, { construct(target, args, newTarget) {
+          const socket = Reflect.construct(target, args, newTarget);
+          socket.addEventListener('message', event => inspect(event.data));
+          return socket;
+        } });
+        window.WebSocket = Wrapped;
+        window.__kitsuArenaSocketObserver = true;
+      } catch { window.__kitsuArenaSocketObserver = false; }
+      try {
+        const NativeEvents = window.EventSource;
+        if (typeof NativeEvents === 'function') {
+          const WrappedEvents = new Proxy(NativeEvents, { construct(target, args, newTarget) {
+            const source = Reflect.construct(target, args, newTarget);
+            source.addEventListener('message', event => inspect(event.data));
+            return source;
+          } });
+          window.EventSource = WrappedEvents;
+        }
+      } catch {}
+    };
+    installPvpSocketObserver();
     // 5.61 : le moteur du jeu n'est plus forcement dans dom-*.js (maj du 28/11 : clock-*.js) : on attend seulement app-*.js.
     const ready = () => window.BattleCore && window.CHAR_BY_ID
       && performance.getEntriesByType('resource').some(r => /\/assets\/app-[^/]+\.js$/.test(r.name));
@@ -24,7 +98,7 @@
       // KitsuAI v5.17.0 : conseiller de combat, d'equipe et de tirage pour kitsu.games
       // Lecture seule : ne clique rien, n'envoie rien au serveur. Tout est simule localement
       // avec le moteur du jeu (BattleCore) et ses donnees (setupBattle, mondes, bannieres).
-      // Arène PvP : conseil en lecture seule ; les résultats ne contaminent pas la calibration PvE.
+      // En Arène, affiche un coach en lecture seule : aucun clic ni validation.
       //
       // Console (F12) :
       //   await KitsuAI.start()      conseillers en direct (lance automatiquement par Tampermonkey)
@@ -45,7 +119,7 @@
       //   Alt+K                      replie / deplie le dock (deplacable a la souris par sa barre)
 
       (() => {
-        if (window.KitsuAI && window.KitsuAI.__v === '5.71.4') return;
+        if (window.KitsuAI && window.KitsuAI.__v === '5.74.10') return;
         try { window.KitsuAI?.stop?.(); } catch {}
         const B = window.BattleCore;
         const COST = { basic: 10, skill: 25, ult: 20, rest: -45 };
@@ -74,7 +148,7 @@
         const idle = async () => {
           if (idleT) { perfAdd(idleQui, performance.now() - idleT); idleT = 0; }
           const qui = 'idle:' + ((new Error().stack || '').split('\n')[2] || '').trim().replace(/^at (async )?/, '').split(' ')[0];
-          for (let i = 0; i < 600; i++) { let busy = false; try { const T = APP && liveBattle(); busy = !!(T && !T.over); } catch {} if (!busy) break; await new Promise(r => setTimeout(r, 1000)); }
+          for (let i = 0; i < 600; i++) { let busy = false; try { const T = APP && liveAdviceBattle(); busy = !!(T && !T.over); } catch {} if (!busy) break; await new Promise(r => setTimeout(r, 1000)); }
           return new Promise(r => (window.requestIdleCallback ? requestIdleCallback(() => idleGo(qui, r), { timeout: 500 }) : setTimeout(() => idleGo(qui, r), 30)));
         };
 
@@ -118,9 +192,361 @@
           for (const k of Object.keys(APP)) { let v; try { v = APP[k]; } catch { continue; } if (v && typeof v === 'object' && test(v)) { if (cle) exCle[cle] = k; return v; } }
           return null;
         };
-        const isPvp = v => !!(v.pvp || v.foe || /arena|arene|pvp/i.test(location.href));
-        const estCombat = v => 'st' in v && 'actions' in v && 'active' in v && 'over' in v, estPrep = v => 'f' in v && 'team' in v && 'filter' in v && v.f;
+        // L'écran Arène est souvent servi sous une route générique (#/play) :
+        // on reconnait aussi son titre visible. Le vieux test attendait #arena
+        // en tout début de hash et ignorait donc le combat PvP réel.
+        let arenaRouteCache = { until: 0, value: false };
+        const isArenaRoute = () => {
+          if (Date.now() < arenaRouteCache.until) return arenaRouteCache.value;
+          const route = `${location.pathname || ''} ${location.hash || ''}`;
+          let value = /(?:^|[\/#?&=])(?:arena|arene|pvp)(?=$|[\/#?&=])/i.test(route);
+          if (!value) { try { value = /AR[EÈ]NE\s*[·•:\-]\s*CLASS[EÉ]E/i.test((document.body?.innerText || '').slice(0, 6000)); } catch {} }
+          arenaRouteCache = { until: Date.now() + 400, value };
+          return value;
+        };
+        const isPvp = v => !!(v.pvp || v.foe || isArenaRoute());
+        const combatShape = v => 'st' in v && 'actions' in v && 'active' in v && 'over' in v;
+        const battleStateShape = v => !!v && typeof v === 'object' && Array.isArray(v.units) && v.units.length >= 2
+          && v.units.filter(u => u && typeof u === 'object' && Number.isFinite(+u.hp) && Number.isFinite(+u.maxHp) && +u.maxHp > 0 && 'side' in u && 'key' in u).length >= 2
+          && v.units.some(u => u?.side === 'ally') && v.units.some(u => u?.side === 'enemy')
+          && ('cycle' in v || 'elapsed' in v);
+        const estCombat = v => combatShape(v) && !isPvp(v), estPrep = v => 'f' in v && 'team' in v && 'filter' in v && v.f;
         const liveBattle = () => findExport(estCombat, 'combat');
+        // L'Arène est rendue en DOM natif (pas de fibre React). Observe les
+        // réponses JSON same-origin pendant l'Arène et garde une courte fenêtre
+        // en mémoire pour y retrouver le BattleCore courant. Le fetch d'origine
+        // et sa réponse sont toujours retournés inchangés au jeu.
+        const arenaMatchPath = path => /^\/api\/pvp2?\/match\//i.test(String(path || ''));
+        const extractArenaMatch = payload => {
+          const queue = [{ value: payload, parents: [] }];
+          for (let i = 0; i < queue.length && i < 80; i++) {
+            const { value, parents } = queue[i];
+            if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+            const layers = [value, ...parents];
+            const read = key => layers.find(layer => layer[key] != null)?.[key];
+            if (Array.isArray(value.units) && value.units.length >= 2 && Array.isArray(read('actions'))) {
+              return { ...value, actions: read('actions'), me: read('me'), seed: read('seed'),
+                players: read('players'), id: read('id') };
+            }
+            if (parents.length < 4) for (const child of Object.values(value)) {
+              if (child && typeof child === 'object' && !Array.isArray(child)) {
+                if (queue.length >= 80) break;
+                queue.push({ value: child, parents: layers });
+              }
+            }
+          }
+          return null;
+        };
+        const installArenaApiObserver = () => {
+          if (window.__kitsuArenaApiObserver) return;
+          const inArena = () => /(?:^|[\/#?&=])(?:arena|arene|pvp)(?=$|[\/#?&=])/i.test(`${location.pathname} ${location.hash}`)
+            || /AR[EÈ]NE\s*[·•:\-]\s*CLASS[EÉ]E/i.test((document.body?.innerText || '').slice(0, 3000));
+          const stash = (url, payload) => {
+            try {
+              const u = new URL(url, location.href);
+              if (!inArena() || u.origin !== location.origin || !/\/api\//i.test(u.pathname) || !payload || typeof payload !== 'object') return;
+              const frames = Array.isArray(window.__kitsuArenaApiFrames) ? window.__kitsuArenaApiFrames : [];
+              const frame = { at: Date.now(), path: u.pathname, payload };
+              frames.push(frame);
+              while (frames.length > 12) frames.shift();
+              window.__kitsuArenaApiFrames = frames;
+              // Le match PvP peut rester ouvert sans nouvelle requête pendant
+              // plus de 15 s. Le garder séparément évite qu'il sorte du tampon
+              // des 12 dernières requêtes (marché, cadeaux, présence, etc.).
+              if (arenaMatchPath(u.pathname)) {
+                const match = extractArenaMatch(payload);
+                if (match) window.__kitsuArenaLastMatchFrame = { ...frame, payload: { match } };
+              }
+            } catch {}
+          };
+          if (typeof window.fetch === 'function') {
+            const original = window.fetch;
+            const wrapped = function (...args) {
+              let url = ''; try { url = new URL(args[0]?.url || args[0], location.href).href; } catch {}
+              const response = original.apply(this, args);
+              if (url && inArena()) try {
+                const u = new URL(url);
+                if (u.origin === location.origin && /\/api\//i.test(u.pathname)) Promise.resolve(response).then(res => {
+                  if (!res?.ok || !/json/i.test(res.headers?.get?.('content-type') || '')) return;
+                  res.clone().json().then(payload => stash(u.href, payload)).catch(() => {});
+                }).catch(() => {});
+              } catch {}
+              return response;
+            };
+            try { Object.defineProperty(wrapped, '__kitsuArenaObserver', { value: true }); window.fetch = wrapped; } catch {}
+          }
+          // Repli pour les écrans/API qui utilisent XMLHttpRequest.
+          try {
+            const XHR = window.XMLHttpRequest, proto = XHR?.prototype;
+            if (proto && !proto.__kitsuArenaObserver) {
+              const open = proto.open, send = proto.send;
+              proto.open = function (method, url, ...rest) { this.__kitsuArenaUrl = String(url || ''); return open.call(this, method, url, ...rest); };
+              proto.send = function (...args) {
+                if (inArena() && this.__kitsuArenaUrl) this.addEventListener('load', () => {
+                  try { const payload = this.responseType === 'json' ? this.response : JSON.parse(this.responseText || 'null'); stash(this.__kitsuArenaUrl, payload); } catch {}
+                }, { once: true });
+                return send.apply(this, args);
+              };
+              Object.defineProperty(proto, '__kitsuArenaObserver', { value: true });
+            }
+            window.__kitsuArenaApiObserver = true;
+          } catch { window.__kitsuArenaApiObserver = typeof window.fetch === 'function'; }
+        };
+        installArenaApiObserver();
+        const installPvpEventObserver = () => {
+          const handler = window.onPvpEvent;
+          if (typeof handler !== 'function' || handler.__kitsuArenaEventObserver) return;
+          const wrapped = function (event) {
+            try {
+              let cached = window.__kitsuArenaLastMatchFrame;
+              if (event?.type === 'start' && event.match?.units && event.match?.actions) {
+                cached = { at: Date.now(), path: '/api/pvp/match/event-start', payload: { match: structuredClone(event.match) } };
+                window.__kitsuArenaLastMatchFrame = cached;
+              } else if (cached?.payload?.match && String(cached.payload.match.id) === String(event?.match)) {
+                const match = cached.payload.match;
+                if (event.type === 'act' && event.act) {
+                  const actions = Array.isArray(match.actions) ? match.actions : (match.actions = []);
+                  const index = actions.findIndex(action => String(action.n) === String(event.act.n));
+                  const action = structuredClone(event.act);
+                  if (index >= 0) actions[index] = action; else actions.push(action);
+                  actions.sort((a, b) => (+a.n || 0) - (+b.n || 0));
+                  cached.at = Date.now();
+                } else if (event.type === 'end') {
+                  match.result = event.result || match.result;
+                  cached.at = Date.now();
+                }
+              }
+            } catch {}
+            return handler.apply(this, arguments);
+          };
+          try { Object.defineProperty(wrapped, '__kitsuArenaEventObserver', { value: true }); } catch { wrapped.__kitsuArenaEventObserver = true; }
+          try { window.onPvpEvent = wrapped; } catch {}
+        };
+        let arenaApiCache = { signature: '', until: 0, battle: null };
+        const replayArenaMatch = (match, diagnostic) => {
+          // La page PvP ne stocke pas un BattleState avec side/cycle dans sa
+          // réponse API. Le client Kitsu construit cet état depuis match.units,
+          // transforme team en side, puis rejoue match.actions dans l'ordre.
+          // Reproduire ce chemin permet au coach de lire le même état que l'écran.
+          try {
+            diagnostic.replayStage = 'format_match';
+            if (!match || !Array.isArray(match.units) || !Array.isArray(match.actions)
+              || match.me == null || match.me === '' || !Number.isInteger(Number(match.me))
+              || match.seed == null || !match.units.every(unit => unit && unit.team != null && unit.key != null)) return null;
+            const myTeam = Number(match.me) % 2;
+            const units = structuredClone(match.units);
+            for (const unit of units) unit.side = Number(unit.team) === myTeam ? 'ally' : 'enemy';
+            if (!units.some(unit => unit.side === 'ally') || !units.some(unit => unit.side === 'enemy')) return null;
+            diagnostic.replayStage = 'relecture_actions';
+            const st = { units, end: 100, end1: 100, end2: 100, end3: 100,
+              elapsed: 0, cycle: 1, turnOf: null, rng: B.seeded(match.seed) };
+            const nextActor = () => {
+              for (let i = 0; i < 300; i++) {
+                if (B.outcome(st)) return null;
+                const unit = B.nextActor(st);
+                if (!unit) return null;
+                const { skip } = B.startTurn(st, unit) || {};
+                if (!unit.alive || skip || B.outcome(st)) {
+                  unit.av = 1e4 / Math.max(1, +unit.spd || 1);
+                  continue;
+                }
+                return unit;
+              }
+              return null;
+            };
+            const actions = match.actions.slice().sort((a, b) => (+a.n || 0) - (+b.n || 0));
+            for (const action of actions) {
+              const actor = nextActor();
+              if (!actor || String(actor.key) !== String(action.unit)) return null;
+              const target = action.target == null ? null : units.find(unit => String(unit.key) === String(action.target));
+              if (action.target != null && !target) return null;
+              if (!B.legal(st, actor, action.kind, target)) return null;
+              B.act(st, actor, action.kind, target && B.needsTarget(actor, action.kind) ? target : undefined);
+            }
+            diagnostic.replayStage = 'joueur_actif';
+            const active = nextActor();
+            if (!active) return null;
+            diagnostic.replayStage = 'ok';
+            return { st, active, over: !!B.outcome(st), actionsReplayed: actions.length };
+          } catch { return null; }
+        };
+        const liveArenaFromApi = () => {
+          installPvpEventObserver();
+          const frames = Array.isArray(window.__kitsuArenaApiFrames) ? window.__kitsuArenaApiFrames.slice() : [];
+          const socketFrames = Array.isArray(window.__kitsuArenaSocketFrames) ? window.__kitsuArenaSocketFrames.slice() : [];
+          const cachedMatch = window.__kitsuArenaLastMatchFrame;
+          const domActor = document.querySelector('.unit.active[data-unit]')?.dataset.unit || '';
+          const signature = `${domActor}:${frames.length ? `${frames.length}:${frames[frames.length - 1]?.at || 0}` : 'empty'}:${socketFrames.length}:${socketFrames[socketFrames.length - 1]?.at || 0}:${cachedMatch?.at || 0}:${cachedMatch?.payload?.match?.actions?.length || 0}`;
+          if (signature === arenaApiCache.signature && Date.now() < arenaApiCache.until) return arenaApiCache.battle;
+          const d = { at: Date.now(), route: isArenaRoute(), apiFrames: frames.length,
+            apiPaths: [...new Set([...frames.map(x => x.path), ...socketFrames.map(x => x.path), ...(cachedMatch?.path ? [cachedMatch.path] : [])])].slice(0, 12),
+            cachedMatchAgeMs: cachedMatch ? Math.max(0, Date.now() - Number(cachedMatch.at || 0)) : null,
+            cachedMatchActions: cachedMatch?.payload?.match?.actions?.length || 0,
+            socketObserver: !!window.__kitsuArenaSocketObserver, socketFrames: socketFrames.length,
+            apiScanned: 0, apiCandidates: 0, stateFound: false, source: 'api' };
+          let foundCombat = null, foundState = null, bestRank = -1, foundPath = '', pvpBattle = null;
+          const recentMatchFrames = frames.filter(f => arenaMatchPath(f.path));
+          const lastMatchResponse = recentMatchFrames.at(-1)?.payload;
+          d.matchKeys = lastMatchResponse ? Object.keys(lastMatchResponse).slice(0, 20) : [];
+          d.matchInnerKeys = lastMatchResponse?.match && typeof lastMatchResponse.match === 'object'
+            ? Object.keys(lastMatchResponse.match).slice(0, 20) : [];
+          const matchFrames = recentMatchFrames.flatMap(frame => {
+            const match = extractArenaMatch(frame.payload);
+            return match ? [{ ...frame, payload: { match } }] : [];
+          });
+          matchFrames.push(...socketFrames.filter(f => f.payload?.match));
+          if (cachedMatch?.payload?.match && !matchFrames.includes(cachedMatch)) matchFrames.push(cachedMatch);
+          matchFrames.sort((a, b) => b.at - a.at);
+          d.matchFrames = matchFrames.length;
+          if (matchFrames.length) {
+            const currentId = matchFrames[0].payload.match?.id;
+            for (let i = matchFrames.length - 1; i > 0; i--) {
+              const candidate = matchFrames[i].payload.match;
+              const latest = matchFrames[0].payload.match;
+              if (candidate?.id !== currentId || (candidate?.actions?.length || 0) < (latest?.actions?.length || 0)) matchFrames.splice(i, 1);
+            }
+          }
+          for (const frame of matchFrames) {
+            if (document.querySelectorAll('[data-unit]').length < 2) { d.replayStage = 'unites_non_affichees'; break; }
+            const match = frame.payload?.match;
+            const replayed = replayArenaMatch(match, d);
+            if (replayed) {
+              let label = '';
+              try { label = (document.body?.innerText || '').match(/(?:À|A)\s+(.{2,120}?)\s+de jouer/i)?.[1] || ''; } catch {}
+              const norm = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+              const actorName = norm(replayed.active.name), turnName = norm(label);
+              if (domActor ? String(replayed.active.key) !== domActor : actorName && turnName && actorName !== turnName) {
+                d.replayActor = String(replayed.active.name || '').slice(0, 100);
+                d.visibleActor = label.slice(0, 120); d.replayMismatch = true;
+                continue; // Ignore une ancienne réponse qui ne correspond plus au tour affiché.
+              }
+              pvpBattle = { st: replayed.st, active: replayed.active, over: replayed.over, actions: match.actions, pvp: true, fid: `arena-${match.id || 'live'}` };
+              d.apiCandidates++; d.stateFound = true; d.actor = String(replayed.active.name || '').slice(0, 100);
+              d.actorLabel = label.slice(0, 120); d.unitCount = replayed.st.units.length; d.actionsReplayed = replayed.actionsReplayed; d.source = 'api-match';
+              foundPath = frame.path; break;
+            }
+          }
+          const seen = new WeakSet(), q = [];
+          if (!pvpBattle) for (const f of frames) if (Date.now() - Number(f.at || 0) < 15000) q.push({ value: f.payload, path: f.path });
+          while (q.length && d.apiScanned < 24000 && !foundCombat && bestRank < 120) {
+            const item = q.pop(), o = item?.value;
+            if (!o || typeof o !== 'object' || seen.has(o)) continue;
+            seen.add(o); d.apiScanned++;
+            if (combatShape(o) && isPvp(o)) { foundCombat = o; foundPath = item.path; break; }
+            if (battleStateShape(o)) {
+              d.apiCandidates++;
+              const sides = new Set(o.units.map(u => u?.side).filter(Boolean));
+              const rank = o.units.filter(u => u?.alive && Number.isFinite(+u.hp)).length + (sides.has('ally') && sides.has('enemy') ? 100 : 0)
+                + ('end' in o ? 10 : 0) + ('turnOf' in o ? 4 : 0) + ('cycle' in o ? 2 : 0);
+              if (rank > bestRank) { foundState = o; bestRank = rank; foundPath = item.path; }
+            }
+            let keys = []; try { keys = Object.keys(o); } catch {}
+            for (const key of keys) { let value; try { value = o[key]; } catch { continue; } if (value && typeof value === 'object') q.push({ value, path: item.path }); }
+          }
+          let battle = pvpBattle || foundCombat;
+          if (!battle) {
+            for (const frame of socketFrames) {
+              const state = frame.payload?.state || frame.payload?.battle || (frame.payload?.match?.units?.some(u => u?.side) ? frame.payload.match : frame.payload);
+              if (!Array.isArray(state?.units) || state.units.length < 2 || !state.units.some(u => u?.side === 'ally') || !state.units.some(u => u?.side === 'enemy')) continue;
+              let label = ''; try { label = (document.body?.innerText || '').match(/(?:À|A)\s+(.{2,120}?)\s+de jouer/i)?.[1] || ''; } catch {}
+              const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+              const n = norm(label), active = n ? state.units.find(u => { const x = norm(u?.name); return x && (x === n || n.includes(x) || x.includes(n)); }) : null;
+              if (!active) continue;
+              pvpBattle = { st: state, active, over: !!B.outcome(state), actions: [], pvp: true, fid: `arena-ws-${frame.at}` };
+              d.apiCandidates++; d.stateFound = true; d.actor = String(active.name || '').slice(0, 100); d.actorLabel = label.slice(0, 120); d.unitCount = state.units.length; d.source = 'websocket-state';
+              foundPath = frame.path; break;
+            }
+          }
+          battle = pvpBattle || foundCombat;
+          if (!battle && foundState) {
+            let label = ''; try { label = (document.body?.innerText || '').match(/(?:À|A)\s+(.{2,120}?)\s+de jouer/i)?.[1] || ''; } catch {}
+            const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            const n = norm(label), units = foundState.units;
+            let active = n ? units.find(u => { const x = norm(u?.name); return x && (x === n || n.includes(x) || x.includes(n)); }) : null;
+            if (!active && foundState.turnOf?.key) active = units.find(u => u.key === foundState.turnOf.key) || null;
+            if (!active) { try { const next = B.nextActor(clone(foundState)); active = next?.key ? units.find(u => u.key === next.key) || null : null; } catch {} }
+            let over = false; try { over = !!B.outcome(foundState); } catch {}
+            battle = { st: foundState, active, over, actions: [], pvp: true, fid: 'arena-api' };
+            d.stateFound = true; d.actor = String(active?.name || '').slice(0, 100); d.actorLabel = label.slice(0, 120); d.unitCount = units.length; d.source = 'api-state';
+          }
+          d.found = !!battle; d.path = foundPath || (foundState ? 'api-state' : '');
+          window.__kitsuArenaApiDiagnostics = d;
+          if (battle) window.__kitsuArenaDiagnostics = d;
+          arenaApiCache = { signature, until: Date.now() + (battle ? 250 : 900), battle };
+          return battle;
+        };
+        let arenaReactCache = { until: 0, battle: null };
+        const liveArenaFromReact = () => {
+          if (Date.now() < arenaReactCache.until) return arenaReactCache.battle;
+          const apiDiag = window.__kitsuArenaApiDiagnostics || {};
+          const d = { at: Date.now(), route: isArenaRoute(), anchors: 0, reactRoots: 0, scanned: 0, stateCandidates: 0, stateFound: false, source: 'react', apiFrames: apiDiag.apiFrames || 0, socketFrames: apiDiag.socketFrames || 0, socketObserver: !!apiDiag.socketObserver, apiPaths: apiDiag.apiPaths || [], apiPath: apiDiag.path || '', apiScanned: apiDiag.apiScanned || 0, apiCandidates: apiDiag.apiCandidates || 0, matchFrames: apiDiag.matchFrames || 0, matchKeys: apiDiag.matchKeys || [], matchInnerKeys: apiDiag.matchInnerKeys || [], replayStage: apiDiag.replayMismatch ? 'acteur_different' : apiDiag.replayStage || 'match_absent' };
+          const roots = [], rootSet = new WeakSet(), addRoot = value => {
+            if (!value || typeof value !== 'object') return;
+            let f = value;
+            while (f?.return && typeof f.return === 'object' && f.return !== f) f = f.return;
+            if (!rootSet.has(f)) { rootSet.add(f); roots.push(f); }
+          };
+          const anchors = [...document.querySelectorAll('[data-unit],button[data-act],.act[data-act],#btActions button')].slice(0, 100);
+          d.anchors = anchors.length;
+          for (const el of anchors) {
+            let keys = []; try { keys = Object.getOwnPropertyNames(el); } catch {}
+            for (const k of keys) {
+              if (k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$')) addRoot(el[k]);
+            }
+          }
+          for (const el of [document.getElementById('root'), document.getElementById('app'), document.getElementById('arenaView')].filter(Boolean)) {
+            let keys = []; try { keys = Object.getOwnPropertyNames(el); } catch {}
+            for (const k of keys) if (k.startsWith('__reactContainer$')) addRoot(el[k]?.current || el[k]);
+          }
+          d.reactRoots = roots.length;
+          let foundCombat = null, foundState = null, bestStateRank = -1;
+          const queue = roots.slice(), seen = new WeakSet(), keyOrder = ['memoizedState', 'memoizedProps', 'pendingProps', 'stateNode', 'updateQueue', 'child', 'sibling', 'current', 'baseState', 'queue', 'next'];
+          while (queue.length && d.scanned < 18000 && !foundCombat && bestStateRank < 120) {
+            const o = queue.pop();
+            if (!o || typeof o !== 'object' || seen.has(o) || o.nodeType) continue;
+            seen.add(o); d.scanned++;
+            if (!foundCombat && combatShape(o) && isPvp(o)) foundCombat = o;
+            if (battleStateShape(o)) {
+              d.stateCandidates++;
+              const sides = new Set(o.units.map(u => u?.side).filter(Boolean));
+              const rank = o.units.filter(u => u?.alive && Number.isFinite(+u.hp)).length + (sides.has('ally') && sides.has('enemy') ? 100 : 0)
+                + ('end' in o ? 10 : 0) + ('turnOf' in o ? 4 : 0) + ('cycle' in o ? 2 : 0);
+              if (rank > bestStateRank) { foundState = o; bestStateRank = rank; }
+            }
+            let keys = []; try { keys = Object.keys(o); } catch {}
+            keys = keys.filter(k => k !== 'return' && k !== 'alternate' && k !== '_debugOwner' && k !== '_debugSource');
+            keys.sort((a, b) => keyOrder.indexOf(b) - keyOrder.indexOf(a));
+            for (const key of keys) {
+              let value; try { value = o[key]; } catch { continue; }
+              if (value && typeof value === 'object' && !value.nodeType) queue.push(value);
+            }
+          }
+          let battle = foundCombat;
+          if (!battle && foundState) {
+            let label = '';
+            try { label = (document.body?.innerText || '').match(/(?:À|A)\s+(.{2,120}?)\s+de jouer/i)?.[1] || ''; } catch {}
+            const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            const n = norm(label), units = foundState.units;
+            let active = n ? units.find(u => { const x = norm(u?.name); return x && (x === n || n.includes(x) || x.includes(n)); }) : null;
+            if (!active && foundState.turnOf?.key) active = units.find(u => u.key === foundState.turnOf.key) || null;
+            // BattleCore.nextActor modifie l'état qu'on lui passe. Toujours l'appeler sur une copie.
+            if (!active) {
+              try { const next = B.nextActor(clone(foundState)); active = next?.key ? units.find(u => u.key === next.key) || null : null; } catch {}
+            }
+            let over = false; try { over = !!B.outcome(foundState); } catch {}
+            battle = { st: foundState, active, over, actions: [], pvp: true, fid: 'arena-live' };
+            d.stateFound = true; d.actorLabel = label.slice(0, 120); d.actor = String(active?.name || '').slice(0, 100); d.unitCount = units.length; d.source = 'react-state';
+          }
+          d.found = !!battle;
+          window.__kitsuArenaDiagnostics = d;
+          arenaReactCache = { until: Date.now() + 700, battle };
+          return battle;
+        };
+        const liveArenaBattle = () => {
+          if (!isArenaRoute()) return null;
+          return findExport(v => combatShape(v) && isPvp(v), 'arenaCombat') || liveArenaFromApi() || liveArenaFromReact();
+        };
+        const liveAdviceBattle = () => isArenaRoute() ? liveArenaBattle() : liveBattle();
         const prepScreen = () => findExport(estPrep, 'prep');
 
         // ---------- Version du jeu ----------
@@ -219,6 +645,78 @@
         // Strategie specialisee : poids "boss" s'il y a un boss, sinon poids "normal".
         // Reglages Cauchemar propres a une equipe (entraines sur le PC) : utilises quand c'est exactement cette equipe.
         const smartPol = W => { const pn = policy(W.norm), pb = policy(W.boss), pm = policy(W.nm || W.boss), pt = policy(W.tower || W.norm), pe = {}; const nmOf = st => { if (!W.equipes) return pm; const k = st.__tk ??= B.allies(st).map(x => x.id).sort((a, b) => a - b).join('-'); const e = W.equipes[k]; return e?.nm?.length === W.boss.length ? (pe[k] ??= policy(e.nm)) : pm; }; return (st, u) => (st.__tower ? pt : st.ai === 'nm' ? nmOf(st) : hasBoss(st) ? pb : pn)(st, u); };
+        // Coach Arène maison : évalue chaque action avec le véritable moteur de Kitsu,
+        // puis utilise le modèle appris de KitsuAI comme départage. Le score favorise
+        // les K.O. (réduit les tours adverses), la survie, les dégâts réels, les soins,
+        // les contrôles, les avantages de type et la conservation de l'endurance.
+        // Aucun conseil public KitsuAI n'est lu pour produire cette recommandation.
+        const arenaBoardValue = st => {
+          const value = (u, sign) => {
+            if (!u.alive) return 0;
+            const hp = Math.max(0, Math.min(1, (+u.hp || 0) / Math.max(1, +u.maxHp || 1)));
+            const tough = u.toughMax ? Math.max(0, Math.min(1, (+u.tough || 0) / u.toughMax)) : 0;
+            return sign * (1000 + hp * 1000 + tough * 180 + Math.max(0, +u.energy || 0) * 0.12);
+          };
+          return B.allies(st).reduce((n, u) => n + value(u, 1), 0)
+            + B.enemies(st).reduce((n, u) => n + value(u, -1), 0)
+            + Math.max(0, +st.end || 0) * 0.18;
+        };
+        const arenaActionValue = (st, u, c, W) => {
+          const features = feat(st, u, c);
+          const prior = (W?.norm || []).reduce((n, w, i) => n + (w || 0) * (features[i] || 0), 0);
+          const before = arenaBoardValue(st), s2 = clone(st); s2.rng = B.seeded(74129);
+          const u2 = s2.units.find(x => x.key === u.key);
+          const c2 = { kind: c.kind, target: c.target ? s2.units.find(x => x.key === c.target.key) : undefined };
+          doAct(s2, u2, c2);
+          let v = arenaBoardValue(s2) - before + prior * 8;
+          const outcome = B.outcome(s2);
+          if (outcome === 'win') v += 100000;
+          else if (outcome === 'lose') v -= 100000;
+          const pv = c.target ? B.preview(st, u, c.target, c.kind) : null;
+          if (pv?.adv) v += Math.sign(pv.adv) * 18;
+          if (c.target?.charging && pv && pv.tough >= c.target.tough) v += 35;
+          const role = c.kind === 'skill' || c.kind === 'ult' ? B.kitRole(u, c.kind) : {};
+          const allies = B.allies(st).filter(x => x.alive);
+          const missing = allies.length ? allies.reduce((n, x) => n + 1 - Math.max(0, x.hp / Math.max(1, x.maxHp)), 0) / allies.length : 0;
+          if (role.heal || role.shield || role.protect || role.taunt) v += 18 + missing * 36;
+          if (role.control) v += 22;
+          if (role.buff) v += 12;
+          return v;
+        };
+        const arenaPolicy = W => (st, u) => {
+          if (u.side !== 'ally') return policy(W?.norm || [])(st, u);
+          let best = null, bestValue = -Infinity;
+          for (const c of cands(st, u)) {
+            const features = feat(st, u, c);
+            let v = (W?.norm || []).reduce((n, w, i) => n + (w || 0) * (features[i] || 0), 0) * 8;
+            const pv = c.target ? B.preview(st, u, c.target, c.kind) : null;
+            if (pv && c.target) {
+              v += Math.max(0, pv.dmg || 0) / Math.max(1, c.target.maxHp || c.target.hp || 1) * 600;
+              if (pv.dmg >= c.target.hp) v += 2500;
+              if (pv.adv) v += Math.sign(pv.adv) * 18;
+              if (c.target.charging && pv.tough >= c.target.tough) v += 35;
+            }
+            const role = c.kind === 'skill' || c.kind === 'ult' ? B.kitRole(u, c.kind) : {};
+            const allies = B.allies(st).filter(x => x.alive);
+            const missing = allies.length ? allies.reduce((n, x) => n + 1 - Math.max(0, x.hp / Math.max(1, x.maxHp)), 0) / allies.length : 0;
+            if (role.heal || role.shield || role.protect || role.taunt) v += 18 + missing * 36;
+            if (role.control) v += 22;
+            if (role.buff) v += 12;
+            if (v > bestValue) { bestValue = v; best = c; }
+          }
+          return best || { kind: 'rest' };
+        };
+        const evalArena = (st, key, W) => {
+          const res = evalLive(st, key, arenaPolicy(W)), u = st.units.find(x => x.key === key);
+          if (!u) return res;
+          for (const r of res) {
+            // L'évaluation de simulation reste principale; le calcul exact d'un coup
+            // (soin, K.O., bouclier, contrôle) départage les actions proches.
+            r.tactical = arenaActionValue(st, u, r.c, W);
+            r.mean += Math.max(-0.45, Math.min(0.45, r.tactical / 12000));
+          }
+          return res.sort((a, b) => b.mean - a.mean);
+        };
         const modeName = st => st.__tower ? 'tour' : st.ai === 'nm' ? 'cauchemar' : hasBoss(st) ? 'boss' : 'normale';
         const playOut = (st, pol) => { for (let i = 0; i < 200; i++) { const u = step(st); if (!u) break; doAct(st, u, pol(st, u)); } return st; };
         const runScore = (f, ids, pol, seed, S, opt) => score(playOut(mk(f, ids, seed, S, opt), pol));
@@ -240,6 +738,10 @@
       const policy = ${policy.toString()};
       const hasBoss = ${hasBoss.toString()};
       const smartPol = ${smartPol.toString()};
+      const arenaBoardValue = ${arenaBoardValue.toString()};
+      const arenaActionValue = ${arenaActionValue.toString()};
+      const arenaPolicy = ${arenaPolicy.toString()};
+      const evalArena = ${evalArena.toString()};
       const playOut = ${playOut.toString()};
       const clone = ${clone.toString()};
       const evalLive = ${evalLive.toString()};
@@ -249,7 +751,7 @@
         const d = e.data;
         try {
           if (d.init) { const m = await import(d.init); ${G0} ${B0} B = NS; if (!G || !B) throw new Error('moteur introuvable'); postMessage({ id: d.id, ok: true }); return; }
-          if (d.live) { const res = evalLive(d.live.st, d.live.key, smartPol(d.W)); postMessage({ id: d.id, ok: true, out: res.map(r => ({ kind: r.c.kind, tgt: r.c.target?.key ?? null, n: r.n, v: r.v, w: r.w, s3n: r.s3n, mean: r.mean, win: r.win })) }); return; }
+          if (d.live) { const res = d.live.arena ? evalArena(d.live.st, d.live.key, d.W) : evalLive(d.live.st, d.live.key, smartPol(d.W)); postMessage({ id: d.id, ok: true, out: res.map(r => ({ kind: r.c.kind, tgt: r.c.target?.key ?? null, n: r.n, v: r.v, w: r.w, s3n: r.s3n, mean: r.mean, win: r.win })) }); return; }
           const pol = smartPol(d.W), out = []; let tP = performance.now();
           for (const j of d.jobs) {
             if (performance.now() - tP > 15) { await pause(); tP = performance.now(); }
@@ -304,19 +806,16 @@
         // ---------- Serveur local (moteur/serveur.bat sur le PC) ----------
         // Le pont Tampermonkey (en tete du userscript) relaie les demandes vers http://127.0.0.1:47123.
         // Rien d'autre ne sort : uniquement l'etat du combat en cours, vers ta propre machine.
-        const localPC = { ok: false, fils: 0, msg: '', t: 0 };
+        const localPC = { connected: false, ok: false, fils: 0, msg: '', t: 0 };
         let localSeq = 0; const localWait = {};
-        window.addEventListener('message', e => { const d = e.data; if (!d || !d.kitsuLocalRes) return; const w = localWait[d.kitsuLocalRes]; if (w) { delete localWait[d.kitsuLocalRes]; w(d.ok ? d.data : null); } });
-        const localAsk = (path, body, timeout = 3000) => new Promise(res => { const id = ++localSeq; localWait[id] = res; window.postMessage({ kitsuLocalReq: { id, path, body, timeout } }, '*'); setTimeout(() => { if (localWait[id]) { delete localWait[id]; res(null); } }, timeout + 500); });
+        window.addEventListener('message', e => { const d = e.data; if (e.source !== window || e.origin !== location.origin || !d || !d.kitsuLocalRes) return; const w = localWait[d.kitsuLocalRes]; if (w) { delete localWait[d.kitsuLocalRes]; w(d.ok ? d.data : null); } });
+        const localAsk = (path, body, timeout = 3000) => new Promise(res => { const id = ++localSeq; localWait[id] = res; window.postMessage({ kitsuLocalReq: { id, path, body, timeout } }, location.origin); setTimeout(() => { if (localWait[id]) { delete localWait[id]; res(null); } }, timeout + 500); });
         // Nom du fichier du moteur du jeu (comme le manifeste du moteur local depuis 5.61), compare par le serveur du PC.
         const domFile = () => MOTEUR?.file || (assetUrl(/\/assets\/dom-[^/]+\.js$/) || '').split('/').pop();
         const localPing = async () => {
           try { await trouveMoteur(); } catch {}
-          const r = await localAsk('/ping?v=' + encodeURIComponent(window.KitsuAI?.__v || ''), null, 3000); localPC.t = Date.now(); localPC.ok = !!r?.ok && (!r.dom || r.dom === domFile()); localPC.fils = r?.fils || 0;
-          // 5.71.2 : « joint » = le serveur du PC repond, meme si son moteur de combat n'est pas a jour. La sauvegarde, l'etat du jeu
-          // et le plan (bannieres, XP) n'ont pas besoin du moteur : ils continuent. Un ping perdu (PC charge) ne coupe pas tout de suite.
-          if (r?.ok) localPC.vu = Date.now(); localPC.joint = !!r?.ok || Date.now() - (localPC.vu || 0) < 3 * 60000;
-          localPC.msg = r?.ok && r.dom && r.dom !== domFile() ? 'moteur du PC pas a jour : panneau KitsuV2, « Mettre a jour » puis « Recharger le moteur »' : r?.ok ? '' : 'non lance';
+          const r = await localAsk('/ping?v=' + encodeURIComponent(window.KitsuAI?.__v || ''), null, 1500); localPC.t = Date.now(); localPC.connected = !!r?.ok; localPC.ok = localPC.connected && (!r.dom || r.dom === domFile()); localPC.fils = r?.fils || 0;
+          localPC.msg = r?.ok && r.dom && r.dom !== domFile() ? 'moteur du PC pas a jour : panneau KitsuAI, « Mettre a jour » puis « Recharger le moteur »' : r?.ok ? '' : 'non lance';
           // Reglages de l'IA entraines sur le PC (panneau local) : adoptes s'ils sont plus recents.
           if (localPC.ok && r.poidsT && r.poidsT > (lsGet('kitsu_ai_wLocalT', 0) || 0)) {
             const p = await localAsk('/poids', null, 2000), K = window.KitsuAI;
@@ -331,7 +830,7 @@
         // Sauvegarde automatique (a chaque changement de collection, sinon toutes les 30 min) et etat du jeu pour les alertes.
         let lastSaveSig = '', lastSaveT = 0;
         const localSync = async () => {
-          if (!localPC.joint || !window.KitsuAI || !G) return;
+          if (!localPC.connected || !window.KitsuAI || !G) return;
           try {
             const S = save(), sig = JSON.stringify([Object.keys(S.owned || {}).length, Object.values(S.lv || {}).reduce((a, x) => a + (x?.l || 0), 0), Object.values(S.stars || {}).reduce((a, x) => a + x, 0), (S.pve?.team || []).join()]);
             if (sig !== lastSaveSig || Date.now() - lastSaveT > 30 * 60000) { const d = await window.KitsuAI.exportData(); const r = await localAsk('/sauvegarde', d, 4000); if (r?.ok) { lastSaveSig = sig; lastSaveT = Date.now(); } }
@@ -381,14 +880,15 @@
         // 5.35 : le conseil en combat tourne dans le worker (meme fonction evalLive, meme budget de 60 ms, memes politiques).
         // La page ne fait plus que copier l'etat du combat et relire le classement. Repli sur le fil du jeu si le worker
         // n'est pas pret (il est lance en fond pour le tour suivant) ou ne repond pas en 3 s.
-        const evalLiveA = async (st, key, W) => {
+        const evalLiveA = async (st, key, W, arena = false) => {
           const t0 = performance.now(), u0 = st.units.find(x => x.key === key);
-          const sync = () => { const t = performance.now(), r = evalLive(st, key, smartPol(W)); perfAdd('evalLive', performance.now() - t); return r; };
+          const makePolicy = () => arena ? arenaPolicy(W) : smartPol(W);
+          const sync = () => { const t = performance.now(), r = arena ? evalArena(st, key, W) : evalLive(st, key, makePolicy()); perfAdd(arena ? 'evalArena' : 'evalLive', performance.now() - t); return r; };
           if (!worker) { if (worker === null) getWorker().catch(() => {}); return sync(); }
           const w = worker, id = ++wSeq; wBusy++; wUse = Date.now();
-          let msg; try { msg = { id, W, live: { st: clone(st), key } }; } catch { wBusy--; return sync(); }
+          let msg; try { msg = { id, W, live: { st: clone(st), key, arena } }; } catch { wBusy--; return sync(); }
           const p = new Promise(res => { wWait[id] = res; setTimeout(() => { if (wWait[id]) { delete wWait[id]; res({ ok: false, err: 'delai' }); } }, 3000); });
-          w.postMessage(msg); perfAdd('evalLive', performance.now() - t0);
+          w.postMessage(msg); perfAdd(arena ? 'evalArena' : 'evalLive', performance.now() - t0);
           let r; try { r = await p; } finally { wBusy--; wUse = Date.now(); }
           perfAdd('evalLive:aller-retour', performance.now() - t0);
           if (!r.ok) { health.err('conseil worker : ' + r.err); return sync(); }
@@ -412,8 +912,10 @@
           if (c.kind === 'rest') out.push(st.end < 25 ? `endurance basse (${st.end})` : 'mieux vaut souffler ce tour');
           const role = c.kind === 'skill' || c.kind === 'ult' ? B.kitRole(u, c.kind) : {};
           const low = al.reduce((m, x) => Math.min(m, x.hp / x.maxHp), 1);
-          if ((role.heal || role.shield || role.taunt) && low < 0.6) out.push(`un allie est a ${Math.round(low * 100)} % de PV`);
+          if ((role.heal || role.shield || role.protect || role.taunt) && low < 0.6) out.push(`un allie est a ${Math.round(low * 100)} % de PV`);
           if (role.aoe && foes.length > 1) out.push(`touche les ${foes.length} ennemis`);
+          if (role.control) out.push('effet de contrôle utile en PvP');
+          if (role.buff) out.push('renforce l’équipe pour la suite');
           if (t && t.status && (t.status.defDown || t.status.def_moins) && (c.kind === 'skill' || c.kind === 'ult')) out.push('profite de sa DEF baissee');
           if (!out.length && res.length > 1) out.push(`meilleur resultat en simulation (${res[0].n} essais)`);
           return out.slice(0, 3).join(' · ');
@@ -462,8 +964,9 @@
               // le tour adverse), ni au debut d'un combat tant qu'il ne l'a pas pris ou rendu : le jeu affiche le combat (.unit) mais le
               // public n'a pas encore dit qu'il s'affiche (data-kitsu-public, pose apres l'attente du prive, 2,5 s au plus).
               // Avant, seul data-kar-coup cachait les contours : contour et etiquette « CIBLE » orange au debut de chaque tour.
-              + ['html[data-kar-coup]', 'html[data-kar-avis]', 'html[data-kar-pret]:not([data-kitsu-public]):not([data-kar-libre]):has(.unit[data-unit])'].map(a => `${a} .kitsu-tgt:not(.kAr-tgt),${a} .kitsu-all:not(.kAr-tgt),${a} .kitsu-btn:not(.kAr-btn),${a} .kitsu-me{outline:none!important;box-shadow:none!important}${a} #kitsuBadge{display:none!important}`).join('')
-              + 'html[data-kar-pret]:not([data-kitsu-public]):not([data-kar-libre]):has(.unit[data-unit]) #kitsuDock:not(.priv){display:none!important}'
+              + ['html[data-kar-coup]', 'html[data-kar-avis]', 'html[data-kar-pret]:not([data-kitsu-public]):not([data-kar-libre]):has(.unit[data-unit])'].map(a => a.replace('html', 'html:not([data-kitsu-arena-coach])')).map(a => `${a} .kitsu-tgt:not(.kAr-tgt),${a} .kitsu-all:not(.kAr-tgt),${a} .kitsu-btn:not(.kAr-btn),${a} .kitsu-me{outline:none!important;box-shadow:none!important}${a} #kitsuBadge{display:none!important}`).join('')
+              // En Arène, le coach maison doit rester visible même si le pont
+              // privé pose ses attributs de calcul/avis sur le document.
               + '.kitsu-panel{position:fixed;right:12px;z-index:2147483647;background:rgba(12,14,19,.96);color:#f2ede6;font:12.5px/1.45 "Segoe UI",system-ui,sans-serif;padding:9px 12px 10px 13px;border:1px solid #262a33;border-radius:10px;min-width:230px;max-width:340px;pointer-events:none;display:none;box-shadow:inset 3px 0 0 var(--k-acc,#ff7a2f)}'
               + '#kitsuAdv{top:70px}#kitsuTeam,#kitsuPull{bottom:90px;font-size:12px;--k-acc:#2fd27a}#kitsuPull{--k-acc:#ffc24a}'
               + '#kitsuToast{top:12px;left:50%;right:auto;transform:translateX(-50%);font-size:12px}'
@@ -720,8 +1223,7 @@
         // Depuis la V2 ils se depensent sur n'importe quelle banniere (bouton « Tickets d'invocation »), aux taux de la banniere.
         const packsNow = (S, now = Date.now()) => { const vip = (+S.vipUntil || 0) > now, cap = vip ? 20 : 10, per = vip ? 18e4 : 36e4, p = S.packs || { v: cap, t: now }; let v = Math.max(0, Math.round(+p.v || 0)); if (v < cap) v = Math.min(cap, v + Math.floor((now - (+p.t || now)) / per)); return { v, cap, fullIn: v >= cap ? 0 : Math.ceil(((cap - v) * per - ((now - (+p.t || now)) % per)) / 60000) }; };
         // 5.70 : plan d'invocation du launcher (/plan invocation) : banniere conseillee, verdict gemmes, LR utiles du ticket LR et de la boutique.
-        // 5.71.2 : 24 h (la mesure depend de la collection, pas de l'heure) ; relu chaque minute sur l'ecran des bannieres quand le PC repond.
-        const planInv = () => { const p = lsGet('kitsu_ai_planxp', null); return p && Date.now() - p.t < 24 * 3600000 && p.invocation ? p.invocation : null; };
+        const planInv = () => { const p = lsGet('kitsu_ai_planxp', null); return p && Date.now() - p.t < 6 * 3600000 && p.invocation ? p.invocation : null; };
         const slugBan = n => String(n || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
         // Bannieres ouvertes (normales et Souvenirs) et etat des moyens de paiement, envoyes au PC dans /jeu.
         const invocEtat = (S, now = Date.now()) => { const ouv = []; for (const b of G?.BANNERS || []) { let n = false, m = false; try { n = typeof G.bannersOpen === 'function' ? !!G.bannersOpen(now, b) : b.until > now; } catch {} try { m = typeof G.memoryBannerOpen === 'function' && !!G.memoryBannerOpen(S, now, b); } catch {} if (n || m) ouv.push({ serie: b.series, souvenir: m }); }
@@ -750,13 +1252,14 @@
         };
         const evScrolls = S => { const sc = S.ev?.sc || {}; return { n: (sc.s || 0) + (sc.m || 0) + (sc.l || 0), xp: (sc.s || 0) * 500 + (sc.m || 0) * 2500 + (sc.l || 0) * 10000, sc }; };
         const KitsuAI = {
-          __v: '5.71.4',
+          __v: '5.74.10',
           W: (() => { const d = { norm: W_NORM, boss: W_BOSS, nm: W_NM, tower: W_TOWER }, w = lsGet(LS.w, null); if (!w) return d; for (const k of Object.keys(d)) if (w[k]?.length === NF) d[k] = w[k]; return d; })(),
           _train: null,
 
           async start() {
             await loadModules();
-            this.live(); this.teamAdvisor(); this.pullAdvisor(); this.rewardTracker(); this.planAdvisor(); this.roadAdvisor(); if (lsGet('kitsu_ai_guide', true) !== false) this.guide(true); this.healthPanel(); this.forecast(); this.dock(); this.energyAlert(); this.raidAdvisor();
+            this.dock();
+            this.live(); this.teamAdvisor(); this.pullAdvisor(); this.rewardTracker(); this.planAdvisor(); this.roadAdvisor(); if (lsGet('kitsu_ai_guide', true) !== false) this.guide(true); this.healthPanel(); this.arenaDraftAdvisor(); this.forecast(); this.energyAlert(); this.raidAdvisor();
             this.checkVersion();
             const tw = lsGet('kitsu_ai_tower', null); if (!tw || Date.now() - tw.t > 86400000) setTimeout(() => this.tower(8, 4).catch(() => {}), 20000);
             const tr = lsGet('kitsu_ai_training', null);
@@ -771,7 +1274,7 @@
             setTimeout(() => this.selfCheck().catch(() => {}), 15000);
             const lvSnap = () => { const S0 = save(), h = lsGet('kitsu_ai_lvhist', []); if (!h.length || Date.now() - h[h.length - 1].t > 6 * 3600000) { h.push({ t: Date.now(), lv: Object.fromEntries(Object.keys(S0.owned || {}).filter(id => ['E', 'L', 'M'].includes(window.CHAR_BY_ID?.[id]?.r)).map(id => [id, S0.lv?.[id]?.l || 1])) }); lsSet('kitsu_ai_lvhist', h.filter(x => Date.now() - x.t < 3 * 86400000).slice(-12)); } };
             lvSnap(); clearInterval(window.__kitsuLvT); window.__kitsuLvT = setInterval(lvSnap, 3600000);
-            return 'KitsuAI v5.17.0 actif';
+            return 'KitsuAI v5.74.10 actif';
           },
 
           // ---------- Bloc 2 : recompenses et plan de progression ----------
@@ -1147,7 +1650,7 @@
               const T = this._train, tm = lsGet('kitsu_ai_teams', {});
               const rows = [
                 ['Script', 'v' + this.__v],
-                ['Calcul du PC (serveur local)', localPC.ok ? `connecte (${localPC.fils} fils)` : (localPC.msg || 'non lance') + ' : lance l\'application KitsuAI'],
+                ['Calcul du PC (serveur local)', localPC.ok ? `connecte (${localPC.fils} fils)` : (localPC.msg || 'non lance') + ' : lance l\'application KitsuV2'],
                 ['Jeu', `${v.dom || '?'} · ${v.fights || '?'} combats · ${v.chars || '?'} cartes`],
                 ['Calcul en fil separe', worker ? 'actif' : worker === false ? 'indisponible (fil principal)' : 'pas encore lance'],
                 ['Plan', age(lsGet('kitsu_ai_plan', null)?.t)],
@@ -1169,7 +1672,7 @@
                 + `<span id="kitsuExpBtn" style="cursor:pointer;background:#1d3a5a;padding:3px 8px;border-radius:6px;font-size:11px">Exporter pour le moteur local</span>`
                 + `<span id="kitsuRepBtn" style="cursor:pointer;background:#5a2f17;padding:3px 8px;border-radius:6px;font-size:11px">Signaler (copie l'ecran)</span>`
                 + `<span id="kitsuEnBtn" style="cursor:pointer;background:${lsGet('kitsu_ai_enAlert', null) === true ? '#1f4d34' : '#1b1f28'};padding:3px 8px;border-radius:6px;font-size:11px">Alerte energie pleine : ${lsGet('kitsu_ai_enAlert', null) === true ? (('Notification' in window && Notification.permission === 'granted') ? 'active' : 'autorisation bloquee') : 'activer'}</span></div>`;
-              document.getElementById('kitsuExpBtn').onclick = async () => { await this.exportMoteur(); toast('<b class="k-tt">sauvegarde.json telechargee</b><br>Glisse-la dans le panneau KitsuV2 (zone « Ta sauvegarde »).', 8000); };
+              document.getElementById('kitsuExpBtn').onclick = async () => { await this.exportMoteur(); toast('<b class="k-tt">sauvegarde.json telechargee</b><br>Glisse-la dans le panneau KitsuAI (zone « Ta sauvegarde »).', 8000); };
               document.getElementById('kitsuRepBtn').onclick = () => { this.signal(); toast('<b class="k-tt">Rapport copie</b><br>Colle-le dans ta conversation avec Claude (Ctrl+V).', 7000); };
               document.getElementById('kitsuEnBtn').onclick = () => { const on = lsGet('kitsu_ai_enAlert', null) === true; this.energyAlert(!on); render(); };
               document.getElementById('kitsuRecalc').onclick = async () => {
@@ -1189,7 +1692,7 @@
             if (document.getElementById('kitsuDock')) return;
             const css = document.createElement('style'); css.id = 'kitsuDockCss';
             const tabs = [['adv', 'Combat', 'kitsuAdv'], ['team', 'Équipe', 'kitsuTeam'], ['plan', 'Plan', 'kitsuPlan'], ['road', 'Roadmap', 'kitsuRoad'], ['pull', 'Tirage', 'kitsuPull'], ['future', 'Avenir', 'kitsuFuture'], ['health', 'Santé', 'kitsuHealth']];
-            css.textContent = '#kitsuDock{position:fixed;z-index:2147483646;width:340px;background:rgba(12,14,19,.96);color:#f2ede6;font:12.5px/1.45 "Segoe UI",system-ui,sans-serif;border:1px solid #262a33;border-radius:10px;box-shadow:inset 3px 0 0 #ff7a2f}'
+            css.textContent = '#kitsuDock{position:fixed;z-index:2147483646;box-sizing:border-box;width:min(340px,calc(100vw - 16px));background:rgba(12,14,19,.96);color:#f2ede6;font:12.5px/1.45 "Segoe UI",system-ui,sans-serif;border:1px solid #262a33;border-radius:10px;box-shadow:inset 3px 0 0 #ff7a2f}'
               + '#kitsuDockHead{display:flex;align-items:center;gap:7px;padding:7px 10px 6px 13px;cursor:move;border-bottom:1px solid #1c1f27;user-select:none}#kitsuDockHead svg{width:15px;height:15px;flex:none}'
               + '#kitsuDockHead .kd-b{font:700 12px/1 "Bahnschrift SemiBold Condensed","Bahnschrift Condensed",Bahnschrift,"Arial Narrow",system-ui,sans-serif;letter-spacing:1.6px;text-transform:uppercase}#kitsuDockHead .kd-b em{font-style:normal;color:#ff7a2f}'
               + '#kitsuDockCtx{font:600 10.5px/1.3 system-ui,sans-serif;letter-spacing:.7px;text-transform:uppercase;color:#9199a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}#kitsuDockCtx .k-chip{margin-left:4px}'
@@ -1201,7 +1704,7 @@
               // 5.19 : conseil exact du script prive en cours -> le dock se replie sur une ligne (clic sur la ligne : tout voir).
               // 5.36 : cadre unique. Le script prive (0.25+) installe son conseil dans #kitsuPriv, en tete du dock : un seul cadre,
               // liseré bleu. Le conseil public (#kitsuAdv) est cache dessous ; un clic sur les lignes d'avis du prive l'affiche.
-              + 'html[data-kar-avis] #kitsuDock:not(.priv):not([data-voir]){display:none!important}#kitsuPriv:empty{display:none}#kitsuDock.priv{box-shadow:inset 3px 0 0 #4fa8ff}#kitsuDock.priv #kitsuDockHead svg path:first-child{fill:#4fa8ff}#kitsuDock.priv #kitsuDockHead .kd-b em{color:#4fa8ff}'
+              + '#kitsuPriv:empty{display:none}#kitsuDock.priv{box-shadow:inset 3px 0 0 #4fa8ff}#kitsuDock.priv #kitsuDockHead svg path:first-child{fill:#4fa8ff}#kitsuDock.priv #kitsuDockHead .kd-b em{color:#4fa8ff}'
               + '#kitsuDock.priv #kitsuDockTabs,#kitsuDock.priv:not([data-voir]) #kitsuAdv,#kitsuDock.priv #kitsuGoal{display:none!important}#kitsuDock.priv.min #kitsuDockBody{display:block}#kitsuDock.priv #kitsuDockCtx{color:#4fa8ff}'
               + '#kitsuDock.priv[data-voir] #kitsuAdv{display:block!important;margin-top:8px;padding-top:8px;border-top:1px solid #1c1f27}'
               + '#kitsuDock.exact:not([data-voir]) #kitsuDockBody,#kitsuDock.exact:not([data-voir]) #kitsuDockTabs,#kitsuDock.exact:not([data-voir]) #kitsuGoal{display:none}#kitsuDock.exact #kitsuDockCtx{cursor:pointer;color:#c9ced8}'
@@ -1211,9 +1714,22 @@
             const d = document.createElement('div'); d.id = 'kitsuDock';
             d.innerHTML = `<div id="kitsuDockHead"><svg viewBox="0 0 16 16"><path d="M1 2l4.2 3.4h5.6L15 2l-1.4 7L8 14.5 2.4 9z" fill="#ff7a2f"/><path d="M5.3 8.2l1.6.9M10.7 8.2l-1.6.9" stroke="#0c0e13" stroke-width="1.3" stroke-linecap="round"/></svg><span class="kd-b">Kitsu<em>AI</em></span><span id="kitsuDockCtx"></span><span id="kitsuDockPc">PC</span><span id="kitsuDockMin" title="Alt+K">–</span></div><div id="kitsuDockTabs">${tabs.map(([k, n]) => `<span class="kd-tab" data-kd="${k}">${n}</span>`).join('')}</div><div id="kitsuDockBody"><div id="kitsuPriv"></div></div>`;
             document.body.appendChild(d);
-            const pos = lsGet('kitsu_ai_dock', { right: 12, top: 110, min: false });
-            const place = p => { d.style.top = p.top + 'px'; d.style.right = p.right + 'px'; d.classList.toggle('min', !!p.min); const m = d.querySelector('#kitsuDockMin'); if (m) m.textContent = p.min ? '+' : '–'; };
+            const saved = lsGet('kitsu_ai_dock', {});
+            const pos = { right: 12, top: 110, min: false, ...saved };
+            const place = p => {
+              const headerHeight = Math.max(32, d.querySelector('#kitsuDockHead').offsetHeight);
+              const clamp = (value, max, fallback) => Math.min(Math.max(0, max), Math.max(0, Number.isFinite(value) ? value : fallback));
+              p.right = clamp(p.right, window.innerWidth - d.offsetWidth, 12);
+              p.top = clamp(p.top, window.innerHeight - headerHeight, 110);
+              d.style.top = p.top + 'px';
+              d.style.right = p.right + 'px';
+              d.classList.toggle('min', !!p.min);
+              d.querySelector('#kitsuDockMin').textContent = p.min ? '+' : '–';
+            };
             place(pos);
+            window.removeEventListener('resize', window.__kitsuDockResize);
+            window.__kitsuDockResize = () => place(pos);
+            window.addEventListener('resize', window.__kitsuDockResize);
             const body = d.querySelector('#kitsuDockBody'), ctxEl = d.querySelector('#kitsuDockCtx'), pcEl = d.querySelector('#kitsuDockPc');
             ctxEl.onclick = () => { if (!d.classList.contains('exact')) return; if (d.dataset.voir) delete d.dataset.voir; else d.dataset.voir = '1'; };
             const adopt = () => { for (const [, , id] of tabs) { const el = document.getElementById(id); if (el && el.parentElement !== body) body.appendChild(el); } };
@@ -1319,7 +1835,6 @@
               if (rev) return mark(rev, 'revele tout : rien a choisir sur ces cartes', 'inv-reveal');
               const pi = planInv(), pk = packsNow(S), multis = Math.max(0, +S.multis || 0), gold = Math.max(0, Math.round(+S.gold || 0));
               const lrTxt = gold > 0 ? ` · ticket LR (${gold}) : quand tu veux${pi?.utilesLR?.length ? `, ${pi.utilesLR.length} LR utiles sur ~110` : ''}` : '';
-              if ((!pi?.mesure || !pi.choix) && !localPC.joint) return surInv ? mark(null, `conseil de banniere indisponible : le script ne joint pas KitsuAI sur ton PC (lance l'application, puis recharge la page du jeu). En attendant : x10 seulement, jamais x1 ni x5 (pas de pity)`, 'inv-pc') : null;
               if (!pi?.mesure || !pi.choix) return surInv ? mark(null, `banniere pas encore mesuree avec tes cartes : lance « Mesurer les bannieres » dans le launcher, page Progresser (bloc Plan d'invocation) ; si tu viens de le faire, le conseil arrive en moins d'une minute. En attendant : x10 seulement, jamais x1 ni x5 (pas de pity)`, 'inv-mesure') : null;
               const ch = pi.choix, nomB = `${ch.souvenir ? 'Souvenirs ' : ''}${ch.serie}`, pourquoi = ch.utile && ch.carte ? ` (${ch.carte.nom} ${ch.carte.rarete} : ${ch.carte.gain > 0 ? '+' : ''}${ch.carte.gain} pts de 3 etoiles pour toi${ch.carte.gain < 3 ? ', sous l\'ecart de mesure de 3 pts : les bannieres se valent presque' : ''})` : ' (aucune carte ne t\'aide vraiment, mais c\'est la meilleure)';
               const offerte = multis > 0, tickets = pk.v >= 10, gemmes = pi.gemmes === 'tirer' && (+S.ki || 0) >= 50;
@@ -1350,7 +1865,7 @@
               // 5.58 : tourne aussi onglet cache (demande d'Adrien du 21/11)
               try {
                 const T = liveBattle();
-                if (T && !T.over) { clr(); pill.innerHTML = '<span class="k-gd">Guide</span>combat en cours : suis le panneau KitsuV2'; return; }
+                if (T && !T.over) { clr(); pill.innerHTML = '<span class="k-gd">Guide</span>combat en cours : suis le panneau KitsuAI'; return; }
                 // Verification anti-robot du jeu : c'est a toi de la faire, le guide ne pointe rien.
                 if ([...document.querySelectorAll('h2,h3,b,strong,p')].some(e => /Petite v[ée]rification/i.test(e.textContent || '') && vis(e))) return mark(null, 'verification du jeu : coche la case toi-meme, puis continue', 'botcheck');
                 { const sk = [...document.querySelectorAll('#skipAll')].find(vis); if (sk) return mark(sk, 'invocation : clique sur « Tout passer » (ou touche la carte pour la retourner)', 'skipall'); const h = document.getElementById('tpHelp'); if (vis(h) && /Touche/i.test(h.innerText || '')) { const c = [...document.querySelectorAll('.tp-card')].find(vis); if (c) return mark(c, 'touche la carte pour la retourner (ou « Tout passer »)', 'tpcard'); } }
@@ -2132,29 +2647,73 @@
 
           live() {
             const { box, badge } = ui();
-            let last = '', cur = null, wasOver = true, attente = 0;
+            let last = '', cur = null, wasOver = true, attente = 0, arenaDiagUiSig = '';
+            let arenaChoice = null;
+            clearInterval(window.__kitsuArenaDraftT);
+            document.getElementById('kitsuArenaDraft')?.remove();
             clearInterval(window.__kitsuAdvT);
             let tick = 0;
             // 5.58 : onglet cache, le conseil continue d'etre calcule (il est pret au retour) ; seuls les contours et l'etiquette CIBLE,
             // qui mesurent la page (getBoundingClientRect force une mise en page), attendent que l'onglet soit visible.
             // Le navigateur ralentit lui-meme ce minuteur quand l'onglet est cache (1 fois par seconde, puis 1 fois par minute apres 5 min) :
             // au retour sur l'onglet, un tick est fait tout de suite (force : sans attendre le pas de 600 ms hors combat).
+            const showArenaMissing = () => {
+              const d = window.__kitsuArenaDiagnostics || {}, sig = [d.route, d.anchors, d.reactRoots, d.scanned, d.stateCandidates, d.apiFrames, d.socketFrames, d.socketObserver, d.apiScanned, d.apiCandidates, d.apiPath, d.found].join('|');
+              window.__kitsuArenaCoachState = { at: Date.now(), phase: 'combat_introuvable', diagnostics: d };
+              if (sig === arenaDiagUiSig) return;
+              arenaDiagUiSig = sig;
+              box.style.display = 'block'; box.style.pointerEvents = 'auto';
+              const waiting = !Number(d.anchors);
+              box.innerHTML = `<div class="k-who"><b>COACH ARÈNE</b> · lecture seule</div><div class="k-move" style="font-size:18px">${waiting ? 'En attente du combat' : 'Combat en cours de détection'}</div><div class="k-why">${waiting ? 'Lance un combat Arène : le coach affichera le conseil à ton tour.' : 'Aucune action ne sera jouée. Je n’affiche pas de faux conseil tant que l’état du combat n’est pas lisible.'}</div><div class="k-desc">Ancres ${Number(d.anchors)||0} · React ${Number(d.reactRoots)||0} · états ${Number(d.stateCandidates)||0} · API ${Number(d.apiFrames)||0} · WS ${Number(d.socketFrames)||0} · chemin ${String(d.apiPath || d.apiPaths?.[0] || '—').replace(/[<>&]/g, '')}</div><button type="button" data-kitsu-arena-diag style="pointer-events:auto;cursor:pointer;margin-top:8px;padding:6px 9px;border:1px solid #ff7a2f;border-radius:6px;background:#22140c;color:#ffb27b;font-weight:700">COPIER LE DIAGNOSTIC</button>`;
+              box.querySelector('[data-kitsu-arena-diag]')?.addEventListener('click', async () => {
+                const payload = JSON.stringify({ version: window.KitsuAI?.__v, url: location.hash, diagnostics: window.__kitsuArenaDiagnostics || null, phase: window.__kitsuArenaCoachState?.phase }, null, 2);
+                try { await navigator.clipboard.writeText(payload); const b = box.querySelector('[data-kitsu-arena-diag]'); if (b) b.textContent = 'DIAGNOSTIC COPIÉ'; }
+                catch { window.prompt('Copie ce diagnostic :', payload); }
+              }, { once: true });
+            };
             const pas = force => {
               const t0 = document.hidden ? performance.now() : 0;
               try {
-                // Hors combat : on ne cherche un combat que toutes les 600 ms (4 ticks) et on ne nettoie qu'une fois, a la fin du combat (5.18).
-                if (wasOver && !force && (++tick & 3)) return;
-                const T = liveBattle();
-                if (!T || T.over) { if (!wasOver) { if (T && T.over && !isPvp(T)) logEnd(T); box.style.display = 'none'; last = ''; cur = null; window.__kitsuCoup = null; window.__kitsuAvis = null; clearMarks(badge); } attente = 0; if (document.documentElement.dataset.kitsuPublic != null) delete document.documentElement.dataset.kitsuPublic; wasOver = true; return; }
+                // Hors combat, le scan normal garde son pas de 600 ms. En Arène,
+                // on sonde tous les 150 ms afin d'afficher le coach dès le tour.
+                if (wasOver && !force && !isArenaRoute() && (++tick & 3)) return;
+                const T = liveAdviceBattle();
+                if (!T || T.over) {
+                  if (!wasOver && T?.over && !isPvp(T)) logEnd(T);
+                  if (isArenaRoute() && !T) showArenaMissing();
+                  else { box.style.display = 'none'; box.style.pointerEvents = 'none'; arenaDiagUiSig = ''; }
+                  if (!wasOver) { last = ''; cur = null; window.__kitsuCoup = null; window.__kitsuAvis = null; clearMarks(badge); }
+                  window.__kitsuArenaCoach = null;
+                  if (!isArenaRoute() || T?.over) arenaChoice = null;
+                  if (isArenaRoute()) delete document.documentElement.dataset.kitsuArenaCoach;
+                  if (isArenaRoute() && T?.over) window.__kitsuArenaCoachState = { at: Date.now(), phase: 'combat_termine' };
+                  else if (!isArenaRoute()) window.__kitsuArenaCoachState = null;
+                  attente = 0; if (document.documentElement.dataset.kitsuPublic != null) delete document.documentElement.dataset.kitsuPublic; wasOver = true; return;
+                }
                 // 5.53 : debut d'un combat que le script prive sait calculer (Tour, ou combat a graine connue) : on n'affiche rien le
                 // temps que le prive le prenne (data-kar-avis) ou dise qu'il ne peut pas (data-kar-libre). S'il ne dit rien en 2,5 s, le public s'affiche.
                 const h = document.documentElement;
-                if (wasOver) { const f = save().fight; attente = h.dataset.karPret != null && (T.tower || (f?.seed != null && !!f.fid)) ? Date.now() : 0; }
+                if (wasOver) { const f = save().fight; attente = !isArenaRoute() && h.dataset.karPret != null && (T.tower || (f?.seed != null && !!f.fid)) ? Date.now() : 0; }
                 if (attente && (h.dataset.karAvis != null || h.dataset.karLibre != null || Date.now() - attente > 2500)) attente = 0;
                 if (!attente && h.dataset.kitsuPublic == null) h.dataset.kitsuPublic = '';
-                wasOver = false; box.style.display = 'block';
+                wasOver = false; box.style.display = 'block'; box.style.pointerEvents = 'none'; arenaDiagUiSig = '';
                 const st = T.st, a = T.active;
-                if (cur && !document.hidden) {
+                const arena = isArenaRoute() && isPvp(T);
+                const arenaActions = () => [...document.querySelectorAll('button.act[data-act]')]
+                  .filter(button => !button.disabled && button.getClientRects().length);
+                const arenaTurnIsCurrent = () => isArenaRoute() && !!a &&
+                  unitEl(a.key)?.matches('.ally.active') && arenaActions().length > 0;
+                if (arena && a?.side === 'ally' && !arenaTurnIsCurrent()) {
+                  last = ''; cur = null; window.__kitsuArenaCoach = null;
+                  window.__kitsuCoup = null; window.__kitsuAvis = null;
+                  clearMarks(badge);
+                  delete h.dataset.kitsuArenaCoach;
+                  window.__kitsuArenaCoachState = { at: Date.now(), phase: 'synchronisation' };
+                  box.textContent = 'Coach Arène · synchronisation du tour';
+                  return;
+                }
+                if (arena) h.dataset.kitsuArenaCoach = '';
+                if (cur && !document.hidden && (!arena || cur.me === a?.key)) {
                   // Toutes les 150 ms : on ne retouche les contours que s'ils ont change (retirer puis remettre un halo force le navigateur a tout redessiner).
                   const want = [[unitEl(cur.me), 'kitsu-me'], [document.querySelector(`button.act[data-act="${cur.kind}"]`), 'kitsu-btn']];
                   if (cur.tgt) want.push([unitEl(cur.tgt), 'kitsu-tgt']); else if (cur.all) B.foes(st, a || st.units[0]).forEach(e => want.push([unitEl(e.key), 'kitsu-all']));
@@ -2165,31 +2724,70 @@
                   else if (badge.style.display !== 'none') badge.style.display = 'none';
                 }
                 window.__kitsuCoup = cur;
-                if (!a || a.side !== 'ally') { cur = null; return; }
-                const sig = a.key + '|' + (T.actions?.length || 0) + '|' + st.elapsed;
-                if (sig === last) return; last = sig;
+                if (!a || a.side !== 'ally') { if (isArenaRoute()) { last = ''; window.__kitsuArenaCoach = null; window.__kitsuArenaCoachState = { at: Date.now(), phase: 'tour_adverse', actor: a?.name || '' }; box.style.display = 'block'; box.style.pointerEvents = 'none'; box.innerHTML = `<div class="k-who"><b>COACH ARÈNE</b> · lecture seule</div><div class="k-move" style="font-size:18px">Tour adverse</div><div class="k-why">${a?.name ? `${a.name} joue. ` : ''}Le prochain conseil apparaîtra à ton tour.</div>`; clearMarks(badge); delete document.documentElement.dataset.kitsuArenaCoach; } cur = null; return; }
+                const fightId = String(T.f?.id || T.fid || '');
+                const arenaTurn = arena
+                  ? JSON.stringify([fightId, a.key, T.actions?.length || 0, T.actions?.length ? null : st.elapsed])
+                  : '';
+                const arenaStateSig = arena ? JSON.stringify([arenaActions().map(button => button.dataset.act), st.elapsed, st.cycle, st.end, st.units.map(u => [u.key, u.hp, u.energy, u.tough, u.charging, Object.keys(u.status || {}).sort().join(',')])]) : '';
+                const sig = location.hash + '|' + fightId + '|' + a.key + '|' + (T.actions?.length || 0) + '|' + st.elapsed + '|' + arenaStateSig;
+                if (sig === last) {
+                  if (arena && window.__kitsuArenaCoach?.fightId === fightId && window.__kitsuArenaCoach.actor === a.name) { window.__kitsuArenaCoach.at = Date.now(); window.__kitsuArenaCoachState = { at: Date.now(), phase: 'conseil_pret', actor: a.name }; }
+                  return;
+                }
+                last = sig;
                 if (T.tower) st.__tower = 1;
                 cur = null; // le classement arrive du worker en quelques dizaines de ms : pas d'ancien contour sur le nouveau personnage
-                evalLiveA(st, a.key, this.W).then(res => { try {
+                if (arena) {
+                  clearMarks(badge);
+                  window.__kitsuArenaCoach = null;
+                  window.__kitsuCoup = null; window.__kitsuAvis = null;
+                  window.__kitsuArenaCoachState = { at: Date.now(), phase: 'calcul', actor: a.name };
+                  box.textContent = 'Coach Arène · calcul pour ' + a.name;
+                }
+                evalLiveA(st, a.key, this.W, arena).then(res => { try {
                   if (last !== sig) return;
-                  if (!isPvp(T)) logDecision(T, res);
+                  if (arena) {
+                    if (!arenaTurnIsCurrent()) { last = ''; return; }
+                    const legal = new Set(arenaActions().map(button => button.dataset.act));
+                    res = res.filter(({ c }) => legal.has(c.kind) && (!c.target || unitEl(c.target.key)));
+                    if (!res.length) {
+                      window.__kitsuArenaCoachState = { at: Date.now(), phase: 'aucun_conseil' };
+                      box.textContent = 'Coach Arène · aucun conseil pour les actions disponibles';
+                      return;
+                    }
+                    // A renewed estimate can reorder two moves during the same turn.
+                    // Keep the displayed move as long as it is still available.
+                    const fixed = arenaChoice?.turn === arenaTurn
+                      ? res.findIndex(({ c }) => c.kind === arenaChoice.kind && c.target?.key === arenaChoice.target)
+                      : -1;
+                    if (fixed > 0) res.unshift(...res.splice(fixed, 1));
+                    arenaChoice = { turn: arenaTurn, kind: res[0].c.kind, target: res[0].c.target?.key };
+                  } else logDecision(T, res);
                   const b0 = res[0].c, m0 = mv(a, b0.kind);
+                  const shortcut = arena ? ({ basic: 'Q', skill: 'E', ult: 'R', rest: 'F' })[b0.kind] || '' : '';
                   cur = { me: a.key, kind: b0.kind, tgt: b0.target?.key, all: b0.kind !== 'rest' && b0.kind !== 'basic' && !b0.target && B.kitRole(a, b0.kind).aoe > 0, label: m0.name };
+                  window.__kitsuArenaCoach = arena ? {
+                    at: Date.now(), fightId, actor: a.name, action: b0.kind, shortcut, move: m0.name,
+                    target: b0.target?.name || '', reason: why(st, a, b0, res), description: m0.desc, source: 'coach-maison',
+                    ranked: res.slice(0, 4).map(r => ({ action: r.c.kind, move: mv(a, r.c.kind).name, target: r.c.target?.name || '', score: +r.mean.toFixed(3), win: +r.win.toFixed(3), samples: r.n })),
+                  } : null;
+                  window.__kitsuArenaCoachState = arena ? { at: Date.now(), phase: 'conseil_pret', actor: a.name } : null;
                   // 5.32 : avis du public et du calcul du PC pour le script prive (un seul cadre quand il a le coup exact). Lecture seule.
-                  window.__kitsuAvis = { sig, me: a.key, pub: { kind: b0.kind, tgt: b0.target?.key ?? null, label: m0.name, cible: b0.target?.name || null }, pc: localPC.ok ? { etat: 'attente' } : null };
+                  window.__kitsuAvis = { sig, me: a.key, pub: { kind: b0.kind, tgt: b0.target?.key ?? null, label: m0.name, cible: b0.target?.name || null }, pc: localPC.ok && !arena ? { etat: 'attente' } : null };
                   const nm = c => mv(a, c.kind).name + (c.target ? ' sur ' + c.target.name : '');
                   const decisive = res.length > 1 && res[0].win - res[1].win >= 0.15;
                   const charging = B.foes(st, a).filter(e => e.charging).map(e => e.name);
-                  const pct = r => Math.round((isPvp(T) ? r.win : calibrate(r.win)) * 100);
-                  box.innerHTML = `<div class="k-who"><b>${a.name}</b> joue</div><div class="k-move">${m0.name}${b0.target ? ` <i>→ ${b0.target.name}</i>` : ''}</div>`
-                    + `<div class="k-chips">${decisive ? '<span class="k-chip hot">Coup décisif</span>' : ''}<span class="k-chip acc">${TAG[b0.kind]} · ${COSTS[b0.kind] ? COSTS[b0.kind] + ' END' : 'gratuit'}</span>${charging.length ? `<span class="k-chip warn">${charging.join(', ')} charge !</span>` : ''}</div>`
+                  const pct = r => Math.round(calibrate(r.win) * 100);
+                  box.innerHTML = `<div class="k-who"><b>${arena ? 'COACH ARÈNE · ' : ''}${a.name}</b> joue</div><div class="k-move">${shortcut ? shortcut + ' · ' : ''}${m0.name}${b0.target ? ` <i>→ ${b0.target.name}</i>` : ''}</div>`
+                    + `<div class="k-chips">${arena ? '<span class="k-chip warn">Choisis ce coup, puis sa cible si nécessaire</span>' : ''}${decisive && !arena ? '<span class="k-chip hot">Coup décisif</span>' : ''}<span class="k-chip acc">${TAG[b0.kind]} · ${COSTS[b0.kind] ? COSTS[b0.kind] + ' END' : 'gratuit'}</span>${charging.length ? `<span class="k-chip warn">${charging.join(', ')} charge !</span>` : ''}</div>`
                     + `<div class="k-why">${why(st, a, b0, res)}</div><div class="k-desc">${m0.desc}</div>`
-                    + '<div class="k-sec"><span>Coups classés</span><span>victoire</span></div>'
-                    + res.slice(0, 4).map((r, i) => `<div class="k-row${i ? ' k-dim' : ''}"><span class="n">${i + 1}</span><span class="l">${nm(r.c)}</span><span class="p">${pct(r)} %<small>(${r.n})</small></span><span class="k-bar"><b style="width:${pct(r)}%"></b></span></div>`).join('')
-                    + `<div class="k-foot"><span>Endurance <b>${st.end}</b></span><span>Énergie <b>${a.energy ?? 0}/100</b></span><span>IA <b>${modeName(st)}</b></span></div>`;
+                    + (arena ? '' : `<div class="k-sec"><span>Coups classés</span><span>${arena ? 'simulation' : 'victoire'}</span></div>`
+                    + res.slice(0, 4).map((r, i) => { const p = arena ? Math.round(r.win * 100) : pct(r); return `<div class="k-row${i ? ' k-dim' : ''}"><span class="n">${i + 1}</span><span class="l">${nm(r.c)}</span><span class="p">${p} %<small>(${r.n})</small></span><span class="k-bar"><b style="width:${p}%"></b></span></div>`; }).join(''))
+                    + `<div class="k-foot"><span>Endurance <b>${st.end}</b></span><span>Énergie <b>${a.energy ?? 0}/100</b></span><span>${arena ? 'Mode' : 'IA'} <b>${arena ? 'Arène' : modeName(st)}</b></span></div>`;
                   // Anticipation poussee sur le PC (serveur local) : objectif 2 etoiles, puis 3 (en Tour : victoire puis PV gardes). Remplace le conseil s'il est meilleur.
-                  if (Date.now() - localPC.t > 30000) localPing();
-                  if (localPC.ok) {
+                  if (!arena && Date.now() - localPC.t > 30000) localPing();
+                  if (localPC.ok && !arena) {
                     const mySig = sig, cl = cands(st, a), { rng, ...rest } = st;
                     (box.querySelector('.k-desc') || box.firstElementChild)?.insertAdjacentHTML('afterend', '<div id="kitsuPC" class="k-pc"><div class="t">Calcul du PC<span>en cours...</span></div></div>');
                     localAsk('/conseil', { dom: domFile(), st: JSON.stringify(rest), key: a.key, cands: cl.map(c => ({ kind: c.kind, tgt: c.target?.key })), W: this.W, budget: 700 }, 5000).then(r => {
@@ -2695,10 +3293,19 @@
                 if (dernier?.tour === C.turn && !dernier.compte && mesInt?.actions) { dernier.compte = 1; nConseils++; if (dernier.actions.every(a => (mesInt.actions.find(x => x.unit === a.unit)?.kind || 'guard') === a.kind)) suivis++; }
                 effacer(); return;
               }
-              const cle = C.turn + '|' + JSON.stringify(intents);
+              // L'identifiant du tour inclut aussi la phase affichée : C.turn peut
+              // rester identique quand le jeu avance de phase, auquel cas l'ancien
+              // conseil ne doit surtout pas être réutilisé.
+              const screenTurn = String(document.querySelector('#view-raids .rf-top > span')?.innerText || '').replace(/\s+/g, ' ').trim();
+              const cle = C.turn + '|' + screenTurn + '|' + JSON.stringify(intents);
               if (cle !== cleTour) { cleTour = cle;
-                const r = await localAsk('/raid', { tour: { combat: C, siege: me, intents, raid: C.config?.id || w.config?.id || w.raid || '' } }, 15000);
-                if (!r?.actions) { b.innerHTML = '<div class="k-who">Raid</div><div class="k-mute">' + (localPC.ok ? 'Conseil indisponible ce tour.' : 'Lance KitsuV2 sur ton PC pour le conseil du raid.') + '</div>'; dernier = null; return; }
+                effacer();
+                b.innerHTML = '<div class="k-who">Raid · KitsuAI calcule</div><div class="k-mute">Attends le conseil de ce tour avant de choisir tes actions…</div>';
+                let r = null;
+                try { r = await localAsk('/raid', { tour: { combat: C, siege: me, intents, raid: C.config?.id || w.config?.id || w.raid || '' } }, 15000); } catch {}
+                if (!r?.actions) {
+                  b.innerHTML = '<div class="k-who">Raid</div><div class="k-mute">' + (localPC.ok ? 'Conseil indisponible ce tour.' : 'Lance KitsuV2 sur ton PC pour le conseil du raid.') + '</div>'; dernier = null; return;
+                }
                 dernier = { ...r, tour: C.turn };
                 const U = k => C.battle.units.find(u => u.key === k), f = r.forecast || {}, act = r.actions;
                 const forts = act.filter(a => ['rupture', 'guard', 'revive'].includes(a.kind));
@@ -2743,16 +3350,76 @@
               } catch { } finally { busy = false; }
             }, 2500);
           },
+          arenaDraftAdvisor() {
+            const panel = document.createElement('details');
+            panel.id = 'kitsuArenaDraft';
+            panel.className = 'kitsu-panel';
+            panel.style.cssText = 'left:12px;right:auto;bottom:18px;pointer-events:auto;';
+            panel.innerHTML = '<summary style="cursor:pointer">Arène · Contre-picks</summary>'
+              + '<p>Choisis les cartes adverses visibles pour classer tes trios.</p>'
+              + '<div data-selects></div><button type="button">Analyser</button><div role="status"></div>';
+            document.body.appendChild(panel);
+            const output = panel.querySelector('[role="status"]');
+            const button = panel.querySelector('button');
+            const selections = [];
+            panel.addEventListener('toggle', () => {
+              if (!panel.open || selections.length) return;
+              const cards = Object.entries(window.CHAR_BY_ID || {})
+                .map(([id, card]) => ({ id: Number(id), name: card.n || String(id) }))
+                .filter(card => Number.isSafeInteger(card.id))
+                .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+              if (!cards.length) return;
+              for (let i = 0; i < 3; i++) {
+                const select = document.createElement('select');
+                select.setAttribute('aria-label', 'Carte adverse ' + (i + 1));
+                select.style.cssText = 'display:block;width:100%;margin-bottom:5px';
+                select.add(new Option('Carte adverse ' + (i + 1), ''));
+                for (const card of cards) select.add(new Option(card.name, String(card.id)));
+                selections.push(select);
+                panel.querySelector('[data-selects]').appendChild(select);
+              }
+            });
+            button.addEventListener('click', async () => {
+              const ids = selections.filter(select => select.value).map(select => Number(select.value));
+              if (!ids.length || new Set(ids).size !== ids.length) {
+                output.textContent = 'Sélectionne de une à trois cartes différentes.';
+                return;
+              }
+              button.disabled = true;
+              output.textContent = 'Analyse de ta collection…';
+              try {
+                const result = await localAsk('/arene-contre', { ids }, 12000);
+                if (!result?.ranking?.length) {
+                  output.textContent = result?.err || 'Ouvre KitsuV2 et vérifie que ta collection est synchronisée.';
+                  return;
+                }
+                const list = document.createElement('ol');
+                for (const trio of result.ranking.slice(0, 3)) {
+                  const row = document.createElement('li');
+                  row.textContent = trio.noms.join(' / ') + ' · ' + trio.score + ' pts';
+                  list.appendChild(row);
+                }
+                output.replaceChildren(list, 'Niveaux adverses estimés à 99.');
+              } finally { button.disabled = false; }
+            });
+            const update = () => {
+              const on = isArenaRoute() && !document.querySelector('.unit.active[data-unit],button.act[data-act]');
+              panel.style.display = on ? 'block' : 'none';
+            };
+            update();
+            window.__kitsuArenaDraftT = setInterval(update, 500);
+          },
           status() {
             const v = lsGet(LS.ver, null), T = this._train;
             return { version: v, poids: lsGet(LS.w, null) ? 'reentraines' : 'par defaut', entrainement: T ? { phase: T.phase, gen: T.gen, depart: T.start, meilleur: T.best, combats: T.runs } : 'aucun', calibration: calibration().total + ' combats' };
           },
           stop() {
             clearInterval(window.__kitsuAdvT); clearInterval(window.__kitsuRaidT); clearInterval(window.__kitsuTeamT); clearInterval(window.__kitsuPullT); clearInterval(window.__kitsuRwT); clearInterval(window.__kitsuPlanT); clearInterval(window.__kitsuGuideT); clearInterval(window.__kitsuDockT); clearInterval(window.__kitsuHealthT); clearInterval(window.__kitsuEnT); worker && worker.terminate && worker.terminate(); clearInterval(window.__kitsuHealthT);
+            window.removeEventListener('resize', window.__kitsuDockResize);
             ['kitsuAdv', 'kitsuRaid', 'kitsuRaidCss', 'kitsuTeam', 'kitsuPull', 'kitsuPlan', 'kitsuRoad', 'kitsuGuide', 'kitsuGuideCss', 'kitsuToast', 'kitsuBadge', 'kitsuAdvCss', 'kitsuDock', 'kitsuDockCss', 'kitsuHealth', 'kitsuGoal'].forEach(id => document.getElementById(id)?.remove());
             document.removeEventListener('visibilitychange', window.__kitsuAdvVis); document.removeEventListener('visibilitychange', window.__kitsuDockVis);
             clearMarks();
-            return 'KitsuV2 arrete';
+            return 'KitsuAI arrete';
           },
           sim: { step, cands, feat, policy, smartPol, score, evalLive, pool, runWin, runScore },
         };
@@ -2770,8 +3437,9 @@
   }
   // Pont vers le serveur local du PC (moteur/serveur.bat) : seulement /ping, /conseil, /poids, /equipes, /sauvegarde et /jeu, seulement vers 127.0.0.1.
   window.addEventListener('message', e => {
-    const q = e.data && e.data.kitsuLocalReq; if (!q || !(/^\/ping(\?v=[\w.%-]*)?$/.test(q.path) || ['/conseil', '/poids', '/equipes', '/sauvegarde', '/jeu', '/raid', '/plan'].includes(q.path))) return;
-    const reply = (ok, data) => window.postMessage({ kitsuLocalRes: q.id, ok, data }, '*');
+    if (e.source !== window || e.origin !== location.origin) return;
+    const q = e.data && e.data.kitsuLocalReq; if (!q || !(/^\/ping(\?v=[\w.%-]*)?$/.test(q.path) || ['/conseil', '/poids', '/equipes', '/sauvegarde', '/jeu', '/raid', '/plan', '/arene-contre'].includes(q.path))) return;
+    const reply = (ok, data) => window.postMessage({ kitsuLocalRes: q.id, ok, data }, location.origin);
     try {
       GM_xmlhttpRequest({ method: q.body ? 'POST' : 'GET', url: 'http://127.0.0.1:47123' + q.path, data: q.body ? JSON.stringify(q.body) : undefined, headers: { 'Content-Type': 'application/json', 'X-Kitsu-Script': '1' }, timeout: q.timeout || 3000,
         onload: r => { try { reply(true, JSON.parse(r.responseText)); } catch { reply(false); } }, onerror: () => reply(false), ontimeout: () => reply(false) });
@@ -2779,6 +3447,10 @@
   });
   const s = document.createElement('script');
   s.textContent = '(' + kitsuMain.toString() + ')();';
-  (document.head || document.documentElement).appendChild(s);
-  s.remove();
+  const inject = () => {
+    const host = document.head || document.documentElement;
+    if (!host) { setTimeout(inject, 0); return; }
+    host.appendChild(s); s.remove();
+  };
+  inject();
 })();

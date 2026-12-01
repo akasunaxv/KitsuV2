@@ -1,3 +1,4 @@
+import { analyserArene } from './lib/arene.mjs';
 // KitsuV2, panneau local et serveur du conseil en combat.
 // - http://127.0.0.1:47123/        panneau (etat, analyses, entrainement, resultats, sauvegarde, journal)
 // - POST /conseil                  conseil en combat demande par le script (anticipation sur tous les coeurs)
@@ -321,6 +322,7 @@ const ACTIONS = {
   imitation: { nom: "IA par imitation", cmd: ['distiller.mjs'], opts: o => ['--types', o.types || 'nm,boss', '--combats', String(o.combats || 160)] },
   // 5.30 : les trios du plan du calcul Campagne s'il existe (--trios plan), sinon les n meilleures equipes de la derniere analyse.
   equipes: { nom: 'Entrainement par equipe', cmd: ['entrainer.mjs'], opts: o => ['--types', 'aucun', '--par-equipe', String(o.n || 3), '--trios', 'plan', '--generations', String(o.generations || 25)] },
+  arene: { nom: 'Arène : meilleur trio', cmd: ['arene.mjs'] },
   tour: { nom: "Tour de l'infini", cmd: ['tour.mjs'], opts: o => ['--niveaux', o.niveaux === '99' ? '99' : 'actuel', ...choixCalcul(o)] },
   cauchemar3: { nom: 'Campagne : 3 etoiles', cmd: ['cauchemar3.mjs'], opts: o => ['--niveaux', o.niveaux === 'actuel' ? 'actuel' : '99', '--difficultes', o.difficultes === 'cauchemar' ? 'cauchemar' : 'toutes', '--budget-specialistes', String(o.specialistes == null ? 60 : Math.max(0, Math.min(1440, Math.round(+o.specialistes) || 0))), ...choixCalcul(o)] },
   diagnostic3: { nom: 'Campagne : pourquoi la 3e etoile saute', cmd: ['diagnostic3.mjs'] },
@@ -429,7 +431,7 @@ http.createServer(async (req, res) => {
     if (u.pathname === '/ping') { if (u.searchParams.get('v')) scriptVu = { v: u.searchParams.get('v'), t: Date.now() }; } if (u.pathname === '/ping') return send(res, 200, { ok: true, version: VER, dom: MAN.dom, fils: NPOOL, poidsT: readJ(D('data', 'poids.json'))?.t || 0 }, 'application/json', CORS);
     if (u.pathname === '/poids') { const p = readJ(D('data', 'poids.json')); return send(res, p ? 200 : 404, p || {}, 'application/json', CORS); }
     const duScript = req.headers['x-kitsu-script'] === '1';
-    if (['/sauvegarde', '/equipes', '/jeu', '/raid'].includes(u.pathname) && req.method === 'POST' && !duScript) return send(res, 403, { err: 'reserve au script KitsuV2' }, 'application/json', CORS);
+    if (['/sauvegarde', '/equipes', '/jeu', '/raid', '/arene-contre'].includes(u.pathname) && req.method === 'POST' && !duScript) return send(res, 403, { err: 'reserve au script KitsuV2' }, 'application/json', CORS);
     if (u.pathname === '/sauvegarde' && req.method === 'POST') {
       const j = JSON.parse(await body(req)); if (!j.owned || !j.lv) return send(res, 400, { err: 'export invalide' }, 'application/json', CORS);
       const old = readJ(D('data', 'sauvegarde.json')); mkdirSync(D('data'), { recursive: true });
@@ -437,6 +439,16 @@ http.createServer(async (req, res) => {
       return send(res, 200, { ok: true }, 'application/json', CORS);
     }
     if (u.pathname === '/jeu' && req.method === 'POST') { jeu = { ...JSON.parse(await body(req)), t: Date.now() }; verifierAlertes(); return send(res, 200, { ok: true }, 'application/json', CORS); }
+    if (u.pathname === '/arene-contre' && req.method === 'POST') {
+      const q = JSON.parse(await body(req));
+      const ids = q?.ids;
+      if (!Array.isArray(ids) || !ids.length || ids.length > 3 || !ids.every(Number.isSafeInteger)) {
+        return send(res, 400, { err: 'Choisis de une à trois cartes adverses.' }, 'application/json', CORS);
+      }
+      const save = readJ(D('data', 'sauvegarde.json')) || {};
+      try { return send(res, 200, analyserArene(ENG, save, ids), 'application/json', CORS); }
+      catch (error) { return send(res, 422, { err: error.message }, 'application/json', CORS); }
+    }
     if (u.pathname === '/equipes' && req.method === 'POST') {
       // Classement des trios pour un combat, demande par le guide : 24 tirages par trio sur tous les coeurs.
       const q = JSON.parse(await body(req));
@@ -484,6 +496,7 @@ http.createServer(async (req, res) => {
       // 5.69 : cartes a garder a la prochaine Transcendance (calcul Campagne et Tour du palier suivant, sans simulation).
       if (u.pathname === '/api/garder') return send(res, 200, garderCalcule());
       // 5.71 : equipe ideale (toutes les cartes du jeu) : resultats par mode et par palier, et l'etape en cours d'un calcul arrete.
+      if (u.pathname === '/api/arene') return send(res, 200, readJc(D('resultats', 'arene.json')) || {});
       if (u.pathname === '/api/ideale') { const r = {}; for (const m of ['tour', 'cauchemar']) for (let n = 0; n <= 9; n++) { const x = readJc(D('resultats', `ideale-${m}-p${n}.json`)), e = readJc(D('resultats', `ideale-${m}-p${n}.etat.json`)); if (x || e) (r[m] ??= {})[n] = { resultat: x || null, etape: e?.etape ?? null }; }
         // 5.71.1 : departage de l'equipe ideale avec le conseil exact, si l'extension locale le propose (action tourExactIdeale).
         r.exactDispo = !!ACTIONS.tourExactIdeale; const reel = (S => Number.isInteger(S?.rb?.n) && S.rb.n > 0 ? S.rb.n : 0)(readJc(D('data', 'sauvegarde.json')));

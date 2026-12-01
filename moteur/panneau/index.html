@@ -674,6 +674,13 @@
     <h1>Arène</h1>
     <p class="lead">Le script public conseille tes actions pendant les combats d’Arène. Il reste en lecture seule : tu gardes la main sur chaque clic.</p>
     <div class="card"><h3>Conseil en direct</h3><div class="muted">Ouvre un combat d’Arène sur kitsu.games : le coup conseillé et les options classées s’affichent dans le panneau du jeu. Les pourcentages sont indicatifs : la simulation ne prédit pas les décisions humaines de l’adversaire.</div></div>
+    <div class="sp"></div>
+    <div class="card">
+      <h3>Ma meilleure équipe</h3>
+      <p class="muted">Classe les trios de ta collection aux niveaux actuels, face à des cartes de référence.</p>
+      <button data-act="arene">Analyser ma collection</button>
+      <div id="areneResultat" class="muted" style="margin-top:12px">Aucune analyse lancée.</div>
+    </div>
   </section>
 
   <!-- ===================== EVENEMENTS ET GUILDE ===================== -->
@@ -1137,9 +1144,29 @@ const majRepos = () => document.body.classList.toggle('repos', !!(E?.job && !E.j
 async function refreshDoux() { if (document.hidden) return; const run = E?.job && !E.job.fin, dt = Date.now() - refreshT; if (!document.hasFocus() ? dt < 6000 : !run && dt < 5000) return; await refresh(); }
 window.addEventListener('focus', () => { majRepos(); refresh(); }); window.addEventListener('blur', majRepos);
 document.addEventListener('visibilitychange', () => { majRepos(); if (!document.hidden) refresh(); });
+let areneDernierCalcul;
+async function afficherAnalyseArene(job) {
+  const bloc = $('areneResultat');
+  if (!bloc) return;
+  if (job?.action === 'arene') {
+    if (!job.fin) { bloc.textContent = job.lignes?.at(-1) || 'Analyse en cours…'; return; }
+    if (job.code !== 0) { bloc.textContent = job.lignes?.find(line => line.includes('Error:')) || 'L’analyse a échoué.'; return; }
+  }
+  const id = job?.action === 'arene' ? job.id : 0;
+  if (areneDernierCalcul === id) return;
+  try {
+    const resultat = await api('/api/arene');
+    areneDernierCalcul = id;
+    if (!resultat.ranking?.length) { bloc.textContent = 'Aucune analyse lancée.'; return; }
+    bloc.innerHTML = '<ol>' + resultat.ranking.map(trio =>
+      '<li><b>' + trio.noms.map(esc).join(' / ') + '</b> · ' + fmt(trio.score) + ' pts</li>'
+    ).join('') + '</ol>' + resultat.cartes + ' cartes · ' + resultat.trios + ' trios évalués. Le score compare les équipes.';
+  } catch { bloc.textContent = 'Résultats indisponibles.'; }
+}
 async function refresh() {
   refreshT = Date.now();
   try { E = await api('/api/etat'); } catch (e) { hp('chipSrv').innerHTML = '<span class="dot bad"></span>Serveur injoignable'; return; }
+  afficherAnalyseArene(E.job);
   const run = E.job && !E.job.fin, maj = E.moteurDisque && E.moteurDisque !== E.moteur; majRepos();
   if ($('idlBox')) { const ia = ['ideale', 'tourExactIdeale'].includes(E.job?.action); if (ia && E.job.fin && IDL.fin !== E.job.id) { IDL.fin = E.job.id; idlCharger(true); } else if (ia) idlRender(); } // 5.71
   hp('chipSrv').innerHTML = `<span class="dot ${maj ? 'warn' : ''}"></span>${E.fils} fils`; $('chipSrv').title = 'Serveur local actif sur 127.0.0.1:' + E.port;
