@@ -578,7 +578,7 @@
     <a href="#tour" data-p="tour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21V9h10v12M5 9h14M7 9V5h2v2h2V5h2v2h2V5h2v4M10 21v-5h4v5"/></svg><span>Tour de l'infini</span><span class="b" id="nbTour"></span></a>
     <a href="#palier" data-p="palier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4v-5h4v-5h4V5h4"/></svg><span>Guide du palier</span></a>
     <a href="#raid" data-p="raid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 9l6 6M15 9l-6 6"/></svg><span>Raids</span><span class="b" id="nbRaid"></span></a>
-    <a href="#arene0" data-p="arene0" id="navArene0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 17.5L21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4M5 21l-2-2"/></svg><span>Arène</span><span class="b p">privé</span></a>
+    <a href="#arene0" data-p="arene0" id="navArene0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 17.5L21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4M5 21l-2-2"/></svg><span>Arène</span><span class="b">public</span></a>
     <a href="#event" data-p="event"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg><span>Événements et guilde</span></a>
     <div class="grp">Analyses</div>
     <a href="#calculs" data-p="calculs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>Calculs</span></a>
@@ -672,8 +672,8 @@
   <section class="page" id="p-arene0">
     <div class="eyebrow">Modes de jeu</div>
     <h1>Arène</h1>
-    <p class="lead">L'arène est un mode joueur contre joueur : la version publique de KitsuV2 n'y donne aucun conseil.</p>
-    <div class="card"><div class="muted">Rien à afficher ici.</div></div>
+    <p class="lead">Le script public conseille tes actions pendant les combats d’Arène. Il reste en lecture seule : tu gardes la main sur chaque clic.</p>
+    <div class="card"><h3>Conseil en direct</h3><div class="muted">Ouvre un combat d’Arène sur kitsu.games : le coup conseillé et les options classées s’affichent dans le panneau du jeu. Les pourcentages sont indicatifs : la simulation ne prédit pas les décisions humaines de l’adversaire.</div></div>
   </section>
 
   <!-- ===================== EVENEMENTS ET GUILDE ===================== -->
@@ -2360,7 +2360,7 @@ function dashRender() {
   else L.push(carteMode('tour', 'soon', 'ton record en jeu', null, "Tour de l'infini", '…', 'Lance le calcul de la Tour'));
   L.push(carteMode('raid', R.joues || R.prevu != null ? '' : 'soon', 'gagnés en jeu' + (R.der ? ', ' + jourMois(R.der) : ''), R.ids, 'Raids', R.joues ? `${R.gagnes}<small>/ ${R.joues}</small>` : '-', R.prevu != null ? prevu(false, fmt(R.prevu) + ' %', R.ids, ' à 3') : 'Lance le calcul du meilleur trio de raid'));
   if (A) L.push(carteMode('arene', '', 'victoires en jeu', A.ids, 'Arène', '?', prevu(A.prive, fmt(A.prevu) + ' %', A.ids)));
-  else L.push(carteMode(ext ? 'arene' : 'arene0', 'soon', ext ? 'privé' : 'PvP', null, 'Arène', ext ? '…' : 'Sans conseil', ext ? 'lecture des résultats' : 'mode joueur contre joueur'));
+  else L.push(carteMode(ext ? 'arene' : 'arene0', ext ? 'soon' : '', ext ? 'privé' : 'conseil public', null, 'Arène', ext ? '…' : 'Actif', ext ? 'lecture des résultats' : 'ouvre un combat pour voir le conseil'));
   setH('dbModes', L.join(''));
   // a faire, dans l'ordre : rien ne se lance tout seul
   const T2 = [], s = E.sauvegarde, li = (b, x, btn, act) => `<li><div><b>${b}</b>${x ? `<div class="x">${x}</div>` : ''}</div>${btn ? `<button class="ghost" onclick="${act}">${btn}</button>` : ''}</li>`;
