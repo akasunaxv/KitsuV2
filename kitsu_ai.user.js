@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         KitsuV2 - conseiller de combat, d'equipe et de tirage
 // @namespace    https://github.com/akasunaxv/KitsuV2
-// @version      5.71.3
-// @description  Conseiller en direct pour kitsu.games (lecture seule, ne clique rien, desactive en arene)
+// @version      5.71.4
+// @description  Conseiller en direct pour kitsu.games (lecture seule, aucun clic automatique, conseils aussi en arène)
 // @match        https://kitsu.games/*
 // @match        https://*.kitsu.games/*
 // @run-at       document-idle
@@ -24,7 +24,7 @@
       // KitsuAI v5.17.0 : conseiller de combat, d'equipe et de tirage pour kitsu.games
       // Lecture seule : ne clique rien, n'envoie rien au serveur. Tout est simule localement
       // avec le moteur du jeu (BattleCore) et ses donnees (setupBattle, mondes, bannieres).
-      // Desactive en arene (PvP).
+      // Arène PvP : conseil en lecture seule ; les résultats ne contaminent pas la calibration PvE.
       //
       // Console (F12) :
       //   await KitsuAI.start()      conseillers en direct (lance automatiquement par Tampermonkey)
@@ -45,7 +45,7 @@
       //   Alt+K                      replie / deplie le dock (deplacable a la souris par sa barre)
 
       (() => {
-        if (window.KitsuAI && window.KitsuAI.__v === '5.71.2') return;
+        if (window.KitsuAI && window.KitsuAI.__v === '5.71.4') return;
         try { window.KitsuAI?.stop?.(); } catch {}
         const B = window.BattleCore;
         const COST = { basic: 10, skill: 25, ult: 20, rest: -45 };
@@ -118,8 +118,8 @@
           for (const k of Object.keys(APP)) { let v; try { v = APP[k]; } catch { continue; } if (v && typeof v === 'object' && test(v)) { if (cle) exCle[cle] = k; return v; } }
           return null;
         };
-        const isPvp = v => !!(v.pvp || v.foe || /arena|arene|pvp/i.test(location.hash));
-        const estCombat = v => 'st' in v && 'actions' in v && 'active' in v && 'over' in v && !isPvp(v), estPrep = v => 'f' in v && 'team' in v && 'filter' in v && v.f;
+        const isPvp = v => !!(v.pvp || v.foe || /arena|arene|pvp/i.test(location.href));
+        const estCombat = v => 'st' in v && 'actions' in v && 'active' in v && 'over' in v, estPrep = v => 'f' in v && 'team' in v && 'filter' in v && v.f;
         const liveBattle = () => findExport(estCombat, 'combat');
         const prepScreen = () => findExport(estPrep, 'prep');
 
@@ -750,7 +750,7 @@
         };
         const evScrolls = S => { const sc = S.ev?.sc || {}; return { n: (sc.s || 0) + (sc.m || 0) + (sc.l || 0), xp: (sc.s || 0) * 500 + (sc.m || 0) * 2500 + (sc.l || 0) * 10000, sc }; };
         const KitsuAI = {
-          __v: '5.71.2',
+          __v: '5.71.4',
           W: (() => { const d = { norm: W_NORM, boss: W_BOSS, nm: W_NM, tower: W_TOWER }, w = lsGet(LS.w, null); if (!w) return d; for (const k of Object.keys(d)) if (w[k]?.length === NF) d[k] = w[k]; return d; })(),
           _train: null,
 
@@ -2145,7 +2145,7 @@
                 // Hors combat : on ne cherche un combat que toutes les 600 ms (4 ticks) et on ne nettoie qu'une fois, a la fin du combat (5.18).
                 if (wasOver && !force && (++tick & 3)) return;
                 const T = liveBattle();
-                if (!T || T.over) { if (!wasOver) { if (T && T.over) logEnd(T); box.style.display = 'none'; last = ''; cur = null; window.__kitsuCoup = null; window.__kitsuAvis = null; clearMarks(badge); } attente = 0; if (document.documentElement.dataset.kitsuPublic != null) delete document.documentElement.dataset.kitsuPublic; wasOver = true; return; }
+                if (!T || T.over) { if (!wasOver) { if (T && T.over && !isPvp(T)) logEnd(T); box.style.display = 'none'; last = ''; cur = null; window.__kitsuCoup = null; window.__kitsuAvis = null; clearMarks(badge); } attente = 0; if (document.documentElement.dataset.kitsuPublic != null) delete document.documentElement.dataset.kitsuPublic; wasOver = true; return; }
                 // 5.53 : debut d'un combat que le script prive sait calculer (Tour, ou combat a graine connue) : on n'affiche rien le
                 // temps que le prive le prenne (data-kar-avis) ou dise qu'il ne peut pas (data-kar-libre). S'il ne dit rien en 2,5 s, le public s'affiche.
                 const h = document.documentElement;
@@ -2172,7 +2172,7 @@
                 cur = null; // le classement arrive du worker en quelques dizaines de ms : pas d'ancien contour sur le nouveau personnage
                 evalLiveA(st, a.key, this.W).then(res => { try {
                   if (last !== sig) return;
-                  logDecision(T, res);
+                  if (!isPvp(T)) logDecision(T, res);
                   const b0 = res[0].c, m0 = mv(a, b0.kind);
                   cur = { me: a.key, kind: b0.kind, tgt: b0.target?.key, all: b0.kind !== 'rest' && b0.kind !== 'basic' && !b0.target && B.kitRole(a, b0.kind).aoe > 0, label: m0.name };
                   // 5.32 : avis du public et du calcul du PC pour le script prive (un seul cadre quand il a le coup exact). Lecture seule.
@@ -2180,7 +2180,7 @@
                   const nm = c => mv(a, c.kind).name + (c.target ? ' sur ' + c.target.name : '');
                   const decisive = res.length > 1 && res[0].win - res[1].win >= 0.15;
                   const charging = B.foes(st, a).filter(e => e.charging).map(e => e.name);
-                  const pct = r => Math.round(calibrate(r.win) * 100);
+                  const pct = r => Math.round((isPvp(T) ? r.win : calibrate(r.win)) * 100);
                   box.innerHTML = `<div class="k-who"><b>${a.name}</b> joue</div><div class="k-move">${m0.name}${b0.target ? ` <i>→ ${b0.target.name}</i>` : ''}</div>`
                     + `<div class="k-chips">${decisive ? '<span class="k-chip hot">Coup décisif</span>' : ''}<span class="k-chip acc">${TAG[b0.kind]} · ${COSTS[b0.kind] ? COSTS[b0.kind] + ' END' : 'gratuit'}</span>${charging.length ? `<span class="k-chip warn">${charging.join(', ')} charge !</span>` : ''}</div>`
                     + `<div class="k-why">${why(st, a, b0, res)}</div><div class="k-desc">${m0.desc}</div>`
