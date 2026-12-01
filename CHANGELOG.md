@@ -1,8 +1,12 @@
-# Changelog KitsuAI
+# Changelog KitsuV2
 
 Les versions les plus récentes en premier. Les versions 1.x à 3.x sont résumées (détail non conservé).
 
 ---
+
+## 5.71.3
+
+- Première version indépendante KitsuV2 : nom de l’application et de l’installateur mis à jour, liens d’installation et de mise à jour raccordés au dépôt akasunaxv/KitsuV2. Le code source original reste crédité à Drien95.
 
 ## 5.71.2
 
