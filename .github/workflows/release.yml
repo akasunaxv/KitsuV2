@@ -1,7 +1,7 @@
 name: release
 # A chaque merge sur main : si la version du script (// @version) n'a pas encore de tag,
 #   1. tag vX.Y.Z + Release GitHub (section du CHANGELOG + kitsu_ai.user.js) ;
-#   2. construction de l'installateur Windows (KitsuAI-Setup-X.Y.Z.exe) sur un PC Windows de GitHub,
+#   2. construction de l'installateur Windows (KitsuV2-Setup-X.Y.Z.exe) sur un PC Windows de GitHub,
 #      ajoute a la meme Release avec latest.yml (utilise par la mise a jour automatique de l'application).
 on:
   push:
@@ -30,11 +30,11 @@ jobs:
           if git rev-parse "v$V" >/dev/null 2>&1; then echo "v$V existe deja, rien a faire"; echo "nouvelle=non" >> "$GITHUB_OUTPUT"; exit 0; fi
           awk -v v="## $V" '$0==v{f=1;next} /^## /{if(f)exit} f' CHANGELOG.md | sed '/^---$/d' > notes.md
           [ -s notes.md ] || echo "Version $V" > notes.md
-          printf '\n---\n**Installer :** telecharge `KitsuAI-Setup-%s.exe` ci-dessous (Windows 10/11). Les versions suivantes s installent toutes seules.\n**Script du jeu :** `kitsu_ai.user.js` (Tampermonkey).\n' "$V" >> notes.md
+          printf '\n---\n**Installer :** telecharge `KitsuV2-Setup-%s.exe` ci-dessous (Windows 10/11). Les versions suivantes s installent toutes seules.\n**Script du jeu :** `kitsu_ai.user.js` (Tampermonkey).\n' "$V" >> notes.md
           # Un brouillon reste d'un essai precedent (installateur en echec) : on le remplace.
           gh release view "v$V" --json isDraft -q .isDraft 2>/dev/null | grep -q true && gh release delete "v$V" --yes || true
           # Brouillon : la Release n'est publiee qu'une fois l'installateur et latest.yml ajoutes (sinon la mise a jour automatique cherche un latest.yml absent).
-          gh release create "v$V" kitsu_ai.user.js --draft --target "$GITHUB_SHA" --title "KitsuAI v$V" --notes-file notes.md
+          gh release create "v$V" kitsu_ai.user.js --draft --target "$GITHUB_SHA" --title "KitsuV2 v$V" --notes-file notes.md
           echo "nouvelle=oui" >> "$GITHUB_OUTPUT"
   windows:
     needs: tag
