@@ -375,12 +375,13 @@ function lancerEtape(action, o = {}, apres = null, chaine = null) {
 }
 // ---------- conseil en combat ----------
 async function conseil(q) { return avecPool(pool => conseil0(pool, q)); }
-async function conseil0(pool, { st, key, cands, W, budget }) {
+async function conseil0(pool, { st, key, cands, W, budget, objectif }) {
   budget = budget || reglages().conseilMs;
   const t0 = Date.now(), stats = cands.map((c, i) => ({ ...c, i, n: 0, s2: 0, s3: 0, win: 0, hp: 0 }));
   // Tour de l'infini : les etoiles ne comptent pas, seuls la victoire et les PV gardes pour les etages suivants (12 % de soin seulement).
   const tour = typeof st === 'string' && st.includes('"__tower":1');
-  const val = tour ? r => (r.win + 0.5 * r.hp) / Math.max(1, r.n) : r => (r.s2 + 0.5 * r.s3 + 0.2 * r.win) / Math.max(1, r.n);
+  const troisEtoiles = objectif === 'troisEtoiles';
+  const val = troisEtoiles ? r => r.s3 / Math.max(1, r.n) : tour ? r => (r.win + 0.5 * r.hp) / Math.max(1, r.n) : r => (r.s2 + 0.5 * r.s3 + 0.2 * r.win) / Math.max(1, r.n);
   let alive = stats.slice(), seed = (Math.random() * 1e9) >>> 0, round = 0;
   const parts = job && !job.fin ? 1 : Math.max(1, Math.min(pool.n, 8));
   while (alive.length) {
@@ -463,8 +464,16 @@ http.createServer(async (req, res) => {
         return send(res, 200, { trios: row ? [...new Set([row[2], row[4]])].filter(i => i >= 0).map(i => e.trios[i]).filter(t => Array.isArray(t) && okT(t)) : [], niveaux: c3?.niveaux ?? null, exact, plafond: L?.actif ? L.plafond : null }, 'application/json', CORS);
       }
       if (q.dom && q.dom !== MAN.dom) return send(res, 409, { err: 'version' }, 'application/json', CORS);
-      const t0 = Date.now(), seeds = Array.from({ length: q.seeds || 24 }, (_, i) => i + 1);
-      const r = await avecPool(pool => pool.runAll(q.equipes.map(team => ({ team, fights: [q.fid], seeds })), q.W, {}, 4));
+      const strict = q.strict === 'filtrer' || q.strict === 'confirmer';
+      if (strict && (!/@(?:n|hn|xn)$/.test(String(q.fid)) || !Array.isArray(q.equipes)
+        || q.equipes.length > 32 || q.equipes.some(team => !Array.isArray(team) || team.length !== 3))) {
+        return send(res, 400, { err: 'lot Cauchemar invalide' }, 'application/json', CORS);
+      }
+      const t0 = Date.now();
+      const seeds = strict
+        ? Array.from({ length: 128 }, (_, i) => 1009 + i * 7919).slice(...(q.strict === 'filtrer' ? [0, 4] : [4]))
+        : Array.from({ length: q.seeds || 24 }, (_, i) => i + 1);
+      const r = await avecPool(pool => pool.runAll(q.equipes.map(team => ({ team, fights: [q.fid], seeds, strict })), q.W, {}, 4));
       return send(res, 200, { ms: Date.now() - t0, res: r }, 'application/json', CORS);
     }
     // Carte qui recoit les parchemins d'XP, pour le script (le moteur du jeu n'est pas charge pour ca : noms lus dans la page).

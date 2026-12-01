@@ -42,6 +42,16 @@ parentPort.on('message', ({ id, W, jobs, opt }) => {
         return { n, win, etape, part, causes, ...(j.detail ? { cartes } : {}) };
       }
       if (j.type === 'gw') return { dmg: j.seeds.map(sd => S.gw(j.team, sd, pol, j.boss)) };
+      if (j.strict) {
+        let n = 0, s3 = 0;
+        for (const seed of j.seeds) {
+          n++;
+          const result = S.fight(j.fights[0], j.team, seed, pol, { stop3: true });
+          if (result.stars !== 3) break;
+          s3++;
+        }
+        return { n, s3 };
+      }
       let n = 0, win = 0, s2 = 0, s3 = 0;
       for (const sd of j.seeds) for (const fid of j.fights) { const r = S.fight(fid, j.team, sd, pol, opt); n++; win += r.win; s2 += r.stars >= 2; s3 += r.stars === 3; }
       return { n, win, s2, s3 };

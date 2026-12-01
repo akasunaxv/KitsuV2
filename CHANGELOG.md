@@ -4,6 +4,12 @@ Les versions les plus récentes en premier. Les versions 1.x à 3.x sont résum�
 
 ---
 
+## 5.74.11
+
+- En Cauchemar, « À jouer » et la liste affichent uniquement les trios qui gagnent à 3 étoiles sur 128 simulations, en 8 tours maximum et sans K.O. final.
+- La recherche commence par les cartes prioritaires, puis élargit à la collection et respecte la limite de puissance. Le guide attend un trio validé.
+- Le conseiller en combat Cauchemar privilégie les coups qui préservent les 3 étoiles.
+
 ## 5.74.10
 
 - Intègre le coach Arène au script livré avec l’application. La lecture prend en charge les états de match imbriqués et indique où la détection échoue.

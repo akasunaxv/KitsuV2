@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KitsuV2 - conseiller de combat, d'equipe et de tirage
 // @namespace    https://github.com/akasunaxv/KitsuV2
-// @version      5.74.10
+// @version      5.74.11
 // @description  Coach manuel connecté au serveur local KitsuV2, avec conseils en Arène et en Raids
 // @match        https://kitsu.games/*
 // @match        https://*.kitsu.games/*
@@ -119,7 +119,7 @@
       //   Alt+K                      replie / deplie le dock (deplacable a la souris par sa barre)
 
       (() => {
-        if (window.KitsuAI && window.KitsuAI.__v === '5.74.10') return;
+        if (window.KitsuAI && window.KitsuAI.__v === '5.74.11') return;
         try { window.KitsuAI?.stop?.(); } catch {}
         const B = window.BattleCore;
         const COST = { basic: 10, skill: 25, ult: 20, rest: -45 };
@@ -758,7 +758,13 @@
             let w = 0, s3 = 0, sc = 0;
             for (const sd of j.seeds) {
               const f = G.findFight(j.fid); const st = playOut(G.setupBattle(f, j.team, sd).st, pol);
-              sc += score(st); if (B.outcome(st) === 'win') { w++; if (B.allies(st).every(u => u.alive) && st.cycle <= 8) s3++; }
+              const win = B.outcome(st) === 'win';
+              const three = win && st.cycle <= 8 && B.allies(st).every(u => u.alive);
+              if (j.strict && !three) break;
+              if (!j.strict) sc += score(st);
+              w += Number(win);
+              s3 += Number(three);
+              if (performance.now() - tP > 15) { await pause(); tP = performance.now(); }
             }
             out.push({ w, s3, s: sc, n: j.seeds.length });
           }
@@ -787,7 +793,21 @@
           const w = await getWorker();
           if (w) { const id = ++wSeq; wBusy++; wUse = Date.now(); let r; try { r = await new Promise(res => { wWait[id] = res; w.postMessage({ id, W, jobs }); }); } finally { wBusy--; wUse = Date.now(); } if (r.ok) return r.out; health.err('worker : ' + r.err); }
           const pol = smartPol(W), out = [];
-          for (const j of jobs) { let w2 = 0, s3 = 0, sc = 0; for (const sd of j.seeds) { const st = playOut(G.setupBattle(G.findFight(j.fid), j.team, sd).st, pol); sc += score(st); if (B.outcome(st) === 'win') { w2++; if (B.allies(st).every(u => u.alive) && st.cycle <= 8) s3++; } } out.push({ w: w2, s3, s: sc, n: j.seeds.length }); await idle(); }
+          for (const j of jobs) {
+            let w2 = 0, s3 = 0, sc = 0;
+            for (const sd of j.seeds) {
+              const st = playOut(G.setupBattle(G.findFight(j.fid), j.team, sd).st, pol);
+              const win = B.outcome(st) === 'win';
+              const three = win && st.cycle <= 8 && B.allies(st).every(u => u.alive);
+              if (j.strict && !three) break;
+              if (!j.strict) sc += score(st);
+              w2 += Number(win);
+              s3 += Number(three);
+              if (j.strict) await idle();
+            }
+            out.push({ w: w2, s3, s: sc, n: j.seeds.length });
+            await idle();
+          }
           return out;
         };
         // 5.35 : victoires et score totaux de chaque trio sur une liste de combats, dans le worker. Memes equipes (teamOf),
@@ -1028,9 +1048,10 @@
         };
         const pool = (n = 10, S = save()) => Object.keys(S.owned || {}).map(Number).map(id => {
           const c = window.CHAR_BY_ID[id], lv = S.lv?.[id]?.l || 1, st = S.stars?.[id] || 0;
+          if (!c) return null;
           let s; try { s = G.statsAt(c, lv, st); } catch { s = { atk: c.atk, def: c.def }; }
           return { id, v: (s.atk + s.def) * (c.hpK || 1.1) * ({ M: 1.25, L: 1.15, E: 1.1 }[c.r] || 1) };
-        }).sort((a, b) => b.v - a.v).reduce((o, x, i, all) => {
+        }).filter(Boolean).sort((a, b) => b.v - a.v).reduce((o, x, i, all) => {
           // 5.62 : avec la limite de puissance, une LR ne va plus avec deux LR : la moitie des places au moins pour des UR / SSR
           // (les plus fortes), le reste aux plus fortes cartes. Meme choix dans moteur/cauchemar3.mjs (trios essayes par le script).
           if (i === 0) { const lim = Number.isFinite(powCap(S)), nonLR = lim ? all.filter(y => window.CHAR_BY_ID[y.id]?.r !== 'M').slice(0, n >> 1).map(y => y.id) : []; o.push(...nonLR); for (const y of all) { if (o.length >= n) break; if (!o.includes(y.id)) o.push(y.id); } o.sort((p, q) => all.findIndex(y => y.id === p) - all.findIndex(y => y.id === q)); } return o; }, []);
@@ -1089,6 +1110,33 @@
         // 5.59 : focus Campagne par difficulte (case de l'onglet Plan, cle kitsu_ai_focusDiff, decochee par defaut) : Normal, Difficile,
         // Extreme, puis Cauchemar Normal, Difficile, Extreme. Le guide ne garde que la 1re difficulte qui a encore un combat sur a jouer
         // (worthNow) ; une difficulte ou il ne reste que des murs est passee, ses murs reviennent des qu'ils deviennent surs. Aucun calcul en plus.
+        const isNightmareFight = fid => /@(?:n|hn|xn)$/.test(String(fid || ''));
+        const STRICT_SEEDS = Array.from({ length: 128 }, (_, i) => 1009 + i * 7919);
+
+        function* nightmareTrios(owned, priority, current, extra, valid) {
+          const key = ids => ids.slice().sort((a, b) => a - b).join('-');
+          const set = new Set(owned), testedEarly = new Set();
+          function* early(ids) {
+            if (ids.length !== 3 || new Set(ids).size !== 3 || !ids.every(id => set.has(id)) || !valid(ids)) return;
+            const signature = key(ids);
+            if (!testedEarly.has(signature)) { testedEarly.add(signature); yield ids; }
+          }
+          yield* early(current);
+          for (const team of extra) yield* early(team);
+          for (let a = 0; a < priority.length; a++) for (let b = a + 1; b < priority.length; b++) {
+            for (let c = b + 1; c < priority.length; c++) yield* early([priority[a], priority[b], priority[c]]);
+          }
+          // Chaque carte peut compléter une des paires prioritaires avant la recherche exhaustive.
+          for (const id of owned) for (let a = 0; a < Math.min(3, priority.length); a++) {
+            for (let b = a + 1; b < Math.min(5, priority.length); b++) yield* early([priority[a], priority[b], id]);
+          }
+          for (let a = 0; a < owned.length; a++) for (let b = a + 1; b < owned.length; b++) {
+            for (let c = b + 1; c < owned.length; c++) {
+              const ids = [owned[a], owned[b], owned[c]];
+              if (valid(ids) && !testedEarly.has(key(ids))) yield ids;
+            }
+          }
+        }
         const DIFF_SUF = ['', '@h', '@x', '@n', '@hn', '@xn'], DIFF_NOM = ['Normal', 'Difficile', 'Extrême', 'Cauchemar N', 'Cauchemar D', 'Cauchemar E'];
         const diffIdx = id => { const m = /@(h|x)?(n)?$/.exec(String(id)); return m ? (m[1] === 'h' ? 1 : m[1] === 'x' ? 2 : 0) + (m[2] ? 3 : 0) : 0; };
         const focusOn = () => lsGet('kitsu_ai_focusDiff', false) === true;
@@ -1252,7 +1300,7 @@
         };
         const evScrolls = S => { const sc = S.ev?.sc || {}; return { n: (sc.s || 0) + (sc.m || 0) + (sc.l || 0), xp: (sc.s || 0) * 500 + (sc.m || 0) * 2500 + (sc.l || 0) * 10000, sc }; };
         const KitsuAI = {
-          __v: '5.74.10',
+          __v: '5.74.11',
           W: (() => { const d = { norm: W_NORM, boss: W_BOSS, nm: W_NM, tower: W_TOWER }, w = lsGet(LS.w, null); if (!w) return d; for (const k of Object.keys(d)) if (w[k]?.length === NF) d[k] = w[k]; return d; })(),
           _train: null,
 
@@ -1274,7 +1322,7 @@
             setTimeout(() => this.selfCheck().catch(() => {}), 15000);
             const lvSnap = () => { const S0 = save(), h = lsGet('kitsu_ai_lvhist', []); if (!h.length || Date.now() - h[h.length - 1].t > 6 * 3600000) { h.push({ t: Date.now(), lv: Object.fromEntries(Object.keys(S0.owned || {}).filter(id => ['E', 'L', 'M'].includes(window.CHAR_BY_ID?.[id]?.r)).map(id => [id, S0.lv?.[id]?.l || 1])) }); lsSet('kitsu_ai_lvhist', h.filter(x => Date.now() - x.t < 3 * 86400000).slice(-12)); } };
             lvSnap(); clearInterval(window.__kitsuLvT); window.__kitsuLvT = setInterval(lvSnap, 3600000);
-            return 'KitsuAI v5.74.10 actif';
+            return 'KitsuAI v5.74.11 actif';
           },
 
           // ---------- Bloc 2 : recompenses et plan de progression ----------
@@ -2018,7 +2066,10 @@
                   // Equipe deja selectionnee : si elle fait 3 etoiles a 90 % ou plus sur ce combat, on ne change rien.
                   const isEv = String(W.f.id).startsWith('ev-'), evRow = isEv ? (lsGet('kitsu_ai_events', null)?.combats || []).find(r => r.id === W.f.id) : null;
                   const sig = W.f.id + '|' + team.join(',');
-                  if (team.length === 3 && guideCheck.sig !== sig) {
+                  const strict = isNightmareFight(W.f.id);
+                  const validated = window.__kitsuPick?.fid === W.f.id && window.__kitsuPick?.samples === STRICT_SEEDS.length;
+                  if (strict && !validated) return mark(null, 'Cauchemar : consulte le résultat dans l’onglet Équipe.', 'strict-attente');
+                  if (!strict && team.length === 3 && guideCheck.sig !== sig) {
                     guideCheck = { sig, ok: null };
                     simBatch([{ fid: W.f.id, team: teamOf(team, save()), seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }], KitsuAI.W).then(([o]) => { if (guideCheck.sig === sig) guideCheck.ok = (isEv ? o.w : o.s3) / o.n; }).catch(() => {}); // 5.34 : dans le worker
                   }
@@ -2036,7 +2087,7 @@
                   if (backB && !isEv && (S.pve?.stars?.[W.f.id] || 0) > 0 && (S.pve?.stars?.[W.f.id] || 0) < 3 && missN > 0) return mark(backB, `stop : tu as deja rate les 3 etoiles ici ${missN} fois aujourd'hui (il ne reste qu'1 gemme a gagner). Reviens a la carte${next ? `, joue plutot « ${next.nom} »` : ''}`, 'back-miss' + W.f.id);
                   if (backB && !isEv && pp && pp.s3 < 0.9 && !(P?.combats || []).some(r => r.id === W.f.id && worthNow(r, S))) return mark(backB, (S.pve?.stars?.[W.f.id] || 0) > 0 ? `3e etoile pas assez sure ici (${Math.round(pp.s3 * 100)} % au mieux, pour 1 gemme) : reviens plus tard, ${next ? `joue plutot « ${next.nom} »` : 'reviens a la carte'}` : `combat trop dur pour l'instant (3 etoiles ${Math.round(pp.s3 * 100)} % au mieux) : reviens a la carte${next ? ` pour « ${next.nom} »` : ''}`, 'back-wall' + W.f.id);
                   if (pp && team.length === 3 && pp.t.every(id => team.includes(id))) return mark(btnText(/combattre/i), `equipe prete (${Math.round(pp.s3 * 100)} % de 3 etoiles) : clique sur Combattre`, 'go' + sig);
-                  if (!pp && team.length === 3 && guideCheck.sig === sig && guideCheck.ok >= 0.95 && guideCheck.ok >= bestS3 - 0.02 && !xpSwap) return mark(btnText(/combattre/i), isEv ? `ton equipe gagne a ${Math.round(guideCheck.ok * 100)} % : clique sur Combattre` : `ton equipe fait 3 etoiles a ${Math.round(guideCheck.ok * 100)} % : clique sur Combattre`, 'go' + sig);
+                  if (!strict && !pp && team.length === 3 && guideCheck.sig === sig && guideCheck.ok >= 0.95 && guideCheck.ok >= bestS3 - 0.02 && !xpSwap) return mark(btnText(/combattre/i), isEv ? `ton equipe gagne a ${Math.round(guideCheck.ok * 100)} % : clique sur Combattre` : `ton equipe fait 3 etoiles a ${Math.round(guideCheck.ok * 100)} % : clique sur Combattre`, 'go' + sig);
                   const want = pp ? pp.t : isEv ? (evRow?.equipe?.length ? evRow.equipe : null) : (next && W.f.id === next.id ? next.equipe : null) || lsGet('kitsu_ai_lastTeam', null);
                   if (want && (pp || !(team.length === 3 && guideCheck.ok == null && guideCheck.sig === sig))) {
                     const missing = want.filter(id => !team.includes(id)), extra = team.filter(id => !want.includes(id));
@@ -2054,6 +2105,7 @@
                       return mark(firstEl, txt + '<br><span style="font-size:11px;opacity:.8">Contour bleu clignotant : clique ici maintenant · vert : a ajouter ensuite · rouge : a retirer</span>', 'team' + extra.join() + '|' + missing.join() + '|' + hidden.length, [{ els: rmEls.filter(e => e !== firstEl), cls: 'kitsu-rm' }, { els: addEls.filter(e => e !== firstEl), cls: 'kitsu-add' }]);
                     }
                   }
+                  if (strict && !pp?.t.every(id => team.includes(id))) return mark(null, 'Vérifie le trio dans l’onglet Équipe.', 'strict-trio');
                   const skipB = qv('input[data-skip-dlg]');
                   return mark(btnText(/combattre/i), `equipe prete : clique sur Combattre${skipB && !skipB.checked ? ' (astuce : coche « Passer les dialogues »)' : ''}`, 'go' + W.f.id);
                 }
@@ -2745,6 +2797,7 @@
                   window.__kitsuArenaCoachState = { at: Date.now(), phase: 'calcul', actor: a.name };
                   box.textContent = 'Coach Arène · calcul pour ' + a.name;
                 }
+                const strictCombat = !arena && !T.tower && isNightmareFight(T.f?.id || T.fid);
                 evalLiveA(st, a.key, this.W, arena).then(res => { try {
                   if (last !== sig) return;
                   if (arena) {
@@ -2763,7 +2816,10 @@
                       : -1;
                     if (fixed > 0) res.unshift(...res.splice(fixed, 1));
                     arenaChoice = { turn: arenaTurn, kind: res[0].c.kind, target: res[0].c.target?.key };
-                  } else logDecision(T, res);
+                  } else {
+                    if (strictCombat) res.sort((a, b) => (b.s3n || 0) / b.n - (a.s3n || 0) / a.n || b.mean - a.mean);
+                    logDecision(T, res);
+                  }
                   const b0 = res[0].c, m0 = mv(a, b0.kind);
                   const shortcut = arena ? ({ basic: 'Q', skill: 'E', ult: 'R', rest: 'F' })[b0.kind] || '' : '';
                   cur = { me: a.key, kind: b0.kind, tgt: b0.target?.key, all: b0.kind !== 'rest' && b0.kind !== 'basic' && !b0.target && B.kitRole(a, b0.kind).aoe > 0, label: m0.name };
@@ -2778,11 +2834,11 @@
                   const nm = c => mv(a, c.kind).name + (c.target ? ' sur ' + c.target.name : '');
                   const decisive = res.length > 1 && res[0].win - res[1].win >= 0.15;
                   const charging = B.foes(st, a).filter(e => e.charging).map(e => e.name);
-                  const pct = r => Math.round(calibrate(r.win) * 100);
+                  const pct = r => strictCombat ? Math.floor(100 * (r.s3n || 0) / r.n) : Math.round(calibrate(r.win) * 100);
                   box.innerHTML = `<div class="k-who"><b>${arena ? 'COACH ARÈNE · ' : ''}${a.name}</b> joue</div><div class="k-move">${shortcut ? shortcut + ' · ' : ''}${m0.name}${b0.target ? ` <i>→ ${b0.target.name}</i>` : ''}</div>`
                     + `<div class="k-chips">${arena ? '<span class="k-chip warn">Choisis ce coup, puis sa cible si nécessaire</span>' : ''}${decisive && !arena ? '<span class="k-chip hot">Coup décisif</span>' : ''}<span class="k-chip acc">${TAG[b0.kind]} · ${COSTS[b0.kind] ? COSTS[b0.kind] + ' END' : 'gratuit'}</span>${charging.length ? `<span class="k-chip warn">${charging.join(', ')} charge !</span>` : ''}</div>`
                     + `<div class="k-why">${why(st, a, b0, res)}</div><div class="k-desc">${m0.desc}</div>`
-                    + (arena ? '' : `<div class="k-sec"><span>Coups classés</span><span>${arena ? 'simulation' : 'victoire'}</span></div>`
+                    + (arena ? '' : `<div class="k-sec"><span>Coups classés</span><span>${strictCombat ? '3 étoiles' : 'victoire'}</span></div>`
                     + res.slice(0, 4).map((r, i) => { const p = arena ? Math.round(r.win * 100) : pct(r); return `<div class="k-row${i ? ' k-dim' : ''}"><span class="n">${i + 1}</span><span class="l">${nm(r.c)}</span><span class="p">${p} %<small>(${r.n})</small></span><span class="k-bar"><b style="width:${p}%"></b></span></div>`; }).join(''))
                     + `<div class="k-foot"><span>Endurance <b>${st.end}</b></span><span>Énergie <b>${a.energy ?? 0}/100</b></span><span>${arena ? 'Mode' : 'IA'} <b>${arena ? 'Arène' : modeName(st)}</b></span></div>`;
                   // Anticipation poussee sur le PC (serveur local) : objectif 2 etoiles, puis 3 (en Tour : victoire puis PV gardes). Remplace le conseil s'il est meilleur.
@@ -2790,7 +2846,7 @@
                   if (localPC.ok && !arena) {
                     const mySig = sig, cl = cands(st, a), { rng, ...rest } = st;
                     (box.querySelector('.k-desc') || box.firstElementChild)?.insertAdjacentHTML('afterend', '<div id="kitsuPC" class="k-pc"><div class="t">Calcul du PC<span>en cours...</span></div></div>');
-                    localAsk('/conseil', { dom: domFile(), st: JSON.stringify(rest), key: a.key, cands: cl.map(c => ({ kind: c.kind, tgt: c.target?.key })), W: this.W, budget: 700 }, 5000).then(r => {
+                    localAsk('/conseil', { dom: domFile(), st: JSON.stringify(rest), key: a.key, cands: cl.map(c => ({ kind: c.kind, tgt: c.target?.key })), W: this.W, budget: 700, objectif: strictCombat ? 'troisEtoiles' : undefined }, 5000).then(r => {
                       const el = document.getElementById('kitsuPC');
                       if (last !== mySig) return;
                       const av = window.__kitsuAvis?.sig === mySig ? window.__kitsuAvis : null;
@@ -2798,7 +2854,7 @@
                       // Le PC ne remplace le conseil que s'il trouve STRICTEMENT mieux : a egalite (combat gagne a 3 etoiles quel que
                       // soit le coup, ou perdu quoi qu'on fasse), son classement garderait le premier coup de la liste, le repos.
                       const pcB0 = r.res.find(x => x.kind === b0.kind && (x.tgt ?? null) === (b0.target?.key ?? null));
-                      const b = pcB0 && r.res[0].v - pcB0.v < 0.03 ? pcB0 : r.res[0], c1 = cl.find(c => c.kind === b.kind && (c.target?.key ?? null) === (b.tgt ?? null)); if (!c1) return;
+                      const b = pcB0 && (strictCombat ? r.res[0].s3 <= pcB0.s3 : r.res[0].v - pcB0.v < 0.03) ? pcB0 : r.res[0], c1 = cl.find(c => c.kind === b.kind && (c.target?.key ?? null) === (b.tgt ?? null)); if (!c1) return;
                       const changed = c1.kind !== b0.kind || (c1.target?.key ?? null) !== (b0.target?.key ?? null);
                       if (av) av.pc = { etat: changed ? 'change' : 'confirme', kind: c1.kind, tgt: c1.target?.key ?? null, label: mv(a, c1.kind).name, cible: c1.target?.name || null, s2: b.s2, s3: b.s3, win: b.win, hp: b.hp ?? null, tour: !!T.tower, sims: r.sims, ms: r.ms };
                       cur = { me: a.key, kind: c1.kind, tgt: c1.target?.key, all: c1.kind !== 'rest' && c1.kind !== 'basic' && !c1.target && B.kitRole(a, c1.kind).aoe > 0, label: mv(a, c1.kind).name };
@@ -3031,6 +3087,51 @@
             return todo.map(r => r.id);
           },
 
+          async nightmareAdvisor(fid, team, S, active, render) {
+            const owned = Object.keys(S.owned || {}).map(Number).filter(id => window.CHAR_BY_ID[id]);
+            const priority = pool(12, S).filter(id => owned.includes(id));
+            const extra = localPC.connected ? (await this._exactPC(fid, S))?.trios || [] : [];
+            const cap = powCap(S);
+            const teams = nightmareTrios(owned, priority, team, extra, ids => powOk(ids, S, cap));
+            const accepted = [];
+            let checked = 0;
+            let usePC = localPC.ok;
+            const evaluate = async (rows, confirm) => {
+              const seeds = confirm ? STRICT_SEEDS.slice(4) : STRICT_SEEDS.slice(0, 4);
+              const specs = rows.map(ids => teamOf(ids, S));
+              if (usePC) {
+                const r = await localAsk('/equipes', { dom: domFile(), fid, equipes: specs, W: this.W,
+                  strict: confirm ? 'confirmer' : 'filtrer' }, 25000);
+                if (r?.res?.length === rows.length) return r.res.map(x => x.n === seeds.length && x.s3 === seeds.length);
+                usePC = false;
+              }
+              const results = await simBatch(specs.map(team => ({ fid, team, seeds, strict: true })), this.W);
+              return results.map(x => x.n === seeds.length && x.s3 === seeds.length);
+            };
+            while (active() && accepted.length < 5) {
+              const batch = [];
+              for (let i = 0; i < 32; i++) {
+                const next = teams.next();
+                if (next.done) break;
+                batch.push(next.value);
+              }
+              if (!batch.length) break;
+              const screen = await evaluate(batch, false);
+              if (!active()) return;
+              checked += batch.length;
+              const candidates = batch.filter((_, i) => screen[i]);
+              for (let i = 0; i < candidates.length && accepted.length < 5; i += 4) {
+                const group = candidates.slice(i, i + 4);
+                const confirmed = await evaluate(group, true);
+                if (!active()) return;
+                accepted.push(...group.filter((_, n) => confirmed[n]).slice(0, 5 - accepted.length));
+                render(accepted, checked, false, owned.length);
+              }
+              render(accepted, checked, false, owned.length);
+            }
+            if (active()) render(accepted, checked, true, owned.length);
+          },
+
           teamAdvisor() {
             const { team: tb } = ui(), seeds = [1, 2, 3, 4, 5, 6, 7, 8];
             let lastSig = '', job = null;
@@ -3038,10 +3139,52 @@
             window.__kitsuTeamT = setInterval(siCache('equipe', () => {
               // 5.58 : tourne aussi onglet cache (demande d'Adrien du 21/11)
               const W = prepScreen();
-              if (!W) { tb.style.display = 'none'; lastSig = ''; job = null; return; }
+              if (!W) { tb.style.display = 'none'; lastSig = ''; job = null; window.__kitsuPick = null; return; }
               const team = (W.team || []).map(x => typeof x === 'object' ? x?.id : x).filter(Boolean).map(Number);
-              const sig = W.f.id + '|' + team.join(',');
+              const strict = isNightmareFight(W.f.id);
+              const sig = W.f.id + (strict ? '|strict' : '|' + team.join(','));
               if (sig === lastSig) return; lastSig = sig;
+              if (strict) {
+                const run = {}; job = run;
+                window.__kitsuPick = null;
+                tb.style.display = 'block';
+                const active = () => job === run && prepScreen()?.f?.id === W.f.id;
+                const render = (rows, checked, done, count) => {
+                  if (!active()) return;
+                  tb.textContent = '';
+                  const title = document.createElement('div');
+                  title.className = 'k-ttl'; title.textContent = 'Équipe pour « ' + W.f.t + ' »';
+                  tb.appendChild(title);
+                  if (rows.length) {
+                    const best = document.createElement('b');
+                    best.style.color = '#2fd27a';
+                    best.textContent = 'À jouer : ' + rows[0].map(short).join(', ');
+                    tb.appendChild(best);
+                    const list = document.createElement('ol');
+                    for (const ids of rows) {
+                      const item = document.createElement('li');
+                      item.textContent = ids.map(short).join(', ') + ' · 100 % simulé';
+                      list.appendChild(item);
+                    }
+                    tb.append(list, '128/128 à 3 étoiles · 8 tours max · sans K.O. final');
+                    window.__kitsuPick = { fid: W.f.id, t: rows[0].slice(), s3: 1, samples: STRICT_SEEDS.length, at: Date.now() };
+                  } else {
+                    tb.append(done ? 'Aucun trio validé à 100 %.' : 'Recherche de trios à 100 % de 3 étoiles…');
+                  }
+                  const stats = document.createElement('div');
+                  stats.style.opacity = '.65';
+                  stats.textContent = checked.toLocaleString('fr-FR') + ' trios testés · ' + count + ' cartes dans la recherche';
+                  tb.appendChild(stats);
+                };
+                const S = save();
+                render([], 0, false, Object.keys(S.owned || {}).length);
+                this.nightmareAdvisor(W.f.id, team, S, active, render).catch(error => {
+                  if (!active()) return;
+                  health.err('recherche Cauchemar : ' + error.message);
+                  if (!window.__kitsuPick) tb.append(' Calcul interrompu. Rouvre la sélection pour réessayer.');
+                });
+                return;
+              }
               tb.style.display = 'block';
               const pol = smartPol(this.W), S = save();
               const hit = lsGet('kitsu_ai_teams', {})[this._teamKey(W.f.id, S)];
