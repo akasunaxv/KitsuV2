@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KitsuV2 - conseiller de combat, d'equipe et de tirage
 // @namespace    https://github.com/akasunaxv/KitsuV2
-// @version      5.71.2
+// @version      5.71.3
 // @description  Conseiller en direct pour kitsu.games (lecture seule, ne clique rien, desactive en arene)
 // @match        https://kitsu.games/*
 // @match        https://*.kitsu.games/*
