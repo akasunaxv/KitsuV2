@@ -1,7 +1,7 @@
-// KitsuAI, application Windows.
+// KitsuV2, application Windows.
 // - Demarre le serveur local (moteur/serveur.mjs) avec le Node integre a Electron.
 // - Affiche le panneau dans une fenetre, garde une icone pres de l'horloge (le conseil en combat continue fenetre fermee).
-// - Donnees (moteur du jeu, sauvegarde, cache, resultats) : %APPDATA%\KitsuAI, jamais effacees par une mise a jour.
+// - Donnees (moteur du jeu, sauvegarde, cache, resultats) : %APPDATA%\KitsuV2, jamais effacees par une mise a jour.
 // - Mises a jour automatiques depuis les releases GitHub (electron-updater).
 const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage, Notification, ipcMain } = require('electron');
 const { spawn } = require('node:child_process');
@@ -30,9 +30,9 @@ const node = (script, args = []) => spawn(process.execPath, [path.join(ROOT, scr
 const ping = () => new Promise(res => { const r = http.get({ host: '127.0.0.1', port: PORT, path: '/ping', timeout: 800 }, x => { let b = ''; x.on('data', d => b += d); x.on('end', () => { try { res(JSON.parse(b)); } catch { res(null); } }); }); r.on('error', () => res(null)); r.on('timeout', () => { r.destroy(); res(null); }); });
 const loading = html => win && (win.__ecran = false, win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><html><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0a0b10;color:#f4ede3;font-family:Segoe UI,system-ui,sans-serif"><div style="text-align:center"><div style="font:italic 900 46px Impact,'Arial Narrow Bold',sans-serif;letter-spacing:1px"><span style="color:#ff4b3e">/</span> KITSU<span style="color:#ff4b3e">AI</span></div><div style="margin-top:14px;color:#9aa0ad">${html}</div></div></body></html>`)));
 
-// 5.65.1 : ecran de demarrage en 3 etapes avec barres (maquette validee par Adrien le 28/11) : mise a jour de KitsuAI, moteur du jeu,
+// 5.65.1 : ecran de demarrage en 3 etapes avec barres (maquette validee par Adrien le 28/11) : mise a jour de KitsuV2, moteur du jeu,
 // serveur local. La page est chargee une fois, puis mise a jour sans rechargement (executeJavaScript).
-const ETAPES = { maj: { st: 'attente', titre: 'Mise à jour KitsuAI' }, moteur: { st: 'attente', titre: 'Moteur du jeu' }, serveur: { st: 'attente', titre: 'Serveur local' } };
+const ETAPES = { maj: { st: 'attente', titre: 'Mise à jour KitsuV2' }, moteur: { st: 'attente', titre: 'Moteur du jeu' }, serveur: { st: 'attente', titre: 'Serveur local' } };
 const PAGE_ECRAN = `<!doctype html><html><head><meta charset="utf-8"><style>
 body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0a0b10;color:#f4ede3;font:14px/1.5 "Segoe UI",system-ui,sans-serif}
 .box{width:360px;text-align:center}.logo{font:italic 900 46px Impact,'Arial Narrow Bold',sans-serif;letter-spacing:1px}.logo span{color:#ff4b3e}
@@ -49,31 +49,31 @@ function ecran(cle, patch) {
   if (!win.__ecran) { win.__ecran = true; win.webContents.once('did-finish-load', () => ecran()); win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(PAGE_ECRAN)); return; }
   win.webContents.executeJavaScript(`window.maj&&window.maj(${JSON.stringify(ETAPES)})`).catch(() => {});
 }
-// Mise a jour de KitsuAI avant tout : si elle existe, elle se telecharge (barre en %), puis KitsuAI s'installe et se rouvre tout seul.
+// Mise a jour de KitsuV2 avant tout : si elle existe, elle se telecharge (barre en %), puis KitsuV2 s'installe et se rouvre tout seul.
 // Pas de reponse en 10 s (pas de reseau) : on continue, la recherche reste active en fond.
 function majAuDemarrage() {
-  if (!app.isPackaged) { ecran('maj', { st: 'ok', titre: 'KitsuAI (version de dev)', info: app.getVersion() }); return Promise.resolve(); }
+  if (!app.isPackaged) { ecran('maj', { st: 'ok', titre: 'KitsuV2 (version de dev)', info: app.getVersion() }); return Promise.resolve(); }
   ecran('maj', { st: 'on', titre: 'Recherche de mise à jour', info: '', pct: null, det: '' });
   return new Promise(res => {
     let fini = false; const suite = patch => { if (fini) return; fini = true; ecran('maj', patch); res(); };
-    const t = setTimeout(() => suite({ st: 'ok', titre: 'KitsuAI', info: app.getVersion(), det: '' }), 10000);
-    autoUpdater.once('update-not-available', () => { clearTimeout(t); suite({ st: 'ok', titre: 'KitsuAI à jour', info: app.getVersion() }); });
-    autoUpdater.once('error', () => { clearTimeout(t); suite({ st: 'ok', titre: 'KitsuAI', info: app.getVersion() + ' (mise à jour non vérifiée)' }); });
+    const t = setTimeout(() => suite({ st: 'ok', titre: 'KitsuV2', info: app.getVersion(), det: '' }), 10000);
+    autoUpdater.once('update-not-available', () => { clearTimeout(t); suite({ st: 'ok', titre: 'KitsuV2 à jour', info: app.getVersion() }); });
+    autoUpdater.once('error', () => { clearTimeout(t); suite({ st: 'ok', titre: 'KitsuV2', info: app.getVersion() + ' (mise à jour non vérifiée)' }); });
     autoUpdater.once('update-available', i => { clearTimeout(t); if (fini) return;
-      ecran('maj', { st: 'on', titre: `Mise à jour KitsuAI ${i.version}`, info: '0 %', pct: 0, det: '' });
+      ecran('maj', { st: 'on', titre: `Mise à jour KitsuV2 ${i.version}`, info: '0 %', pct: 0, det: '' });
       const prog = p => ecran('maj', { info: Math.round(p.percent || 0) + ' %', pct: Math.round(p.percent || 0), det: p.total ? `${(p.transferred / 1048576).toFixed(0)} Mo sur ${(p.total / 1048576).toFixed(0)} Mo` : '' });
       autoUpdater.on('download-progress', prog);
       autoUpdater.once('update-downloaded', () => { autoUpdater.removeListener('download-progress', prog); fini = true;
-        let n = 3; const tic = () => { ecran('maj', { titre: `Installation de la ${i.version}`, info: `redémarrage dans ${n} s`, pct: 100, det: 'Rien à faire : KitsuAI se rouvre tout seul.' }); if (n-- <= 0) { quitting = true; autoUpdater.quitAndInstall(true, true); } else setTimeout(tic, 1000); }; tic(); });
+        let n = 3; const tic = () => { ecran('maj', { titre: `Installation de la ${i.version}`, info: `redémarrage dans ${n} s`, pct: 100, det: 'Rien à faire : KitsuV2 se rouvre tout seul.' }); if (n-- <= 0) { quitting = true; autoUpdater.quitAndInstall(true, true); } else setTimeout(tic, 1000); }; tic(); });
       maj({ etat: 'telechargement', pct: 0, version: i.version });
-      autoUpdater.downloadUpdate().catch(() => suite({ st: 'ok', titre: 'KitsuAI', info: app.getVersion() + ' (mise à jour impossible)' }));
+      autoUpdater.downloadUpdate().catch(() => suite({ st: 'ok', titre: 'KitsuV2', info: app.getVersion() + ' (mise à jour impossible)' }));
     });
     checkUpdates();
   });
 }
 
 async function startServer() {
-  if (await ping()) return true; // deja lance (ancienne fenetre ou KitsuAI.bat)
+  if (await ping()) return true; // deja lance (ancienne fenetre ou KitsuV2.bat)
   fs.mkdirSync(DATA, { recursive: true });
   const hasEngine = fs.existsSync(path.join(DATA, 'engine', 'current.txt'));
   ecran('moteur', { st: 'on', titre: hasEngine ? 'Moteur du jeu : vérification' : 'Moteur du jeu : premier téléchargement', info: '', pct: null, det: '' });
@@ -91,7 +91,7 @@ async function startServer() {
     const stop = setTimeout(() => { arrete = true; srvLog.push('verification du moteur arretee apres 3 min\n'); try { p.kill(); } catch {} }, 180000);
     p.stdout.on('data', ligne); p.stderr.on('data', ligne); p.on('close', () => { clearTimeout(stop); res(); });
   });
-  if (!fs.existsSync(path.join(DATA, 'engine', 'current.txt'))) { loading('Impossible de telecharger le moteur du jeu. Verifie ta connexion puis relance KitsuAI.'); return false; }
+  if (!fs.existsSync(path.join(DATA, 'engine', 'current.txt'))) { loading('Impossible de telecharger le moteur du jeu. Verifie ta connexion puis relance KitsuV2.'); return false; }
   if (ETAPES.moteur.st !== 'ok') { let v = ''; try { v = fs.readFileSync(path.join(DATA, 'engine', 'current.txt'), 'utf8').trim(); } catch {} ecran('moteur', { st: 'ok', titre: arrete ? 'Moteur du jeu actuel gardé' : 'Moteur du jeu', info: v }); }
   ecran('serveur', { st: 'on', info: 'démarrage', pct: null, det: '' });
   srv = node('serveur.mjs');
@@ -107,26 +107,26 @@ async function startServer() {
 // (~100 a 150 Mo rendus). Elle est recreee au clic sur l'icone ; le serveur et le conseil en combat continuent.
 function show(page = '') { const url = `http://127.0.0.1:${PORT}/${page}`; if (!win) { createWindow(); if (pret) win.loadURL(url); else ecran(); } else if (page) win.loadURL(url); win.show(); win.focus(); }
 function createWindow() {
-  win = new BrowserWindow({ width: 1360, height: 900, minWidth: 900, minHeight: 600, backgroundColor: '#0a0b10', title: 'KitsuAI', icon: ICON, autoHideMenuBar: true, show: false, webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.js') } });
+  win = new BrowserWindow({ width: 1360, height: 900, minWidth: 900, minHeight: 600, backgroundColor: '#0a0b10', title: 'KitsuV2', icon: ICON, autoHideMenuBar: true, show: false, webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.js') } });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.once('ready-to-show', () => win?.show());
   win.on('closed', () => { win = null; });
-  win.on('close', () => { if (!quitting) { if (Notification.isSupported() && !app.__trayHint) { app.__trayHint = 1; new Notification({ title: 'KitsuAI continue en arriere-plan', body: "Le conseil en combat reste actif. Clic droit sur l'icone pres de l'horloge pour quitter.", icon: ICON }).show(); } } });
+  win.on('close', () => { if (!quitting) { if (Notification.isSupported() && !app.__trayHint) { app.__trayHint = 1; new Notification({ title: 'KitsuV2 continue en arriere-plan', body: "Le conseil en combat reste actif. Clic droit sur l'icone pres de l'horloge pour quitter.", icon: ICON }).show(); } } });
 }
 function createTray() {
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
-  tray.setToolTip('KitsuAI : serveur local actif');
+  tray.setToolTip('KitsuV2 : serveur local actif');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Ouvrir le panneau', click: () => show() },
     { label: 'Ouvrir kitsu.games', click: () => shell.openExternal('https://kitsu.games/') },
     { type: 'separator' },
-    { label: 'Installer le script Tampermonkey', click: () => shell.openExternal('https://github.com/Drien95/kitsu-ai/releases/latest/download/kitsu_ai.user.js') },
+    { label: 'Installer le script Tampermonkey', click: () => shell.openExternal('https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js') },
     { label: 'Dossier des donnees', click: () => shell.openPath(DATA) },
-    { label: 'Wiki et aide', click: () => shell.openExternal('https://github.com/Drien95/kitsu-ai/wiki') },
+    { label: 'Wiki et aide', click: () => shell.openExternal('https://github.com/akasunaxv/KitsuV2/wiki') },
     { label: 'Rechercher une mise a jour', click: () => { checkUpdates(true); show('#nouveautes'); } },
     { label: `Version ${app.getVersion()}`, enabled: false },
     { type: 'separator' },
-    { label: 'Quitter KitsuAI', click: () => { quitting = true; app.quit(); } },
+    { label: 'Quitter KitsuV2', click: () => { quitting = true; app.quit(); } },
   ]));
   tray.on('double-click', () => show());
 }
@@ -138,14 +138,14 @@ autoUpdater.autoInstallOnAppQuit = true;
 let MAJ = { etat: 'inconnu', version: null, pct: 0, msg: '' }, manualCheck = false;
 const maj = patch => { MAJ = { ...MAJ, ...patch }; win?.webContents.send('maj', MAJ); };
 autoUpdater.on('checking-for-update', () => maj({ etat: 'recherche' }));
-autoUpdater.on('update-available', i => { maj({ etat: 'disponible', version: i.version, pct: 0 }); if (!win?.isVisible()) new Notification({ title: `KitsuAI ${i.version} disponible`, body: 'Ouvre le panneau pour voir les nouveautes et mettre a jour.', icon: ICON }).show(); });
-autoUpdater.on('update-not-available', () => { maj({ etat: 'a-jour', version: null }); if (manualCheck) dialog.showMessageBox({ type: 'info', title: 'KitsuAI', message: `Tu as deja la derniere version (${app.getVersion()}).` }); manualCheck = false; });
+autoUpdater.on('update-available', i => { maj({ etat: 'disponible', version: i.version, pct: 0 }); if (!win?.isVisible()) new Notification({ title: `KitsuV2 ${i.version} disponible`, body: 'Ouvre le panneau pour voir les nouveautes et mettre a jour.', icon: ICON }).show(); });
+autoUpdater.on('update-not-available', () => { maj({ etat: 'a-jour', version: null }); if (manualCheck) dialog.showMessageBox({ type: 'info', title: 'KitsuV2', message: `Tu as deja la derniere version (${app.getVersion()}).` }); manualCheck = false; });
 autoUpdater.on('download-progress', p => maj({ etat: 'telechargement', pct: Math.round(p.percent || 0) }));
-autoUpdater.on('update-downloaded', i => { maj({ etat: 'prete', version: i.version, pct: 100 }); if (!win?.isVisible()) new Notification({ title: 'Mise a jour prete', body: `KitsuAI ${i.version} s'installera au prochain redemarrage.`, icon: ICON }).show(); });
+autoUpdater.on('update-downloaded', i => { maj({ etat: 'prete', version: i.version, pct: 100 }); if (!win?.isVisible()) new Notification({ title: 'Mise a jour prete', body: `KitsuV2 ${i.version} s'installera au prochain redemarrage.`, icon: ICON }).show(); });
 autoUpdater.on('error', e => {
   const m = String(e?.message || e), enCours = /latest\.yml/.test(m) && /404/.test(m), v = (m.match(/download\/v([\d.]+)\//) || [])[1];
   maj({ etat: enCours ? 'preparation' : 'erreur', version: v || MAJ.version, msg: enCours ? `La version ${v || 'suivante'} est en cours de preparation sur GitHub.` : m.split('\n')[0].slice(0, 300) });
-  if (manualCheck && !win?.isVisible()) dialog.showMessageBox({ type: 'info', title: 'KitsuAI', message: enCours ? `La version ${v || 'suivante'} est en cours de preparation sur GitHub. Reessaie dans quelques minutes.` : 'Recherche de mise a jour impossible.', detail: enCours ? '' : m.split('\n')[0].slice(0, 300) });
+  if (manualCheck && !win?.isVisible()) dialog.showMessageBox({ type: 'info', title: 'KitsuV2', message: enCours ? `La version ${v || 'suivante'} est en cours de preparation sur GitHub. Reessaie dans quelques minutes.` : 'Recherche de mise a jour impossible.', detail: enCours ? '' : m.split('\n')[0].slice(0, 300) });
   manualCheck = false;
 });
 function checkUpdates(manual = false) { if (!app.isPackaged) { maj({ etat: 'dev' }); return; } manualCheck = manual; autoUpdater.checkForUpdates().catch(() => {}); }
@@ -165,7 +165,7 @@ ipcMain.handle('maj:telecharger', () => { if (MAJ.etat === 'disponible' || MAJ.e
 ipcMain.handle('maj:installer', () => { if (MAJ.etat === 'prete') { quitting = true; setImmediate(() => autoUpdater.quitAndInstall(false, true)); } return true; });
 
 app.whenReady().then(async () => {
-  app.setAppUserModelId('io.github.drien95.kitsuai');
+  app.setAppUserModelId('io.github.akasunaxv.kitsuv2');
   // Lance avec Windows (--cache) : aucune fenetre tant qu'on ne clique pas sur l'icone.
   const cache = process.argv.includes('--cache');
   if (!cache) createWindow(); createTray();
