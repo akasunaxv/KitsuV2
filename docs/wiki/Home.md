@@ -2,7 +2,7 @@
 
 Conseiller non officiel pour [kitsu.games](https://kitsu.games) : guide pas à pas, conseil en combat calculé sur ton PC, analyses de tes cartes et entraînement de l'IA.
 
-KitsuV2 **ne joue jamais à ta place** : il ne clique rien, n'envoie rien au jeu et se désactive en arène. Il lit, simule et conseille.
+KitsuV2 **ne joue jamais à ta place** : il ne clique rien et n'envoie aucune action au jeu. En Arène, le script public classe tes actions ; ses pourcentages sont indicatifs face à un adversaire humain.
 
 ## Les deux morceaux
 
