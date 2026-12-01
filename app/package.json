@@ -1,9 +1,9 @@
 {
-  "name": "kitsuai",
-  "productName": "KitsuAI",
+  "name": "kitsuv2",
+  "productName": "KitsuV2",
   "version": "5.6.0",
-  "description": "Conseiller KitsuAI pour kitsu.games : panneau local, conseil en combat calcule sur le PC, analyses et entrainement",
-  "author": "Drien95",
+  "description": "KitsuV2 : panneau local et conseiller pour kitsu.games",
+  "author": "akasunaxv (fork et maintenance ; code source original par Drien95)",
   "license": "UNLICENSED",
   "private": true,
   "main": "main.js",
@@ -20,9 +20,9 @@
     "electron-builder": "26.0.12"
   },
   "build": {
-    "appId": "io.github.drien95.kitsuai",
-    "productName": "KitsuAI",
-    "copyright": "KitsuAI, outil non officiel pour kitsu.games",
+    "appId": "io.github.akasunaxv.kitsuv2",
+    "productName": "KitsuV2",
+    "copyright": "KitsuV2, modifications par akasunaxv ; code source original par Drien95",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -63,7 +63,7 @@
         }
       ],
       "icon": "build/icon.ico",
-      "artifactName": "KitsuAI-Setup-${version}.${ext}"
+      "artifactName": "KitsuV2-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -71,8 +71,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "KitsuAI",
-      "uninstallDisplayName": "KitsuAI",
+      "shortcutName": "KitsuV2",
+      "uninstallDisplayName": "KitsuV2",
       "deleteAppDataOnUninstall": false,
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico"
@@ -80,8 +80,8 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "Drien95",
-        "repo": "kitsu-ai",
+        "owner": "akasunaxv",
+        "repo": "KitsuV2",
         "releaseType": "release"
       }
     ]
