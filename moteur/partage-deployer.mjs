@@ -27,14 +27,14 @@ const sortie = r => `${r.stdout || ''}${r.stderr || ''}`.split(/\r?\n/).filter(l
 let dossier = path.join(CODE, '..', 'partage'), tmp = null;
 if (!existsSync(path.join(dossier, 'wrangler.toml'))) {
   // La version installee (tag vX.Y.Z), sinon main ; on verifie ensuite que c'est bien le serveur que cette appli attend.
-  const v = process.env.KITSU_APP_VERSION, get = ref => fetch(`https://codeload.github.com/Drien95/kitsu-ai/tar.gz/${ref}`, { signal: AbortSignal.timeout(60000) });
+  const v = process.env.KITSU_APP_VERSION, get = ref => fetch(`https://codeload.github.com/akasunaxv/KitsuV2/tar.gz/${ref}`, { signal: AbortSignal.timeout(60000) });
   let r = v ? await get(`refs/tags/v${v}`) : null; if (!r?.ok) r = await get('refs/heads/main');
   if (!r.ok) stop(`telechargement impossible (${r.status})`);
   log(`code du serveur : ${r.url.includes('/tags/') ? 'version ' + v : 'branche main'} depuis GitHub`);
   tmp = path.join(os.tmpdir(), 'kitsu-deploy-' + Date.now()); mkdirSync(tmp, { recursive: true });
   writeFileSync(path.join(tmp, 'code.tgz'), Buffer.from(await r.arrayBuffer()));
   const t = spawnSync('tar', ['-xzf', 'code.tgz'], { cwd: tmp, encoding: 'utf8' }); if (t.status !== 0) stop('archive illisible : ' + sortie(t));
-  const racine = readdirSync(tmp).find(f => f.startsWith('kitsu-ai')); if (!racine) stop('archive inattendue');
+  const racine = readdirSync(tmp).find(f => /^(?:KitsuV2|kitsu-ai)-/i.test(f)); if (!racine) stop('archive inattendue');
   dossier = path.join(tmp, racine, 'partage');
   const vs = +(/VERSION_SERVEUR = (\d+)/.exec(readFileSync(path.join(tmp, racine, 'moteur', 'lib', 'partage-format.mjs'), 'utf8'))?.[1] || 0);
   if (vs !== VERSION_SERVEUR) { log(`le code telecharge est le serveur ${vs}, cette appli attend le ${VERSION_SERVEUR} : mets d'abord l'appli a jour`); rmSync(tmp, { recursive: true, force: true }); process.exit(1); }
