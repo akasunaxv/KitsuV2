@@ -1,14 +1,14 @@
 // ==UserScript==
-// @name         KitsuAI - conseiller de combat, d'equipe et de tirage
-// @namespace    kitsu-ai
+// @name         KitsuV2 - conseiller de combat, d'equipe et de tirage
+// @namespace    https://github.com/akasunaxv/KitsuV2
 // @version      5.71.2
 // @description  Conseiller en direct pour kitsu.games (lecture seule, ne clique rien, desactive en arene)
 // @match        https://kitsu.games/*
 // @match        https://*.kitsu.games/*
 // @run-at       document-idle
-// @updateURL    https://github.com/Drien95/kitsu-ai/releases/latest/download/kitsu_ai.user.js
-// @downloadURL  https://github.com/Drien95/kitsu-ai/releases/latest/download/kitsu_ai.user.js
-// @homepageURL  https://github.com/Drien95/kitsu-ai/wiki
+// @updateURL    https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js
+// @downloadURL  https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js
+// @homepageURL  https://github.com/akasunaxv/KitsuV2/wiki
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
 // @connect      localhost
@@ -16,7 +16,7 @@
 
 (function () {
   function kitsuMain() {
-    console.log('KitsuAI : script charge, attente du jeu...');
+    console.log('KitsuV2 : script charge, attente du jeu...');
     // 5.61 : le moteur du jeu n'est plus forcement dans dom-*.js (maj du 28/11 : clock-*.js) : on attend seulement app-*.js.
     const ready = () => window.BattleCore && window.CHAR_BY_ID
       && performance.getEntriesByType('resource').some(r => /\/assets\/app-[^/]+\.js$/.test(r.name));
@@ -316,7 +316,7 @@
           // 5.71.2 : « joint » = le serveur du PC repond, meme si son moteur de combat n'est pas a jour. La sauvegarde, l'etat du jeu
           // et le plan (bannieres, XP) n'ont pas besoin du moteur : ils continuent. Un ping perdu (PC charge) ne coupe pas tout de suite.
           if (r?.ok) localPC.vu = Date.now(); localPC.joint = !!r?.ok || Date.now() - (localPC.vu || 0) < 3 * 60000;
-          localPC.msg = r?.ok && r.dom && r.dom !== domFile() ? 'moteur du PC pas a jour : panneau KitsuAI, « Mettre a jour » puis « Recharger le moteur »' : r?.ok ? '' : 'non lance';
+          localPC.msg = r?.ok && r.dom && r.dom !== domFile() ? 'moteur du PC pas a jour : panneau KitsuV2, « Mettre a jour » puis « Recharger le moteur »' : r?.ok ? '' : 'non lance';
           // Reglages de l'IA entraines sur le PC (panneau local) : adoptes s'ils sont plus recents.
           if (localPC.ok && r.poidsT && r.poidsT > (lsGet('kitsu_ai_wLocalT', 0) || 0)) {
             const p = await localAsk('/poids', null, 2000), K = window.KitsuAI;
@@ -1169,7 +1169,7 @@
                 + `<span id="kitsuExpBtn" style="cursor:pointer;background:#1d3a5a;padding:3px 8px;border-radius:6px;font-size:11px">Exporter pour le moteur local</span>`
                 + `<span id="kitsuRepBtn" style="cursor:pointer;background:#5a2f17;padding:3px 8px;border-radius:6px;font-size:11px">Signaler (copie l'ecran)</span>`
                 + `<span id="kitsuEnBtn" style="cursor:pointer;background:${lsGet('kitsu_ai_enAlert', null) === true ? '#1f4d34' : '#1b1f28'};padding:3px 8px;border-radius:6px;font-size:11px">Alerte energie pleine : ${lsGet('kitsu_ai_enAlert', null) === true ? (('Notification' in window && Notification.permission === 'granted') ? 'active' : 'autorisation bloquee') : 'activer'}</span></div>`;
-              document.getElementById('kitsuExpBtn').onclick = async () => { await this.exportMoteur(); toast('<b class="k-tt">sauvegarde.json telechargee</b><br>Glisse-la dans le panneau KitsuAI (zone « Ta sauvegarde »).', 8000); };
+              document.getElementById('kitsuExpBtn').onclick = async () => { await this.exportMoteur(); toast('<b class="k-tt">sauvegarde.json telechargee</b><br>Glisse-la dans le panneau KitsuV2 (zone « Ta sauvegarde »).', 8000); };
               document.getElementById('kitsuRepBtn').onclick = () => { this.signal(); toast('<b class="k-tt">Rapport copie</b><br>Colle-le dans ta conversation avec Claude (Ctrl+V).', 7000); };
               document.getElementById('kitsuEnBtn').onclick = () => { const on = lsGet('kitsu_ai_enAlert', null) === true; this.energyAlert(!on); render(); };
               document.getElementById('kitsuRecalc').onclick = async () => {
@@ -1350,7 +1350,7 @@
               // 5.58 : tourne aussi onglet cache (demande d'Adrien du 21/11)
               try {
                 const T = liveBattle();
-                if (T && !T.over) { clr(); pill.innerHTML = '<span class="k-gd">Guide</span>combat en cours : suis le panneau KitsuAI'; return; }
+                if (T && !T.over) { clr(); pill.innerHTML = '<span class="k-gd">Guide</span>combat en cours : suis le panneau KitsuV2'; return; }
                 // Verification anti-robot du jeu : c'est a toi de la faire, le guide ne pointe rien.
                 if ([...document.querySelectorAll('h2,h3,b,strong,p')].some(e => /Petite v[ée]rification/i.test(e.textContent || '') && vis(e))) return mark(null, 'verification du jeu : coche la case toi-meme, puis continue', 'botcheck');
                 { const sk = [...document.querySelectorAll('#skipAll')].find(vis); if (sk) return mark(sk, 'invocation : clique sur « Tout passer » (ou touche la carte pour la retourner)', 'skipall'); const h = document.getElementById('tpHelp'); if (vis(h) && /Touche/i.test(h.innerText || '')) { const c = [...document.querySelectorAll('.tp-card')].find(vis); if (c) return mark(c, 'touche la carte pour la retourner (ou « Tout passer »)', 'tpcard'); } }
@@ -2676,7 +2676,7 @@
               const cle = JSON.stringify([part, raid, joueurs]); const b = box(); b.style.display = 'block';
               if (cle !== cleSalon) { cleSalon = cle; b.innerHTML = '<div class="k-who">Raid · salon</div><div class="k-mute">Calcul de ton meilleur trio avec ' + (part.length ? 'les cartes de tes partenaires' : 'des partenaires inconnus') + '...</div>';
                 const r = await localAsk('/raid', { salon: { partenaires: part, raid, joueurs } }, 60000); dernier = r;
-                if (!r?.trios?.length) { b.innerHTML = '<div class="k-who">Raid · salon</div><div class="k-mute">' + (localPC.ok ? 'Aucun trio a proposer : lance « Raid : meilleur trio » dans le panneau KitsuAI.' : 'Lance KitsuAI sur ton PC pour le conseil du raid.') + '</div>'; return; }
+                if (!r?.trios?.length) { b.innerHTML = '<div class="k-who">Raid · salon</div><div class="k-mute">' + (localPC.ok ? 'Aucun trio a proposer : lance « Raid : meilleur trio » dans le panneau KitsuAI.' : 'Lance KitsuV2 sur ton PC pour le conseil du raid.') + '</div>'; return; }
                 const t = r.trios[0], noms = (w.players || []).filter(p => p.seat !== me).map(p => esc(p.name)).join(' et ');
                 b.innerHTML = `<div class="k-who">Raid · salon · <b>${part.length ? 'avec ' + noms : 'partenaires pas encore choisis'}</b></div><div class="k-move">${t.ids.map(i => esc(short(i))).join(' · ')}</div>`
                   + `<div class="k-chips"><span class="k-chip ok">Victoire ${t.victoire} %</span><span class="k-chip">Ta part ${t.part} %</span><span class="k-chip">${r.joueurs} joueur${r.joueurs > 1 ? 's' : ''}</span></div>`
@@ -2698,7 +2698,7 @@
               const cle = C.turn + '|' + JSON.stringify(intents);
               if (cle !== cleTour) { cleTour = cle;
                 const r = await localAsk('/raid', { tour: { combat: C, siege: me, intents, raid: C.config?.id || w.config?.id || w.raid || '' } }, 15000);
-                if (!r?.actions) { b.innerHTML = '<div class="k-who">Raid</div><div class="k-mute">' + (localPC.ok ? 'Conseil indisponible ce tour.' : 'Lance KitsuAI sur ton PC pour le conseil du raid.') + '</div>'; dernier = null; return; }
+                if (!r?.actions) { b.innerHTML = '<div class="k-who">Raid</div><div class="k-mute">' + (localPC.ok ? 'Conseil indisponible ce tour.' : 'Lance KitsuV2 sur ton PC pour le conseil du raid.') + '</div>'; dernier = null; return; }
                 dernier = { ...r, tour: C.turn };
                 const U = k => C.battle.units.find(u => u.key === k), f = r.forecast || {}, act = r.actions;
                 const forts = act.filter(a => ['rupture', 'guard', 'revive'].includes(a.kind));
@@ -2752,7 +2752,7 @@
             ['kitsuAdv', 'kitsuRaid', 'kitsuRaidCss', 'kitsuTeam', 'kitsuPull', 'kitsuPlan', 'kitsuRoad', 'kitsuGuide', 'kitsuGuideCss', 'kitsuToast', 'kitsuBadge', 'kitsuAdvCss', 'kitsuDock', 'kitsuDockCss', 'kitsuHealth', 'kitsuGoal'].forEach(id => document.getElementById(id)?.remove());
             document.removeEventListener('visibilitychange', window.__kitsuAdvVis); document.removeEventListener('visibilitychange', window.__kitsuDockVis);
             clearMarks();
-            return 'KitsuAI arrete';
+            return 'KitsuV2 arrete';
           },
           sim: { step, cands, feat, policy, smartPol, score, evalLive, pool, runWin, runScore },
         };
