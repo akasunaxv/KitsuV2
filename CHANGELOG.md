@@ -4,6 +4,11 @@ Les versions les plus récentes en premier. Les versions 1.x à 3.x sont résum�
 
 ---
 
+## 5.71.4
+
+- Arène rendue publique : le conseiller classe les coups pendant les combats PvP, sans clic automatique. Les conseils PvP restent hors de l’historique et de la calibration PvE ; les pourcentages affichés sont indicatifs contre un joueur humain.
+- Onglet Arène et tableau de bord mis à jour : le mode n’est plus présenté comme privé ou sans conseil.
+
 ## 5.71.3
 
 - Première version indépendante KitsuV2 : nom de l’application et de l’installateur mis à jour, liens d’installation et de mise à jour raccordés au dépôt akasunaxv/KitsuV2. Le code source original reste crédité à Drien95.
