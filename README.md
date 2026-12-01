@@ -4,7 +4,7 @@ Fork maintenu par [akasunaxv](https://github.com/akasunaxv), basé sur le projet
 
 Conseiller et guide complet pour **KITSU** (kitsu.games), le jeu de cartes anime au tour par tour.
 
-Version documentée : **5.71.2**. Historique détaillé : `CHANGELOG.md`. Mon dépôt : https://github.com/akasunaxv/KitsuV2 · Projet source : https://github.com/Drien95/kitsu-ai (copie locale : `C:\Project\PROJECT_KITSU`).
+Version documentée : **5.71.3**. Historique détaillé : `CHANGELOG.md`. Mon dépôt : https://github.com/akasunaxv/KitsuV2 · Projet source : https://github.com/Drien95/kitsu-ai (copie locale : `C:\Project\PROJECT_KITSU`).
 
 ## Télécharger
 
