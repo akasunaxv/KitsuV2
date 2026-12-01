@@ -1,20 +1,20 @@
-# Publie le contenu de ce dossier sur https://github.com/Drien95/kitsu-ai par une branche + Pull Request.
+# Publie le contenu de ce dossier sur https://github.com/akasunaxv/KitsuV2 par une branche + Pull Request.
 # main est protegee : on ne pousse jamais directement dessus.
 # Nom de branche : fichier .branch (ex. feat/guide-guilde, fix/bouton-combattre, docs/readme, chore/maj).
 # Message de commit : fichier .commitmsg. Les deux fichiers restent locaux (.gitignore).
 Set-Location -Path $PSScriptRoot
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Write-Host "git n'est pas installe : https://git-scm.com/download/win" -ForegroundColor Red; Read-Host "Entree pour fermer"; exit 1 }
-$repo = "https://github.com/Drien95/kitsu-ai"
+$repo = "https://github.com/akasunaxv/KitsuV2"
 $branch = if (Test-Path .branch) { (Get-Content .branch -Raw).Trim() } else { "chore/maj-" + (Get-Date -Format 'yyyyMMdd-HHmm') }
 if ($branch -eq 'main') { Write-Host "Interdit : main est protegee, choisis une branche feat/, fix/, docs/ ou chore/." -ForegroundColor Red; Read-Host "Entree pour fermer"; exit 1 }
-$msg = if (Test-Path .commitmsg) { Get-Content .commitmsg -Raw } else { "Mise a jour KitsuAI" }
+$msg = if (Test-Path .commitmsg) { Get-Content .commitmsg -Raw } else { "Mise a jour KitsuV2" }
 git fetch --prune --tags origin
 $cur = (git rev-parse --abbrev-ref HEAD).Trim()
 # Branche deja fusionnee (supprimee sur GitHub) : on repart de la derniere version de main.
 $remote = git ls-remote --heads origin $branch
 if ($cur -ne $branch -or -not $remote) {
   # Nouvelle branche partant de la derniere version de main, avec le contenu actuel du dossier.
-  $tmp = Join-Path $env:TEMP "kitsu-ai-publier"
+  $tmp = Join-Path $env:TEMP "kitsuv2-publier"
   Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
   robocopy . $tmp /E /XD .git /NFL /NDL /NJH /NJS /NP | Out-Null
   git checkout -f -B $branch origin/main
