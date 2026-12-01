@@ -11,4 +11,4 @@
 | Avenir | Fins de bannières, événements, sorties de cartes, guilde |
 | Santé | Version, état du serveur du PC, erreurs, **Exporter pour le moteur local**, **Tout recalculer** |
 
-Le script est en lecture seule : il ne clique rien, n'envoie aucune requête forgée au jeu et ne touche pas à la vérification anti-robot. Il se désactive en arène.
+Le script est en lecture seule : il ne clique rien, n'envoie aucune requête forgée au jeu et ne touche pas à la vérification anti-robot. En Arène, il classe tes actions à partir du moteur du jeu ; les pourcentages restent indicatifs face à un adversaire humain.
