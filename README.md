@@ -1,16 +1,18 @@
-# KitsuAI
+# KitsuV2
+
+Fork maintenu par [akasunaxv](https://github.com/akasunaxv), basé sur le projet original de [Drien95](https://github.com/Drien95/kitsu-ai).
 
 Conseiller et guide complet pour **KITSU** (kitsu.games), le jeu de cartes anime au tour par tour.
 
-Version documentée : **5.71.2**. Historique détaillé : `CHANGELOG.md`. Dépôt public : https://github.com/Drien95/kitsu-ai (copie locale : `C:\Project\PROJECT_KITSU`).
+Version documentée : **5.71.2**. Historique détaillé : `CHANGELOG.md`. Mon dépôt : https://github.com/akasunaxv/KitsuV2 · Projet source : https://github.com/Drien95/kitsu-ai (copie locale : `C:\Project\PROJECT_KITSU`).
 
 ## Télécharger
 
 | Quoi | Lien |
 |---|---|
-| **Application Windows** (panneau, conseil en combat sur le PC, analyses, entraînement, mises à jour automatiques) | [Dernière release](https://github.com/Drien95/kitsu-ai/releases/latest), fichier `KitsuAI-Setup-X.Y.Z.exe` |
-| **Script du jeu** (Tampermonkey) | [kitsu_ai.user.js](https://github.com/Drien95/kitsu-ai/releases/latest/download/kitsu_ai.user.js) |
-| **Documentation** | [Wiki](https://github.com/Drien95/kitsu-ai/wiki) |
+| **Application Windows** (panneau, conseil en combat sur le PC, analyses, entraînement, mises à jour automatiques) | [Dernière release](https://github.com/akasunaxv/KitsuV2/releases/latest), fichier `KitsuV2-Setup-X.Y.Z.exe` |
+| **Script du jeu** (Tampermonkey) | [kitsu_ai.user.js](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js) |
+| **Documentation** | [Wiki](https://github.com/akasunaxv/KitsuV2/wiki) |
 
 
 Fichiers : `kitsu_ai.user.js` (le script Tampermonkey à installer, qui contient tout le code), `README.md`, `CHANGELOG.md`, `publier.bat` / `publier.ps1` (envoi sur GitHub : double-clic sur `publier.bat`, avec ton git et ton compte GitHub Windows ; le message de commit est dans `.commitmsg`).
