@@ -9,6 +9,6 @@
 | Que peut faire le script via Tampermonkey ? | Le pont n'accepte que `/ping`, `/conseil`, `/poids`, `/equipes`, `/sauvegarde` et `/jeu`, seulement vers `127.0.0.1`, avec un en-tête propre au script (un autre site ne peut pas imiter ces envois). |
 | Ma sauvegarde contient-elle mon jeton de connexion ? | Non : cartes, niveaux, étoiles, équipe, niveau du compte, boss de guilde et réglages de l'IA uniquement. |
 | Le code du jeu est-il dans le dépôt ? | Non. Chaque installation télécharge le moteur du jeu depuis kitsu.games ; il reste sur le PC. |
-| KitsuAI joue-t-il à ma place ? | Non. Aucun clic, aucune requête forgée, aucun contournement de la vérification anti-robot, arène désactivée. |
+| KitsuAI joue-t-il à ma place ? | Non. Aucun clic, aucune requête forgée, aucun contournement de la vérification anti-robot, conseil Arène en lecture seule ; aucune action n’est envoyée au jeu. |
 
 KitsuAI est un outil non officiel, sans lien avec les éditeurs de KITSU. Vérifie les conditions d'utilisation du jeu.
