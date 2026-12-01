@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>KitsuAI</title>
+<title>KitsuV2</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -569,7 +569,7 @@
 <div class="app">
 <aside class="side" id="side">
   <a class="brand" href="#accueil"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8c3c"/><stop offset="1" stop-color="#e8283c"/></linearGradient></defs><path d="M18 18 L36 36 L26 50 Z M82 18 L64 36 L74 50 Z M20 38 L50 32 L80 38 L72 62 L50 82 L28 62 Z" fill="url(#g)"/><path d="M30 58 L50 64 L70 58 L60 68 L50 77 L40 68 Z" fill="#f4ede3"/><path d="M33 49 L43 52 L35 55 Z M67 49 L57 52 L65 55 Z M47 72 L53 72 L50 75 Z" fill="#07080c"/></svg><b>Kitsu<em>AI</em></b></a>
-  <div class="maj off" id="majCard" onclick="majAction(event)"><div class="k" id="majK">Launcher</div><div class="v" id="majV">KitsuAI</div><div class="s" id="majS">Vérification des mises à jour…</div><div id="majX"></div></div>
+  <div class="maj off" id="majCard" onclick="majAction(event)"><div class="k" id="majK">Launcher</div><div class="v" id="majV">KitsuV2</div><div class="s" id="majS">Vérification des mises à jour…</div><div id="majX"></div></div>
   <nav id="nav" class="nav">
     <div class="grp">Accueil</div>
     <a href="#accueil" data-p="accueil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Tableau de bord</span></a>
@@ -602,7 +602,7 @@
   <!-- ===================== TABLEAU DE BORD ===================== -->
   <section class="page" id="p-accueil">
     <div id="bandeaux"></div>
-    <div class="eyebrow">KitsuAI · panneau local</div>
+    <div class="eyebrow">KitsuV2 · panneau local</div>
     <h1>Tableau de bord</h1>
     <p class="lead">En grand : ce que tu as fait en jeu. En dessous : ce que prévoit ton script. Clique un mode pour le détail.</p>
     <div class="grid g4 sy-g4" id="dbModes"></div>
@@ -672,7 +672,7 @@
   <section class="page" id="p-arene0">
     <div class="eyebrow">Modes de jeu</div>
     <h1>Arène</h1>
-    <p class="lead">L'arène est un mode joueur contre joueur : la version publique de KitsuAI n'y donne aucun conseil.</p>
+    <p class="lead">L'arène est un mode joueur contre joueur : la version publique de KitsuV2 n'y donne aucun conseil.</p>
     <div class="card"><div class="muted">Rien à afficher ici.</div></div>
   </section>
 
@@ -881,7 +881,7 @@
   <section class="page" id="p-script">
     <div class="eyebrow">Tampermonkey</div>
     <h1>Script du jeu</h1>
-    <p class="lead">Le script ajoute le guide, le panneau de combat et la roadmap sur kitsu.games. Il envoie l'état du combat à KitsuAI pour le conseil calculé sur ton PC.</p>
+    <p class="lead">Le script ajoute le guide, le panneau de combat et la roadmap sur kitsu.games. Il envoie l'état du combat à KitsuV2 pour le conseil calculé sur ton PC.</p>
     <div class="grid g3" id="scrTiles"></div>
     <div class="sp"></div>
     <div class="grid g2">
@@ -903,7 +903,7 @@
           <li>Installe l'extension Tampermonkey dans ton navigateur.</li>
           <li>Clique sur <b>Installer ou mettre à jour</b> : Tampermonkey affiche la page d'installation, valide.</li>
           <li>Au premier combat, Tampermonkey demande l'accès à <b>127.0.0.1</b> : accepte (c'est ton PC).</li>
-          <li>Recharge kitsu.games. Le dock KitsuAI apparaît en bas à droite.</li>
+          <li>Recharge kitsu.games. Le dock KitsuV2 apparaît en bas à droite.</li>
         </ol>
         <div class="note" style="margin-top:12px">Sans réseau, <b>Copier le script</b> puis Tampermonkey, <b>Créer un nouveau script</b>, colle, enregistre.</div>
       </div>
@@ -914,7 +914,7 @@
   <section class="page" id="p-regles">
     <div class="eyebrow">Outils</div>
     <h1>Règles et effets</h1>
-    <p class="lead">Tous les statuts (malus, bonus, protections), les règles du combat, les passifs, la progression et les règles de la V2 (Transcendance, limite de puissance, Éveil, marché, raids), lus dans le moteur du jeu. La page suit chaque nouvelle version du jeu ; un statut que KitsuAI ne connaît pas encore est marqué « nouveau ».</p>
+    <p class="lead">Tous les statuts (malus, bonus, protections), les règles du combat, les passifs, la progression et les règles de la V2 (Transcendance, limite de puissance, Éveil, marché, raids), lus dans le moteur du jeu. La page suit chaque nouvelle version du jeu ; un statut que KitsuV2 ne connaît pas encore est marqué « nouveau ».</p>
     <div id="rgBody"></div>
   </section>
   <section class="page" id="p-sauvegarde">
@@ -927,7 +927,7 @@
         <h2>Importer</h2>
         <div class="drop" id="drop">Dépose ici <b>sauvegarde.json</b><br><span style="font-size:12px">ou clique pour choisir le fichier</span></div>
         <input type="file" id="file" accept=".json" hidden>
-        <ol class="how" style="margin-top:14px"><li>Sur kitsu.games, dock KitsuAI, onglet <b>Santé</b>.</li><li>Bouton <b>Exporter pour le moteur local</b> : <b>sauvegarde.json</b> est téléchargé.</li><li>Glisse-le ici, puis lance <b>Tout lancer</b>.</li></ol>
+        <ol class="how" style="margin-top:14px"><li>Sur kitsu.games, dock KitsuV2, onglet <b>Santé</b>.</li><li>Bouton <b>Exporter pour le moteur local</b> : <b>sauvegarde.json</b> est téléchargé.</li><li>Glisse-le ici, puis lance <b>Tout lancer</b>.</li></ol>
       </div>
     </div>
     <div class="sp"></div>
@@ -947,7 +947,7 @@
   <section class="page" id="p-nouveautes">
     <div class="seg"><a href="#journal">Journal</a><a href="#nouveautes" class="on">Nouveautés et patchs</a></div>
     <div class="pn-hero">
-      <div class="pn-top"><i></i><b>KitsuAI</b> Patch notes <span id="pnDate" style="margin-left:auto;color:var(--mute)"></span></div>
+      <div class="pn-top"><i></i><b>KitsuV2</b> Patch notes <span id="pnDate" style="margin-left:auto;color:var(--mute)"></span></div>
       <div class="pn-v" id="pnV">Version</div>
       <div id="pnTags"></div>
       <div class="pn-act" id="pnAct"></div>
@@ -957,7 +957,7 @@
     <div class="sp"></div>
     <div class="card" id="pkCard"><h2>Patchs KITSU détectés <span class="r">comparaison automatique du moteur du jeu</span></h2><div id="pk"></div></div>
     <div class="sp"></div>
-    <div class="card"><h2>Versions précédentes <span class="r"><button class="ghost" onclick="ouvrir('https://github.com/Drien95/kitsu-ai/releases')">Toutes sur GitHub</button></span></h2><div id="pnOld"></div></div>
+    <div class="card"><h2>Versions précédentes <span class="r"><button class="ghost" onclick="ouvrir('https://github.com/akasunaxv/KitsuV2/releases')">Toutes sur GitHub</button></span></h2><div id="pnOld"></div></div>
   </section>
 
   <!-- ===================== REGLAGES ===================== -->
@@ -991,7 +991,7 @@
     <div class="grid g2">
       <div class="card">
         <h2>Application</h2>
-        <div class="set"><div class="x"><b>Démarrer avec Windows</b><span id="demTxt">KitsuAI se lance en arrière-plan (icône près de l'horloge), prêt pour le conseil en combat.</span></div><label class="sw"><input type="checkbox" id="r_dem"><span></span></label></div>
+        <div class="set"><div class="x"><b>Démarrer avec Windows</b><span id="demTxt">KitsuV2 se lance en arrière-plan (icône près de l'horloge), prêt pour le conseil en combat.</span></div><label class="sw"><input type="checkbox" id="r_dem"><span></span></label></div>
         <div class="set"><div class="x"><b>Temps de réflexion du conseil en combat</b><span>Plus long = plus de simulations par coup (et un conseil plus sûr).</span></div><select id="r_ms"><option value="400">0,4 s</option><option value="700">0,7 s</option><option value="1200">1,2 s</option><option value="2000">2 s</option></select></div>
         <div class="set"><div class="x"><b>Effets visuels</b><span>Portrait en fond et braises qui montent. Coupés tout seuls quand la fenêtre est cachée.</span></div><label class="sw"><input type="checkbox" id="r_fx" onchange="fxReglage(this.checked)"><span></span></label></div>
         <div class="set"><div class="x"><b>Fils gardés libres pendant les calculs</b><span>Pour jouer sans ralentissement pendant une analyse.</span></div><select id="r_fils"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div>
@@ -1066,7 +1066,7 @@
 <!-- ===================== GUIDE (5.39) : carte d'accueil et calque de Kiko ===================== -->
 <div class="kg-wel" id="kgWel"><div class="w"><div class="f" id="kgWelFox"></div><div>
   <h3>Salut, moi c'est <em>Kiko</em></h3>
-  <p id="kgWelT">Je suis le renard de KitsuAI. Je te fais visiter le logiciel en 3 minutes : la sauvegarde, les calculs, les conseils dans le jeu.</p>
+  <p id="kgWelT">Je suis le renard de KitsuV2. Je te fais visiter le logiciel en 3 minutes : la sauvegarde, les calculs, les conseils dans le jeu.</p>
   <p class="m">Tu pourras me rappeler quand tu veux avec le bouton <b>?</b> en haut.</p>
   <div class="row"><button onclick="kgWelFin();kgStart()">C'est parti</button><button class="ghost" onclick="kgWelFin()">Plus tard</button></div>
 </div></div></div>
@@ -1078,7 +1078,7 @@
   </div>
 </div>
 <script>
-const TOKEN = '__TOKEN__', SCRIPT_URL = 'https://github.com/Drien95/kitsu-ai/releases/latest/download/kitsu_ai.user.js';
+const TOKEN = '__TOKEN__', SCRIPT_URL = 'https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js';
 const api = (p, o = {}) => fetch(p, { ...o, headers: { 'X-Kitsu-Token': TOKEN, 'Content-Type': 'application/json', ...(o.headers || {}) } }).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.err || r.status); return j; });
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1096,7 +1096,7 @@ function pf(x, big) {
 const eqList = v => Array.isArray(v) ? v : String(v || '').split(' / ').filter(Boolean);
 const equipeHTML = (v, sm) => { const L = eqList(v); return `<div class="tm${sm ? ' sm' : ''}">${L.map(x => pf(x)).join('')}<span class="tmn">${L.map(x => esc(carte(x).n)).join(' / ')}</span></div>`; };
 const carteHTML = (x, extra = '') => `<div class="tm sm">${pf(x)}<span class="tmn">${esc(carte(x).n)}${extra}</span></div>`;
-// Icones dessinees pour KitsuAI (traits, couleur du texte).
+// Icones dessinees pour KitsuV2 (traits, couleur du texte).
 const IC = {
   campagne_extreme: '<path d="M5 21V4m0 0h11l-2 4 2 4H5"/>',
   boss_extreme: '<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5L3 8z"/><path d="M5 22h14"/>',
@@ -1174,7 +1174,7 @@ async function refresh() {
   lastAlerte = Math.max(lastAlerte, ...al.map(a => a.id), 0);
   hp('alist').innerHTML = al.slice().reverse().map(a => `<div><span><b>${esc(a.titre)}</b><br><span class="muted">${esc(a.texte)}</span></span><span class="muted" style="flex:0;white-space:nowrap">${quand(a.t)}</span></div>`).join('') || '<div class="muted">Aucune alerte.</div>';
   // patchs
-  hp('pk').innerHTML = (E.patchs || []).filter(p => !p.vide).map(p => `<details class="rel" ${p === pk ? 'open' : ''}><summary><b>${esc(p.de)} puis ${esc(p.vers)}</b><span>${quand(p.date)} · ${esc(resumePatch(p))}</span></summary><div class="body">${detailPatch(p)}</div></details>`).join('') || '<div class="muted">Aucun patch détecté depuis l’installation. KitsuAI compare chaque nouvelle version du jeu à la précédente.</div>';
+  hp('pk').innerHTML = (E.patchs || []).filter(p => !p.vide).map(p => `<details class="rel" ${p === pk ? 'open' : ''}><summary><b>${esc(p.de)} puis ${esc(p.vers)}</b><span>${quand(p.date)} · ${esc(resumePatch(p))}</span></summary><div class="body">${detailPatch(p)}</div></details>`).join('') || '<div class="muted">Aucun patch détecté depuis l’installation. KitsuV2 compare chaque nouvelle version du jeu à la précédente.</div>';
   // reglages
   renderReglages();
   // calculs
@@ -1185,7 +1185,7 @@ async function refresh() {
   hp('scrTiles').innerHTML = [
     tile('Version disponible', sc.trouve ? 'v' + esc(sc.version) : '-', sc.trouve ? `${sc.lignes} lignes · ${Math.round(sc.taille / 1024)} Ko` : 'fichier introuvable'),
     tile('Version installée', vu ? 'v' + esc(vu.v) : 'inconnue', vu ? 'vue ' + quand(vu.t) : 'ouvre kitsu.games avec le script', !vu || vu.v !== sc.version ? 'warn' : ''),
-    tile('Connexion au PC', scOk ? 'active' : vu ? 'en veille' : 'aucune', scOk ? 'le conseil en combat est calculé ici' : 'le script contacte KitsuAI toutes les minutes', scOk ? '' : 'warn'),
+    tile('Connexion au PC', scOk ? 'active' : vu ? 'en veille' : 'aucune', scOk ? 'le conseil en combat est calculé ici' : 'le script contacte KitsuV2 toutes les minutes', scOk ? '' : 'warn'),
   ].join('');
   // resultats
   hp('files').innerHTML = E.resultats.map(f => `<div><span>${esc(f.f)}</span><span class="muted" style="flex:0;white-space:nowrap">${quand(f.t)}</span><a onclick="voir('${esc(f.f)}')">Voir</a></div>`).join('') || '<div class="muted">Aucun fichier.</div>';
@@ -1257,7 +1257,7 @@ const md = t => { // mini Markdown : titres ###, listes (2 niveaux), gras, code,
 const liste = arr => '<ul>' + arr.map(x => `<li>${x.t}${x.sub ? '<ul>' + x.sub.map(y => `<li>${y}</li>`).join('') + '</ul>' : ''}</li>`).join('') + '</ul>';
 async function chargerReleases(force) {
   if (RELS && !force && Date.now() - relT < 1800e3) return RELS;
-  try { const r = await fetch('https://api.github.com/repos/Drien95/kitsu-ai/releases?per_page=20'); if (r.ok) { RELS = (await r.json()).filter(x => !x.draft); relT = Date.now(); } } catch {}
+  try { const r = await fetch('https://api.github.com/repos/akasunaxv/KitsuV2/releases?per_page=20'); if (r.ok) { RELS = (await r.json()).filter(x => !x.draft); relT = Date.now(); } } catch {}
   return RELS || [];
 }
 let lastAlerte = 0, regInit = false;
@@ -1295,8 +1295,8 @@ function renderReglages() {
     $('r_alertes').innerHTML = L.map(([k, t, d]) => `<div class="set"><div class="x"><b>${t}</b><span>${d}</span></div><label class="sw"><input type="checkbox" data-al="${k}" ${A[k] !== false ? 'checked' : ''}><span></span></label></div>`).join('');
     document.querySelectorAll('[data-al]').forEach(i => i.onchange = () => sauverReg());
     $('r_ms').onchange = $('r_fils').onchange = () => sauverReg();
-    if (APP?.demarrage) APP.demarrage().then(on => { $('r_dem').checked = !!on; }); else { $('r_dem').disabled = true; $('demTxt').textContent = 'Disponible dans l’application KitsuAI (pas dans le navigateur).'; }
-    $('r_dem').onchange = () => APP?.demarrage($('r_dem').checked).then(on => { $('r_dem').checked = !!on; toast(on ? 'KitsuAI démarrera avec Windows' : 'Démarrage avec Windows désactivé'); });
+    if (APP?.demarrage) APP.demarrage().then(on => { $('r_dem').checked = !!on; }); else { $('r_dem').disabled = true; $('demTxt').textContent = 'Disponible dans l’application KitsuV2 (pas dans le navigateur).'; }
+    $('r_dem').onchange = () => APP?.demarrage($('r_dem').checked).then(on => { $('r_dem').checked = !!on; toast(on ? 'KitsuV2 démarrera avec Windows' : 'Démarrage avec Windows désactivé'); });
     if (!APP && window.Notification && Notification.permission === 'default') Notification.requestPermission();
     chargerPoids();
     document.querySelectorAll('[data-pt]').forEach(i => i.onchange = () => ptSauver(i.dataset.pt, i.checked));
@@ -1305,7 +1305,7 @@ function renderReglages() {
 }
 // ---------- base commune (partage des calculs Campagne, /api/partage) ----------
 const PT = { j: null };
-const NOTICE = 'https://github.com/Drien95/kitsu-ai/wiki/Partage-des-calculs';
+const NOTICE = 'https://github.com/akasunaxv/KitsuV2/wiki/Partage-des-calculs';
 async function ptCharger() { try { PT.j = await api('/api/partage'); } catch (e) { PT.j = { err: e.message }; } ptReg(); ptCamp(); }
 function ptReg() {
   const j = PT.j; if (!j || j.err || !$('pt_u')) return; const R = j.reglages;
@@ -1397,10 +1397,10 @@ async function renderMaj() {
     const sec = md(shown.body.split(/\n---\n/)[0]), K = { 'Ajouté': ['add', '+'], 'Modifié': ['mod', '~'], 'Corrigé': ['fix', '!'], 'Sécurité': ['fix', '!'] };
     $('pnCols').innerHTML = Object.entries(sec).map(([k, v]) => `<div class="card pn-col ${(K[k] || ['mod'])[0]}"><h3><span>${(K[k] || ['', '*'])[1]}</span>${esc(k)}</h3>${liste(v)}</div>`).join('') || '<div class="card muted">Pas de détail pour cette version.</div>';
   }
-  const act = { navigateur: dispo ? `<button onclick="ouvrir('https://github.com/Drien95/kitsu-ai/releases/latest')">Télécharger la v${esc(lv)}</button>` : '<span class="muted">Panneau ouvert dans le navigateur : les mises à jour se font depuis l’application KitsuAI.</span>',
+  const act = { navigateur: dispo ? `<button onclick="ouvrir('https://github.com/akasunaxv/KitsuV2/releases/latest')">Télécharger la v${esc(lv)}</button>` : '<span class="muted">Panneau ouvert dans le navigateur : les mises à jour se font depuis l’application KitsuV2.</span>',
     disponible: `<button onclick="APP.telecharger()">Mettre à jour vers la v${esc(MAJ.version)}</button><span class="muted">Téléchargement en arrière-plan, puis redémarrage.</span>`,
     telechargement: `<div style="min-width:320px"><div class="prog"><i style="width:${MAJ.pct || 0}%"></i></div><span class="muted">Téléchargement : ${MAJ.pct || 0} %</span></div>`,
-    prete: `<button onclick="APP.installer()">Redémarrer et installer</button><span class="muted">KitsuAI se relance tout seul, tes données sont gardées.</span>`,
+    prete: `<button onclick="APP.installer()">Redémarrer et installer</button><span class="muted">KitsuV2 se relance tout seul, tes données sont gardées.</span>`,
     recherche: '<span class="muted">Recherche de mise à jour...</span>',
     preparation: `<span class="muted">${esc(MAJ.msg)} Réessaie dans quelques minutes.</span><button class="ghost" onclick="APP.verifier()">Vérifier</button>`,
     erreur: `<span class="badc" style="font-size:13px">${esc(MAJ.msg)}</span><button class="ghost" onclick="APP.verifier()">Réessayer</button>`,
@@ -2260,7 +2260,7 @@ function campRender() {
   h += `<div class="grid g2"><div class="card"><h2>Cartes clés <span class="r">présence dans les 50 meilleurs trios</span></h2>${ck.map(c => `<div class="c3k">${pf(c.id)}<span class="tmn">${esc(c.carte)}<br><span class="muted c3s">${esc(carte(c.id).r || c.rarete)} · niveau ${c.niveau}</span></span><span class="c3b"><i style="width:${100 * c.dans / mx}%"></i></span><b>${c.dans}</b></div>`).join('') || '<div class="muted">-</div>'}</div>`;
   const col = j.collectifs || [];
   h += `<div class="card"><h2>Collectifs conseillés <span class="r">quand une carte en a plus de 6</span></h2>${col.length ? col.map(c => `<div class="c3c"><div class="muted c3s">${esc(c.equipe.join(' / '))}</div>${c.cartes.map(x => `<div><b>${esc(x.carte)}</b> · ${x.possibles} possibles · ${fmt(x.avant)} % vers ${fmt(x.apres)} % ${x.utile ? '<span class="okc">à changer</span>' : '<span class="muted">garder les actuels</span>'}${x.utile ? `<div class="muted c3s">${x.conseil.map(esc).join(', ')}</div>` : ''}</div>`).join('')}</div>`).join('') : '<div class="muted">Aucune carte des 5 meilleurs trios n’a plus de 6 collectifs possibles : les choix du jeu suffisent.</div>'}</div></div><div class="sp"></div>`;
-  h += `<div class="card"><h2>Méthode</h2><div class="muted">Tous les trios de tes cartes SSR, UR et LR (${(j.trios || 0).toLocaleString('fr-FR')}) jouent les ${nC.toLocaleString('fr-FR')} combats avec l'IA de KitsuAI. Course par manches : un trio est retiré seulement quand il est nettement derrière en Cauchemar (z ${'>'} 3). ${nDiff() > 3 ? "La Campagne est jouée par les mêmes trios mais ne retire personne (beaucoup y font 100 %) : son classement est celui des finalistes du Cauchemar. " : ''}Les finalistes rejouent tout avec d'autres tirages. Un combat est arrêté dès que les 3 étoiles sont perdues : même résultat, 1,8 fois plus vite. Le journal garde chaque paquet de combats : il n'est refait que si le jeu, une carte, ses niveaux, ses étoiles, ses collectifs ou l'IA changent.<br>Moteur ${esc(j.version)} · signature ${esc(j.signatureCombat)} · ${quand(j.date)}</div></div>`;
+  h += `<div class="card"><h2>Méthode</h2><div class="muted">Tous les trios de tes cartes SSR, UR et LR (${(j.trios || 0).toLocaleString('fr-FR')}) jouent les ${nC.toLocaleString('fr-FR')} combats avec l'IA de KitsuV2. Course par manches : un trio est retiré seulement quand il est nettement derrière en Cauchemar (z ${'>'} 3). ${nDiff() > 3 ? "La Campagne est jouée par les mêmes trios mais ne retire personne (beaucoup y font 100 %) : son classement est celui des finalistes du Cauchemar. " : ''}Les finalistes rejouent tout avec d'autres tirages. Un combat est arrêté dès que les 3 étoiles sont perdues : même résultat, 1,8 fois plus vite. Le journal garde chaque paquet de combats : il n'est refait que si le jeu, une carte, ses niveaux, ses étoiles, ses collectifs ou l'IA changent.<br>Moteur ${esc(j.version)} · signature ${esc(j.signatureCombat)} · ${quand(j.date)}</div></div>`;
   setH('c3body', h); tcRender(); cmRender(); syCampRender();
   if (typeof window.campApres === 'function') try { window.campApres(j); } catch {}
   if (b0 && CARTES) { const cv = $('c3share'), cle = CP.obj + b0.ids.join('-') + j.date; if (cv && cv.dataset.k !== cle) { cv.dataset.k = cle; carteSouvenir(cv, b0, 'Meilleur trio · ' + objNom); } }
@@ -2309,7 +2309,7 @@ function majSide(dispo, lv) {
   if (lv !== undefined) MAJLV = lv; else lv = MAJLV;
   const v = MAJ.version || lv, et = MAJ.etat; MAJDISPO = !!dispo;
   const scriptVieux = SCRV.v && SCRV.vu && SCRV.vu !== SCRV.v, rappel = ' Le script Tampermonkey sera aussi à mettre à jour ensuite.';
-  let k = 'Launcher', V = 'KitsuAI v' + (curV || '-'), S = 'Tu as la dernière version.', X = '', on = false;
+  let k = 'Launcher', V = 'KitsuV2 v' + (curV || '-'), S = 'Tu as la dernière version.', X = '', on = false;
   if (et === 'telechargement') { on = true; k = 'Mise à jour'; V = 'v' + v; S = 'Téléchargement : ' + (MAJ.pct || 0) + ' %'; X = `<div class="prog"><i style="width:${MAJ.pct || 0}%"></i></div>`; }
   else if (et === 'prete') { on = true; k = 'Mise à jour prête'; V = 'v' + v; S = 'Tes données sont gardées.' + rappel; X = '<button>Installer et redémarrer</button>'; }
   else if (dispo) { on = true; k = 'Nouvelle version'; V = 'v' + v; S = `Tu as la v${curV || '-'}. Clique pour voir ce qui change.` + rappel; X = `<button>${APP ? (et === 'disponible' ? 'Mettre à jour' : 'Voir') : 'Télécharger'}</button>`; }
@@ -2323,7 +2323,7 @@ function majAction(e) {
   if (b?.dataset.scr) return ouvrir(SCRIPT_URL);
   if (b && APP && MAJ.etat === 'prete') return APP.installer();
   if (b && APP && MAJ.etat === 'disponible') return APP.telecharger();
-  if (b && !APP && MAJDISPO) return ouvrir('https://github.com/Drien95/kitsu-ai/releases/latest');
+  if (b && !APP && MAJDISPO) return ouvrir('https://github.com/akasunaxv/KitsuV2/releases/latest');
   go('nouveautes');
 }
 
@@ -2635,7 +2635,7 @@ function rdRender() {
   h += `<div class="card"><h2>Les 3 boss <span class="r">ce qu'il faut faire</span></h2><div class="grid g3">${RD_BOSS.map(([n, tag, pv, s, p]) => `<div class="mode" style="min-height:280px"><div class="ph">${bossPf(n)}</div><span class="tag">${tag}</span><div class="t">${n}</div><div class="v">${pv} <small style="font-size:16px;color:var(--mute)">PV</small></div><div class="s">${s}</div><div class="pills">${p}</div></div>`).join('')}</div></div><div class="sp"></div>`;
   const etat = r => r.gagne ? '<span class="pill n">Gagné</span>' : `<span class="pill e">${['Cioccolata', 'Secco', 'Diavolo'][r.etape] || 'Perdu'}${r.etape === 2 && r.phase ? ', phase ' + r.phase : ''}</span>`;
   h += `<div class="card"><h2>Tes derniers raids <span class="r">lus par le script</span></h2>${H.length ? `<table class="c3t"><tr><th>Quand</th><th>Ton trio</th><th>Partenaires</th><th>Résultat</th><th>Tour</th><th>Conseils suivis</th></tr>${H.slice(0, 12).map((r, i) => `<tr${i ? '' : ' class="c3top"'}><td>${quand(r.t)}</td><td>${r.trio?.length ? equipeHTML(r.trio, 1) : '-'}</td><td class="muted">${Math.max(0, (r.joueurs || 1) - 1)} joueur${r.joueurs > 2 ? 's' : ''} · ${r.partenaires?.length || 0} cartes</td><td>${etat(r)}</td><td>${r.tour || '-'}</td><td>${r.conseils ? `${r.suivis} / ${r.conseils}` : '-'}</td></tr>`).join('')}</table>` : '<div class="muted">Aucun raid lu pour l’instant. Joue un raid avec le script actif : il s’ajoute ici à la fin.</div>'}</div><div class="sp"></div>`;
-  h += `<div class="card"><h2>Méthode</h2><div class="muted">Chaque trio joue le raid complet avec le moteur du jeu, contre des coéquipiers tirés au hasard (moyens : épiques niveau 70 ; bons : épiques et légendaires niveau 99 ; forts : légendaires et mythiques niveau 99), à 3 joueurs et à 2. Tous les joueurs suivent la stratégie de KitsuAI : Ruptures planifiées pour le groupe, Garde sur les cartes visées, Réanimation, et 2 Ruptures gardées pour la phase 3 de Diavolo. Le raid se joue aussi seul ou à 2 : le conseil en jeu s’adapte au nombre de joueurs.${j ? `<br>Moteur ${esc(j.version || '-')} · ${quand(j.date)}` : ''}</div></div>`;
+  h += `<div class="card"><h2>Méthode</h2><div class="muted">Chaque trio joue le raid complet avec le moteur du jeu, contre des coéquipiers tirés au hasard (moyens : épiques niveau 70 ; bons : épiques et légendaires niveau 99 ; forts : légendaires et mythiques niveau 99), à 3 joueurs et à 2. Tous les joueurs suivent la stratégie de KitsuV2 : Ruptures planifiées pour le groupe, Garde sur les cartes visées, Réanimation, et 2 Ruptures gardées pour la phase 3 de Diavolo. Le raid se joue aussi seul ou à 2 : le conseil en jeu s’adapte au nombre de joueurs.${j ? `<br>Moteur ${esc(j.version || '-')} · ${quand(j.date)}` : ''}</div></div>`;
   setH('rdBody', h);
 }
 
@@ -2891,7 +2891,7 @@ function mdMini() {
 route();
 refresh(); setInterval(refreshDoux, 1500); chargerCartes();
 
-// ---------- Guide interactif rejouable (5.39) : Kiko, le renard de KitsuAI ----------
+// ---------- Guide interactif rejouable (5.39) : Kiko, le renard de KitsuV2 ----------
 // Calque par-dessus le panneau : projecteur sur l'element dont parle Kiko, etiquette, boite de dialogue.
 // Etapes « A toi » : on avance quand tu ouvres toi-meme l'onglet montre. Rien ne se lance, rien n'est clique a ta place.
 // Etat dans localStorage (kitsuGuide) : chapitres vus, version des nouveautes vues, options. Aucune animation hors du calque ouvert.
@@ -2927,15 +2927,15 @@ const KG_JEU = `<div class="kg-jeu"><div class="c" style="left:22px;top:74px"></
 <div class="kg-cc"><span><i style="background:#ff7a2f"></i>Script public</span><span><i style="background:#4fa8ff"></i>Privé, exact</span><span><i style="background:#fff"></i>Guide</span></div>`;
 // s : cibles (la premiere visible), c : encadrer la carte qui contient la cible, w : onglet a ouvrir pour avancer, m : texte sur telephone, f : figure
 const KG = [
-  { id: 'bienvenue', n: 'Bienvenue', d: "Ce que fait KitsuAI, et ce qu'il ne fera jamais.", e: [
-    { x: 'joie', p: 'accueil', t: "Salut ! Je suis <em>Kiko</em>. KitsuAI simule des milliers de combats sur ton PC pour te dire <em>quoi jouer</em>." },
+  { id: 'bienvenue', n: 'Bienvenue', d: "Ce que fait KitsuV2, et ce qu'il ne fera jamais.", e: [
+    { x: 'joie', p: 'accueil', t: "Salut ! Je suis <em>Kiko</em>. KitsuV2 simule des milliers de combats sur ton PC pour te dire <em>quoi jouer</em>." },
     { x: 'serieux', p: 'accueil', t: "Une règle avant tout : il ne joue <em>jamais</em> à ta place. Il calcule, il montre, <em>c'est toi qui cliques</em>." },
     { x: 'neutre', p: 'accueil', s: ['#nav', '.burger'], tag: 'Le menu', t: "Le menu range tout : les <em>modes de jeu</em>, les <em>analyses</em> et les <em>outils</em>.", m: "Le menu est ici. En bas, les raccourcis vers les pages que tu ouvres le plus." },
     { x: 'neutre', p: 'accueil', s: ['#dbModes'], tag: 'Où tu en es', t: "Chaque mode en un coup d'œil : en grand ce que tu as <em>fait en jeu</em>, en dessous ce que prévoit ton script. Un clic ouvre le mode." },
     { x: 'malin', p: 'accueil', s: ['#dbTodo'], c: 1, tag: 'À faire', t: "Ici, ce qui mérite ton attention <em>maintenant</em>. Quand c'est vide, tout est à jour." }] },
   { id: 'sauvegarde', n: 'Ta sauvegarde', d: 'Envoyer tes cartes au logiciel.', e: [
     { x: 'neutre', p: 'accueil', s: ['#nav a[data-p="sauvegarde"]'], ms: ['.burger'], w: 'sauvegarde', tag: 'Clique ici', t: "Tout part de tes cartes. Clique sur <em>Sauvegarde</em>.", m: "Tout part de tes cartes. Ouvre le menu puis <em>Sauvegarde</em>." },
-    { x: 'joie', p: 'sauvegarde', s: ['#drop'], c: 1, tag: 'Glisse le fichier', t: "Dans le jeu : dock KitsuAI, onglet <em>Santé</em>, <em>Exporter pour le moteur local</em>. Puis glisse <em>sauvegarde.json</em> ici. Aucun jeton de connexion n'est exporté." }] },
+    { x: 'joie', p: 'sauvegarde', s: ['#drop'], c: 1, tag: 'Glisse le fichier', t: "Dans le jeu : dock KitsuV2, onglet <em>Santé</em>, <em>Exporter pour le moteur local</em>. Puis glisse <em>sauvegarde.json</em> ici. Aucun jeton de connexion n'est exporté." }] },
   { id: 'maj', n: "Mettre à jour l'IA", d: 'Le bouton qui relance tout, quand tu le décides.', e: [
     { x: 'neutre', p: 'accueil', s: ['#btnTout'], c: 1, tag: "Mettre à jour l'IA", t: "Ce bouton enchaîne tout : moteur du jeu, entraînement, analyses, conseils. <em>Un clic, tout suit.</em>" },
     { x: 'serieux', p: 'accueil', s: ['#bandeaux .banner.calc', '#btnTout'], tag: 'Calcul conseillé', t: "Rien ne se lance tout seul. Quand tes cartes changent, un bandeau <em>Calcul conseillé</em> apparaît en haut, et tu choisis le moment." },
@@ -3131,7 +3131,7 @@ function cmRender() {
   const leg = acq ? `<span><i style="background:#f7c548"></i>3★ gagnées</span><span><i style="background:#ff7a3d"></i>1 ou 2★</span><span><i class="z"></i>pas encore d'étoile</span>`
     : `<span><i style="background:#f7c548"></i>3★ à chaque tirage</span><span><i style="background:#ff7a3d"></i>3★ souvent (${sl} % ou plus)</span><span><i style="background:#ff4b3e"></i>3★ parfois</span><span><i class="x"></i>aucun trio ne fait 3★</span>`;
   box.innerHTML = `<div class="card"><h2>La carte des mondes <span class="r">${quand(j.date)}</span></h2><div class="cm-top"><div class="cm-seg">${segD('cau', 'Cauchemar')}${segD('camp', 'Campagne')}</div>
-    <div class="seg"><a class="${acq ? '' : 'on'}" onclick="cmSet('couche','prevu')">Prévu par le calcul</a><a class="${acq ? 'on' : ''}${pv ? '' : ' dis'}" ${pv ? `onclick="cmSet('couche','acquis')"` : 'title="Le script KitsuAI 5.45 ou plus envoie tes étoiles avec la sauvegarde"'}>Acquis dans le jeu</a></div>
+    <div class="seg"><a class="${acq ? '' : 'on'}" onclick="cmSet('couche','prevu')">Prévu par le calcul</a><a class="${acq ? 'on' : ''}${pv ? '' : ' dis'}" ${pv ? `onclick="cmSet('couche','acquis')"` : 'title="Le script KitsuV2 5.45 ou plus envoie tes étoiles avec la sauvegarde"'}>Acquis dans le jeu</a></div>
     <div class="cm-tot"><b>${ok.toLocaleString('fr-FR')} / ${tot.toLocaleString('fr-FR')}</b><small>combats ${acq ? 'déjà à 3★' : 'en 3★'} · ${TC_N[CM.d][0]}</small></div></div>
     <div class="cm-grid">${tuiles}</div><div class="cm-leg">${leg}<span>Une case = un combat · contour or = monde fini · clic = ton trio, combat par combat</span></div></div>`;
 }
