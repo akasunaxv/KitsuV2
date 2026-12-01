@@ -1,15 +1,15 @@
-# KitsuAI
+# KitsuV2
 
 Conseiller non officiel pour [kitsu.games](https://kitsu.games) : guide pas à pas, conseil en combat calculé sur ton PC, analyses de tes cartes et entraînement de l'IA.
 
-KitsuAI **ne joue jamais à ta place** : il ne clique rien, n'envoie rien au jeu et se désactive en arène. Il lit, simule et conseille.
+KitsuV2 **ne joue jamais à ta place** : il ne clique rien, n'envoie rien au jeu et se désactive en arène. Il lit, simule et conseille.
 
 ## Les deux morceaux
 
 | Morceau | Rôle | Où |
 |---|---|---|
-| **Application KitsuAI** (Windows) | Panneau local, conseil en combat calculé sur tous les coeurs du PC, analyses complètes, entraînement de l'IA, mises à jour automatiques | [Dernière release](https://github.com/Drien95/kitsu-ai/releases/latest), fichier `KitsuAI-Setup-X.Y.Z.exe` |
-| **Script du jeu** (Tampermonkey) | Guide pas à pas (contours blancs), panneau orange en combat, roadmap, plan, équipe cible | [kitsu_ai.user.js](https://github.com/Drien95/kitsu-ai/releases/latest/download/kitsu_ai.user.js) |
+| **Application KitsuV2** (Windows) | Panneau local, conseil en combat calculé sur tous les coeurs du PC, analyses complètes, entraînement de l'IA, mises à jour automatiques | [Dernière release](https://github.com/akasunaxv/KitsuV2/releases/latest), fichier `KitsuV2-Setup-X.Y.Z.exe` |
+| **Script du jeu** (Tampermonkey) | Guide pas à pas (contours blancs), panneau orange en combat, roadmap, plan, équipe cible | [kitsu_ai.user.js](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js) |
 
 Le script fonctionne seul. L'application le rend plus fort : conseil en combat qui anticipe, analyses de toutes tes cartes, IA entraînée sur tes équipes.
 
