@@ -256,7 +256,7 @@ export default {
           await ecarter(env, jid); return json({ ok: true });
         }
       }
-      if (p === '/') return json({ service: 'base commune KitsuAI', serveur: VERSION_SERVEUR, notice: 'https://github.com/Drien95/kitsu-ai/wiki/Partage-des-calculs' });
+      if (p === '/') return json({ service: 'base commune KitsuV2', serveur: VERSION_SERVEUR, notice: 'https://github.com/akasunaxv/KitsuV2/wiki/Partage-des-calculs' });
       return err(404, 'route inconnue');
     } catch (e) { return err(500, 'erreur serveur'); }
   },
