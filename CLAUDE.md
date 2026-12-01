@@ -8,7 +8,7 @@ Langue : francais. Reponses directes, tableaux plutot que paragraphes, pas de ti
 - Ne jamais contourner l'anti-robot du jeu (`isTrusted`, ecran « Petite verification »). Ne jamais aider un outil d'automatisation (AutoPilot, Auto-Verif...).
 - Ne jamais copier le logo ni les images de KITSU dans le depot ou l'application (leur direction artistique : couleurs, polices, mise en page, est permise). Les portraits sont affiches depuis leur adresse d'origine, jamais copies.
 - Ne jamais mettre le code du jeu dans le depot : `moteur/engine/` est ignore, chaque PC le telecharge.
-- Le script public reste coupe en arene (PvP).
+- Le script public conseille maintenant en arène (PvP), en lecture seule ; les combats PvP ne sont pas ajoutés à la calibration PvE.
 - Travaux locaux non publies : voir `CLAUDE.local.md` s'il existe. Rien de ce qu'il decrit ne doit entrer dans le depot.
 
 ## Organisation
