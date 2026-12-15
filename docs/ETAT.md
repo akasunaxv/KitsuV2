@@ -1,4 +1,7 @@
-# État de KitsuV2 — 6.4.0
+# État de KitsuV2 — 6.4.2
+
+## Correctif 6.4.2
+Le tri des liens sur les fiches est testé avec plusieurs liens actifs. Les calculs restent ceux de la 6.4.1.
 
 ## Correctif 6.4.1
 - Le bonus du compte, si absent, provient du palier lu par le moteur. Les exports explicites restent prioritaires hors simulation d’un autre palier. Les identifiants de cartes éveillées sont également reconnus depuis les données brutes.

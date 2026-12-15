@@ -34,7 +34,7 @@ jobs:
           $manifest = Get-Content app/dist/latest.yml -Raw
           if (!$manifest.Contains($hash) -or !$manifest.Contains($exe) -or !(Test-Path "app/dist/$exe.blockmap")) {throw "Manifeste incomplet"}
           $dir = Join-Path $env:RUNNER_TEMP KitsuV2
-          if ($v -eq "6.4.1") {
+          if ($v -eq "6.4.2") {
             $old = Join-Path $env:RUNNER_TEMP previous.exe
             Invoke-WebRequest "https://github.com/akasunaxv/KitsuV2/releases/download/v6.4.0/KitsuV2-Setup-6.4.0.exe" -OutFile $old
             if ((Get-FileHash $old -Algorithm SHA256).Hash -ne "3951f2809b6de2fed8b77fc898336901b33a6fd61f7e8bd1a60ffdda43a5774a") {throw "Ancien installateur non reconnu"}

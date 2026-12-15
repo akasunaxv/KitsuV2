@@ -1,3 +1,7 @@
+## 6.4.2
+
+- Fiches de cartes. La présence de plusieurs liens dans un trio ne bloque plus les statistiques, les compétences et la liste des liens.
+
 ## 6.4.1
 
 - Campagne et Tour. Le moteur récupère le bonus de Renaissance absent des exports bruts et identifie aussi les cartes éveillées via les données du jeu.

@@ -259,3 +259,6 @@ patch('lib/puissance.mjs','  const champs = id => ({ ...(aw ?',`  if(aw && G?.ca
 patch('cauchemar3.mjs',"writeFileSync(D('resultats', F3), JSON.stringify(out, null, 1));",`const {storeReport}=await import('./lib/report.mjs');
 storeReport(D('resultats',F3),out);`);
 fs.copyFileSync(path.join(__dirname,'report.mjs'),path.join(filesRoot,'lib/report.mjs'));
+patch("panneau/index.html",
+  "const mine = r.liens.filter(l => l.ids.length > 1).sort((a, b) => l2(b) - l2(a) || b.garde - a.garde || b.pct - a.pct), l2 = l => l.ids.includes(+id) ? 1 : 0;",
+  "const l2 = l => l.ids.includes(+id) ? 1 : 0; const mine = r.liens.filter(l => l.ids.length > 1).sort((a, b) => l2(b) - l2(a) || b.garde - a.garde || b.pct - a.pct);");
