@@ -96,7 +96,7 @@ fs.copyFileSync(
 );
 function patch(name, from, to) {
   const file = path.join(filesRoot, name),
-    code = fs.readFileSync(file, "utf8");
+    code = fs.readFileSync(file, "utf8").replaceAll("\r","");
   if (code.includes(to)) return;
   if (!code.includes(from)) throw Error("Adaptation impossible " + name);
   fs.writeFileSync(
@@ -174,3 +174,49 @@ if (
   throw Error(
     "La stratégie Raids doit rester identique dans les deux moteurs.",
   );
+fs.copyFileSync(path.join(__dirname,"campaign.mjs"),path.join(filesRoot,"lib/campaign.mjs"));
+const source=fs.readFileSync(path.join(__dirname,"search.mjs"),"utf8");
+const auto=source.slice(source.indexOf("export function auto("),source.indexOf("function versus("));
+if(!auto.includes("perfect:"))throw Error("Politique auto manquante");
+fs.writeFileSync(path.join(filesRoot,"lib/auto.mjs"),auto);
+patch("lib/worker.mjs","import { parentPort,", "import {auto as autoV2} from './auto.mjs';\nimport { parentPort,");
+patch("lib/worker.mjs","if (j.type === 'tower')",`if(j.type==='v2auto'){
+        let points=0; const f=G.findFight(j.f);
+        for(let i=0;i<j.count;i++)points+=Number(autoV2(G,G.setupBattle(f,j.team,j.seed+i).st).perfect);
+        return {points};
+      }
+      if (j.type === 'tower')`);
+patch("serveur.mjs","function prevision() {","import {profile as profileV2,completion} from './lib/campaign.mjs';\nfunction prevision() {");
+patch("serveur.mjs","return { valides, cartes, puissance:", "return { ...completion(COMBATS_DIFF.carte,sv?.pve?.stars), profil:profileV2(sv), gearCount:sv?.gear?.items?.length??null, cartes, puissance:");
+patch("serveur.mjs","sauvegarde: sv ? { t: sv.t,", "sauvegarde: sv ? { profil:profileV2(sv), t: sv.t,");
+patch("serveur.mjs","const p = D('resultats', f); if (!existsSync(p))",`const p = D('resultats', f);
+        if(/^cauchemar3(?:-p[0-9]+)?[.]json$/.test(f)){
+          const data=readJc(p),sv=readJc(D('data','sauvegarde.json'));
+          if(!sv || !data?.modulesV2 || data.modulesV2.fingerprint!==profileV2(sv) || data.version!==VER)return send(res,404,{err:'Calcul nécessaire pour cette collection'});
+        }
+        if (!existsSync(p))`);
+patch("cauchemar3.mjs","const PART_ON = !arg('sans-partage')", "const PART_ON = !G.v2Equipment && !arg('sans-partage')");
+patch("cauchemar3.mjs","Object.keys(SAVE.owned || {}).map(Number).filter(id => RARETES", "Object.keys(SAVE.owned || {}).map(Number).filter(id => SAVE.owned[id]>0 && RARETES");
+patch("cauchemar3.mjs","const VALIDES = new Set(","const VALIDES = new Set("+"/* liste filtrée avant la course */");
+patch("cauchemar3.mjs","const paquets = DIFF.map",`const validKeys=new Set(camp.flatMap(f=>DIFF.map(([,s])=>f+s)));
+for(const f of VALIDES)try{if(!validKeys.has(f)||!G.findFight(f))VALIDES.delete(f)}catch{VALIDES.delete(f)}
+const paquets = DIFF.map`);
+patch("cauchemar3.mjs","meilleurs: DIRECT ? (() => { try { return JSON.parse(readFileSync(D('resultats', F3), 'utf8')).meilleurs || {}; } catch { return {}; } })() :", "meilleurs: DIRECT ? {} :");
+patch("cauchemar3.mjs","// 5.42 : calcul complet fini",`
+const {finishCampaign}=await import('./lib/campaign.mjs');
+const requestV2=JSON.parse(process.env.KITSU_GEAR||'null');
+out.modulesV2=await finishCampaign({G,SAVE,carte,cap:LIM.plafond,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,request:requestV2,check:async()=>{if(PAUSE && Date.now()-T0>PAUSE*60000)await pause()}});
+out.duree=Math.round((Date.now()-T0)/1000);
+out.combatsSimules+=out.modulesV2.tests;
+J.flush();
+// 5.42 : calcul complet fini`);
+patch("panneau/index.html","badge('nbCamp', C3 ? nbE(C3.fait) + ' / ' + nbE(C3.prevu) : b0 ? fmt(b0.troisEtoiles) + ' %' : '', 'g');",`badge('nbCamp', SY.prev?.total ? nbE(SY.prev.done)+' / '+nbE(SY.prev.total) : '', 'g');
+  $('nbCamp').title='Combats à 3★ sur les six difficultés, tous mondes permanents';`);
+patch("panneau/index.html","(E.sauvegarde?.t || '');\n  if (k === SY.k)", "(E.sauvegarde?.profil || E.sauvegarde?.t || '');\n  if (k === SY.k)");
+patch("panneau/index.html","if (!premier) { COL.j = null;", "if (!premier) { CP.j=null;campCharger(); COL.j = null;");
+patch("panneau/index.html","Tous les trios de tes cartes SSR, UR et LR sont essayés.", "Les raretés cochées et le plafond du palier déterminent les trios admissibles. La finale automatique compare les modules par monde sur les combats qui restent.");
+patch("panneau/index.html","const o = {};\n  if (action === 'tout')","const o = {};\n  if(action==='cauchemar3' && window.v2Check && !window.v2Check())return;\n  if (action === 'tout')");
+patch("panneau/index.html","CP.j = await api('/api/resultat?f=cauchemar3.json')",`const pal=CHX.c3.pal, real=E?.sauvegarde?.rb?.n??CP.prev?.puissance?.palier;
+ const suffix=pal!=null&&pal!==''&&Number(pal)!==Number(real)?'-p'+Number(pal):'';
+ CP.j = await api('/api/resultat?f=cauchemar3'+suffix+'.json')`);
+patch("panneau/index.html","CHX[k].pal = v; chxSave(); chxMaj(k);","CHX[k].pal = v; chxSave(); chxMaj(k); if(k==='c3')campCharger();");

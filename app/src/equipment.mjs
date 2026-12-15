@@ -65,6 +65,7 @@ export function equippedEngine(G, save, request, cap) {
   }
   return {
     ...G,
+    v2Dress: dress,
     v2Equipment: JSON.stringify([cap, [...map]]),
     setupBattle: (f, t, ...args) => G.setupBattle(f, dress(t), ...args),
     setupTower: (f, t, ...args) => G.setupTower(f, dress(t), ...args),

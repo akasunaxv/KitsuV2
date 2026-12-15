@@ -1,4 +1,4 @@
-import { images, samples } from "./showcase.js";
+import { images } from "./showcase.js";
 const $ = (id) => document.getElementById(id),
   api = window.kitsu;
 const esc = (x) =>
@@ -133,7 +133,7 @@ worker.onmessage = ({ data: d }) => {
     if (last.save) {
       save = last.save;
       historyList = last.historyList || [];
-      for (const r of historyList) results[r.opt.mode] = r;
+      for (const r of historyList) if(r.opt.mode!=="campaign") results[r.opt.mode] = r;
       worker.postMessage({ save, restore: true });
     } else worker.postMessage({ save: { owned: {} } });
   }
@@ -223,32 +223,6 @@ $("file").onchange = async (e) => {
   }
   e.target.value = "";
 };
-const artPaths = [
-  "hantengu-lune-lr",
-  "ascension/characters/muzan-kibutsuji",
-  "killua-godspeed",
-  "doma-lune-lr",
-  "gyutaro-lune-lr",
-  "kokushibo-lune-lr",
-  "gyokko-lune-lr",
-  "daki-lune-lr",
-  "akaza-lune-lr",
-];
-const artCard = (i) => ({
-  img: "img/cards/" + artPaths[i] + ".webp" + (i === 2 ? "?v=1" : ""),
-  name: [
-    "Hantengu",
-    "Muzan",
-    "Killua",
-    "Dōma",
-    "Gyūtarō",
-    "Kokushibo",
-    "Gyokko",
-    "Daki",
-    "Akaza",
-  ][i],
-  rarity: i === 1 ? "MR" : [2, 3, 6, 7].includes(i) ? "LR-X" : "LR",
-});
 function image(c) {
   const u = new URL(c.img || "", "https://kitsu.games/");
   return ["https://kitsu.games", "https://s4.anilist.co"].includes(u.origin)
@@ -349,14 +323,15 @@ function chance(ratio) {
 }
 function showcase(m, i) {
   const r = results[m],
-    t = r?.podium[0] || samples[m];
+    t = r?.podium[0];
+  if(!t||m==="campaign")return '<section class="tile"><button class="link" data-page="'+m+'">'+names[m]+'</button><div class="blankTeam"><i></i><i></i><i></i></div><small>Calcul nécessaire</small></section>';
   return (
     '<section class="tile"><div class="between"><button class="link" data-page="' +
     m +
     '">' +
     names[m] +
     "</button><small>" +
-    (r ? "Local" : "Exemple") +
+    "Local" +
     '</small></div><div class="team">' +
     t.t.map((c) => unit(c, "show-" + m)).join("") +
     '</div><div class="between"><b>' +
@@ -387,7 +362,7 @@ function home() {
     '">' +
     (n ? "Préparer la campagne" : "Connecter le jeu") +
     " &nbsp; →</button></div>" +
-    art([0, 1, 2].map(artCard)) +
+
     '</section><div class="grid">' +
     modes.map(showcase).join("") +
     '</div><div class="pair"><section><h2>Mon sanctuaire</h2><p>' +
@@ -468,7 +443,7 @@ function mode(m) {
         '">' +
         (save ? "Voir mes cartes" : "Connexion") +
         " →</button></div>" +
-        art([3, 1, 2].map(artCard)) +
+
         "</section>")
   );
 }
@@ -740,6 +715,7 @@ document.addEventListener("click", (e) => {
     api.coach();
     return;
   }
+  if(d.page==="campaign")return openPanel("campagne");
   if (d.page) return go(d.page);
   if (d.item)
     return show(
@@ -747,24 +723,20 @@ document.addEventListener("click", (e) => {
         (d.slot !== undefined
           ? (d.rank.startsWith("show-")
               ? (
-                  results[d.rank.slice(5)]?.podium[0] ||
-                  samples[d.rank.slice(5)]
+                  results[d.rank.slice(5)]?.podium[0]
                 ).t
               : d.rank !== ""
                 ? results[page].podium[+d.rank].t
                 : info.cards
             ).find((x) => x.id === +d.owner)?.g?.[+d.slot]
           : null) ||
-          info?.catalog.find((m) => m.id === d.item && m.r === +d.r) ||
-          Object.values(samples)
-            .flatMap((x) => x.t.flatMap((c) => c.g))
-            .find((m) => m.id === d.item && m.r === +d.r),
+          info?.catalog.find((m) => m.id === d.item && m.r === +d.r),
       ),
     );
   if (d.card) {
     const c = (
       d.rank.startsWith("show-")
-        ? (results[d.rank.slice(5)]?.podium[0] || samples[d.rank.slice(5)]).t
+        ? (results[d.rank.slice(5)]?.podium[0]).t
         : d.rank !== ""
           ? results[page].podium[+d.rank].t
           : info.cards
@@ -855,7 +827,8 @@ function sendPanel(where) {
   if (!panelReady) return;
   const teams = modes.map((m) => {
     const r = results[m],
-      t = r?.podium[0] || samples[m];
+      t = r?.podium[0];
+    if(!t||m==="campaign")return {m,personal:false,cards:[],cardsForEngine:[]};
     return {
       m,
       cardsForEngine: r
@@ -953,6 +926,7 @@ window.addEventListener("message", (e) => {
         .catch(() => {});
     return;
   }
+  if(msg==="campaign")return go("home");
   if (typeof msg === "string" && Object.hasOwn(names, msg)) {
     go(msg);
   }
@@ -983,7 +957,7 @@ window.addEventListener("message", (e) => {
     return;
   }
   if (msg?.type === "gear" && modes.includes(msg.mode)) {
-    const card = (results[msg.mode]?.podium[0] || samples[msg.mode]).t[
+    const card = results[msg.mode]?.podium[0]?.t?.[
       msg.card
     ];
     const g = card?.g?.[msg.slot];

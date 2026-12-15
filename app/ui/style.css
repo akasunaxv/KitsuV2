@@ -683,3 +683,5 @@ body.dashboard #alert:not([hidden]) {
   z-index: 125;
   pointer-events: none;
 }
+.blankTeam{display:flex;gap:8px;justify-content:center;margin:15px 0}
+.blankTeam i{width:29%;max-width:90px;aspect-ratio:3/4;border:1px dashed #58303b;border-radius:9px}

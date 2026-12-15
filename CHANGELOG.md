@@ -1,3 +1,8 @@
+## 6.3.0
+
+- Campagne et modules réunis dans Lancer le calcul. Finale automatique par monde avec reprise des simulations.
+- Progression réelle sur les six difficultés. Cadres vides avant calcul et retrait des résultats incompatibles avec la sauvegarde.
+
 ## 6.2.0
 
 - Optimisation des modules intégrée à Campagne, Tour, Raids et Arène. Le Sanctuaire, la collection et la synchronisation gardent la navigation du panneau.

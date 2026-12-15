@@ -42,6 +42,16 @@ body{background-color:#060506}.side,.top{background:#090708f7!important}
 .v2embed{margin-top:12px}
 #v2tools button:first-child,button:not(.ghost):not(.v2open):not(.v2pic):not(.v2gear):not(.stop):not(.burger):not(.ico):not(.chip):not(.close):not(.off):not(.x).big{background:linear-gradient(100deg,#fd1938,#ac0023)}
 .v2strip progress::-webkit-progress-value{background:linear-gradient(90deg,#9f011a,#ff2946)}
+.v2empty{display:flex;align-items:center;justify-content:center;gap:8px;flex:1;padding:8px 0}
+.v2empty i{width:29%;max-width:83px;aspect-ratio:3/4;border:1px dashed #56313b;border-radius:10px;background:#0a080a}
+#v2campaign{margin:18px 0}.v2worlds{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+.v2worlds button{font:700 12px var(--body);text-transform:none;letter-spacing:0;padding:9px}
+.worldResult{display:flex;gap:24px;align-items:center;flex-wrap:wrap}.worldResult .v2units{flex-basis:310px;display:flex;gap:9px}.worldResult .v2pic{max-width:96px}.worldResult .summaryV2{flex:1;min-width:220px}
+.worldResult .summaryV2 strong{font:italic 32px Anton;color:#ffca51}.summaryV2 progress{display:block;width:100%;margin:12px 0;accent-color:#ed1738}
+.worldResult .v2units button{padding:0;position:relative;overflow:hidden;border-radius:8px;background:#121015}
+.worldResult .v2units .v2gear{display:flex;align-items:center;justify-content:center;font-size:12px;width:100%;gap:6px;margin-top:6px}
+.worldResult .v2pic img{inset:0}.worldResult .v2pic b{left:0;right:0}.worldResult .v2pic{border:2px solid #ffc649;aspect-ratio:3/4;width:100%}.worldResult .v2pic.MR{border-color:#a6f9ed}
+#nbCamp{white-space:nowrap;font-size:10px;padding:2px 4px}#nav a[data-p=campagne]{gap:5px}
 </style>
 <script>
 (()=>{
@@ -83,6 +93,7 @@ function selector(section,mode){
  return line;
 }
 window.v2Loadout=action=>{
+ if(action==='cauchemar3')return {kind:gear.value,trials:+trials.value};
  const mode=engineModes[action]||'all',kind=controls.get(mode)?.value||'off';
  const cards=teams.find(t=>t.m===mode)?.cardsForEngine||[];
  return kind==='podium' ? {kind,cards} : {kind};
@@ -94,7 +105,7 @@ for(const [key,value] of Object.entries({campaign:'Campagne',tower:'Tour',raid:'
 bar.after(links);
 const css=__CSS__+' :host{display:block;color:#f6f1f1;font:14px/1.45 var(--body);--line:#362128;--panel:#110e11} h1{font-size:38px} section{background:#100d10;border-color:#312027} button.hot{background:linear-gradient(110deg,#ed1533,#ad001f)} .hero,.tag{display:none}.single{max-width:none}.single .tile{display:flex;flex-direction:row;align-items:center;gap:15px;flex-wrap:wrap;background:#110d10}.single .tile .team{width:205px;margin:0;padding:0}.single .tile .chance{max-width:130px}.single .tile .between{gap:9px} .podium {gap:10px} .podium section{padding:10px} .tile .team{margin:auto} .list{margin-bottom:20px}';
 for(const [m,id] of Object.entries(routes)){
- if(m==='home')continue;
+ if(m==='home'||m==='campaign')continue;
  const section=document.getElementById('p-'+id);
  const host=el('div','v2embed'),shadow=host.attachShadow({mode:'open'});
  hosts[m]=shadow;
@@ -144,25 +155,85 @@ const img=(src,alt)=>{
  if(['https://kitsu.games','https://s4.anilist.co'].includes(url.origin))i.src=localArt[url.href]||url.href;
  return i;
 };
+const campBox=document.getElementById('c3Calc'),fields=campBox.querySelector('.row');
+function field(label,id,values){
+ const s=el('select','');s.id=id;
+ for(const [v,l] of values)s.add(new Option(l,v));
+ const node=el('label','',label+' ');node.append(s);fields.append(node);return s;
+}
+const gear=field('Modules','v2gear',[['equipped','Équipés'],['stock','Optimiser · possédés'],['farm','Optimiser · à farmer'],['off','Sans module']]);
+const trials=field('Essais par combat en finale','v2trials',[64,128,256].map(n=>[n,n]));
+const hint=el('p','muted');fields.after(hint);
+function hintText(){
+ const n=CP.prev?.gearCount;
+ hint.textContent=(n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(gear.value==='stock'||gear.value==='farm'?'Recherche sans équipement puis optimisation progressive des finalistes. ':'')+'Finale auto par monde sur les combats restants, hors estimation de durée.';
+}
+gear.onchange=hintText;hintText();
+window.v2Check=()=>{
+ const n=CP.prev?.gearCount;
+ if((gear.value==='stock'&&!n)||(gear.value==='equipped'&&n==null)){
+  toast('Inventaire absent ou vide. Actualise le coach, choisis À farmer ou Sans module.');return false;
+ }
+ return true;
+};
+const result=el('div','card');result.id='v2campaign';campBox.after(result);
+const empty=()=>{const row=el('div','v2empty');for(let i=0;i<3;i++)row.append(el('i',''));return row};
+let selectedWorld=null,lastCampaign='';
+function worldTeam(w){return {m:'campaign',personal:true,cards:w.cards,metric:w.safe+' / '+w.total,label:w.name+' · 3★',ratio:w.safe/w.total}}
+function explain(c,g){const dlg=el('dialog','card');dlg.style.cssText='max-width:420px;color:var(--txt);margin:auto';dlg.append(el('h2','',g.name),el('p','',c.name+' · '+g.grade+' +'+g.lv),el('p','muted',g.desc||''),button('Fermer',()=>dlg.close()));document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.showModal()}
+function refreshCampaign(){
+ const data=CP.j?.modulesV2,profile=E?.sauvegarde?.profil;
+ const key=[profile,CP.j?.date,CP.prev?.gearCount].join('|');if(lastCampaign===key)return;
+ lastCampaign=key;hintText();selectedWorld=null;
+ result.replaceChildren(el('h2','','Trio et modules par monde'));
+ if(!data?.worlds.length||data.fingerprint!==profile){
+  result.append(empty(),el('p','muted',data&&data.fingerprint===profile?'Aucun combat restant avec un trio classé.':'Lance le calcul pour obtenir les résultats de ta collection.'));draw();return;
+ }
+ const list=el('div','v2worlds'),view=el('div','worldResult');
+ result.append(el('small','muted',({farm:'À farmer',stock:'Possédés',equipped:'Équipés',off:'Sans module'})[data.kind]+' · '+data.n+' essais par combat · '+(CP.j.niveaux==='99'?'Potentiel':'Niveaux actuels')),list,view);
+ function choose(w){
+ selectedWorld=w;draw();
+ for(const b of list.children)b.className=b.textContent===w.name?'':'ghost';
+ const units=el('div','v2units'),summary=el('div','summaryV2');
+ for(const c of w.cards){
+ const u=el('div',''),pic=button(c.name[0],()=>{if(typeof fiche==='function')fiche(c.id)},'v2pic '+c.rarity);
+ pic.title=c.name;pic.append(img(c.img,c.name),el('b','',c.rarity));u.append(pic,el('small','',c.name.split(' ')[0]));
+ for(const g of c.gear){
+ const b=button('+'+g.lv,()=>explain(c,g),'v2gear');b.title=g.name+' · '+g.grade;b.style.border='1px solid '+['','#558ded','#b879ff','#ffc958'][g.r];b.prepend(img('/img/sanct/relics/'+g.id+'.webp',g.name));u.append(b);
+ }
+ if(!c.gear.length)u.append(el('div','muted','—'));units.append(u);
+ }
+ const bar=el('progress','');bar.max=w.total;bar.value=w.safe;
+ summary.append(el('strong','',w.safe+' / '+w.total+' combats'),bar,el('p','muted','Au moins 90 % de 3★ en auto, sans K.O. en 8 tours maximum. Les combats déjà validés sont exclus.'));
+ for(const d of w.byDifficulty)summary.append(el('div','',['Cauchemar normal','Cauchemar difficile','Cauchemar extrême','Normal','Difficile','Extrême'][d.k]+' · '+d.safe+' / '+d.total));
+ view.replaceChildren(units,summary);
+ }
+ for(const w of data.worlds)list.append(button(w.name,()=>choose(w)));
+ choose(data.worlds[0]);
+}
+setInterval(refreshCampaign,1200);
+
 function draw(){
  const anchors=root.querySelectorAll('a.mode');
  if(!teams.length||anchors.length!==4)return;
  root.querySelectorAll('.v2strip').forEach(n=>n.remove());
  anchors.forEach((a,i)=>{
- const t=teams[i],open=()=>navigate(t.m);
+ const t=i===0&&selectedWorld?worldTeam(selectedWorld):teams[i],open=()=>navigate(t.m);
  let bg=a.querySelector('.ph');
- if(!bg||bg.dataset.example){
-   bg?.remove();bg=el('div','ph');bg.dataset.example='1';
+ if((!bg||bg.dataset.local)&&t.personal){
+   bg?.remove();bg=el('div','ph');bg.dataset.local='1';
    for(const c of t.cards)bg.append(img(c.img,c.name));a.prepend(bg);
  }
+ if(!t.personal&&bg)bg.remove();
  const strip=el('section','v2strip'),title=el('div','');
- title.append(button(['Campagne','Tour','Raids','Arène'][i],open,'v2open'),el('small','',t.personal?'Local':'Exemple'));
+ title.append(button(['Campagne','Tour','Raids','Arène'][i],open,'v2open'),el('small','',t.personal?'Local':''));
  const units=el('div','v2units');
+ if(!t.personal){strip.append(title,empty(),el('small','','Calcul nécessaire'));root.append(strip);return}
  t.cards.forEach((c,j)=>{
    const u=el('div',''),pic=button(c.name[0],open,'v2pic '+c.rarity);
    pic.title=c.name;pic.append(img(c.img,c.name),el('b','',c.rarity));u.append(pic);
    c.gear.forEach((g,k)=>{
-     const b=button('+'+g.lv,()=>send({type:'gear',mode:t.m,card:j,slot:k}),'v2gear');
+     const b=button('+'+g.lv,()=>i===0?explain(c,g):send({type:'gear',mode:t.m,card:j,slot:k}),'v2gear');
      b.title=g.name+' · '+g.grade;b.style.borderColor=['#777','#558ded','#b879ff','#ffc958'][g.r]||'#ffc958';
      b.prepend(img('/img/sanct/relics/'+g.id+'.webp',g.name));u.append(b);
    });
@@ -178,7 +249,7 @@ document.getElementById('majCard').onclick=()=>navigate('sync');
 window.addEventListener('message',e=>{
  if(e.source!==parent||!Array.isArray(e.data?.teams))return;
  const d=e.data;
- if(['accueil','calculs'].includes(d.where)) location.hash=d.where;
+ if(['accueil','calculs','campagne'].includes(d.where)) location.hash=d.where;
  const next=JSON.stringify(d.teams);
  if(next!==sig){sig=next;teams=d.teams;draw();
  for(const team of teams){
