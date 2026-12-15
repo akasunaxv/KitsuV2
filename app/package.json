@@ -1,81 +1,52 @@
 {
   "name": "kitsuv2",
-  "productName": "KitsuV2",
-  "version": "5.74.11",
-  "description": "KitsuV2 : panneau local et conseiller pour kitsu.games",
-  "author": "akasunaxv (fork et maintenance ; code source original par Drien95)",
-  "license": "UNLICENSED",
+  "version": "6.0.0",
   "private": true,
-  "main": "main.js",
-  "scripts": {
-    "start": "electron .",
-    "dist": "electron-builder --win --publish never",
-    "release": "electron-builder --win --publish always"
+  "type": "module",
+  "description": "Guide local pour les joueurs de Kitsu",
+  "engines": {
+    "node": ">=22"
   },
+  "scripts": {
+    "test": "node --test",
+    "start": "electron .",
+    "release": "npm test && electron-builder --win nsis --x64 --publish never",
+    "lint": "eslint src test ui"
+  },
+  "main": "src/desktop.cjs",
   "dependencies": {
-    "electron-updater": "6.6.2"
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource/anton": "^5.3.1",
+    "electron-updater": "^6.6.8",
+    "semver": "^7.8.6"
   },
   "devDependencies": {
-    "electron": "38.8.6",
-    "electron-builder": "26.0.12"
+    "electron": "^41.10.7",
+    "electron-builder": "^26.18.0",
+    "eslint": "^9.39.5",
+    "linkedom": "^0.18.15"
   },
   "build": {
     "appId": "io.github.akasunaxv.kitsuv2",
     "productName": "KitsuV2",
-    "copyright": "KitsuV2, modifications par akasunaxv ; code source original par Drien95",
-    "directories": {
-      "output": "dist",
-      "buildResources": "build"
-    },
+    "artifactName": "KitsuV2-Setup-${version}.${ext}",
     "files": [
-      "main.js",
-      "preload.js",
+      "src/**",
+      "ui/**",
+      "build/icon.*",
       "package.json",
-      "build/icon.png"
-    ],
-    "extraResources": [
-      {
-        "from": "../moteur",
-        "to": "moteur",
-        "filter": [
-          "**/*",
-          "!engine/**",
-          "!data/**",
-          "!cache/**",
-          "!resultats/**",
-          "!_to_delete/**",
-          "!*.bat",
-          "!test-*.mjs"
-        ]
-      },
-      {
-        "from": "../kitsu_ai.user.js",
-        "to": "kitsu_ai.user.js"
-      }
+      "build/fox.svg"
     ],
     "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "icon": "build/icon.ico",
-      "artifactName": "KitsuV2-Setup-${version}.${ext}"
+      "target": "nsis",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
-      "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "KitsuV2",
-      "uninstallDisplayName": "KitsuV2",
-      "deleteAppDataOnUninstall": false,
       "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico"
+      "uninstallerIcon": "build/icon.ico",
+      "uninstallDisplayName": "KitsuV2"
     },
     "publish": [
       {
@@ -85,5 +56,6 @@
         "releaseType": "release"
       }
     ]
-  }
+  },
+  "author": "akasunaxv"
 }

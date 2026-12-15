@@ -1,12 +1,7 @@
-.commitmsg
-.branch
-moteur/engine/
-moteur/cache/
-moteur/data/
-moteur/resultats/
-moteur/_to_delete/
-app/node_modules/
-app/dist/
-Claude outputs/
-moteur/prive/
-CLAUDE.local.md
+node_modules/
+dist/
+*.log
+*.json.tmp
+sauvegarde*.json
+KitsuV2*.json
+.env*

@@ -1,0 +1,131 @@
+const $=id=>document.getElementById(id),api=window.kitsu
+const esc=x=>String(x??'').replace(/[<>&"']/g,k=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[k]))
+const pct=x=>(100*x).toFixed(1).replace('.',',')+' %'
+const fmt=n=>n.toLocaleString('fr-FR')
+const names={home:'Tableau de bord',campaign:'Campagne',tower:'Tour de l’infini',raid:'Raids',arena:'Arène',gear:'Modules',cards:'Collection',sync:'Synchronisation'}
+const modes=['campaign','tower','raid','arena']
+const labels=['3★ en auto','Étage moyen','Victoire en trio','Face aux gardiens']
+const paths=['M3 11 12 3l9 8v10h-6v-8H9v8H3Z','M5 22V3h14l-4 5 4 5H5','M4 21h16M6 21 8 9 5 6V3h4v3h6V3h4v3l-3 3 2 12M12 17v4','M12 2 3 6v7l9 9 9-9V6ZM8 10l4 4 4-4','M3 3l18 18M21 3 3 21M3 8V3h5m8 0h5v5M3 16l5 5m8 0 5-5','M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10','M3 4h13v16H3ZM18 6h3v12h-3','M4 11a8 8 0 0 1 14-5l2 3h-6m6 4a8 8 0 0 1-14 5l-2-3h6']
+$('nav').innerHTML=Object.entries(names).map(([id,name],i)=>(['Accueil','Modes de jeu','','','','Sanctuaire','','Outils'][i]?'<span>'+['Accueil','Modes de jeu','','','','Sanctuaire','','Outils'][i]+'</span>':'')+'<button data-page="'+id+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="'+paths[i]+'"/></svg>'+name+'</button>').join('')
+let page='home',state={},info,ready=false,busy=false,paused=false,active,startTime,phase,results={},save
+const worker=new Worker('./worker.js',{type:'module'})
+function error(msg){$('alert').textContent=msg;$('alert').hidden=!msg}
+function stop(){busy=false;paused=false;$('job').hidden=true;$('pause').textContent='Pause';render()}
+worker.onerror=e=>{stop();error(e.message||'Erreur du moteur')}
+function load(s){
+ if(busy)return error('Attends la fin du calcul avant de changer de collection.')
+ if(!s?.owned)return error('Export invalide, collection absente.')
+ save=Object.fromEntries(['owned','stars','lv','gear','pve','lk','rb','eveil','puissance','lrx','cardAwakenings','t','team'].map(k=>[k,s[k]]))
+ if(ready)worker.postMessage({save})
+ else error('Chargement du moteur avant import…')
+}
+const key='guide-6.0.0-D8kWxcsn'
+function cache(){try{localStorage.setItem(key,JSON.stringify({save,results}))}catch{error('Sauvegarde locale impossible. Espace insuffisant.')}}
+worker.onmessage=({data:d})=>{
+ if(d.error){stop();return error(d.error)}
+ if(d.ready){
+ ready=true;$('status').textContent='● Moteur vérifié'
+ if(save)return load(save)
+ const last=JSON.parse(localStorage.getItem(key)||'{}')
+ if(last.save){save=last.save;results=last.results;worker.postMessage({save,restore:true})}
+ else worker.postMessage({save:{owned:{}}})
+ }
+ if(d.info){
+ info=d.info;error('')
+ if(save){if(!d.restore)results={};cache()}
+ render()
+ }
+ if(d.progress){
+ const {step,i,max,total}=d.progress
+ const p=i/max
+ const label=step.split(' · ')[0]; if(phase!==label){phase=label;startTime=performance.now()}
+ $('step').textContent=names[active.mode]+' · '+step+' · '+fmt(i)+' / '+fmt(max)+' · '+pct(p)
+ $('progress').value=p
+ const remaining=Math.ceil((performance.now()-startTime)*(1-p)/p/1000)
+ $('eta').textContent=fmt(total)+' simulations · '+(i&&remaining>0?'≈ '+Math.ceil(remaining/60)+' min pour cette étape':'Estimation en cours')
+ }
+ if(d.result){results[d.result.opt.mode]=d.result;cache();page=d.result.opt.mode;stop()}
+}
+api.onCollection(load)
+function update(s){
+ state=s;$('v').textContent='KitsuV2   v'+s.version
+ if(page==='sync')render()
+}
+api.onState(update)
+$('versions').onclick=()=>go('sync')
+$('import').onclick=()=>$('file').showPicker()
+$('file').onchange=async e=>{try{load(JSON.parse(await e.target.files[0].text()))}catch{error('Fichier JSON illisible.')}e.target.value=''}
+const artPaths=['hantengu-lune-lr','ascension/characters/muzan-kibutsuji','killua-godspeed','doma-lune-lr','gyutaro-lune-lr','kokushibo-lune-lr','gyokko-lune-lr','daki-lune-lr','akaza-lune-lr']
+const artCard=i=>({img:'img/cards/'+artPaths[i]+'.webp'+(i===2?'?v=1':''),name:['Hantengu','Muzan','Killua','Dōma','Gyūtarō','Kokushibo','Gyokko','Daki','Akaza'][i],rarity:i===1?'MR':[2,3,6,7].includes(i)?'LR-X':'LR'})
+function image(c){
+ const u=new URL(c.img||'','https://kitsu.games/')
+ return ['https://kitsu.games','https://s4.anilist.co'].includes(u.origin)?'<img alt="'+esc(c.name)+'" src="'+esc(u.href)+'">':''
+}
+const art=t=>'<div class="art">'+t.map(image).join('')+'</div>'
+const icon=m=>'<img alt="" src="https://kitsu.games/img/sanct/relics/'+encodeURIComponent(m.id)+'.webp">'
+function unit(c,index=''){
+ return '<div class="unit"><button class="card '+esc(c.rarity)+'" data-card="'+c.id+'" data-rank="'+index+'" title="'+esc(c.name)+'">'+esc(c.name.split(' ')[0])+image(c)+'<span>'+esc(c.rarity)+'</span></button><div class="name">'+esc(c.name.split(' (')[0])+'</div>'+(c.g||[]).map(m=>'<button class="item r'+m.r+'" data-item="'+m.id+'" data-r="'+m.r+'" title="'+esc(m.name+' · '+m.grade)+'">'+icon(m)+'+'+m.lv+'</button>').join('')+'</div>'
+}
+function gearInfo(m){return '<div class="row">'+icon(m)+'<strong>'+esc(m.name)+'</strong>'+esc(m.grade)+' +'+m.lv+'</div><p>'+esc(m.desc)+'</p><small>'+esc(m.passive)+'</small>'}
+function show(html){$('details').innerHTML=html;$('modal').showModal()}
+function go(id){page=id;render();window.scrollTo(0,0)}
+const metric=(x,m)=>m==='tower'?'Étage '+x.score.toFixed(1):pct(m==='campaign'?x.coverage:x.score)
+function home(){
+ const n=info?.cards.length||0
+ return '<section class="hero"><div><div class="tag">◆ &nbsp; KitsuV2 &nbsp; / &nbsp; Guide local</div><h1>Tableau de bord</h1><p>'+(n?n+' cartes MR, LR-X et LR · Renaissance '+info.rb+' · Plafond de '+info.cap+' points.':'Relie ta collection pour comparer tes trios, leurs liens et les modules à équiper.')+'</p><button class="hot" data-page="'+(n?'campaign':'sync')+'">'+(n?'Préparer la campagne':'Connecter le jeu')+' &nbsp; →</button></div>'+art([0,1,2].map(artCard))+'</section><div class="grid">'+modes.map((m,i)=>{
+ const r=results[m],t=r?.podium[0]
+ return '<button class="tile" data-page="'+m+'">'+art(t?.t||[[1,4,0],[3,1,2],[8,6,7],[8,0,3]][i].map(artCard))+'<b>'+(t?metric(t,m):labels[i])+'</b><h3>'+names[m]+'</h3><small>'+(t?esc(r.opt.name):'Configurer &nbsp; →')+'</small></button>'
+ }).join('')+'</div><div class="pair"><section><h2>Mon sanctuaire</h2><p>'+(info?.inventory?info.inventory.length+' modules possédés':'Inventaire non importé')+'</p><button data-page="gear">Voir les modules →</button></section><section><h2>Objectif 3 étoiles</h2><p>8 cycles maximum · aucun K.O. · auto du jeu</p><button data-page="campaign">Cauchemar Extrême →</button></section></div>'
+}
+const opt=(v,l)=>'<option value="'+esc(v)+'">'+esc(l)+'</option>'
+function mode(m){
+ const r=results[m],camp=m==='campaign',raid=m==='raid'
+ const list=camp?info?.worlds:raid?info?.raids:null
+ return '<div class="tag">◆ &nbsp; Calculs sur ce PC</div><h1>'+names[m]+'</h1><section><h2>Paramètres</h2><div class="flex">'+(list?'<label>'+(camp?'Monde':'Raid')+'<select id="world">'+list.map(w=>opt(w.id,w.name)).join('')+'</select></label>':'')+(camp?'<label>Difficulté<select id="diff">'+['Cauchemar Extrême','Cauchemar Difficile','Cauchemar Normal','Extrême','Difficile','Normal'].map((l,i)=>opt(i,l)).join('')+'</select></label>':'')+(raid?'':'<label>Modules<select id="gear">'+(info?.inventory?opt('stock','Possédés'):'')+opt('farm','À farmer')+opt('off','Sans module')+'</select></label>')+'<label>Essais en finale<select id="trials"><option>64</option><option>128</option><option>256</option></select></label><button class="hot" id="run" '+(busy||!info?.cards.length?'disabled':'')+'>Lancer le calcul</button></div><p>'+({campaign:'3★ en 8 cycles maximum sans K.O. Classement par proportion de combats à 90 % de 3★ ou plus.',tower:'PV conservés entre les étages. Plafond de simulation de 400 étages.',raid:'Deux partenaires simulés. Attaques de base et rupture. Modules exclus du calcul.',arena:'Trois gardiens simulés au niveau 99, sans étoiles ni modules. Ce test ne mesure pas le classé.'})[m]+'</p><small>MR · LR-X · LR &nbsp; / &nbsp; niveaux 99 et 100 &nbsp; / &nbsp; liens de la sauvegarde &nbsp; / &nbsp; modules optimisés sur les trios présélectionnés</small></section>'+(r?podium(r):'<section class="hero"><div><div class="tag">◆ &nbsp; '+(save?'Collection locale':'Premiers pas')+'</div><h2>'+(save?info.cards.length+' cartes éligibles':'Connecte ta collection')+'</h2><p>'+(save?'Le podium apparaîtra après la finale.':'Utilise le script ou importe ton fichier JSON.')+'</p><button data-page="'+(save?'cards':'sync')+'">'+(save?'Voir mes cartes':'Connexion')+' →</button></div>'+art([3,1,2].map(artCard))+'</section>')
+}
+function podium(r){
+ const {mode:m,trials,name}=r.opt,a=r.podium[0]
+ return '<h2>Podium · '+esc(name)+'</h2><small>'+fmt(r.count)+' trios examinés avant filtrage · '+fmt(r.total)+' simulations · '+trials+' essais par combat en finale</small><div class="podium">'+r.podium.map((x,i)=>'<section><div class="tag">N° '+(i+1)+'</div><div class="team">'+x.t.map(c=>unit(c,i)).join('')+'</div><div class="metric">'+metric(x,m)+'</div><small>'+(m==='campaign'?'Couverture · '+pct(x.score)+' de 3★ en moyenne':labels[modes.indexOf(m)])+'</small></section>').join('')+'</div><section><h2>'+esc(m==='campaign'?'Combat par combat':'Résultats')+'</h2>'+a.rows.map((row,i)=>'<div class="row"><small>'+(i+1)+'</small><strong>'+esc(row.title)+'</strong>'+(m==='tower'?(row.points/trials).toFixed(1):'<progress value="'+row.points+'" max="'+trials+'"></progress>'+pct(row.points/trials))+'</div>').join('')+'</section>'
+}
+function sync(){
+ return '<div class="tag">◆ &nbsp; Accès local</div><h1>Synchronisation</h1><div class="pair"><section><h2>Relier le jeu</h2><p>1. Installe Tampermonkey et le script KitsuV2.</p><button id="script">Installer le script publié ↗</button><p>2. Sur kitsu.games, ouvre le guide avec Alt + K. Saisis ce code puis sélectionne Envoyer.</p><code>'+esc(state.code||'—')+'</code><p>Si la connexion est bloquée, utilise Enregistrer dans le guide, puis Importer ma collection.</p></section><section><h2>Versions</h2><div class="row">Application <strong>'+esc(state.version)+'</strong></div><div class="row">Script <strong>'+esc(state.script||'Non détecté')+'</strong></div><p>'+esc(({compatible:'Versions compatibles','update-app':'Mets à jour l’application','update-script':'Mets à jour le script',absent:'Ouvre le guide pour vérifier sa version.'})[state.status]||state.status)+'</p><p>'+esc(state.update)+'</p><div class="flex"><button id="check">Vérifier</button><button id="release">Versions GitHub ↗</button></div></section></div><section><h2>Données locales</h2><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" '+(busy?'disabled':'')+'>Effacer les données du guide</button></section>'
+}
+function render(){
+ $('crumb').innerHTML='KitsuV2 &nbsp; / &nbsp; <strong>'+names[page]+'</strong>'
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.page===page))
+ let html
+ if(page==='home')html=home()
+ else if(page==='sync')html=sync()
+ else if(modes.includes(page))html=mode(page)
+ else if(page==='cards')html='<h1>Collection</h1><p>MR, LR-X et LR · '+(info?.cards.length||0)+' cartes importées</p><div class="list">'+(info?.cards.map(c=>unit(c)).join('')||'<button data-page="sync">Connecter le jeu</button>')+'</div>'
+ else html='<h1>Modules</h1><p>'+(info?.inventory?'Stock issu du dernier import.':'Inventaire inconnu. Les modules affichés viennent du catalogue.')+' Coûts du niveau 0 au maximum, hors acquisition.</p><section>'+(info?.catalog.map(m=>'<div class="row"><button class="item r'+m.r+'" data-item="'+m.id+'" data-r="'+m.r+'">'+icon(m)+'</button><strong>'+esc(m.name)+'</strong>'+esc(m.grade)+' +'+m.lv+'<small>'+m.shards+' éclats · '+m.frags+' fragments</small><b>'+((info.inventory?.filter(x=>x.id===m.id&&x.r===m.r).map(x=>'+'+x.lv).join(', ')??'—') || 'À farmer')+'</b></div>').join('')||'Chargement…')+'</section>'
+ $('body').innerHTML=html
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return
+ const d=b.dataset
+ if(d.page)return go(d.page)
+ if(d.item)return show(gearInfo(info.catalog.find(m=>m.id===d.item&&m.r===+d.r)))
+ if(d.card){
+ const c=(d.rank!==''?results[page].podium[+d.rank].t:info.cards).find(x=>x.id===+d.card)
+ return show('<h2>'+esc(c.name)+'</h2><p>'+c.rarity+' · niv. '+c.level+' → '+c.lv+' · '+c.stars+' ★ · '+c.power+' pts</p>'+(c.g||[]).map(gearInfo).join('')+'<p>'+esc(c.lk?.map(x=>x.split('|').pop()).join(' · '))+'</p>')
+ }
+ if(b.id==='check')api.check()
+ if(b.id==='release')api.releases()
+ if(b.id==='script')api.script()
+ if(b.id==='clear'&&!busy&&confirm('Effacer la collection et les résultats du guide sur ce PC ?')){localStorage.removeItem(key);location.reload()}
+ if(b.id==='pause'){
+ paused=!paused;b.textContent=paused?'Reprendre':'Pause'
+ worker.postMessage(paused?{pause:true}:{resume:true})
+ }
+ if(b.id==='run'&&!busy){
+ const idx=+($('diff')?.value||0)
+ active={mode:page,world:$('world')?.value,difficulty:2-idx%3,nightmare:idx<3,gear:$('gear')?.value||'off',trials:+$('trials').value,name:['world','diff','gear'].map(k=>$(k)?.selectedOptions[0].text).filter(Boolean).join(' · ')||names[page]}
+ busy=true;phase=null;b.disabled=true;error('');$('job').hidden=false;$('step').textContent='Préparation des trios';$('progress').value=0;$('eta').textContent=''
+ worker.postMessage({start:active})
+ }
+})
+render()
+api.state().then(update)
+api.engine().then(files=>worker.postMessage({files})).catch(e=>{error(e.message);$('status').textContent='Moteur indisponible'})
+document.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.hidden=true},true)

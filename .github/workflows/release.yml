@@ -1,44 +1,16 @@
-name: release
-# A chaque merge sur main : si la version du script (// @version) n'a pas encore de tag,
-#   1. tag vX.Y.Z + Release GitHub (section du CHANGELOG + kitsu_ai.user.js) ;
-#   2. construction de l'installateur Windows (KitsuV2-Setup-X.Y.Z.exe) sur un PC Windows de GitHub,
-#      ajoute a la meme Release avec latest.yml (utilise par la mise a jour automatique de l'application).
+name: KitsuV2 Windows
 on:
+  pull_request:
   push:
-    branches: [main]
+    branches: [main, refonte/v6]
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  tag:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.v.outputs.v }}
-      nouvelle: ${{ steps.r.outputs.nouvelle }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Version du script
-        id: v
-        run: echo "v=$(grep -m1 '@version' kitsu_ai.user.js | awk '{print $3}')" >> "$GITHUB_OUTPUT"
-      - name: Tag et Release (si nouvelle version)
-        id: r
-        env:
-          GH_TOKEN: ${{ github.token }}
-          V: ${{ steps.v.outputs.v }}
-        run: |
-          if git rev-parse "v$V" >/dev/null 2>&1; then echo "v$V existe deja, rien a faire"; echo "nouvelle=non" >> "$GITHUB_OUTPUT"; exit 0; fi
-          awk -v v="## $V" '$0==v{f=1;next} /^## /{if(f)exit} f' CHANGELOG.md | sed '/^---$/d' > notes.md
-          [ -s notes.md ] || echo "Version $V" > notes.md
-          printf '\n---\n**Installer :** telecharge `KitsuV2-Setup-%s.exe` ci-dessous (Windows 10/11). Les versions suivantes s installent toutes seules.\n**Script du jeu :** `kitsu_ai.user.js` (Tampermonkey).\n' "$V" >> notes.md
-          # Un brouillon reste d'un essai precedent (installateur en echec) : on le remplace.
-          gh release view "v$V" --json isDraft -q .isDraft 2>/dev/null | grep -q true && gh release delete "v$V" --yes || true
-          # Brouillon : la Release n'est publiee qu'une fois l'installateur et latest.yml ajoutes (sinon la mise a jour automatique cherche un latest.yml absent).
-          gh release create "v$V" kitsu_ai.user.js --draft --target "$GITHUB_SHA" --title "KitsuV2 v$V" --notes-file notes.md
-          echo "nouvelle=oui" >> "$GITHUB_OUTPUT"
-  windows:
-    needs: tag
-    if: needs.tag.outputs.nouvelle == 'oui'
+  package:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,22 +19,51 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - name: Dependances
+      - run: npm ci
         working-directory: app
-        run: npm ci
-      - name: Version de l'application = version du script
+      - run: npm run lint
         working-directory: app
-        run: npm version ${{ needs.tag.outputs.version }} --no-git-tag-version --allow-same-version
-      - name: Installateur Windows
+      - run: npm run release
         working-directory: app
-        run: npx electron-builder --win --publish never
-      - name: Ajout a la Release (installateur + latest.yml pour la mise a jour automatique)
-        working-directory: app/dist
-        shell: bash
-        env:
+      - shell: pwsh
+        run: |
+          $v = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
+          $exe = "KitsuV2-Setup-$v.exe"
+          $hash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes("app/dist/$exe")))
+          $manifest = Get-Content app/dist/latest.yml -Raw
+          if (!$manifest.Contains($hash) -or !$manifest.Contains($exe) -or !(Test-Path "app/dist/$exe.blockmap")) {throw "Manifeste incomplet"}
+          Copy-Item kitsu_v2.user.js app/dist/
+          Copy-Item kitsu_v2.user.js app/dist/kitsu_ai.user.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            app/dist/*.exe
+            app/dist/*.blockmap
+            app/dist/latest.yml
+            app/dist/*.user.js
+  publish:
+    needs: package
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: assets
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -la
-          test -f latest.yml || { echo "latest.yml absent : la mise a jour automatique ne marcherait pas"; exit 1; }
-          gh release upload "v${{ needs.tag.outputs.version }}" *.exe *.exe.blockmap latest.yml --clobber --repo "$GITHUB_REPOSITORY"
-          gh release edit "v${{ needs.tag.outputs.version }}" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+          set -euo pipefail
+          tag="v$(node -p "require('./app/package.json').version")"
+          if gh release view "$tag" --json isDraft -q .isDraft > draft; then
+            if grep -q false draft; then echo 'Déjà publié'; exit 0; fi
+            test "$(gh release view "$tag" --json targetCommitish -q .targetCommitish)" = "$GITHUB_SHA"
+            gh release upload "$tag" assets/* --clobber
+          else
+            gh release create "$tag" assets/* --draft --target "$GITHUB_SHA" --title "KitsuV2 $tag" --notes-file CHANGELOG.md
+          fi
+          gh release edit "$tag" --draft=false --latest

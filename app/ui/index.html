@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://kitsu.games https://s4.anilist.co; worker-src 'self' blob:; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<title>KitsuV2</title><link rel="icon" href="../build/icon.png"><link rel="stylesheet" href="style.css"></head>
+<body>
+<aside>
+<div class="logo"><img src="../build/icon.png" width="38" alt="">KITSU<b>V2</b></div>
+<nav id="nav"></nav>
+<footer><span id="v"></span><small id="status">Moteur en attente</small></footer>
+</aside>
+<main>
+<header><div id="crumb"></div><button id="versions">● &nbsp; Versions</button><button class="hot" id="import">Importer ma collection</button><input id="file" type="file" accept=".json" hidden></header>
+<div id="alert" hidden></div>
+<div id="body"></div>
+<section id="job" hidden>
+<div class="between"><strong id="step"></strong><button id="pause">Pause</button></div><progress id="progress"></progress><small id="eta"></small>
+</section>
+</main>
+<dialog id="modal"><form method="dialog"><button>Fermer ×</button></form><div id="details"></div></dialog>
+<script src="app.js" type="module"></script>
+</body></html>
