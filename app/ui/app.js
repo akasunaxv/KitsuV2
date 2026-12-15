@@ -12,7 +12,7 @@ const esc = (x) =>
 const pct = (x) => (100 * x).toFixed(1).replace(".", ",") + " %";
 const fmt = (n) => n.toLocaleString("fr-FR");
 const names = {
-  home: "Tableau de bord",
+  home: "Trios et modules",
   campaign: "Campagne",
   tower: "Tour de l’infini",
   raid: "Raids",
@@ -145,6 +145,10 @@ worker.onmessage = ({ data: d }) => {
         historyList = [];
       }
       cache();
+      if (!d.restore && api.seed)
+        api
+          .seed(save)
+          .catch(() => error("Copie initiale vers le panneau impossible."));
       share(historyList.at(-1));
     }
     render();
@@ -205,6 +209,7 @@ function update(s) {
   state = s;
   $("v").textContent = "KitsuV2   v" + s.version;
   if (page === "sync") render();
+  sendPanel();
 }
 api.onState(update);
 $("versions").onclick = () => go("sync");
@@ -283,8 +288,14 @@ function unit(c, index = "") {
     "</div>" +
     (c.g || [])
       .map(
-        (m) =>
-          '<button class="item r' +
+        (m, slot) =>
+          '<button data-owner="' +
+          c.id +
+          '" data-rank="' +
+          index +
+          '" data-slot="' +
+          slot +
+          '" class="item r' +
           m.r +
           '" data-item="' +
           m.id +
@@ -599,7 +610,7 @@ function sync() {
     ) +
     "</p><p>" +
     esc(state.update) +
-    '</p><div class="flex"><button id="check">Vérifier</button><button id="release">Versions GitHub ↗</button></div></section></div><section><h2>Données locales</h2><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" ' +
+    '</p><div class="flex"><button id="check">Vérifier</button><button id="release">Versions GitHub ↗</button></div></section></div><section><h2>Données locales</h2><button id="fromCoach">Importer depuis le coach</button><p>Le premier import initialise aussi le panneau si sa sauvegarde est vide. Ensuite, le coach actualise le panneau séparément.</p><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" ' +
     (busy ? "disabled" : "") +
     ">Effacer les données du guide</button></section>"
   );
@@ -624,6 +635,7 @@ function share(r) {
   api.guide(lines.join("\n").slice(0, 5000));
 }
 function render() {
+  sendPanel();
   $("crumb").innerHTML =
     "KitsuV2 &nbsp; / &nbsp; <strong>" + names[page] + "</strong>";
   document
@@ -709,12 +721,20 @@ document.addEventListener("click", (e) => {
     location.reload();
     return;
   }
-  if (b.id === "classic") {
-    b.disabled = true;
-    api
-      .classic(save)
-      .catch((e) => error(e.message))
-      .finally(() => (b.disabled = false));
+  if (b.id === "classic" || b.id === "dashboard")
+    return openPanel(b.id === "classic" ? "calculs" : "accueil");
+  if (b.id === "fromCoach") {
+    if (
+      !busy &&
+      (!save ||
+        confirm(
+          "Remplacer la collection et les résultats du guide par la collection du coach ?",
+        ))
+    )
+      api
+        .readCoach()
+        .then(load)
+        .catch((e) => error(e.message));
     return;
   }
   if (b.id === "coach") {
@@ -725,7 +745,18 @@ document.addEventListener("click", (e) => {
   if (d.item)
     return show(
       gearInfo(
-        info?.catalog.find((m) => m.id === d.item && m.r === +d.r) ||
+        (d.slot !== undefined
+          ? (d.rank.startsWith("show-")
+              ? (
+                  results[d.rank.slice(5)]?.podium[0] ||
+                  samples[d.rank.slice(5)]
+                ).t
+              : d.rank !== ""
+                ? results[page].podium[+d.rank].t
+                : info.cards
+            ).find((x) => x.id === +d.owner)?.g?.[+d.slot]
+          : null) ||
+          info?.catalog.find((m) => m.id === d.item && m.r === +d.r) ||
           Object.values(samples)
             .flatMap((x) => x.t.flatMap((c) => c.g))
             .find((m) => m.id === d.item && m.r === +d.r),
@@ -816,11 +847,110 @@ function run(opt) {
   $("eta").textContent = "";
   worker.postMessage({ start: active });
 }
+const panel = $("panel");
+const originPanel = "http://127.0.0.1:47124";
+let panelReady = false,
+  target = "accueil",
+  opening = false;
+function sendPanel(where) {
+  if (!panelReady) return;
+  const teams = modes.map((m) => {
+    const r = results[m],
+      t = r?.podium[0] || samples[m];
+    return {
+      m,
+      personal: !!r,
+      label: r?.opt.name || t.label,
+      metric: metric(t, m),
+      ratio:
+        m === "campaign" ? t.coverage : m === "tower" ? t.score / 400 : t.score,
+      cards: t.t.map((c) => ({
+        name: c.name,
+        img: c.img,
+        rarity: c.rarity,
+        gear: (c.g || []).map((g) => ({
+          id: g.id,
+          name: g.name,
+          lv: g.lv,
+          r: g.r,
+          grade: g.grade,
+        })),
+      })),
+    };
+  });
+  panel.contentWindow.postMessage(
+    { teams, where, version: state.version, update: state.update },
+    originPanel,
+  );
+}
+function displayPanel(on) {
+  panel.hidden = !on;
+  document.body.classList.toggle("dashboard", on);
+}
+function closePanel() {
+  panelReady = false;
+  displayPanel(false);
+  panel.removeAttribute("src");
+}
+api.ended?.(() => {
+  closePanel();
+  error("Panneau interrompu. Clique sur Tableau de bord pour le relancer.");
+});
+async function openPanel(where) {
+  target = where;
+  if (panelReady) {
+    displayPanel(true);
+    sendPanel(where);
+    return;
+  }
+  if (opening) return;
+  opening = true;
+  try {
+    await api.classic(
+      save || JSON.parse(localStorage.getItem(key) || "{}").save,
+    );
+    panel.src = originPanel + "/#" + where;
+    setTimeout(() => {
+      if (!panelReady && panel.hasAttribute("src")) {
+        closePanel();
+        error("Panneau indisponible. Réessaie depuis Tableau de bord.");
+      }
+    }, 15000);
+  } catch (e) {
+    error(e.message);
+  } finally {
+    opening = false;
+  }
+}
+window.addEventListener("message", (e) => {
+  if (e.origin !== originPanel || e.source !== panel.contentWindow) return;
+  const msg = e.data;
+  if (msg === "ready") {
+    panelReady = true;
+    displayPanel(true);
+    sendPanel(target);
+    return;
+  }
+  if (typeof msg === "string" && Object.hasOwn(names, msg)) {
+    displayPanel(false);
+    go(msg);
+  }
+  if (msg?.type === "gear" && modes.includes(msg.mode)) {
+    const card = (results[msg.mode]?.podium[0] || samples[msg.mode]).t[
+      msg.card
+    ];
+    const g = card?.g?.[msg.slot];
+    if (g) show(gearInfo(g));
+  }
+});
 render();
 api.state().then(update);
 api
   .engine()
-  .then((files) => worker.postMessage({ files }))
+  .then((files) => {
+    worker.postMessage({ files });
+    if (api.classic && page === "home") openPanel("accueil");
+  })
   .catch((e) => {
     error(e.message);
     $("status").textContent = "Moteur indisponible";

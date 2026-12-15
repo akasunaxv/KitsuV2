@@ -15,16 +15,7 @@ async function start(root, data, files, version, closed, save) {
     JSON.stringify({ version: ver, dom, files: Object.keys(files) }),
   );
   await writeFile(join(data, "engine", "current.txt"), ver);
-  // Initial import only. Never overwrite newer data sent by the classic coach.
-  if (save?.owned && save?.lv) {
-    await writeFile(
-      join(data, "data", "sauvegarde.json"),
-      JSON.stringify(save),
-      { flag: "wx" },
-    ).catch((error) => {
-      if (error.code !== "EEXIST") throw error;
-    });
-  }
+  await seed(data, save);
   const child = spawn(process.execPath, [join(root, "serveur.mjs")], {
     cwd: root,
     windowsHide: true,
@@ -58,3 +49,20 @@ async function start(root, data, files, version, closed, save) {
   return child;
 }
 module.exports = { start };
+
+async function seed(data, save) {
+  if (!save?.owned || !save?.lv) return;
+  await mkdir(join(data, "data"), { recursive: true });
+  try {
+    await writeFile(
+      join(data, "data", "sauvegarde.json"),
+      JSON.stringify(save),
+      { flag: "wx" },
+    );
+    return true;
+  } catch (e) {
+    if (e.code !== "EEXIST") throw e;
+    return false;
+  }
+}
+module.exports.seed = seed;

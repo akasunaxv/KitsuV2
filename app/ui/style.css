@@ -637,3 +637,23 @@ section.tile {
 .single {
   max-width: 440px;
 }
+#panel {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  z-index: 100;
+  background: #0a0a0e;
+}
+body.dashboard {
+  overflow: hidden;
+}
+body.dashboard > main,
+body.dashboard > aside {
+  visibility: hidden;
+}
+body.dashboard #job:not([hidden]) {
+  visibility: visible;
+  z-index: 110;
+}

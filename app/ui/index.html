@@ -4,18 +4,29 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; img-src 'self' https://kitsu.games https://s4.anilist.co; worker-src 'self' blob:; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
+      content="default-src 'self'; frame-src http://127.0.0.1:47124; img-src 'self' https://kitsu.games https://s4.anilist.co; worker-src 'self' blob:; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
     />
     <title>KitsuV2</title>
     <link rel="icon" href="../build/icon.png" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
+    <iframe
+      id="panel"
+      title="KitsuV2 · Tableau de bord"
+      sandbox="allow-scripts allow-same-origin allow-modals allow-downloads allow-forms"
+      hidden
+    ></iframe>
     <aside>
       <div class="logo">
         <img src="../build/icon.png" width="38" alt="" />KITSU<b>V2</b>
       </div>
-      <nav id="nav"></nav><div class="extra"><button id="classic">⚡ Calculs avancés</button><button id="coach">↗ Coach classique</button></div>
+      <div class="extra">
+        <button id="dashboard">← Tableau de bord</button
+        ><button id="classic">⚡ Calculs avancés</button>
+      </div>
+      <nav id="nav"></nav>
+      <div class="extra"><button id="coach">↗ Coach classique</button></div>
       <footer>
         <span id="v"></span><small id="status">Moteur en attente</small>
       </footer>

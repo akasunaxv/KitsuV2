@@ -85,7 +85,7 @@ else
       cb(false),
     );
     handle("state", () => state);
-    let cached, classic, child, starting;
+    let cached, child, starting;
     const engine = () =>
       (cached ??= load(join(app.getPath("userData"), "engine6"), (...args) =>
         net.fetch(...args),
@@ -97,12 +97,22 @@ else
     handle("coach", () =>
       shell.openExternal(base + "/download/coach-classique.user.js"),
     );
-    handle("classic", async (save) => {
-      if (classic && !classic.isDestroyed()) {
-        classic.show();
-        classic.focus();
-        return;
+    const classicData = join(app.getPath("userData"), "classique");
+    handle("seed", (save) => require("./classic.cjs").seed(classicData, save));
+    handle("readCoach", async () => {
+      const file = join(classicData, "data", "sauvegarde.json");
+      try {
+        return JSON.parse(
+          await require("node:fs/promises").readFile(file, "utf8"),
+        );
+      } catch {
+        throw Error(
+          "Aucune collection lisible dans le panneau. Ouvre le jeu avec le coach.",
+        );
       }
+    });
+    handle("classic", async (save) => {
+      if (child) return true;
       if (starting) return;
       starting = true;
       try {
@@ -116,32 +126,11 @@ else
           app.getVersion(),
           () => {
             child = null;
-            classic?.close();
+            send("panel-ended");
           },
           save,
         );
-        classic = new BrowserWindow({
-          title: "KitsuV2",
-          icon,
-          width: 1390,
-          height: 940,
-          autoHideMenuBar: true,
-          backgroundColor: "#101116",
-          webPreferences: {
-            sandbox: true,
-            contextIsolation: true,
-            nodeIntegration: false,
-          },
-        });
-        classic.removeMenu();
-        classic.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-        classic.webContents.on("will-navigate", (e, to) => {
-          if (!to.startsWith("http://127.0.0.1:47124/")) e.preventDefault();
-        });
-        classic.once("closed", () => {
-          classic = null;
-        });
-        await classic.loadURL("http://127.0.0.1:47124/#calculs");
+        return true;
       } finally {
         starting = false;
       }

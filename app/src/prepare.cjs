@@ -19,12 +19,22 @@ fs.writeFileSync(
     .readFileSync(panel, "utf8")
     .replace(
       /(<a class="brand" href="#accueil">).*?<\/a>/,
-      "$1" + fox.trim() + "<span>KITSU<b>V2</b></span></a>",
+      "$1" + fox.trim() + "<b>KITSU<em>V2</em></b></a>",
     )
-    .replace(/<link href="https:\/\/fonts.googleapis.com[^>]*Anton[^>]*>/, () =>
-      '<style>@font-face{font-family:Anton;src:url(data:font/woff2;base64,' +
-      fs.readFileSync(path.join(__dirname, "../node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2")).toString("base64") +
-      ') format("woff2")}</style>')
+    .replace(
+      /<link href="https:\/\/fonts.googleapis.com[^>]*Anton[^>]*>/,
+      () =>
+        "<style>@font-face{font-family:Anton;src:url(data:font/woff2;base64," +
+        fs
+          .readFileSync(
+            path.join(
+              __dirname,
+              "../node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2",
+            ),
+          )
+          .toString("base64") +
+        ') format("woff2")}</style>',
+    )
     .replaceAll("KITSUAI", "KITSUV2")
     .replaceAll(
       "Ouvert dans le navigateur.",
@@ -35,3 +45,28 @@ fs.writeFileSync(
       "download/coach-classique.user.js",
     ),
 );
+const art = JSON.parse(
+  fs
+    .readFileSync(path.join(root, "app/ui/showcase.js"), "utf8")
+    .match(/export const images=(\{[^\n]+\})/)[1],
+);
+for (const [id, file] of Object.entries(art))
+  art[id] =
+    "data:image/webp;base64," +
+    fs.readFileSync(path.join(root, "app/ui", file)).toString("base64");
+const extra = fs
+  .readFileSync(path.join(__dirname, "dashboard.html"), "utf8")
+  .replace("__ART__", () => JSON.stringify(art));
+const html = fs
+  .readFileSync(panel, "utf8")
+  .replace(/<!--v2-start-->[\s\S]*?<!--v2-end-->/g, "")
+  .replace(
+    "$('majS').textContent = S;",
+    "$('majS').textContent = window.v2status?.() || S;",
+  )
+  .replace(
+    /<\/body>\s*<\/html>\s*$/,
+    () => "<" + "!--v2-start-->" + extra + "<!--v2-end--></body></html>",
+  );
+if (!html.includes("<!--v2-start-->")) throw Error("Panneau non reconnu");
+fs.writeFileSync(panel, html);

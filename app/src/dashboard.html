@@ -1,0 +1,98 @@
+<style>
+#v2tools {display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}
+#v2tools button,.v2strip button{font:800 12px var(--body);padding:7px 12px;text-transform:none;letter-spacing:0;border-radius:8px;cursor:pointer}
+#v2tools button+button{background:#191922;color:#eee;border:1px solid #34343f;box-shadow:none}
+#dbModes{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+#dbModes .mode{min-height:238px;min-width:0;padding:13px}
+#dbModes .mode .ph img{transition:transform .35s ease}
+#dbModes .mode:hover .ph img{transform:scale(1.05)}
+#dbModes .mode .ph:after{background:linear-gradient(180deg,#07080b26,#07090c44 33%,#0d0e16ef 68%,#0d0e16)}
+.v2strip{min-width:0;background:#111119;border:1px solid #292932;border-radius:14px;padding:10px 11px;display:flex;flex-direction:column;gap:8px}
+.v2strip>div{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.v2strip .v2units{align-items:flex-start}
+.v2units>div{flex:1;min-width:0;text-align:center}
+.v2strip button{padding:0;background:#151620;border:1px solid #55436d;box-shadow:none;display:inline-flex;align-items:center;color:#fff;gap:2px;justify-content:center}
+.v2strip .v2pic{position:relative;width:100%;aspect-ratio:3/4;overflow:hidden;border:2px solid #ffd15a;box-shadow:0 0 9px #f4ba3733}
+.v2strip .v2pic.MR{border:2px solid transparent;background:linear-gradient(#12131a,#12131a) padding-box,linear-gradient(135deg,#fc8dbe,#7affe5,#c78dff) border-box;box-shadow:0 0 10px #79efd044}
+.v2strip .v2pic.LR-X{box-shadow:0 0 12px #ffc54566;outline:1px solid #ffe086;outline-offset:-4px}
+.v2pic img{position:absolute;width:100%;height:100%;object-fit:cover;object-position:50% 20%;transition:transform .25s}
+.v2pic:hover img{transform:scale(1.09)}
+.v2pic b{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,#06070b);font:800 10px var(--body);padding:9px 0 2px;color:#ffe68d}
+.v2strip .v2gear{margin:4px 1px 0;padding:1px 4px 1px 1px;font-size:10px}
+.v2gear img{height:20px;width:20px;object-fit:contain}
+.v2strip small{font-size:11px;color:#acabb7}
+.v2strip strong{font:19px var(--head);color:#ffd05c}
+.v2strip .v2open{border:0;background:none;color:#f8f6ea;font-size:12px}
+.v2strip progress{width:100%;height:5px;border:0;appearance:none;margin-top:auto}
+.v2strip progress::-webkit-progress-bar{background:#282933;border-radius:5px}
+.v2strip progress::-webkit-progress-value{background:linear-gradient(90deg,#ff543c,#ffd45a);border-radius:5px}
+#majCard{pointer-events:auto;cursor:pointer}
+@media(max-width:1120px){#dbModes{grid-template-columns:repeat(2,minmax(0,1fr))}.v2strip .v2pic{max-width:95px}}
+@media(max-width:580px){#dbModes{grid-template-columns:1fr}}
+</style>
+<script>
+(()=>{
+if(window.parent===window)return;
+const localArt=__ART__, root=document.getElementById('dbModes');
+const send=x=>parent.postMessage(x,'*');
+const el=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n};
+const button=(txt,fn,cls='')=>{let b=el('button',cls,txt);b.onclick=fn;return b};
+const tools=el('div','');tools.id='v2tools';
+for(const [page,label] of [['home','Trios et modules'],['gear','Sanctuaire'],['cards','Ma collection'],['sync','Synchronisation']])tools.append(button(label,()=>send(page)));
+root.before(tools);
+const nav=document.querySelector('#nav .grp:nth-of-type(2)');
+const add=el('a','','Trios et modules');
+add.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10"/></svg>Trios et modules';
+add.href='#';add.onclick=e=>{e.preventDefault();e.stopPropagation();send('home')};
+nav?.before(add);
+let teams=[],sig='',status='';
+const img=(src,alt)=>{
+ const i=el('img','');i.alt=alt;i.onerror=()=>i.remove();
+ const url=new URL(src||'','https://kitsu.games/');
+ if(['https://kitsu.games','https://s4.anilist.co'].includes(url.origin))i.src=localArt[url.href]||url.href;
+ return i;
+};
+function draw(){
+ const anchors=root.querySelectorAll('a.mode');
+ if(!teams.length||anchors.length!==4)return;
+ root.querySelectorAll('.v2strip').forEach(n=>n.remove());
+ anchors.forEach((a,i)=>{
+ const t=teams[i],open=()=>send(t.m);
+ let bg=a.querySelector('.ph');
+ if(!bg||bg.dataset.example){
+   bg?.remove();bg=el('div','ph');bg.dataset.example='1';
+   for(const c of t.cards)bg.append(img(c.img,c.name));a.prepend(bg);
+ }
+ const strip=el('section','v2strip'),title=el('div','');
+ title.append(button(['Campagne','Tour','Raids','Arène'][i],open,'v2open'),el('small','',t.personal?'Local':'Exemple'));
+ const units=el('div','v2units');
+ t.cards.forEach((c,j)=>{
+   const u=el('div',''),pic=button(c.name[0],open,'v2pic '+c.rarity);
+   pic.title=c.name;pic.append(img(c.img,c.name),el('b','',c.rarity));u.append(pic);
+   c.gear.forEach((g,k)=>{
+     const b=button('+'+g.lv,()=>send({type:'gear',mode:t.m,card:j,slot:k}),'v2gear');
+     b.title=g.name+' · '+g.grade;b.style.borderColor=['#777','#558ded','#b879ff','#ffc958'][g.r]||'#ffc958';
+     b.prepend(img('/img/sanct/relics/'+g.id+'.webp',g.name));u.append(b);
+   });
+   units.append(u);
+ });
+ const metric=el('div',''),bar=el('progress','');bar.max=1;bar.value=t.ratio;
+ metric.append(el('strong','',t.metric),el('small','',t.label));
+ strip.append(title,units,metric,bar);root.append(strip);
+ });
+}
+new MutationObserver(()=>{if(!root.querySelector('.v2strip'))draw()}).observe(root,{childList:true});
+document.getElementById('majCard').onclick=()=>send('sync');
+window.addEventListener('message',e=>{
+ if(e.source!==parent||!Array.isArray(e.data?.teams))return;
+ const d=e.data;
+ if(['accueil','calculs'].includes(d.where)) location.hash=d.where;
+ const next=JSON.stringify(d.teams);
+ if(next!==sig){sig=next;teams=d.teams;draw()}
+ status=d.update||'Vérification en cours';
+ document.getElementById('majS').textContent=status;
+});
+window.v2status=()=>status;
+send('ready');
+})();
+</script>
