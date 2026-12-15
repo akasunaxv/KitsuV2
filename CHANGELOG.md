@@ -1,7 +1,6 @@
-## 6.0.0
+## 6.0.1
 
-- Nouvelle application indépendante KitsuV2. Icône renard rouge, installation Windows et diagnostic de version.
-- Collection et inventaire lus à la demande. Les données restent sur le PC.
-- Calculs locaux, podiums, liens et modules. Recherche par monde sur six difficultés.
-- La Tour, les Raids et l’Arène proposent des scénarios de simulation limités. Aucun conseil de combat en direct dans cette édition.
-- Historique par monde, série de calculs sur tous les mondes, retour du podium dans le jeu sur demande et estimation de la contribution individuelle des modules en campagne.
+- Calculs avancés ouvre le panneau historique dans une deuxième fenêtre. Il possède son propre serveur sur le port 47124 et accepte une première copie de la collection chargée.
+- Installe le guide kitsu_v2.user.js pour la synchronisation du tableau de bord. Pour les conseils en jeu, installe aussi coach-classique.user.js et ouvre Calculs avancés. Le fichier kitsu_ai.user.js est un alias du coach pour les anciennes installations. Ne l’installe pas en double.
+- Portraits et modules intégrés pour les quatre exemples de lancement. Les résultats personnels les remplacent après le calcul. Les Raids du guide restent sans module.
+- Le panneau historique et son coach reprennent les travaux de Drien95 déjà présents dans l’historique de ce dépôt, avec les adaptations de KitsuV2. Le contenu des extensions privées n’est pas inclus.

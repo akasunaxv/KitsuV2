@@ -1,0 +1,60 @@
+const { join } = require("node:path");
+const { mkdir, writeFile } = require("node:fs/promises");
+const { spawn } = require("node:child_process");
+async function start(root, data, files, version, closed, save) {
+  const dom = Object.keys(files).find((f) => f.startsWith("clock-"));
+  const ver = dom.slice(6, -3);
+  const dir = join(data, "engine", ver);
+  await mkdir(join(dir, "assets"), { recursive: true });
+  await mkdir(join(data, "data"), { recursive: true });
+  for (const [name, content] of Object.entries(files))
+    await writeFile(join(dir, "assets", name), content);
+  await writeFile(join(dir, "package.json"), '{"type":"module"}');
+  await writeFile(
+    join(dir, "manifest.json"),
+    JSON.stringify({ version: ver, dom, files: Object.keys(files) }),
+  );
+  await writeFile(join(data, "engine", "current.txt"), ver);
+  // Initial import only. Never overwrite newer data sent by the classic coach.
+  if (save?.owned && save?.lv) {
+    await writeFile(
+      join(data, "data", "sauvegarde.json"),
+      JSON.stringify(save),
+      { flag: "wx" },
+    ).catch((error) => {
+      if (error.code !== "EEXIST") throw error;
+    });
+  }
+  const child = spawn(process.execPath, [join(root, "serveur.mjs")], {
+    cwd: root,
+    windowsHide: true,
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: "1",
+      KITSU_DATA: data,
+      KITSU_PORT: "47124",
+      KITSU_APP_VERSION: version,
+    },
+  });
+  child.once("close", closed);
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(Error("Délai du panneau dépassé"));
+    }, 20000);
+    child.once("error", reject);
+    child.stderr.on("data", (d) => console.error(String(d)));
+    child.stdout.on("data", (d) => {
+      if (String(d).includes("127.0.0.1:47124")) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    child.once("close", () => {
+      clearTimeout(timer);
+      reject(Error("Panneau indisponible. Vérifie le port 47124."));
+    });
+  });
+  return child;
+}
+module.exports = { start };

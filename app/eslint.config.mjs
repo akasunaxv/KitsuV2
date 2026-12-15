@@ -1,5 +1,5 @@
 const globals = Object.fromEntries(
-  "require module __dirname URL AbortController AbortSignal Buffer console setTimeout setInterval process performance fetch URLSearchParams window document Option Intl self Blob postMessage structuredClone localStorage Worker location confirm clearTimeout"
+  "require module __dirname URL AbortController AbortSignal Buffer console setTimeout clearTimeout setInterval process performance fetch URLSearchParams window document Option Intl self Blob postMessage structuredClone localStorage Worker location confirm clearTimeout"
     .split(" ")
     .map((k) => [k, "readonly"]),
 );

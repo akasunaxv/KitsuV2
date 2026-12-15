@@ -85,11 +85,68 @@ else
       cb(false),
     );
     handle("state", () => state);
-    handle("engine", () =>
-      load(join(app.getPath("userData"), "engine6"), (...args) =>
+    let cached, classic, child, starting;
+    const engine = () =>
+      (cached ??= load(join(app.getPath("userData"), "engine6"), (...args) =>
         net.fetch(...args),
-      ),
+      ).catch((e) => {
+        cached = null;
+        throw e;
+      }));
+    handle("engine", engine);
+    handle("coach", () =>
+      shell.openExternal(base + "/download/coach-classique.user.js"),
     );
+    handle("classic", async (save) => {
+      if (classic && !classic.isDestroyed()) {
+        classic.show();
+        classic.focus();
+        return;
+      }
+      if (starting) return;
+      starting = true;
+      try {
+        const root = app.isPackaged
+          ? process.resourcesPath
+          : join(__dirname, "../..");
+        child ??= await require("./classic.cjs").start(
+          join(root, "moteur"),
+          join(app.getPath("userData"), "classique"),
+          await engine(),
+          app.getVersion(),
+          () => {
+            child = null;
+            classic?.close();
+          },
+          save,
+        );
+        classic = new BrowserWindow({
+          title: "KitsuV2",
+          icon,
+          width: 1390,
+          height: 940,
+          autoHideMenuBar: true,
+          backgroundColor: "#101116",
+          webPreferences: {
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+          },
+        });
+        classic.removeMenu();
+        classic.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+        classic.webContents.on("will-navigate", (e, to) => {
+          if (!to.startsWith("http://127.0.0.1:47124/")) e.preventDefault();
+        });
+        classic.once("closed", () => {
+          classic = null;
+        });
+        await classic.loadURL("http://127.0.0.1:47124/#calculs");
+      } finally {
+        starting = false;
+      }
+    });
+    app.on("will-quit", () => child?.kill());
     handle("check", check);
     handle("script", () =>
       shell.openExternal(base + "/download/kitsu_v2.user.js"),

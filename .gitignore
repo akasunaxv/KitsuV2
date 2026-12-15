@@ -5,3 +5,5 @@ dist/
 sauvegarde*.json
 KitsuV2*.json
 .env*
+/kitsu_ai.user.js
+/coach-classique.user.js

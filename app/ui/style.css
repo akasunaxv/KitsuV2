@@ -531,3 +531,109 @@ img[hidden] {
   cursor: pointer;
   font-weight: 650;
 }
+.extra {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+.extra button {
+  text-align: left;
+  color: #ffad84;
+}
+h1 {
+  font-size: 36px;
+  line-height: 1.35;
+}
+.hero {
+  min-height: 0;
+  padding: 19px 26px;
+}
+.hero h1 {
+  margin: 4px 0;
+}
+.hero p {
+  margin: 4px 0 10px;
+}
+.grid {
+  gap: 12px;
+}
+section.tile {
+  display: block;
+  min-height: 0;
+  margin: 0;
+  padding: 13px;
+  background: linear-gradient(150deg, #1d1d27, #101118);
+  border-color: #35333e;
+}
+.tile .link {
+  font: italic 18px Anton;
+  text-transform: uppercase;
+  background: none;
+  padding: 0;
+  border: none;
+  text-align: left;
+}
+.tile .team {
+  margin: 14px auto 10px;
+}
+.tile b {
+  position: static;
+  background: none;
+  padding: 0;
+  font: 21px Anton;
+  white-space: nowrap;
+  color: #ffcc65;
+}
+.tile small {
+  font-size: 10px;
+  color: #acaebb;
+  text-align: right;
+}
+.tile .item img {
+  width: 24px;
+  height: 24px;
+}
+.tile .item {
+  font-size: 10px;
+}
+.card img {
+  animation: drift 10s ease-in-out infinite alternate;
+}
+.card {
+  isolation: isolate;
+}
+.card:hover img {
+  animation-play-state: paused;
+}
+.chance {
+  height: 6px;
+  margin-bottom: 1px;
+}
+.single {
+  max-width: 440px;
+  margin: 16px auto;
+}
+@media (max-width: 1210px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card img {
+    animation: none;
+  }
+}
+section.tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+}
+.tile .team {
+  width: 100%;
+  margin-bottom: auto;
+  padding-bottom: 10px;
+}
+.single {
+  max-width: 440px;
+}

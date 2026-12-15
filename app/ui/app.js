@@ -1,3 +1,4 @@
+import { images, samples } from "./showcase.js";
 const $ = (id) => document.getElementById(id),
   api = window.kitsu;
 const esc = (x) =>
@@ -150,7 +151,7 @@ worker.onmessage = ({ data: d }) => {
   }
   if (d.progress) {
     const { step, i, max, total } = d.progress;
-    const p = i / max;
+    const p = max ? i / max : 0;
     const label = step.split(" · ")[0];
     if (phase !== label) {
       phase = label;
@@ -175,7 +176,11 @@ worker.onmessage = ({ data: d }) => {
       fmt(total) +
       " simulations · " +
       (i && remaining > 0
-        ? "≈ " + Math.ceil(remaining / 60) + " min pour cette étape"
+        ? "≈ " +
+          (remaining < 60
+            ? remaining + " s"
+            : Math.ceil(remaining / 60) + " min") +
+          " pour cette étape"
         : "Estimation en cours");
   }
   if (d.result) {
@@ -241,14 +246,23 @@ const artCard = (i) => ({
 function image(c) {
   const u = new URL(c.img || "", "https://kitsu.games/");
   return ["https://kitsu.games", "https://s4.anilist.co"].includes(u.origin)
-    ? '<img alt="' + esc(c.name) + '" src="' + esc(u.href) + '">'
+    ? '<img alt="' +
+        esc(c.name) +
+        '" src="' +
+        esc(images[u.href] || u.href) +
+        '">'
     : "";
 }
 const art = (t) => '<div class="art">' + t.map(image).join("") + "</div>";
 const icon = (m) =>
-  '<img alt="" src="https://kitsu.games/img/sanct/relics/' +
-  encodeURIComponent(m.id) +
-  '.webp">';
+  '<img alt="' +
+  esc(m.name) +
+  '" src="' +
+  esc(
+    images["https://kitsu.games/img/sanct/relics/" + m.id + ".webp"] ||
+      "../build/icon.png",
+  ) +
+  '">';
 function unit(c, index = "") {
   return (
     '<div class="unit"><button class="card ' +
@@ -299,7 +313,7 @@ function gearInfo(m) {
     " +" +
     m.lv +
     "</div><p>" +
-    esc(m.desc) +
+    esc(m.desc || "Consulte le Sanctuaire pour les effets.") +
     "</p><small>" +
     esc(m.passive) +
     "</small>"
@@ -318,6 +332,32 @@ const metric = (x, m) =>
   m === "tower"
     ? "Étage " + x.score.toFixed(1)
     : pct(m === "campaign" ? x.coverage : x.score);
+function chance(ratio) {
+  return '<progress class="chance" max="1" value="' + ratio + '"></progress>';
+}
+function showcase(m, i) {
+  const r = results[m],
+    t = r?.podium[0] || samples[m];
+  return (
+    '<section class="tile"><div class="between"><button class="link" data-page="' +
+    m +
+    '">' +
+    names[m] +
+    "</button><small>" +
+    (r ? "Local" : "Exemple") +
+    '</small></div><div class="team">' +
+    t.t.map((c) => unit(c, "show-" + m)).join("") +
+    '</div><div class="between"><b>' +
+    metric(t, m) +
+    "</b><small>" +
+    esc(r?.opt.name || t.label) +
+    "</small></div>" +
+    chance(
+      m === "campaign" ? t.coverage : m === "tower" ? t.score / 400 : t.score,
+    ) +
+    "</section>"
+  );
+}
 function home() {
   const n = info?.cards.length || 0;
   return (
@@ -337,33 +377,7 @@ function home() {
     " &nbsp; →</button></div>" +
     art([0, 1, 2].map(artCard)) +
     '</section><div class="grid">' +
-    modes
-      .map((m, i) => {
-        const r = results[m],
-          t = r?.podium[0];
-        return (
-          '<button class="tile" data-page="' +
-          m +
-          '">' +
-          art(
-            t?.t ||
-              [
-                [1, 4, 0],
-                [3, 1, 2],
-                [8, 6, 7],
-                [8, 0, 3],
-              ][i].map(artCard),
-          ) +
-          "<b>" +
-          (t ? metric(t, m) : labels[i]) +
-          "</b><h3>" +
-          names[m] +
-          "</h3><small>" +
-          (t ? esc(r.opt.name) : "Configurer &nbsp; →") +
-          "</small></button>"
-        );
-      })
-      .join("") +
+    modes.map(showcase).join("") +
     '</div><div class="pair"><section><h2>Mon sanctuaire</h2><p>' +
     (info?.inventory
       ? info.inventory.length + " modules possédés"
@@ -423,6 +437,9 @@ function mode(m) {
         "Trois gardiens simulés au niveau 99, sans étoiles ni modules. Ce test ne mesure pas le classé.",
     }[m] +
     "</p><small>MR · LR-X · LR &nbsp; / &nbsp; niveaux 99 et 100 &nbsp; / &nbsp; liens de la sauvegarde &nbsp; / &nbsp; modules optimisés sur les trios présélectionnés</small></section>" +
+    (!r
+      ? '<div class="single">' + showcase(m, modes.indexOf(m)) + "</div>"
+      : "") +
     historyPanel(m) +
     (r
       ? podium(r)
@@ -525,7 +542,15 @@ function podium(r) {
           (m === "campaign"
             ? "Couverture · " + pct(x.score) + " de 3★ en moyenne"
             : labels[modes.indexOf(m)]) +
-          "</small></section>",
+          "</small>" +
+          chance(
+            m === "campaign"
+              ? x.coverage
+              : m === "tower"
+                ? x.score / 400
+                : x.score,
+          ) +
+          "</section>",
       )
       .join("") +
     "</div>" +
@@ -684,14 +709,35 @@ document.addEventListener("click", (e) => {
     location.reload();
     return;
   }
+  if (b.id === "classic") {
+    b.disabled = true;
+    api
+      .classic(save)
+      .catch((e) => error(e.message))
+      .finally(() => (b.disabled = false));
+    return;
+  }
+  if (b.id === "coach") {
+    api.coach();
+    return;
+  }
   if (d.page) return go(d.page);
   if (d.item)
     return show(
-      gearInfo(info.catalog.find((m) => m.id === d.item && m.r === +d.r)),
+      gearInfo(
+        info?.catalog.find((m) => m.id === d.item && m.r === +d.r) ||
+          Object.values(samples)
+            .flatMap((x) => x.t.flatMap((c) => c.g))
+            .find((m) => m.id === d.item && m.r === +d.r),
+      ),
     );
   if (d.card) {
     const c = (
-      d.rank !== "" ? results[page].podium[+d.rank].t : info.cards
+      d.rank.startsWith("show-")
+        ? (results[d.rank.slice(5)]?.podium[0] || samples[d.rank.slice(5)]).t
+        : d.rank !== ""
+          ? results[page].podium[+d.rank].t
+          : info.cards
     ).find((x) => x.id === +d.card);
     return show(
       "<h2>" +

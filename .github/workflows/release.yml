@@ -38,12 +38,9 @@ jobs:
           $test = Start-Process "$dir/KitsuV2.exe" -ArgumentList "--verify-installation" -PassThru
           if (!$test.WaitForExit(60000) -or $test.ExitCode -ne 0) {throw "Echec au lancement du tableau de bord"}
           Copy-Item kitsu_v2.user.js app/dist/
-          $dir = Join-Path $env:RUNNER_TEMP KitsuV2
-          $setup = Start-Process "app/dist/$exe" -ArgumentList "/S","/D=$dir" -PassThru -Wait
-          if ($setup.ExitCode -ne 0) {throw "Installation impossible"}
-          $test = Start-Process "$dir/KitsuV2.exe" -ArgumentList "--verify-installation" -PassThru
-          if (!$test.WaitForExit(60000) -or $test.ExitCode -ne 0) {throw "Echec au lancement du tableau de bord"}
-          Copy-Item kitsu_v2.user.js app/dist/kitsu_ai.user.js
+          if (!(Test-Path "$dir/resources/moteur/serveur.mjs") -or !(Test-Path "$dir/resources/kitsu_ai.user.js")) {throw "Panneau classique absent"}
+          Copy-Item kitsu_ai.user.js app/dist/
+          Copy-Item coach-classique.user.js app/dist/
       - uses: actions/upload-artifact@v4
         with:
           name: windows

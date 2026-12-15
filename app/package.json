@@ -1,6 +1,6 @@
 {
   "name": "kitsuv2",
-  "version": "6.0.0",
+  "version": "6.0.1",
   "private": true,
   "type": "module",
   "description": "Guide local pour les joueurs de Kitsu",
@@ -9,8 +9,8 @@
   },
   "scripts": {
     "test": "node --test",
-    "start": "electron .",
-    "release": "npm test && electron-builder --win nsis --x64 --publish never",
+    "start": "node src/prepare.cjs && electron .",
+    "release": "node src/prepare.cjs && node --check ../coach-classique.user.js && npm test && electron-builder --win nsis --x64 --publish never",
     "lint": "eslint src test ui"
   },
   "main": "src/desktop.cjs",
@@ -54,6 +54,20 @@
         "owner": "akasunaxv",
         "repo": "KitsuV2",
         "releaseType": "release"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "../moteur",
+        "to": "moteur",
+        "filter": [
+          "**/*",
+          "!*.bat"
+        ]
+      },
+      {
+        "from": "../kitsu_ai.user.js",
+        "to": "kitsu_ai.user.js"
       }
     ]
   },
