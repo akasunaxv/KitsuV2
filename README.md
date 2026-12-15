@@ -1,6 +1,6 @@
 # KitsuV2 · Guide Windows
 
-[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest/download/KitsuV2-Setup-6.4.0.exe) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
+[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest/download/KitsuV2-Setup-6.4.1.exe) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
 
 ## Première utilisation
 

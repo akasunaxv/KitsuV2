@@ -1,5 +1,11 @@
 # État de KitsuV2 — 6.4.0
 
+## Correctif 6.4.1
+- Le bonus du compte, si absent, provient du palier lu par le moteur. Les exports explicites restent prioritaires hors simulation d’un autre palier. Les identifiants de cartes éveillées sont également reconnus depuis les données brutes.
+- La fiche consulte le kit de la variante, puis le passif du catalogue en repli.
+- Chaque rapport de Campagne remplace le précédent par renommage après écriture complète. Le dernier rapport lisible reste disponible localement avec le suffixe .previous. La comparaison refuse les empreintes différentes. Les fichiers restent sur la machine du joueur.
+- Le test de référence fixe explicitement le bonus à zéro pour reproduire le témoin technique initial. Il ne prédit pas les résultats d’un compte au palier 8.
+
 ## Reprise
 La branche stable/6.3.0 préserve le point de départ. Le panneau historique et le coach restent crédités à Drien95. Les adaptations au moteur sont réalisées par app/src/prepare.cjs lors de la construction. Ne pas modifier sa sortie manuellement. Aucun export de joueur, résultat personnel, capture de compte, code de liaison ou moteur du jeu ne doit être commité.
 
@@ -27,7 +33,7 @@ Environ 1,29 Gio au pic du processus de calcul à froid. La mesure de mémoire d
 | Domaine | Disponible | Travail restant |
 | --- | --- | --- |
 | Accueil, navigation, synchronisation | Panneau historique, états de mise à jour, profils locaux | Unifier les deux copies des sauvegardes et les historiques |
-| Campagne | Six modes, classement, carte, diagnostics détaillés, alternatives, cache | Validation séquentielle avec intervalles, comparaison intégrée de deux exécutions appariées, estimation incluant la finale, optimisation plus large des collectifs |
+| Campagne | Six modes, classement, carte, diagnostics détaillés, alternatives, cache | Validation séquentielle avec intervalles, comparaison de plusieurs historiques au-delà du dernier calcul compatible, estimation incluant la finale, optimisation plus large des collectifs |
 | Collection | Fiche native, radar, compétences, équipements, trios et résultats par monde | Réunir les statistiques avec bonus du trio et les résultats de tous les calculateurs |
 | Tour, palier, progression | Vues historiques, étages, médiane, record, seuils et collectifs | Sélection de l’objectif et économie après Transcendance |
 | Sanctuaire | Équipés, possédés, à farmer, sans module, coûts depuis +0 | Décisions de dépense selon les ressources et gain marginal de chaque amélioration |

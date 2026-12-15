@@ -225,7 +225,9 @@ patch("panneau/index.html","CP.j = await api('/api/resultat?f=cauchemar3.json')"
  CP.j = await api('/api/resultat?f=cauchemar3'+suffix+'.json')`);
 patch("panneau/index.html","CHX[k].pal = v; chxSave(); chxMaj(k);","CHX[k].pal = v; chxSave(); chxMaj(k); if(k==='c3')campCharger();");
 patch("serveur.mjs","out.actuel = statsUnite(G, B, id, lv, stars); out.max = statsUnite(G, B, id, 99, stars);",`
-    const kit=B.KITS?.[id]||{};
+    const kit={...(B.kitOf?.({id:+id})||B.KITS?.[id]||{})};
+    const nativePassive=G.passiveOf?.(+id);
+    if(!kit.passif&&nativePassive)kit.passif={nom:nativePassive.name,effet:nativePassive.desc};
     out.skills=['passif','a','s','u'].map(k=>({nom:kit[k]?.nom,effet:kit[k]?.effet}));
     out.awake=!!(sv && (G.cardIsAwakened(sv,+id)||sv.eveil?.cartes?.includes(+id)));
     out.base=statsUnite(G,B,id,1,0);
@@ -250,3 +252,10 @@ patch("panneau/index.html","if (r?.actuel && r.echelle) {",`if(r?.base){
     if(matchs.length)h+='<h2>Campagne auto · '+matchs.length+' mondes</h2>'+matchs.map(w=>'<div class="chg">'+esc(w.name)+' · '+w.safe+'/'+w.total+' au seuil de 90 % '+equipeHTML(w.cards.map(c=>c.id),1)+'</div><p>'+w.cards.find(c=>c.id===+id).gear.map(g=>esc(g.name)+' · '+esc(g.grade)+' +'+g.lv).join(' · ')+'</p>').join('');
   }
   if (r?.actuel && r.echelle) {`);
+// Some exports contain only raw game state. Also accept the coach's explicit snapshot.
+patch('lib/puissance.mjs','const awP = G && L?.force ? awDuPalier(G, S, L.rb) : null;',`const awP = G && (L?.force || (S?.eveil?.aw==null && S?.rb?.n!=null)) ? awDuPalier(G, S, L?.force ? L.rb : S.rb.n) : null;`);
+patch('lib/puissance.mjs','  const champs = id => ({ ...(aw ?',`  if(aw && G?.cardIsAwakened)for(const id of Object.keys(S?.owned||{}).map(Number))if(S.owned[id]>0&&G.cardIsAwakened(S,id))ev.add(id);
+  const champs = id => ({ ...(aw ?`);
+patch('cauchemar3.mjs',"writeFileSync(D('resultats', F3), JSON.stringify(out, null, 1));",`const {storeReport}=await import('./lib/report.mjs');
+storeReport(D('resultats',F3),out);`);
+fs.copyFileSync(path.join(__dirname,'report.mjs'),path.join(filesRoot,'lib/report.mjs'));

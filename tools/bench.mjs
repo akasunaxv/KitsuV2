@@ -25,7 +25,7 @@ try{
  writeFileSync(join(data,'engine/current.txt'),version);
  const ids=[11,12,13,14,17,27,28,31,71,80,86,417,9002104,9002106,9800137];
  const map=f=>Object.fromEntries(ids.map(i=>[i,f()]));
- writeFileSync(join(data,'data','sauvegarde.json'),JSON.stringify({owned:map(()=>1),lv:map(()=>({l:99})),rb:{n:8},gear:{items:[{id:'cloche',r:3,lv:5,uid:1}],eq:{9800137:[1]}}}));
+ writeFileSync(join(data,'data','sauvegarde.json'),JSON.stringify({owned:map(()=>1),lv:map(()=>({l:99})),rb:{n:8},eveil:{aw:0,cartes:[]},gear:{items:[{id:'cloche',r:3,lv:5,uid:1}],eq:{9800137:[1]}}}));
  function run(){
  const start=Date.now();
  const child=spawnSync(process.execPath,['cauchemar3.mjs','--fils','3','--max-combats','12','--sans-diagnostic','--sans-collectifs','--sans-plancher','--budget-specialistes','0','--sans-partage'],{cwd:join(root,'moteur'),env:{...process.env,KITSU_DATA:data,KITSU_GEAR:JSON.stringify({kind:'equipped',trials:64,mode:'quick'}),KITSU_GEAR_RB:''},encoding:'utf8'});

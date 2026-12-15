@@ -20,7 +20,7 @@ export function inspect(G, s) {
       rarity,
       base: G.baseCardId(id),
       awakened,
-      aw: s.eveil?.aw || 0,
+      aw: s.eveil?.aw ?? G.withAwOf?.(s,[{id}])?.[0]?.aw ?? 0,
       slots: G.gearSlots(awakened),
       stars: s.stars?.[id] || 0,
       lv: awakened ? 100 : 99,
@@ -421,7 +421,7 @@ export function* search(G, s, opt) {
         }
     }
     return {
-      policy:'auto-6.4.0',
+      policy:'auto-6.4.1',
       podium,
       total,
       count,

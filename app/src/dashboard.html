@@ -283,6 +283,8 @@ function refreshCampaign(){
  }
  const list=el('div','v2worlds'),view=el('div','worldResult');
  result.append(el('small','muted',({farm:'À farmer',stock:'Possédés',equipped:'Équipés',off:'Sans module'})[data.kind]+' · '+data.n+' essais par combat · '+(CP.j.niveaux==='99'?'Potentiel':'Niveaux actuels')),list,view);
+ const comp=data.comparison;
+ if(comp)result.append(el('p','muted',comp.changed.length?'Calcul précédent non comparable · paramètres différents ('+comp.changed.length+')':'À conditions identiques · variation de couverture en combats '+(comp.delta>=0?'+':'')+comp.delta+' · moyenne 3★ '+comp.deltaPct.toFixed(2)+' points'));
  const audit=el('details','kvMore');
  audit.append(el('summary','','Méthode et versions'),el('p','muted','Recherche approchée · '+data.tests.toLocaleString('fr-FR')+' essais nouveaux · '+data.reused.toLocaleString('fr-FR')+' repris · '+(data.elapsedMs/1000).toFixed(1)+' s de finale · pic du processus '+Math.round(data.peakKiB/1024)+' Mo'),el('p','muted','La course utilise la politique historique. Les résultats par monde sont validés en auto sur des tirages séparés. Une alternative peut échouer.'));
  for(const [k,v] of Object.entries(data.manifest))audit.append(el('div','muted',k+' · '+v));

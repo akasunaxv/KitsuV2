@@ -1,3 +1,9 @@
+## 6.4.1
+
+- Campagne et Tour. Le moteur récupère le bonus de Renaissance absent des exports bruts et identifie aussi les cartes éveillées via les données du jeu.
+- Campagne. Écriture protégée du rapport et conservation de la version précédente. Les écarts ne sont affichés que si les conditions correspondent.
+- Fiche. Lecture des compétences de la variante et du passif de référence lorsque le kit individuel manque.
+
 ## 6.4.0
 
 - Campagne. Les présélections couvrent les boss et la progression. Les trios reçoivent un équipement initial dans les modes possédés et à farmer. La recherche compare ensuite plusieurs équipes, modules et collectifs.

@@ -43,3 +43,10 @@ test('Des variantes de modules sur les mêmes cartes ne monopolisent pas la sél
  const rows=[1,1,1,1,2].map(id=>({t:[{id}]}));
  assert.equal(spread(rows,3)[1].t[0].id,2);
 });
+test('La campagne retrouve le bonus de palier manquant et conserve un export explicite',async()=>{
+ const {eveilDe}=await import('../../moteur/lib/puissance.mjs');
+ const G={CHAR_BY_ID:{1:{}},withAwOf:()=>[{aw:5}],cardIsAwakened:(s,id)=>s.lrx.includes(id)};
+ const raw={owned:{1:1},rb:{n:8},lrx:[1]};
+ assert.deepEqual(eveilDe(raw,G).champs(1),{aw:5,awakened:true});
+ assert.equal(eveilDe({...raw,eveil:{aw:2}},G).aw,2);
+});
