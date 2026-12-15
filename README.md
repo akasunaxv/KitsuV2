@@ -2,11 +2,16 @@
 
 Guide indépendant pour les joueurs de [Kitsu](https://kitsu.games). Conception et développement assistés par ChatGPT pour akasunaxv. Cette branche remplace l’application précédente avec une implémentation distincte. Elle ne contient ni sauvegarde personnelle, ni copie du moteur du jeu, ni les illustrations des cartes. Les images sont chargées depuis leurs hébergeurs.
 
+## Préversion publique
+[Installer KitsuV2 pour Windows](https://github.com/akasunaxv/KitsuV2/releases/download/v6.0.0-rc.1/KitsuV2-Setup-6.0.0.exe) · [Installer le script Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/download/v6.0.0-rc.1/kitsu_v2.user.js)
+
+Version de test 6.0.0 non signée. Utilise les liens ci-dessus pour la première installation. La publication stable suivante devra avoir une version supérieure à 6.0.0. Les liens intégrés à l’application et les mises à jour automatiques ciblent le canal stable.
+
 ## Sur Windows 10 ou 11 x64
 
-1. Vérifie que la [version publiée](https://github.com/akasunaxv/KitsuV2/releases/latest) indique **6.0.0** ou plus. Avant publication, utilise le fichier de test fourni séparément et le script de cette branche.
+1. Télécharge les deux fichiers de la préversion.
 2. Installe KitsuV2 et lance-le avec une connexion internet. La première ouverture télécharge trois ressources JavaScript publiques du jeu, contrôlées par SHA-256 puis mises en cache. Si le jeu retire cette version, la première installation peut nécessiter un nouveau manifeste. Les portraits nécessitent internet.
-3. Désactive l’ancien script. Installe Tampermonkey et ouvre [le script 6](https://github.com/akasunaxv/KitsuV2/raw/refs/heads/refonte/v6/kitsu_v2.user.js). Sur kitsu.games, appuie sur Alt + K. Entre le code temporaire de l’écran Synchronisation et choisis Envoyer. Si le navigateur refuse l’accès local, utilise Enregistrer puis Importer ma collection.
+3. Désactive l’ancien script. Installe Tampermonkey et ouvre [le script 6](https://github.com/akasunaxv/KitsuV2/raw/refs/heads/refonte/v6/kitsu_v2.user.js). Autorise la connexion au réseau local si Chrome le demande pour communiquer avec le guide. Sur kitsu.games, appuie sur Alt + K. Entre le code temporaire de l’écran Synchronisation et choisis Envoyer. Si le navigateur refuse l’accès local, utilise Enregistrer puis Importer ma collection.
 4. Choisis un monde ou Tous les mondes, une difficulté et un inventaire. Lance le calcul. Clique sur un portrait du podium pour consulter les liens, les modules et leur niveau. La pause garde la recherche en mémoire tant que la fenêtre reste ouverte. Pour afficher le dernier trio dans le navigateur, utilise le nouveau code avec Lire le trio. Les résultats terminés restent sur le PC jusqu’au prochain import ou changement de cache.
 
 ## Comprendre le classement
