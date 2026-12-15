@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("kitsu", {
   ...Object.fromEntries(
-    ["coach", "state", "check", "engine", "releases", "script"].map((k) => [
+    ["coach", "state", "check", "install", "engine", "releases", "script"].map((k) => [
       k,
       () => ipcRenderer.invoke(k),
     ]),

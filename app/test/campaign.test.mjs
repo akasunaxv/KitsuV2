@@ -29,3 +29,17 @@ test('Le compteur global reste indépendant des prévisions et des événements'
  const {done,total}=completion([{f}],{...stars,event:3});
  assert.deepEqual([done,total,total-done],[3845,16392,12547]);
 });
+import {sampleWorld,summarize,spread} from '../src/campaign.mjs';
+test('Un échantillon ne dépend pas du mélange et représente les boss et la fin',()=>{
+ const list=Array.from({length:100},(_,i)=>i),meta=index=>({index,boss:index===99});
+ const a=sampleWorld(list,meta,8);assert.ok(a.includes(99));assert.ok(a.some(i=>i>80&&i<99));assert.equal(new Set(a).size,8);
+ assert.deepEqual(sampleWorld(list.reverse(),meta,8),a);
+});
+test('La moyenne et la couverture sont distinctes',()=>{
+ const s=summarize([58,57].map(points=>({points,wins:62,late:2,ko:4,cycles:210})),64);
+ assert.equal(s.safe,1);assert.equal(s.points,115);assert.equal(s.losses,4);assert.equal(s.attempts,128);
+});
+test('Des variantes de modules sur les mêmes cartes ne monopolisent pas la sélection',()=>{
+ const rows=[1,1,1,1,2].map(id=>({t:[{id}]}));
+ assert.equal(spread(rows,3)[1].t[0].id,2);
+});

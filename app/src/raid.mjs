@@ -1,19 +1,22 @@
-import { jouer } from "./raid-strategy.mjs";
-export function playRaid(G, team, raid, seed) {
+import { jouer, GROUPES, tirages } from "./raid-strategy.mjs";
+const byEngine=new WeakMap();
+export function playRaid(G, team, raid, seed, detail=false) {
   const excluded = new Set(team.map((card) => G.baseCardId(card.id)));
-  const partners = [];
-  for (const card of Object.values(G.CHAR_BY_ID)) {
-    const base = G.baseCardId(card.id);
-    if (
-      card.r !== "M" ||
-      card.special ||
-      card.raidExclusive ||
-      excluded.has(base)
-    )
-      continue;
-    excluded.add(base);
-    partners.push({ id: card.id, lv: 99, stars: 0 });
-    if (partners.length === 6) break;
+  if(!G.RAIDS.some(r=>r.id===raid))throw Error('Raid indisponible sur ce moteur');
+  const partners=[];
+  const profile=GROUPES[seed%GROUPES.length];
+  if(!byEngine.has(G))byEngine.set(G,new Map());
+  const cache=byEngine.get(G);
+  if(!cache.has(seed)){
+    if(cache.size>1024)cache.clear();
+    cache.set(seed,tirages(G,profile,12,2,seed).flat());
+  }
+  const draws=cache.get(seed);
+  for(const card of draws){
+    const base=G.baseCardId(card.id);
+    if(excluded.has(base))continue;
+    excluded.add(base);partners.push(card);
+    if(partners.length===6)break;
   }
   if (partners.length !== 6)
     throw Error("Pas assez de cartes pour le scénario coopératif.");
@@ -25,5 +28,6 @@ export function playRaid(G, team, raid, seed) {
     g: card.g || [],
     owner: Math.floor(i / 3),
   }));
-  return jouer(G, roster, seed, { raid }).gagne;
+  const result=jouer(G,roster,seed,{raid});
+  return detail?{...result,profile:profile.nom}:result.gagne;
 }

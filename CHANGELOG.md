@@ -1,3 +1,14 @@
+## 6.4.0
+
+- Campagne. Les présélections couvrent les boss et la progression. Les trios reçoivent un équipement initial dans les modes possédés et à farmer. La recherche compare ensuite plusieurs équipes, modules et collectifs.
+- Quatre profils de recherche et validation automatique indépendante du trio par monde. La recherche reste approchée.
+- Résultats. Victoires, 3★, K.O., cycles, seuils, classement global sur échantillon, spécialistes, alternatives par combat, coûts depuis +0 et diagnostic du cache.
+- Les portraits du panneau ouvrent la fiche détaillée avec compétences et modules disponibles.
+- Tour, Raids et Arène. Distribution des étages, partenaires simulés variés, statistiques de raid et contres parmi les finalistes face à un échantillon adverse.
+- Synchronisation. Progression du téléchargement, nouveautés, installation immédiate et redémarrage, ou installation à la fermeture.
+- Surveillance quotidienne du moteur public et rapport de compatibilité dans GitHub Actions. Les empreintes inconnues restent bloquées.
+- Les calculs de campagne antérieurs ne contiennent pas le détail de la nouvelle finale. Relancer le calcul pour obtenir les nouveaux indicateurs. Les résultats des simulateurs sont des estimations locales.
+
 ## 6.3.0
 
 - Campagne et modules réunis dans Lancer le calcul. Finale automatique par monde avec reprise des simulations.

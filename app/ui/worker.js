@@ -44,7 +44,11 @@ Object.assign(self, {
     return el();
   },
 });
-let G,
+async function hash(value){
+ const bytes=await self.crypto.subtle.digest('SHA-256',new self.TextEncoder().encode(JSON.stringify(value)));
+ return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+}
+let engine,signature,G,
   s,
   job,
   running = false;
@@ -55,7 +59,7 @@ function tick() {
     if (p.done) {
       running = false;
       job = null;
-      postMessage({ result: p.value });
+      postMessage({ result: {...p.value,signature} });
       return;
     }
     postMessage({ progress: p.value });
@@ -69,6 +73,7 @@ function tick() {
 self.onmessage = async ({ data }) => {
   try {
     if (data.files) {
+      engine=Object.keys(data.files).sort();
       const urls = {};
       for (const [name, source] of Object.entries(data.files).sort(([a], [b]) =>
         b.localeCompare(a),
@@ -93,6 +98,7 @@ self.onmessage = async ({ data }) => {
     }
     if (data.pause) running = false;
     if (data.start) {
+      signature={engine,collection:await hash([s.owned,s.lv,s.stars,s.lk,s.rb,s.eveil,s.lrx,s.cardAwakenings]),modules:await hash(s.gear||{}),settings:await hash(data.start)};
       job = search(G, s, data.start);
     }
     if ((data.start || data.resume) && job && !running) {

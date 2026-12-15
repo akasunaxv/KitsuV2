@@ -38,24 +38,6 @@ function handle(name, fn) {
     return fn(value);
   });
 }
-let checking = false,
-  ready = false;
-async function check() {
-  if (!app.isPackaged) return notify({ update: "Développement local" });
-  if (checking || ready) return;
-  checking = true;
-  notify({ update: "Recherche en cours…" });
-  try {
-    const result = await autoUpdater.checkForUpdates();
-    if (result?.downloadPromise) await result.downloadPromise;
-  } catch {
-    notify({
-      update: "Échec de la vérification ou du téléchargement. Réessaye.",
-    });
-  } finally {
-    checking = false;
-  }
-}
 if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
@@ -136,7 +118,9 @@ else
       }
     });
     app.on("will-quit", () => child?.kill());
+    const {check,install}=require('./updater.cjs').attach(autoUpdater,notify,app.isPackaged);
     handle("check", check);
+    handle("install",install);
     handle("script", () =>
       shell.openExternal(base + "/download/kitsu_v2.user.js"),
     );
@@ -154,26 +138,6 @@ else
         { label: "Afficher", click: () => win.show() },
         { label: "Quitter", click: () => app.quit() },
       ]),
-    );
-    autoUpdater.autoDownload = true;
-    autoUpdater.autoInstallOnAppQuit = true;
-    autoUpdater.on("update-available", (i) =>
-      notify({ update: "Téléchargement de la v" + i.version }),
-    );
-    autoUpdater.on("download-progress", (p) =>
-      notify({ update: "Téléchargement · " + Math.round(p.percent) + " %" }),
-    );
-    autoUpdater.on("update-not-available", () =>
-      notify({ update: "Application à jour" }),
-    );
-    autoUpdater.on("update-downloaded", (i) => {
-      ready = true;
-      notify({
-        update: "v" + i.version + " prête · installation à la fermeture",
-      });
-    });
-    autoUpdater.on("error", () =>
-      notify({ update: "Mise à jour indisponible. Réessaye." }),
     );
     if (process.argv.includes("--verify-installation")) {
       setTimeout(() => app.exit(2), 30000);

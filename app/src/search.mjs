@@ -124,6 +124,7 @@ export function auto(G, st, pvp = false) {
   const win = B.outcome(st) === "win";
   return {
     win,
+    ko: lost || B.allies(st).some(x=>!x.alive),
     perfect:
       win &&
       !lost &&
@@ -166,11 +167,17 @@ export function scenes(G, opt) {
       title: x.name,
       id: x.id,
     }));
-  if (opt.mode === "arena")
-    return G.GUARDIANS.map((x, i) => ({
-      title: "Gardien " + (i + 1),
-      ids: x.team,
-    }));
+  if (opt.mode === "arena") {
+    const panels=G.GUARDIANS.map((x,i)=>({title:'Gardien '+(i+1),ids:x.team}));
+    const ids=Object.values(G.CHAR_BY_ID).filter(c=>['M','L'].includes(c.r)&&!c.prototype&&!c.special).sort((a,b)=>b.pw-a.pw||a.id-b.id).map(c=>c.id);
+    const seen=new Set(panels.map(x=>x.ids.join()));
+    for(let i=0;i<ids.length&&panels.length<27;i++){
+      const team=[ids[i],ids[(i*7+1)%ids.length],ids[(i*13+2)%ids.length]];
+      if(new Set(team.map(id=>G.baseCardId(id))).size!==3||G.pvpRoleOver(team)||G.teamPowerSum(team)>opt.cap||seen.has(team.join()))continue;
+      seen.add(team.join());panels.push({ids:team,title:team.map(id=>G.CHAR_BY_ID[id].n).join(' / ')});
+    }
+    return panels;
+  }
   const w = G.WORLDS.find((w) => w.id === opt.world);
   return G.openFights(w, Date.now()).map((x) => ({
     title: x.t,
@@ -180,10 +187,10 @@ export function scenes(G, opt) {
 }
 export function* search(G, s, opt) {
   const { cards, cap, catalog, inventory } = inspect(G, s),
-    list = scenes(G, opt),
+    list = scenes(G, {...opt,cap}),
     pvp = opt.mode === "arena";
   if (!list.length) throw Error("Aucun combat ouvert.");
-  if (opt.gear === "stock" && !inventory)
+  if (["stock","equipped"].includes(opt.gear) && !inventory)
     throw Error(
       "Inventaire absent. Importe le Sanctuaire ou choisis À farmer.",
     );
@@ -198,6 +205,7 @@ export function* search(G, s, opt) {
         ? catalog
         : [];
   // Index the same links as the engine for each trio. Restrict only in PvE.
+  const equipped=opt.gear==='equipped'?new Map(inventory.map(x=>[x.uid,x])):null;
   const original = G.LINKS.slice(),
     byId = new Map();
   for (const l of original)
@@ -239,10 +247,13 @@ export function* search(G, s, opt) {
           seed =
             (Math.imul(i + 1, 1580030173) ^ Math.imul(offset, 2971215073)) >>>
             0;
-        let value;
+        let value,raidResult;
         if (pvp) value = versus(G, t, a.ids, seed);
         else if (opt.mode === "tower") value = climb(G, G.BC, t, seed);
-        else if (opt.mode === "raid") value = +playRaid(G, t, a.id, seed);
+        else if (opt.mode === "raid") {
+          raidResult=playRaid(G,t,a.id,seed,true);
+          value=Number(raidResult.gagne);
+        }
         else {
           const result = auto(G, G.setupBattle(a.x, t, seed).st);
           value = +result.perfect;
@@ -253,6 +264,14 @@ export function* search(G, s, opt) {
         if (final) {
           rows[j] ??= { title: a.title, id: a.x?.id, points: 0 };
           rows[j].points += value;
+          if(opt.mode==='tower')(rows[j].floors??=[]).push(value);
+          if(raidResult){
+            const r=rows[j].raid??={profiles:{},damage:0,turns:0,breaks:0,guards:0,failures:{}};
+            const p=r.profiles[raidResult.profile]??={wins:0,n:0};
+            p.wins+=value;p.n++;r.damage+=raidResult.degats[0]||0;r.turns+=raidResult.tour||0;
+            for(const a of Object.values(raidResult.parCarte)){r.breaks+=a.ruptures;r.guards+=a.gardes}
+            if(!value){const phase=String(1+(raidResult.stage||0));r.failures[phase]=(r.failures[phase]||0)+1}
+          }
         }
       }
       return {
@@ -269,7 +288,7 @@ export function* search(G, s, opt) {
     }
     const order = (a, b) => b.score - a.score || a.turns - b.turns;
     const progress = (step, i, max) => ({ step, i, max, total });
-    // Screen every legal trio with common random numbers. Gear is fitted on survivors.
+    // Use paired seeds for bare and equipped variants before pruning.
     const max = (n * (n - 1) * (n - 2)) / 6;
     for (const trio of combinations(cards)) {
       count++;
@@ -282,7 +301,27 @@ export function* search(G, s, opt) {
           lk: plan.kept[c.id].map(G.linkKey),
           g: [],
         }));
-        pool.push(grade(t, opt.mode === "tower" ? 1 : 12, 1));
+        const rounds=opt.mode==='tower'?1:12;
+        let pick=t;
+        if(equipped){
+          const fixed=t.map(c=>({...c,g:(s.gear.eq?.[c.id]||[]).map(uid=>equipped.get(uid)).filter(Boolean).map(m=>({...m,name:G.GEAR.find(g=>g.id===m.id)?.name,grade:G.GEAR_RAR_NAME[m.r]}))}));
+          if(valid(G,fixed,cap,pvp))pick=fixed;
+        }
+        let tested=grade(pick,rounds,1);
+        if(available.length){
+          let draft=t;
+          for(let k=0;k<3;k++){
+            const item=available[(count*5+k)%available.length];
+            if(item.stockId!=null&&draft.some(c=>c.g.some(m=>m.stockId===item.stockId)))continue;
+            const candidate=draft.map((c,i)=>k===i?{...c,g:[item]}:c);
+            if(valid(G,candidate,cap,pvp))draft=candidate;
+          }
+          if(draft!==t){
+            const trial=grade(draft,rounds,1);
+            if(order(trial,tested)<0)tested=trial;
+          }
+        }
+        pool.push(tested);
         if (pool.length > 256) {
           pool.sort(order);
           pool.length = 96;
@@ -300,16 +339,16 @@ export function* search(G, s, opt) {
         for (let slot = 0; slot < 2; slot++)
           for (let k = 0; k < 3; k++) {
             const current = best.t;
-            if (current[k].slots <= slot || current[k].g.length !== slot)
+            if (current[k].slots <= slot || current[k].g.length < slot)
               continue;
             for (const m of available) {
               if (
-                m.stockId &&
+                m.stockId != null &&
                 current.some((c) => c.g.some((g) => g.stockId === m.stockId))
               )
                 continue;
               const t = current.map((c, index) =>
-                index === k ? { ...c, g: [...c.g, m] } : c,
+                index === k ? { ...c, g: [...c.g.slice(0,slot), m,...c.g.slice(slot+1)] } : c,
               );
               if (!valid(G, t, cap, pvp)) continue;
               const candidate = grade(t, opt.mode === "tower" ? 3 : 32, 2);
@@ -358,7 +397,7 @@ export function* search(G, s, opt) {
     // Remove one item at a time with the same final seeds and teammates.
     const leader = podium[0],
       impacts = [];
-    if (opt.mode === "campaign") {
+    if (opt.mode !== "tower") {
       for (const [k, c] of leader.t.entries())
         for (const item of c.g) {
           const changed = leader.t.map((other, i) =>
@@ -382,6 +421,7 @@ export function* search(G, s, opt) {
         }
     }
     return {
+      policy:'auto-6.4.0',
       podium,
       total,
       count,

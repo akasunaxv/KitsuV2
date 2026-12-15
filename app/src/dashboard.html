@@ -52,6 +52,20 @@ body{background-color:#060506}.side,.top{background:#090708f7!important}
 .worldResult .v2units .v2gear{display:flex;align-items:center;justify-content:center;font-size:12px;width:100%;gap:6px;margin-top:6px}
 .worldResult .v2pic img{inset:0}.worldResult .v2pic b{left:0;right:0}.worldResult .v2pic{border:2px solid #ffc649;aspect-ratio:3/4;width:100%}.worldResult .v2pic.MR{border-color:#a6f9ed}
 #nbCamp{white-space:nowrap;font-size:10px;padding:2px 4px}#nav a[data-p=campagne]{gap:5px}
+.kvStats{grid-column:1/-1;width:100%;min-width:0}
+.kvNumbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(106px,1fr));gap:7px;margin:12px 0}
+.kvNumbers>div,.kvMore{border:1px solid #39212a;background:#100d10;border-radius:10px;padding:12px;margin:6px 0}
+.kvNumbers strong{display:block;font:22px Anton,sans-serif;color:#ffd378}
+.kvBars{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px 15px}
+.kvBars progress{width:100%;accent-color:#ef173d}
+.kvLine,.kvRank{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:9px 0}
+.kvRank{justify-content:space-between;border-top:1px solid #33242a}
+.kvLine button{padding:7px;max-width:170px;white-space:normal}
+.kvLine img{height:44px;width:34px;object-fit:cover;border:1px solid #ffc358;border-radius:7px;vertical-align:middle;margin-right:6px}
+.kvLine small{font-size:10px;display:block;text-transform:none}
+.kvMore summary,.kvFight summary{cursor:pointer;font-weight:700;color:#fff4ea}
+.kvRows{max-height:430px;overflow:auto}
+.kvFight{border-top:1px solid #38252d;padding:11px 4px}
 </style>
 <script>
 (()=>{
@@ -93,7 +107,7 @@ function selector(section,mode){
  return line;
 }
 window.v2Loadout=action=>{
- if(action==='cauchemar3')return {kind:gear.value,trials:+trials.value};
+ if(action==='cauchemar3')return {kind:gear.value,trials:+trials.value,mode:profileMode.value};
  const mode=engineModes[action]||'all',kind=controls.get(mode)?.value||'off';
  const cards=teams.find(t=>t.m===mode)?.cardsForEngine||[];
  return kind==='podium' ? {kind,cards} : {kind};
@@ -118,9 +132,11 @@ for(const [m,id] of Object.entries(routes)){
  }
  shadow.addEventListener('click',e=>{
    const b=e.target.closest('button');if(!b)return;
+   if(b.dataset.card&&typeof fiche==='function')return fiche(+b.dataset.card);
+   if(b.id==='install'&&E?.job&&!E.job.fin)return toast('Mets le calcul en pause avant de redémarrer.');
    if(b.dataset.page)return navigate(b.dataset.page);
    if(b.id==='run'&&typeof E!=='undefined'&&E?.job&&!E.job.fin)return toast('Un calcul historique est en cours.');
-   send({type:'button',page:m,index:[...shadow.querySelectorAll('button')].indexOf(b),fields:Object.fromEntries([...shadow.querySelectorAll('select')].map(x=>[x.id,x.value]))});
+   send({type:'button',page:m,action:b.id,index:[...shadow.querySelectorAll('button')].indexOf(b),fields:Object.fromEntries([...shadow.querySelectorAll('select')].map(x=>[x.id,x.value]))});
  });
 }
 function display(d){
@@ -163,10 +179,15 @@ function field(label,id,values){
 }
 const gear=field('Modules','v2gear',[['equipped','Équipés'],['stock','Optimiser · possédés'],['farm','Optimiser · à farmer'],['off','Sans module']]);
 const trials=field('Essais par combat en finale','v2trials',[64,128,256].map(n=>[n,n]));
+const profileMode=field('Recherche','v2profile',[['quick','Rapide'],['deep','Approfondie'],['night','Nocturne'],['custom','Personnalisée']]);
+profileMode.value='deep';
+profileMode.onchange=()=>{if(profileMode.value!=='custom')trials.value=({quick:64,deep:128,night:256})[profileMode.value];hintText()};
+trials.onchange=()=>{profileMode.value='custom';hintText()};
+trials.value='128';
 const hint=el('p','muted');fields.after(hint);
 function hintText(){
  const n=CP.prev?.gearCount;
- hint.textContent=(n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(gear.value==='stock'||gear.value==='farm'?'Recherche sans équipement puis optimisation progressive des finalistes. ':'')+'Finale auto par monde sur les combats restants, hors estimation de durée.';
+ hint.textContent=(n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(gear.value==='stock'||gear.value==='farm'?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+'Finale auto par monde sur les combats restants, hors estimation de durée.';
 }
 gear.onchange=hintText;hintText();
 window.v2Check=()=>{
@@ -181,16 +202,92 @@ const empty=()=>{const row=el('div','v2empty');for(let i=0;i<3;i++)row.append(el
 let selectedWorld=null,lastCampaign='';
 function worldTeam(w){return {m:'campaign',personal:true,cards:w.cards,metric:w.safe+' / '+w.total,label:w.name+' · 3★',ratio:w.safe/w.total}}
 function explain(c,g){const dlg=el('dialog','card');dlg.style.cssText='max-width:420px;color:var(--txt);margin:auto';dlg.append(el('h2','',g.name),el('p','',c.name+' · '+g.grade+' +'+g.lv),el('p','muted',g.desc||''),button('Fermer',()=>dlg.close()));document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.showModal()}
+const pct=(x,n)=>n?(100*x/n).toLocaleString('fr-FR',{maximumFractionDigits:2})+' %':'—';
+const diffNames=['Cauchemar normal','Cauchemar difficile','Cauchemar extrême','Normal','Difficile','Extrême'];
+function lineup(cards){
+ const row=el('div','kvLine');
+ for(const c of cards){
+  const btn=button('',()=>fiche(c.id),'ghost');
+  btn.append(img(c.img,c.name),el('b','',c.name.split(' ')[0]));
+  btn.title=c.name;
+  for(const g of c.gear)btn.append(el('small','',g.name+' · '+g.grade+' +'+g.lv));
+  row.append(btn);
+ }
+ return row;
+}
+function ranks(rows,title){
+ const box=el('details','kvMore');box.append(el('summary','',title+' · échantillon de sélection'));
+ rows.forEach((r,i)=>{
+  const line=el('div','kvRank');
+  line.append(el('strong','',String(i+1)),lineup(r.cards),el('b','',pct(r.points,r.attempts)+' 3★ · '+r.attempts+' essais'));
+  box.append(line);
+ });
+ return box;
+}
+function diagnostics(w,data){
+ const z=el('div','kvStats'),stats=el('div','kvNumbers');
+ const fields=[['Victoires',pct(w.wins,w.attempts)],['Moyenne 3★',pct(w.points,w.attempts)],['Défaites',w.losses],['Avec K.O.',w.ko],['Plus de 8 cycles',w.late],['Essais du trio',w.attempts]];
+ for(const [k,v] of fields){const cell=el('div','');cell.append(el('small','muted',k),el('strong','',String(v)));stats.append(cell)}
+ z.append(stats);
+ const bars=el('div','kvBars');
+ for(const p of [80,90,95,100]){
+  const n=w.details.filter(d=>d.points*100>=p*data.n).length,bar=el('progress','');
+  bar.max=w.total;bar.value=n;
+  bars.append(el('span','','≥ '+p+' %'),bar,el('b','',n+' / '+w.total));
+ }
+ z.append(bars,el('p','muted','Les K.O. et dépassements peuvent concerner le même essai. Les seuils décrivent les essais observés.'));
+ const load=el('details','kvMore');load.append(el('summary','','Collectifs et coûts des améliorations'));
+ for(const c of w.cards){
+   load.append(el('h3','',c.name));
+   for(const [k,a] of [['Sélection',c.lk],['À ajouter',c.activate],['À retirer',c.remove]])if(a?.length)load.append(el('p','',k+' · '+a.map(x=>String(x).split('|').pop()).join(' · ')));
+   for(const g of c.gear)load.append(el('p','',g.name+' · '+g.grade+' +'+g.lv+' · depuis +0 hors achat · '+g.shards+' éclats et '+g.frags+' fragments'));
+ }
+ z.append(load,ranks(w.podium,'Podium du monde'));
+ const details=el('details','kvMore');details.append(el('summary','','Détail des combats et alternatives'));
+ const filters=el('div','kvLine'),mode=el('select',''),focus=el('select',''),list=el('div','kvRows');
+ mode.add(new Option('Toutes les difficultés',''));
+ for(const d of w.byDifficulty)mode.add(new Option(diffNames[d.k],d.k));
+ ['Sous 90 %','Boss','Tous'].forEach((v,i)=>focus.add(new Option(v,i)));
+ function refresh(){
+  list.replaceChildren();
+  const subset=w.details.filter(r=>(mode.value===''||+mode.value===r.k)&&(focus.value==='2'||(focus.value==='1'?r.boss:r.points*10<data.n*9))).sort((a,b)=>a.points-b.points);
+  if(mode.value!==''){
+    const s=w.byDifficulty.find(d=>d.k===+mode.value).specialist;
+    list.append(el('p','muted','Spécialiste sur échantillon · '+pct(s.points,s.attempts)+' de 3★ sur '+s.attempts+' essais'),lineup(s.cards));
+  }
+  list.append(el('p','muted',subset.length+' combats · triés par taux de 3★ croissant'));
+  for(const r of subset){
+    const row=el('details','kvFight');
+    row.append(el('summary','',(r.boss?'◆ Boss · ':'')+r.title+' · '+diffNames[r.k]+' · '+pct(r.points,data.n)+' 3★'));
+    row.append(el('p','',r.f+' · '+r.wins+' victoires sur '+data.n+' · '+r.ko+' avec K.O. · '+r.late+' hors délai · '+(r.cycles/data.n).toFixed(1)+' cycles en moyenne'));
+    const a=r.alternative;
+    if(a){
+     row.append(el('b','','Alternative sur tirages indépendants · '+a.points+'/'+data.n+' à 3★ · '+pct(a.wins,data.n)+' victoires'),lineup(w.byDifficulty.find(d=>d.k===r.k).alternatives[a.choice]));
+    }
+    list.append(row);
+  }
+ }
+ mode.onchange=focus.onchange=refresh;
+ details.ontoggle=()=>{if(details.open&&!list.children.length)refresh()};
+ filters.append(mode,focus);details.append(filters,list);z.append(details);
+ return z;
+}
+
 function refreshCampaign(){
  const data=CP.j?.modulesV2,profile=E?.sauvegarde?.profil;
- const key=[profile,CP.j?.date,CP.prev?.gearCount].join('|');if(lastCampaign===key)return;
+ const key=[profile,CP.j?.date,CP.prev?.gearCount,CP.j?.modulesV2?.manifest?.algorithm].join('|');if(lastCampaign===key)return;
  lastCampaign=key;hintText();selectedWorld=null;
  result.replaceChildren(el('h2','','Trio et modules par monde'));
- if(!data?.worlds.length||data.fingerprint!==profile){
+ if(!data?.manifest||!data.worlds.length||data.fingerprint!==profile){
   result.append(empty(),el('p','muted',data&&data.fingerprint===profile?'Aucun combat restant avec un trio classé.':'Lance le calcul pour obtenir les résultats de ta collection.'));draw();return;
  }
  const list=el('div','v2worlds'),view=el('div','worldResult');
  result.append(el('small','muted',({farm:'À farmer',stock:'Possédés',equipped:'Équipés',off:'Sans module'})[data.kind]+' · '+data.n+' essais par combat · '+(CP.j.niveaux==='99'?'Potentiel':'Niveaux actuels')),list,view);
+ const audit=el('details','kvMore');
+ audit.append(el('summary','','Méthode et versions'),el('p','muted','Recherche approchée · '+data.tests.toLocaleString('fr-FR')+' essais nouveaux · '+data.reused.toLocaleString('fr-FR')+' repris · '+(data.elapsedMs/1000).toFixed(1)+' s de finale · pic du processus '+Math.round(data.peakKiB/1024)+' Mo'),el('p','muted','La course utilise la politique historique. Les résultats par monde sont validés en auto sur des tirages séparés. Une alternative peut échouer.'));
+ for(const [k,v] of Object.entries(data.manifest))audit.append(el('div','muted',k+' · '+v));
+ audit.style.overflowWrap='anywhere';
+ const extra=el('div','');result.append(extra,ranks(data.global,'Classement global'),audit);
  function choose(w){
  selectedWorld=w;draw();
  for(const b of list.children)b.className=b.textContent===w.name?'':'ghost';
@@ -206,7 +303,7 @@ function refreshCampaign(){
  const bar=el('progress','');bar.max=w.total;bar.value=w.safe;
  summary.append(el('strong','',w.safe+' / '+w.total+' combats'),bar,el('p','muted','Au moins 90 % de 3★ en auto, sans K.O. en 8 tours maximum. Les combats déjà validés sont exclus.'));
  for(const d of w.byDifficulty)summary.append(el('div','',['Cauchemar normal','Cauchemar difficile','Cauchemar extrême','Normal','Difficile','Extrême'][d.k]+' · '+d.safe+' / '+d.total));
- view.replaceChildren(units,summary);
+ view.replaceChildren(units,summary);extra.replaceChildren(diagnostics(w,data));
  }
  for(const w of data.worlds)list.append(button(w.name,()=>choose(w)));
  choose(data.worlds[0]);
@@ -230,7 +327,7 @@ function draw(){
  const units=el('div','v2units');
  if(!t.personal){strip.append(title,empty(),el('small','','Calcul nécessaire'));root.append(strip);return}
  t.cards.forEach((c,j)=>{
-   const u=el('div',''),pic=button(c.name[0],open,'v2pic '+c.rarity);
+   const u=el('div',''),pic=button(c.name[0],()=>c.id?fiche(c.id):open(),'v2pic '+c.rarity);
    pic.title=c.name;pic.append(img(c.img,c.name),el('b','',c.rarity));u.append(pic);
    c.gear.forEach((g,k)=>{
      const b=button('+'+g.lv,()=>i===0?explain(c,g):send({type:'gear',mode:t.m,card:j,slot:k}),'v2gear');

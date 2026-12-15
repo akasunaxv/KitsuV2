@@ -181,9 +181,13 @@ if(!auto.includes("perfect:"))throw Error("Politique auto manquante");
 fs.writeFileSync(path.join(filesRoot,"lib/auto.mjs"),auto);
 patch("lib/worker.mjs","import { parentPort,", "import {auto as autoV2} from './auto.mjs';\nimport { parentPort,");
 patch("lib/worker.mjs","if (j.type === 'tower')",`if(j.type==='v2auto'){
-        let points=0; const f=G.findFight(j.f);
-        for(let i=0;i<j.count;i++)points+=Number(autoV2(G,G.setupBattle(f,j.team,j.seed+i).st).perfect);
-        return {points};
+        const result={points:0,wins:0,ko:0,late:0,cycles:0}, f=G.findFight(j.f);
+        for(let i=0;i<j.count;i++){
+          const r=autoV2(G,G.setupBattle(f,j.team,j.seed+i).st);
+          result.points+=Number(r.perfect);result.wins+=Number(r.win);
+          result.ko+=Number(r.ko);result.late+=Number(r.turns>8);result.cycles+=r.turns;
+        }
+        return result;
       }
       if (j.type === 'tower')`);
 patch("serveur.mjs","function prevision() {","import {profile as profileV2,completion} from './lib/campaign.mjs';\nfunction prevision() {");
@@ -205,7 +209,7 @@ patch("cauchemar3.mjs","meilleurs: DIRECT ? (() => { try { return JSON.parse(rea
 patch("cauchemar3.mjs","// 5.42 : calcul complet fini",`
 const {finishCampaign}=await import('./lib/campaign.mjs');
 const requestV2=JSON.parse(process.env.KITSU_GEAR||'null');
-out.modulesV2=await finishCampaign({G,SAVE,carte,cap:LIM.plafond,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,request:requestV2,check:async()=>{if(PAUSE && Date.now()-T0>PAUSE*60000)await pause()}});
+out.modulesV2=await finishCampaign({G,SAVE,carte,trios,cap:LIM.plafond,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,request:requestV2,check:async()=>{if(PAUSE && Date.now()-T0>PAUSE*60000)await pause()}});
 out.duree=Math.round((Date.now()-T0)/1000);
 out.combatsSimules+=out.modulesV2.tests;
 J.flush();
@@ -220,3 +224,29 @@ patch("panneau/index.html","CP.j = await api('/api/resultat?f=cauchemar3.json')"
  const suffix=pal!=null&&pal!==''&&Number(pal)!==Number(real)?'-p'+Number(pal):'';
  CP.j = await api('/api/resultat?f=cauchemar3'+suffix+'.json')`);
 patch("panneau/index.html","CHX[k].pal = v; chxSave(); chxMaj(k);","CHX[k].pal = v; chxSave(); chxMaj(k); if(k==='c3')campCharger();");
+patch("serveur.mjs","out.actuel = statsUnite(G, B, id, lv, stars); out.max = statsUnite(G, B, id, 99, stars);",`
+    const kit=B.KITS?.[id]||{};
+    out.skills=['passif','a','s','u'].map(k=>({nom:kit[k]?.nom,effet:kit[k]?.effet}));
+    out.awake=!!(sv && (G.cardIsAwakened(sv,+id)||sv.eveil?.cartes?.includes(+id)));
+    out.base=statsUnite(G,B,id,1,0);
+    out.actuel=statsUnite(G,B,id,lv,stars);
+    out.cap=out.awake?100:99;
+    out.max=statsUnite(G,B,id,out.cap,stars);
+    const stock=sv?.gear?.items||[];
+    out.modules=(sv?.gear?.eq?.[id]||[]).map(uid=>stock.find(x=>x.uid===uid)).filter(Boolean).map(m=>[G.GEAR.find(g=>g.id===m.id)?.name,G.GEAR_RAR_NAME[m.r],m.lv]);
+    out.collectifs=sv?.lk?.[id]||[];`);
+patch("panneau/index.html","const pareil = r.lv >= 99,","const pareil = r.lv >= r.cap,");
+patch("panneau/index.html","pareil ? 'niveau 99'","pareil ? 'niveau '+r.cap");
+patch("panneau/index.html","pointillés = au 99","pointillés = au ${r.cap}");
+patch("panneau/index.html","if (r?.actuel && r.echelle) {",`if(r?.base){
+    const label=['Passif','Attaque','Technique','Ultime'];
+    h+='<div class="sp"></div><h2>Progression</h2><p>'+esc(r.awake?'Éveillée':'Non éveillée')+' · statistiques individuelles hors trio et modules</p><table><thead><tr><th>Stat</th><th>Base</th><th>Actuel</th><th>Niv. '+r.cap+'</th></tr></thead><tbody>';
+    for(const [k,n] of RD_AX)h+='<tr><td>'+esc(n)+'</td>'+[r.base,r.actuel,r.max].map(o=>'<td>'+esc(k==='crit'?Math.round(100*o[k])+' %':String(Math.round(o[k])))+'</td>').join('')+'</tr>';
+    h+='</tbody></table><div class="sp"></div><h2>Compétences</h2>';
+    r.skills.forEach((s,i)=>{if(s.nom||s.effet)h+='<div class="chg"><div><b>'+label[i]+' · '+esc(s.nom||'')+'</b><p>'+esc(s.effet||'')+'</p></div></div>'});
+    if(r.modules.length)h+='<h2>Modules équipés</h2>'+r.modules.map(m=>'<p>'+esc(m[0])+' · '+esc(m[1])+' +'+m[2]+'</p>').join('');
+    if(r.collectifs.length)h+='<h2>Collectifs choisis</h2><p>'+r.collectifs.map(x=>esc(String(x).split('|').pop())).join(' · ')+'</p>';
+    const matchs=(CP.j?.modulesV2?.worlds||[]).filter(w=>w.cards.some(c=>c.id===+id));
+    if(matchs.length)h+='<h2>Campagne auto · '+matchs.length+' mondes</h2>'+matchs.map(w=>'<div class="chg">'+esc(w.name)+' · '+w.safe+'/'+w.total+' au seuil de 90 % '+equipeHTML(w.cards.map(c=>c.id),1)+'</div><p>'+w.cards.find(c=>c.id===+id).gear.map(g=>esc(g.name)+' · '+esc(g.grade)+' +'+g.lv).join(' · ')+'</p>').join('');
+  }
+  if (r?.actuel && r.echelle) {`);

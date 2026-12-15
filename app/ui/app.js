@@ -26,7 +26,7 @@ const labels = [
   "3★ en auto",
   "Étage moyen",
   "Victoire en trio",
-  "Face aux gardiens",
+  "Adversaires simulés",
 ];
 const paths = [
   "M3 11 12 3l9 8v10h-6v-8H9v8H3Z",
@@ -405,7 +405,7 @@ function mode(m) {
         "</select></label>"
       : "") +
     ('<label>Modules<select id="gear">' +
-      (info?.inventory ? opt("stock", "Possédés") : "") +
+      (info?.inventory ? opt("equipped","Équipés")+opt("stock", "Possédés") : "") +
       opt("farm", "À farmer") +
       opt("off", "Sans module") +
       "</select></label>") +
@@ -417,9 +417,9 @@ function mode(m) {
         "3★ en 8 cycles maximum sans K.O. Classement par proportion de combats à 90 % de 3★ ou plus.",
       tower:
         "PV conservés entre les étages. Plafond de simulation de 400 étages.",
-      raid: "Deux partenaires fixes. Stratégie coordonnée du calcul historique. Modules sur tes trois cartes uniquement.",
+      raid: "Deux partenaires simulés, profils moyens, bons et forts selon le tirage. Stratégie coordonnée du calcul historique. Modules sur tes trois cartes uniquement.",
       arena:
-        "Trois gardiens simulés au niveau 99, sans étoiles ni modules. Ce test ne mesure pas le classé.",
+        "Gardiens et trios du catalogue au niveau 99, sans étoiles ni modules adverses. Estimation hors classé.",
     }[m] +
     "</p><small>MR · LR-X · LR &nbsp; / &nbsp; niveaux 99 et 100 &nbsp; / &nbsp; liens de la sauvegarde &nbsp; / &nbsp; modules optimisés sur les trios présélectionnés</small></section>" +
     (!r
@@ -474,7 +474,7 @@ function historyPanel(m) {
 function impacts(r) {
   if (!r.impacts?.length) return "";
   return (
-    "<section><h2>Impact des modules</h2><p>Variation du taux moyen de 3★ apportée par chaque module, à équipe identique. Les gains ne se cumulent pas.</p>" +
+    "<section><h2>Impact des modules</h2><p>Variation du taux de réussite du mode en retirant chaque module, à équipe identique. Un gain positif favorise le module. Les gains ne se cumulent pas.</p>" +
     r.impacts
       .map((x) => {
         const c = r.podium[0].t.find((c) => c.id === x.id);
@@ -500,6 +500,34 @@ function impacts(r) {
       .join("") +
     "</section>"
   );
+}
+function report(r){
+  const first=r.podium[0],mode=r.opt.mode,n=r.opt.trials,row=first.rows[0];
+  let html='';
+  if(mode==='arena'){
+   html+='<section><h2>Contres parmi les finalistes</h2>';
+   for(const [j,x] of first.rows.entries()){
+    const pick=r.podium.map((t,i)=>({i,p:t.rows[j].points})).sort((a,b)=>b.p-a.p)[0];
+    html+='<div class="row"><strong>'+esc(x.title)+'</strong><span>Trio '+(pick.i+1)+'</span><b>'+pct(pick.p/n)+'</b></div>';
+   }
+   html+='</section>';
+  }
+  if(row?.floors?.length){
+   const f=[...row.floors].sort((a,b)=>a-b);
+   html+='<section><h2>Régularité</h2><p>Pire étage '+f[0]+' · médiane '+(f[Math.floor((n-1)/2)]+f[Math.floor(n/2)])/2+' · record '+f.at(-1)+'</p>';
+   for(const floor of [...new Set(f)])html+='<div class="row">Étage '+floor+' ou plus <b>'+pct(f.filter(x=>x>=floor).length/n)+'</b></div>';
+   html+='</section>';
+  }
+  if(row?.raid){
+   const d=row.raid;
+   html+='<section><h2>Partenaires simulés</h2>';
+   for(const [k,v] of Object.entries(d.profiles))html+='<div class="row">'+esc(k)+'<b>'+v.wins+' / '+v.n+'</b></div>';
+   html+='<p>Dégâts moyens de ton trio '+fmt(Math.round(d.damage/n))+' · '+(d.turns/n).toFixed(1)+' tours</p><p>Sur tous les essais du groupe · '+d.breaks+' ruptures · '+d.guards+' gardes</p>';
+   for(const [k,v] of Object.entries(d.failures))html+='<p>Échecs en phase '+esc(k)+' · '+v+'</p>';
+   html+='</section>';
+  }
+  if(r.signature)html+='<details class="archive"><summary>Versions et empreintes</summary><p style="overflow-wrap:anywhere">'+esc(r.policy)+' · '+esc(JSON.stringify(r.signature))+'</p></details>';
+  return html;
 }
 function podium(r) {
   const { mode: m, trials, name } = r.opt,
@@ -539,7 +567,7 @@ function podium(r) {
       )
       .join("") +
     "</div>" +
-    impacts(r) +
+    report(r) + impacts(r) +
     "<section><h2>" +
     esc(m === "campaign" ? "Combat par combat" : "Résultats") +
     "</h2>" +
@@ -584,7 +612,10 @@ function sync() {
     ) +
     "</p><p>" +
     esc(state.update) +
-    '</p><div class="flex"><button id="check">Vérifier</button><button id="release">Versions GitHub ↗</button></div></section></div><section><h2>Données locales</h2><button id="fromCoach">Importer depuis le coach</button><p>Le premier import initialise aussi le panneau si sa sauvegarde est vide. Ensuite, le coach actualise le panneau séparément.</p><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" ' +
+    '</p><div class="flex">' +
+    (state.phase==='ready'?'<button class="primary" style="background:#d30b34;color:white" id="install" '+(busy?'disabled':'')+'>Installer et redémarrer</button>':'<button id="check" '+(['checking','download','installing'].includes(state.phase)?'disabled':'')+'>'+(state.phase==='error'?'Réessayer':'Vérifier')+'</button>')+
+    (state.progress!=null?'<progress max="100" value="'+state.progress+'"></progress>':'')+
+    '</div>'+(state.notes?'<details><summary>Nouveautés</summary><p style="white-space:pre-line">'+esc(state.notes)+'</p></details>':'')+'<div class="flex"><button id="release">Versions GitHub ↗</button></div></section></div><section><h2>Données locales</h2><button id="fromCoach">Importer depuis le coach</button><p>Le premier import initialise aussi le panneau si sa sauvegarde est vide. Ensuite, le coach actualise le panneau séparément.</p><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" ' +
     (busy ? "disabled" : "") +
     ">Effacer les données du guide</button></section>"
   );
@@ -762,6 +793,7 @@ document.addEventListener("click", (e) => {
     );
   }
   if (b.id === "check") api.check();
+  if (b.id === "install" && state.phase==="ready" && !busy) api.install().catch(()=>error("Installation impossible."));
   if (b.id === "release") api.releases();
   if (b.id === "script") api.script();
   if (
@@ -843,6 +875,7 @@ function sendPanel(where) {
       ratio:
         m === "campaign" ? t.coverage : m === "tower" ? t.score / 400 : t.score,
       cards: t.t.map((c) => ({
+        id:c.id,
         name: c.name,
         img: c.img,
         rarity: c.rarity,
@@ -936,7 +969,7 @@ window.addEventListener("message", (e) => {
     Number.isInteger(msg.index)
   ) {
     const b = $("body").querySelectorAll("button")[msg.index];
-    if (!b || b.disabled || b.dataset.page || b.id === "clear") return;
+    if (!b || b.disabled || b.dataset.page || b.id === "clear" || (b.id==="install"&&msg.action!=="install")) return;
     if (b.id === "run") {
       for (const field of $("body").querySelectorAll("select")) {
         const value = msg.fields?.[field.id];

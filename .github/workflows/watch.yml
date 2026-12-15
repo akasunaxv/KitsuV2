@@ -1,0 +1,22 @@
+name: Surveillance du moteur Kitsu
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  empreintes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/watch.mjs
+      - if: always()
+        working-directory: app
+        run: npm ci --ignore-scripts && npm test

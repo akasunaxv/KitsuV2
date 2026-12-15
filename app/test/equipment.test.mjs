@@ -44,3 +44,11 @@ test("Aucun module inventé quand le stock est absent ou désactivé", () => {
     G,
   );
 });
+test('Stock dès la course, exemplaire unique, variante explicite et plafond',()=>{
+ const cards=[1,2,3].map(id=>({id}));
+ const eng=equippedEngine(G,save,{kind:'stock'},41);
+ assert.equal(eng.v2Dress(cards).flatMap(c=>c.g||[]).length,1);
+ const bare=cards.map(c=>({...c,g:[]}));
+ assert.equal(eng.v2Dress(bare),bare);
+ assert.equal(equippedEngine(G,save,{kind:'stock'},40).v2Dress(cards).flatMap(c=>c.g||[]).length,0);
+});
