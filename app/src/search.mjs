@@ -183,7 +183,7 @@ export function* search(G, s, opt) {
     list = scenes(G, opt),
     pvp = opt.mode === "arena";
   if (!list.length) throw Error("Aucun combat ouvert.");
-  if (opt.gear === "stock" && !inventory && opt.mode !== "raid")
+  if (opt.gear === "stock" && !inventory)
     throw Error(
       "Inventaire absent. Importe le Sanctuaire ou choisis À farmer.",
     );
@@ -192,7 +192,7 @@ export function* search(G, s, opt) {
       ? inventory?.flatMap((m) =>
           catalog
             .filter((x) => x.id === m.id && x.r === m.r)
-            .map((x) => ({ ...x, lv: m.lv })),
+            .map((x) => ({ ...x, lv: m.lv, stockId: m.uid })),
         )
       : opt.gear === "farm"
         ? catalog
@@ -296,13 +296,18 @@ export function* search(G, s, opt) {
       tuned = [];
     for (const [i, x] of short.entries()) {
       let best = grade(x.t, opt.mode === "tower" ? 3 : 32, 2);
-      if (opt.mode !== "raid" && available?.length) {
+      if (available?.length) {
         for (let slot = 0; slot < 2; slot++)
           for (let k = 0; k < 3; k++) {
             const current = best.t;
             if (current[k].slots <= slot || current[k].g.length !== slot)
               continue;
             for (const m of available) {
+              if (
+                m.stockId &&
+                current.some((c) => c.g.some((g) => g.stockId === m.stockId))
+              )
+                continue;
               const t = current.map((c, index) =>
                 index === k ? { ...c, g: [...c.g, m] } : c,
               );

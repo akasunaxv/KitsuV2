@@ -657,3 +657,29 @@ body.dashboard #job:not([hidden]) {
   visibility: visible;
   z-index: 110;
 }
+:root {
+  --red: #ff193c;
+  --panel: #110d10;
+  --line: #342027;
+}
+body,
+aside,
+header {
+  background: #090708;
+}
+button.hot {
+  background: linear-gradient(105deg, #ff1536, #b80021);
+}
+section,
+dialog {
+  background: linear-gradient(150deg, #171014, #0c0a0c);
+}
+body.dashboard #alert:not([hidden]) {
+  visibility: visible;
+  position: fixed;
+  bottom: 22px;
+  right: 22px;
+  max-width: 520px;
+  z-index: 125;
+  pointer-events: none;
+}

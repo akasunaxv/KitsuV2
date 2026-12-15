@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KitsuV2 · Guide
 // @namespace    https://github.com/akasunaxv/KitsuV2
-// @version      6.1.0
+// @version      6.2.0
 // @match        https://kitsu.games/*
 // @grant        none
 // @noframes
@@ -10,7 +10,7 @@
 // ==/UserScript==
 (() => {
   "use strict";
-  const version = "6.1.0";
+  const version = "6.2.0";
   const endpoint = "http://127.0.0.1:47123/";
   const params =
     "?script=" + version + "&accepts=%5E" + version.split(".")[0] + ".0.0";

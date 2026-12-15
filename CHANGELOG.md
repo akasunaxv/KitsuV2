@@ -1,3 +1,12 @@
+## 6.2.0
+
+- Optimisation des modules intégrée à Campagne, Tour, Raids et Arène. Le Sanctuaire, la collection et la synchronisation gardent la navigation du panneau.
+- Renard rouge et noir, icônes Windows et palette du panneau actualisés.
+- Les calculs historiques Campagne, Tour et Raids proposent les modules équipés, la recommandation du podium local ou aucun module. Les optimisations et les analyses multicœurs restent deux étapes. Les calculs généraux proposent les modules équipés ou aucun.
+- Mise à jour du coach Tampermonkey nécessaire pour synchroniser les équipements. Le coach enregistre les objets et leur affectation. Un changement d’équipement distingue les journaux de simulation.
+- Les Raids du guide utilisent la stratégie du panneau avec deux partenaires fixes. Les modules portent sur ton équipe. En Arène, l’optimiseur conserve trois profils de référence.
+- Windows x64, installateur non signé. Travail de Drien95 adapté pour KitsuV2.
+
 ## 6.1.0
 
 - Accueil historique de KitsuAI dans la fenêtre KitsuV2. Le menu Calculs ouvre les analyses multicœurs. Trios et modules donne accès au guide, au Sanctuaire et aux recherches par monde.

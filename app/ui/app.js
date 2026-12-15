@@ -74,6 +74,7 @@ const worker = new Worker("./worker.js", { type: "module" });
 function error(msg) {
   $("alert").textContent = msg;
   $("alert").hidden = !msg;
+  if (msg && panelReady) sendPanel();
 }
 function stop() {
   queue = [];
@@ -200,7 +201,7 @@ worker.onmessage = ({ data: d }) => {
       run(queue.shift());
       return;
     }
-    page = r.opt.mode;
+    if (!panelReady) page = r.opt.mode;
     stop();
   }
 };
@@ -209,7 +210,7 @@ function update(s) {
   state = s;
   $("v").textContent = "KitsuV2   v" + s.version;
   if (page === "sync") render();
-  sendPanel();
+  else sendPanel();
 }
 api.onState(update);
 $("versions").onclick = () => go("sync");
@@ -428,13 +429,11 @@ function mode(m) {
           .join("") +
         "</select></label>"
       : "") +
-    (raid
-      ? ""
-      : '<label>Modules<select id="gear">' +
-        (info?.inventory ? opt("stock", "Possédés") : "") +
-        opt("farm", "À farmer") +
-        opt("off", "Sans module") +
-        "</select></label>") +
+    ('<label>Modules<select id="gear">' +
+      (info?.inventory ? opt("stock", "Possédés") : "") +
+      opt("farm", "À farmer") +
+      opt("off", "Sans module") +
+      "</select></label>") +
     '<label>Essais en finale<select id="trials"><option>64</option><option>128</option><option>256</option></select></label><button class="hot" id="run" ' +
     (busy || !info?.cards.length ? "disabled" : "") +
     ">Lancer le calcul</button></div><p>" +
@@ -443,7 +442,7 @@ function mode(m) {
         "3★ en 8 cycles maximum sans K.O. Classement par proportion de combats à 90 % de 3★ ou plus.",
       tower:
         "PV conservés entre les étages. Plafond de simulation de 400 étages.",
-      raid: "Deux partenaires simulés. Attaques de base et rupture. Modules exclus du calcul.",
+      raid: "Deux partenaires fixes. Stratégie coordonnée du calcul historique. Modules sur tes trois cartes uniquement.",
       arena:
         "Trois gardiens simulés au niveau 99, sans étoiles ni modules. Ce test ne mesure pas le classé.",
     }[m] +
@@ -635,7 +634,6 @@ function share(r) {
   api.guide(lines.join("\n").slice(0, 5000));
 }
 function render() {
-  sendPanel();
   $("crumb").innerHTML =
     "KitsuV2 &nbsp; / &nbsp; <strong>" + names[page] + "</strong>";
   document
@@ -701,6 +699,7 @@ function render() {
       $("diff").value = (prior.nightmare ? 0 : 3) + 2 - prior.difficulty;
     if ($("trials")) $("trials").value = prior.trials;
   } else if ($("world")?.value === "all") $("world").selectedIndex = 1;
+  sendPanel();
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
@@ -859,6 +858,12 @@ function sendPanel(where) {
       t = r?.podium[0] || samples[m];
     return {
       m,
+      cardsForEngine: r
+        ? t.t.map((c) => ({
+            id: c.id,
+            g: (c.g || []).map(({ id, lv, r }) => ({ id, lv, r })),
+          }))
+        : [],
       personal: !!r,
       label: r?.opt.name || t.label,
       metric: metric(t, m),
@@ -879,7 +884,19 @@ function sendPanel(where) {
     };
   });
   panel.contentWindow.postMessage(
-    { teams, where, version: state.version, update: state.update },
+    {
+      teams,
+      where,
+      version: state.version,
+      update: state.update,
+      page,
+      content: page === "home" ? "" : $("body").innerHTML,
+      fields: Object.fromEntries(
+        [...$("body").querySelectorAll("select")].map((x) => [x.id, x.value]),
+      ),
+      error: $("alert").textContent,
+      busy,
+    },
     originPanel,
   );
 }
@@ -929,11 +946,41 @@ window.addEventListener("message", (e) => {
     panelReady = true;
     displayPanel(true);
     sendPanel(target);
+    if (!save && !JSON.parse(localStorage.getItem(key) || "{}").save)
+      api
+        .readCoach?.()
+        .then(load)
+        .catch(() => {});
     return;
   }
   if (typeof msg === "string" && Object.hasOwn(names, msg)) {
-    displayPanel(false);
     go(msg);
+  }
+  if (
+    msg?.type === "button" &&
+    msg.page === page &&
+    Number.isInteger(msg.index)
+  ) {
+    const b = $("body").querySelectorAll("button")[msg.index];
+    if (!b || b.disabled || b.dataset.page || b.id === "clear") return;
+    if (b.id === "run") {
+      for (const field of $("body").querySelectorAll("select")) {
+        const value = msg.fields?.[field.id];
+        if (!Array.from(field.options).some((o) => o.value === value)) return;
+        field.value = value;
+      }
+    }
+    b.click();
+    if (b.id === "run") sendPanel();
+    return;
+  }
+  if (msg === "import-file") {
+    $("file").click();
+    return;
+  }
+  if (msg === "install-coach") {
+    api.coach();
+    return;
   }
   if (msg?.type === "gear" && modes.includes(msg.mode)) {
     const card = (results[msg.mode]?.podium[0] || samples[msg.mode]).t[
