@@ -1,172 +1,389 @@
-import {climb} from './tower.mjs'
-import {playRaid} from './raid.mjs'
-export function inspect(G,s) {
- if(!s?.owned||Array.isArray(s.owned)||typeof s.owned!=='object') throw Error('Export sans collection. Utilise le bouton Enregistrer du guide.')
- const cards=[]
- for(const key of Object.keys(s.owned)){
-  const id=Number(key), x=G.CHAR_BY_ID[id]
-  if(!x||!(s.owned[key]>0))continue
-  const rarity=G.cardRarityForOwner(x,s).name
-  if(!['MR','LR-X','LR'].includes(rarity))continue
-  const awakened=G.cardIsAwakened(s,id)||!!s.eveil?.cartes?.includes(id)
-  cards.push({id,name:x.n,img:x.img,rarity,base:G.baseCardId(id),awakened,aw:s.eveil?.aw||0,slots:G.gearSlots(awakened),stars:s.stars?.[id]||0,lv:awakened?100:99,level:s.lv?.[id]?.l||1,power:G.cardPower(id)})
- }
- const catalog=G.GEAR.filter(m=>m.on).flatMap(m=>[1,2,3].map(r=>{
-  let shards=0,frags=0,lv=0
-  for(;lv<G.gearLvMax(r);lv++){shards+=G.gearUpCost({r,lv});frags+=G.gearUpFrags({r,lv})}
-  return {id:m.id,name:m.name,r,lv,shards,frags,desc:m.desc[r-1],passive:m.pdesc?.[r-1],grade:G.GEAR_RAR_NAME[r]}
- }))
- const inventory=Array.isArray(s.gear?.items)?G.gearState(structuredClone(s)).items:null
- return {cards,catalog,inventory,cap:G.powerCap(s),rb:s.rb?.n??0,worlds:G.WORLDS.map(w=>({id:w.id,name:w.name,count:G.openFights(w,Date.now()).length})),raids:G.RAIDS.map(r=>({name:r.name,id:r.id}))}
+import { climb } from "./tower.mjs";
+import { playRaid } from "./raid.mjs";
+export function inspect(G, s) {
+  if (!s?.owned || Array.isArray(s.owned) || typeof s.owned !== "object")
+    throw Error(
+      "Export sans collection. Utilise le bouton Enregistrer du guide.",
+    );
+  const cards = [];
+  for (const key of Object.keys(s.owned)) {
+    const id = Number(key),
+      x = G.CHAR_BY_ID[id];
+    if (!x || !(s.owned[key] > 0)) continue;
+    const rarity = G.cardRarityForOwner(x, s).name;
+    if (!["MR", "LR-X", "LR"].includes(rarity)) continue;
+    const awakened = G.cardIsAwakened(s, id) || !!s.eveil?.cartes?.includes(id);
+    cards.push({
+      id,
+      name: x.n,
+      img: x.img,
+      rarity,
+      base: G.baseCardId(id),
+      awakened,
+      aw: s.eveil?.aw || 0,
+      slots: G.gearSlots(awakened),
+      stars: s.stars?.[id] || 0,
+      lv: awakened ? 100 : 99,
+      level: s.lv?.[id]?.l || 1,
+      power: G.cardPower(id),
+    });
+  }
+  const catalog = G.GEAR.filter((m) => m.on).flatMap((m) =>
+    [1, 2, 3].map((r) => {
+      let shards = 0,
+        frags = 0,
+        lv = 0;
+      for (; lv < G.gearLvMax(r); lv++) {
+        shards += G.gearUpCost({ r, lv });
+        frags += G.gearUpFrags({ r, lv });
+      }
+      return {
+        id: m.id,
+        name: m.name,
+        r,
+        lv,
+        shards,
+        frags,
+        desc: m.desc[r - 1],
+        passive: m.pdesc?.[r - 1],
+        grade: G.GEAR_RAR_NAME[r],
+      };
+    }),
+  );
+  const inventory = Array.isArray(s.gear?.items)
+    ? G.gearState(structuredClone(s)).items
+    : null;
+  return {
+    cards,
+    catalog,
+    inventory,
+    cap: G.powerCap(s),
+    rb: s.rb?.n ?? 0,
+    worlds: G.WORLDS.map((w) => ({
+      id: w.id,
+      name: w.name,
+      count: G.openFights(w, Date.now()).length,
+    })),
+    raids: G.RAIDS.map((r) => ({ name: r.name, id: r.id })),
+  };
 }
 export function* combinations(cards) {
- for(let i=0;i<cards.length;i++)for(let j=i+1;j<cards.length;j++)for(let k=j+1;k<cards.length;k++)yield [cards[i],cards[j],cards[k]]
+  for (let i = 0; i < cards.length; i++)
+    for (let j = i + 1; j < cards.length; j++)
+      for (let k = j + 1; k < cards.length; k++)
+        yield [cards[i], cards[j], cards[k]];
 }
-export function valid(G,t,cap,pvp=false){
- const ids=t.map(x=>x.id)
- if(new Set(t.map(x=>x.base)).size!==3||pvp&&G.pvpRoleOver(ids)||G.teamPowerSum(ids)>cap)return false
- const items=[],eq={}
- for(const x of t)for(const [i,m] of (x.g||[]).entries()){
-  const uid=items.length+1
-  items.push({...m,uid})
-  if(G.gearPlace(items,eq,x.id,i,uid,x.slots))return false
- }
- return !G.gearTeamClash({items,eq},ids)&&G.teamPowerSum(ids)+G.gearPower({items,eq},ids)<=cap
-}
-export function auto(G,st,pvp=false){
- const B=G.BC
- let lost=false
- const check=events=>{if(events?.some(e=>e.t==='ko'&&e.dst?.side==='ally'))lost=true}
- for(let i=0;i<2000&&!B.outcome(st);i++){
-  const u=B.nextActor(st),turn=B.startTurn(st,u)
-  check(turn.ev)
-  if(!u.alive||turn.skip||B.outcome(st)){B.skipTurn(u);continue}
-  if(!pvp&&u.side==='enemy'){check(B.enemyAct(st,u));continue}
-  const item=B.autoGear(st,u)
-  if(item)check(B.castGear(st,u,item.id,item.target))
-  if(B.outcome(st))break
-  const a=B.autoChoice(st,u)
-  check(B.act(st,u,a.kind,B.needsTarget(u,a.kind)?a.target:undefined))
- }
- const win=B.outcome(st)==='win'
- return {win,perfect:win&&!lost&&st.cycle<=8&&B.allies(st).filter(x=>x.alive).length===3,turns:st.cycle}
-}
-function versus(G,t,opponents,seed){
- const B=G.BC
- function units(team,side){
- return team.map(c=>{
- const ch=G.CHAR_BY_ID[c.id],u=B.ally(G.allyBase(ch,c.lv,c.stars),ch)
- u.key=side[0]+c.id;u.side=side;u.team=Number(side==='enemy');u.maxHp*=3;u.hp=u.maxHp;u.lk=c.lk||[]
- return u
- })}
- const allies=units(t,'ally'),enemies=units(opponents.map(id=>({id,lv:99,stars:0})),'enemy')
- G.applyBonuses(allies,enemies);G.applyBonuses(enemies,allies)
- allies.forEach((u,i)=>G.gearUp(u,t[i].g))
- const st=B.create({allies,enemies},B.seeded(seed))
- if(seed%2)st.units=[...enemies,...allies]
- return +auto(G,st,true).win
-}
-export function scenes(G,opt){
- if(opt.mode==='tower')return [{title:'Tour de l’infini'}]
- if(opt.mode==='raid')return G.RAIDS.filter(r=>r.id===opt.world).map(x=>({title:x.name,id:x.id}))
- if(opt.mode==='arena')return G.GUARDIANS.map((x,i)=>({title:'Gardien '+(i+1),ids:x.team}))
- const w=G.WORLDS.find(w=>w.id===opt.world)
- return G.openFights(w,Date.now()).map(x=>({title:x.t,id:x.id,x:G.inNm(G.inMode(x,opt.difficulty),opt.nightmare)}))
-}
-export function* search(G,s,opt){
- const {cards,cap,catalog,inventory}=inspect(G,s), list=scenes(G,opt),pvp=opt.mode==='arena'
- if(!list.length)throw Error('Aucun combat ouvert.')
- if(opt.gear==='stock'&&!inventory&&opt.mode!=='raid')throw Error('Inventaire absent. Importe le Sanctuaire ou choisis À farmer.')
- const available=opt.gear==='stock'?inventory?.flatMap(m=>catalog.filter(x=>x.id===m.id&&x.r===m.r).map(x=>({...x,lv:m.lv}))):opt.gear==='farm'?catalog:[]
- // Index the same links as the engine for each trio. Restrict only in PvE.
- const original=G.LINKS.slice(),byId=new Map()
- for(const l of original)for(const id of l.ids){if(!byId.has(id))byId.set(id,[]);byId.get(id).push(l)}
- let prev=''
- function focus(t){
- if(opt.mode!=='campaign')return
- const key=t.map(c=>c.id).join()
- if(prev===key)return
- prev=key
- const group=new Set(t.flatMap(c=>byId.get(c.base)||[]))
- G.LINKS.splice(0,G.LINKS.length,...Array.from(group).sort((a,b)=>a.i-b.i))
- }
- try{
- let count=0,total=0
- const pool=[],n=cards.length
- function grade(t,num,offset,final=false,scene=null){
-  focus(t)
-  let sum=0,turns=0
-  const rows=[]
-  for(let i=0;i<num;i++){
-   const j=final?Math.floor(i/opt.trials):Math.floor((i%Math.min(num,list.length)+.5)*list.length/Math.min(num,list.length))
-   const a=scene||list[j],seed=(Math.imul(i+1,1580030173)^Math.imul(offset,2971215073))>>>0
-   let value
-   if(pvp)value=versus(G,t,a.ids,seed)
-   else if(opt.mode==='tower')value=climb(G,G.BC,t,seed)
-   else if(opt.mode==='raid')value=+playRaid(G,t,a.id,seed)
-   else {
-    const result=auto(G,G.setupBattle(a.x,t,seed).st)
-    value=+result.perfect; turns+=result.win?result.turns:100
-   }
-   sum+=value;total++
-   if(final){
-    rows[j]??={title:a.title,id:a.x?.id,points:0}
-    rows[j].points+=value
-   }
-  }
-  return {t,score:sum/num,turns:turns/num,rows,num,coverage:final?rows.filter(x=>x.points>=.9*opt.trials).length/list.length:0}
- }
- const order=(a,b)=>b.score-a.score||a.turns-b.turns
- const progress=(step,i,max)=>({step,i,max,total})
- // Screen every legal trio with common random numbers. Gear is fitted on survivors.
- const max=n*(n-1)*(n-2)/6
- for(const trio of combinations(cards)){
-  count++
-  if(valid(G,trio,cap,pvp)){
-   focus(trio)
-   const ids=trio.map(c=>c.id),plan=G.linkPlan(ids,s.lk||{})
-   const t=trio.map(c=>({...c,lk:plan.kept[c.id].map(G.linkKey),g:[]}))
-   pool.push(grade(t,opt.mode==='tower'?1:12,1))
-   if(pool.length>256){pool.sort(order);pool.length=96}
-  }
-  if(count%16===0||opt.mode==='tower')yield progress('Sélection des trios',count,max)
- }
- if(!pool.length)throw Error('Aucun trio valide dans cette collection.')
- const short=pool.sort(order).slice(0,48),tuned=[]
- for(const [i,x] of short.entries()){
-  let best=grade(x.t,opt.mode==='tower'?3:32,2)
-  if(opt.mode!=='raid'&&available?.length){
-   for(let slot=0;slot<2;slot++)for(let k=0;k<3;k++){
-    const current=best.t
-    if(current[k].slots<=slot||current[k].g.length!==slot)continue
-    for(const m of available){
-     const t=current.map((c,index)=>index===k?{...c,g:[...c.g,m]}:c)
-     if(!valid(G,t,cap,pvp))continue
-     const candidate=grade(t,opt.mode==='tower'?3:32,2)
-     if(order(candidate,best)<0)best=candidate
-     if(opt.mode==='tower')yield progress('Modules',i,short.length)
+export function valid(G, t, cap, pvp = false) {
+  const ids = t.map((x) => x.id);
+  if (
+    new Set(t.map((x) => x.base)).size !== 3 ||
+    (pvp && G.pvpRoleOver(ids)) ||
+    G.teamPowerSum(ids) > cap
+  )
+    return false;
+  const items = [],
+    eq = {};
+  for (const x of t)
+    for (const [i, m] of (x.g || []).entries()) {
+      const uid = items.length + 1;
+      items.push({ ...m, uid });
+      if (G.gearPlace(items, eq, x.id, i, uid, x.slots)) return false;
     }
-   }
+  return (
+    !G.gearTeamClash({ items, eq }, ids) &&
+    G.teamPowerSum(ids) + G.gearPower({ items, eq }, ids) <= cap
+  );
+}
+export function auto(G, st, pvp = false) {
+  const B = G.BC;
+  let lost = false;
+  const check = (events) => {
+    if (events?.some((e) => e.t === "ko" && e.dst?.side === "ally"))
+      lost = true;
+  };
+  for (let i = 0; i < 2000 && !B.outcome(st); i++) {
+    const u = B.nextActor(st),
+      turn = B.startTurn(st, u);
+    check(turn.ev);
+    if (!u.alive || turn.skip || B.outcome(st)) {
+      B.skipTurn(u);
+      continue;
+    }
+    if (!pvp && u.side === "enemy") {
+      check(B.enemyAct(st, u));
+      continue;
+    }
+    const item = B.autoGear(st, u);
+    if (item) check(B.castGear(st, u, item.id, item.target));
+    if (B.outcome(st)) break;
+    const a = B.autoChoice(st, u);
+    check(
+      B.act(st, u, a.kind, B.needsTarget(u, a.kind) ? a.target : undefined),
+    );
   }
-  tuned.push(best);yield progress('Modules et liens',i+1,short.length)
- }
- const finalists=tuned.sort(order).slice(0,Math.min(8,tuned.length)),long=[]
- for(const [i,x] of finalists.entries()){
-  long.push(grade(x.t,opt.mode==='tower'?16:128,3))
-  yield progress('Demi-finale',i+1,finalists.length)
- }
- const podium=[]
- for(const [i,x] of long.sort(order).slice(0,3).entries()){
-  const rows=[]
-  for(let j=0;j<list.length;j++){
-    const a=list[j]
-    const result=grade(x.t,opt.trials,1000+j,true,a)
-    rows.push(result.rows[0])
-    yield progress('Finale · '+a.title,i*list.length+j+1,Math.min(3,long.length)*list.length)
+  const win = B.outcome(st) === "win";
+  return {
+    win,
+    perfect:
+      win &&
+      !lost &&
+      st.cycle <= 8 &&
+      B.allies(st).filter((x) => x.alive).length === 3,
+    turns: st.cycle,
+  };
+}
+function versus(G, t, opponents, seed) {
+  const B = G.BC;
+  function units(team, side) {
+    return team.map((c) => {
+      const ch = G.CHAR_BY_ID[c.id],
+        u = B.ally(G.allyBase(ch, c.lv, c.stars), ch);
+      u.key = side[0] + c.id;
+      u.side = side;
+      u.team = Number(side === "enemy");
+      u.maxHp *= 3;
+      u.hp = u.maxHp;
+      u.lk = c.lk || [];
+      return u;
+    });
   }
-  podium.push({t:x.t,rows,score:rows.reduce((v,r)=>v+r.points,0)/list.length/opt.trials,coverage:rows.filter(r=>r.points>=.9*opt.trials).length/list.length})
- }
- podium.sort((a,b)=>(opt.mode==='campaign'?b.coverage-a.coverage:0)||b.score-a.score)
- return {podium,total,count,opt}
- }finally{G.LINKS.splice(0,G.LINKS.length,...original)}
+  const allies = units(t, "ally"),
+    enemies = units(
+      opponents.map((id) => ({ id, lv: 99, stars: 0 })),
+      "enemy",
+    );
+  G.applyBonuses(allies, enemies);
+  G.applyBonuses(enemies, allies);
+  allies.forEach((u, i) => G.gearUp(u, t[i].g));
+  const st = B.create({ allies, enemies }, B.seeded(seed));
+  if (seed % 2) st.units = [...enemies, ...allies];
+  return +auto(G, st, true).win;
+}
+export function scenes(G, opt) {
+  if (opt.mode === "tower") return [{ title: "Tour de l’infini" }];
+  if (opt.mode === "raid")
+    return G.RAIDS.filter((r) => r.id === opt.world).map((x) => ({
+      title: x.name,
+      id: x.id,
+    }));
+  if (opt.mode === "arena")
+    return G.GUARDIANS.map((x, i) => ({
+      title: "Gardien " + (i + 1),
+      ids: x.team,
+    }));
+  const w = G.WORLDS.find((w) => w.id === opt.world);
+  return G.openFights(w, Date.now()).map((x) => ({
+    title: x.t,
+    id: x.id,
+    x: G.inNm(G.inMode(x, opt.difficulty), opt.nightmare),
+  }));
+}
+export function* search(G, s, opt) {
+  const { cards, cap, catalog, inventory } = inspect(G, s),
+    list = scenes(G, opt),
+    pvp = opt.mode === "arena";
+  if (!list.length) throw Error("Aucun combat ouvert.");
+  if (opt.gear === "stock" && !inventory && opt.mode !== "raid")
+    throw Error(
+      "Inventaire absent. Importe le Sanctuaire ou choisis À farmer.",
+    );
+  const available =
+    opt.gear === "stock"
+      ? inventory?.flatMap((m) =>
+          catalog
+            .filter((x) => x.id === m.id && x.r === m.r)
+            .map((x) => ({ ...x, lv: m.lv })),
+        )
+      : opt.gear === "farm"
+        ? catalog
+        : [];
+  // Index the same links as the engine for each trio. Restrict only in PvE.
+  const original = G.LINKS.slice(),
+    byId = new Map();
+  for (const l of original)
+    for (const id of l.ids) {
+      if (!byId.has(id)) byId.set(id, []);
+      byId.get(id).push(l);
+    }
+  let prev = "";
+  function focus(t) {
+    if (opt.mode !== "campaign") return;
+    const key = t.map((c) => c.id).join();
+    if (prev === key) return;
+    prev = key;
+    const group = new Set(t.flatMap((c) => byId.get(c.base) || []));
+    G.LINKS.splice(
+      0,
+      G.LINKS.length,
+      ...Array.from(group).sort((a, b) => a.i - b.i),
+    );
+  }
+  try {
+    let count = 0,
+      total = 0;
+    const pool = [],
+      n = cards.length;
+    function grade(t, num, offset, final = false, scene = null) {
+      focus(t);
+      let sum = 0,
+        turns = 0;
+      const rows = [];
+      for (let i = 0; i < num; i++) {
+        const j = final
+          ? Math.floor(i / opt.trials)
+          : Math.floor(
+              (((i % Math.min(num, list.length)) + 0.5) * list.length) /
+                Math.min(num, list.length),
+            );
+        const a = scene || list[j],
+          seed =
+            (Math.imul(i + 1, 1580030173) ^ Math.imul(offset, 2971215073)) >>>
+            0;
+        let value;
+        if (pvp) value = versus(G, t, a.ids, seed);
+        else if (opt.mode === "tower") value = climb(G, G.BC, t, seed);
+        else if (opt.mode === "raid") value = +playRaid(G, t, a.id, seed);
+        else {
+          const result = auto(G, G.setupBattle(a.x, t, seed).st);
+          value = +result.perfect;
+          turns += result.win ? result.turns : 100;
+        }
+        sum += value;
+        total++;
+        if (final) {
+          rows[j] ??= { title: a.title, id: a.x?.id, points: 0 };
+          rows[j].points += value;
+        }
+      }
+      return {
+        t,
+        score: sum / num,
+        turns: turns / num,
+        rows,
+        num,
+        coverage: final
+          ? rows.filter((x) => x.points >= 0.9 * opt.trials).length /
+            list.length
+          : 0,
+      };
+    }
+    const order = (a, b) => b.score - a.score || a.turns - b.turns;
+    const progress = (step, i, max) => ({ step, i, max, total });
+    // Screen every legal trio with common random numbers. Gear is fitted on survivors.
+    const max = (n * (n - 1) * (n - 2)) / 6;
+    for (const trio of combinations(cards)) {
+      count++;
+      if (valid(G, trio, cap, pvp)) {
+        focus(trio);
+        const ids = trio.map((c) => c.id),
+          plan = G.linkPlan(ids, s.lk || {});
+        const t = trio.map((c) => ({
+          ...c,
+          lk: plan.kept[c.id].map(G.linkKey),
+          g: [],
+        }));
+        pool.push(grade(t, opt.mode === "tower" ? 1 : 12, 1));
+        if (pool.length > 256) {
+          pool.sort(order);
+          pool.length = 96;
+        }
+      }
+      if (count % 16 === 0 || opt.mode === "tower")
+        yield progress("Sélection des trios", count, max);
+    }
+    if (!pool.length) throw Error("Aucun trio valide dans cette collection.");
+    const short = pool.sort(order).slice(0, 48),
+      tuned = [];
+    for (const [i, x] of short.entries()) {
+      let best = grade(x.t, opt.mode === "tower" ? 3 : 32, 2);
+      if (opt.mode !== "raid" && available?.length) {
+        for (let slot = 0; slot < 2; slot++)
+          for (let k = 0; k < 3; k++) {
+            const current = best.t;
+            if (current[k].slots <= slot || current[k].g.length !== slot)
+              continue;
+            for (const m of available) {
+              const t = current.map((c, index) =>
+                index === k ? { ...c, g: [...c.g, m] } : c,
+              );
+              if (!valid(G, t, cap, pvp)) continue;
+              const candidate = grade(t, opt.mode === "tower" ? 3 : 32, 2);
+              if (order(candidate, best) < 0) best = candidate;
+              if (opt.mode === "tower")
+                yield progress("Modules", i, short.length);
+            }
+          }
+      }
+      tuned.push(best);
+      yield progress("Modules et liens", i + 1, short.length);
+    }
+    const finalists = tuned.sort(order).slice(0, Math.min(8, tuned.length)),
+      long = [];
+    for (const [i, x] of finalists.entries()) {
+      long.push(grade(x.t, opt.mode === "tower" ? 16 : 128, 3));
+      yield progress("Demi-finale", i + 1, finalists.length);
+    }
+    const podium = [];
+    for (const [i, x] of long.sort(order).slice(0, 3).entries()) {
+      const rows = [];
+      for (let j = 0; j < list.length; j++) {
+        const a = list[j];
+        const result = grade(x.t, opt.trials, 1000 + j, true, a);
+        rows.push(result.rows[0]);
+        yield progress(
+          "Finale · " + a.title,
+          i * list.length + j + 1,
+          Math.min(3, long.length) * list.length,
+        );
+      }
+      podium.push({
+        t: x.t,
+        rows,
+        score:
+          rows.reduce((v, r) => v + r.points, 0) / list.length / opt.trials,
+        coverage:
+          rows.filter((r) => r.points >= 0.9 * opt.trials).length / list.length,
+      });
+    }
+    podium.sort(
+      (a, b) =>
+        (opt.mode === "campaign" ? b.coverage - a.coverage : 0) ||
+        b.score - a.score,
+    );
+    // Remove one item at a time with the same final seeds and teammates.
+    const leader = podium[0],
+      impacts = [];
+    if (opt.mode === "campaign") {
+      for (const [k, c] of leader.t.entries())
+        for (const item of c.g) {
+          const changed = leader.t.map((other, i) =>
+            i === k ? { ...other, g: c.g.filter((m) => m !== item) } : other,
+          );
+          let points = 0;
+          for (const [j, a] of list.entries()) {
+            points += grade(changed, opt.trials, 1000 + j, true, a).rows[0]
+              .points;
+            yield progress(
+              "Comparaison " + item.name + " · " + a.title,
+              j + 1,
+              list.length,
+            );
+          }
+          impacts.push({
+            id: c.id,
+            item,
+            delta: leader.score - points / (opt.trials * list.length),
+          });
+        }
+    }
+    return {
+      podium,
+      total,
+      count,
+      opt,
+      impacts: impacts.sort((a, b) => b.delta - a.delta),
+    };
+  } finally {
+    G.LINKS.splice(0, G.LINKS.length, ...original);
+  }
 }

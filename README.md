@@ -7,7 +7,7 @@ Guide indépendant pour les joueurs de [Kitsu](https://kitsu.games). Conception 
 1. Vérifie que la [version publiée](https://github.com/akasunaxv/KitsuV2/releases/latest) indique **6.0.0** ou plus. Avant publication, utilise le fichier de test fourni séparément et le script de cette branche.
 2. Installe KitsuV2 et lance-le avec une connexion internet. La première ouverture télécharge trois ressources JavaScript publiques du jeu, contrôlées par SHA-256 puis mises en cache. Si le jeu retire cette version, la première installation peut nécessiter un nouveau manifeste. Les portraits nécessitent internet.
 3. Désactive l’ancien script. Installe Tampermonkey et ouvre [le script 6](https://github.com/akasunaxv/KitsuV2/raw/refs/heads/refonte/v6/kitsu_v2.user.js). Sur kitsu.games, appuie sur Alt + K. Entre le code temporaire de l’écran Synchronisation et choisis Envoyer. Si le navigateur refuse l’accès local, utilise Enregistrer puis Importer ma collection.
-4. Choisis un monde, une difficulté et un inventaire. Lance le calcul. Clique sur un portrait du podium pour consulter les liens, les modules et leur niveau. La pause garde la recherche en mémoire tant que la fenêtre reste ouverte. Les résultats terminés restent sur le PC jusqu’au prochain import ou changement de cache.
+4. Choisis un monde ou Tous les mondes, une difficulté et un inventaire. Lance le calcul. Clique sur un portrait du podium pour consulter les liens, les modules et leur niveau. La pause garde la recherche en mémoire tant que la fenêtre reste ouverte. Pour afficher le dernier trio dans le navigateur, utilise le nouveau code avec Lire le trio. Les résultats terminés restent sur le PC jusqu’au prochain import ou changement de cache.
 
 ## Comprendre le classement
 

@@ -1,35 +1,105 @@
-import {inspect,search} from '../src/search.mjs'
+import { inspect, search } from "../src/search.mjs";
 // Isolate the browser-only engine and supply an empty in-memory page.
-const el=()=>new Proxy(function(){},{get:(_,k)=>k===Symbol.toPrimitive?()=>'':el(),apply:()=>el(),set:()=>true})
-const storage={getItem:()=>null,setItem(){},removeItem(){},length:0}
-Object.assign(self,{window:self,document:{hidden:true,head:el(),body:el(),documentElement:el(),querySelector:()=>null,querySelectorAll:()=>[],getElementById:()=>null,getElementsByTagName:()=>[],createElement:el,createTreeWalker:()=>({nextNode:()=>null}),addEventListener(){},removeEventListener(){},createTextNode:el},localStorage:storage,sessionStorage:storage,matchMedia:()=>({matches:false,addEventListener(){},removeEventListener(){}}),requestAnimationFrame:()=>0,Image:function(){return el()},Audio:function(){return el()}})
-let G,s,job,running=false
-function tick(){
- if(!running)return
- try{
- const p=job.next()
- if(p.done){running=false;job=null;postMessage({result:p.value});return}
- postMessage({progress:p.value})
- setTimeout(tick,0)
- }catch(e){running=false;job=null;postMessage({error:e.message})}
+const el = () =>
+  new Proxy(function () {}, {
+    get: (_, k) => (k === Symbol.toPrimitive ? () => "" : el()),
+    apply: () => el(),
+    set: () => true,
+  });
+const storage = {
+  getItem: () => null,
+  setItem() {},
+  removeItem() {},
+  length: 0,
+};
+Object.assign(self, {
+  window: self,
+  document: {
+    hidden: true,
+    head: el(),
+    body: el(),
+    documentElement: el(),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    getElementById: () => null,
+    getElementsByTagName: () => [],
+    createElement: el,
+    createTreeWalker: () => ({ nextNode: () => null }),
+    addEventListener() {},
+    removeEventListener() {},
+    createTextNode: el,
+  },
+  localStorage: storage,
+  sessionStorage: storage,
+  matchMedia: () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }),
+  requestAnimationFrame: () => 0,
+  Image: function () {
+    return el();
+  },
+  Audio: function () {
+    return el();
+  },
+});
+let G,
+  s,
+  job,
+  running = false;
+function tick() {
+  if (!running) return;
+  try {
+    const p = job.next();
+    if (p.done) {
+      running = false;
+      job = null;
+      postMessage({ result: p.value });
+      return;
+    }
+    postMessage({ progress: p.value });
+    setTimeout(tick, 0);
+  } catch (e) {
+    running = false;
+    job = null;
+    postMessage({ error: e.message });
+  }
 }
-self.onmessage=async({data})=>{
- try{
- if(data.files){
- const urls={}
- for(const [name,source] of Object.entries(data.files).sort(([a],[b])=>b.localeCompare(a))){
- let code=source
- for(const [f,url] of Object.entries(urls))code=code.replaceAll('./'+f,url)
- urls[name]=URL.createObjectURL(new Blob([code],{type:'text/javascript'}))
- }
- const m=await import(urls[Object.keys(urls).find(f=>f.startsWith('clock-'))])
- G=Object.values(m).find(x=>x?.BC&&x?.setupBattle)
- if(!G)throw Error('Moteur incompatible')
- postMessage({ready:true})
- }
- if(data.save){s=data.save;postMessage({info:inspect(G,s),restore:data.restore})}
- if(data.pause)running=false
- if(data.start){job=search(G,s,data.start)}
- if((data.start||data.resume)&&job&&!running){running=true;tick()}
- }catch(e){postMessage({error:e.message})}
-}
+self.onmessage = async ({ data }) => {
+  try {
+    if (data.files) {
+      const urls = {};
+      for (const [name, source] of Object.entries(data.files).sort(([a], [b]) =>
+        b.localeCompare(a),
+      )) {
+        let code = source;
+        for (const [f, url] of Object.entries(urls))
+          code = code.replaceAll("./" + f, url);
+        urls[name] = URL.createObjectURL(
+          new Blob([code], { type: "text/javascript" }),
+        );
+      }
+      const m = await import(
+        urls[Object.keys(urls).find((f) => f.startsWith("clock-"))]
+      );
+      G = Object.values(m).find((x) => x?.BC && x?.setupBattle);
+      if (!G) throw Error("Moteur incompatible");
+      postMessage({ ready: true });
+    }
+    if (data.save) {
+      s = data.save;
+      postMessage({ info: inspect(G, s), restore: data.restore });
+    }
+    if (data.pause) running = false;
+    if (data.start) {
+      job = search(G, s, data.start);
+    }
+    if ((data.start || data.resume) && job && !running) {
+      running = true;
+      tick();
+    }
+  } catch (e) {
+    postMessage({ error: e.message });
+  }
+};

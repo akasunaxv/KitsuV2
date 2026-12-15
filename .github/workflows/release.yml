@@ -32,7 +32,17 @@ jobs:
           $hash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes("app/dist/$exe")))
           $manifest = Get-Content app/dist/latest.yml -Raw
           if (!$manifest.Contains($hash) -or !$manifest.Contains($exe) -or !(Test-Path "app/dist/$exe.blockmap")) {throw "Manifeste incomplet"}
+          $dir = Join-Path $env:RUNNER_TEMP KitsuV2
+          $setup = Start-Process "app/dist/$exe" -ArgumentList "/S","/D=$dir" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) {throw "Installation impossible"}
+          $test = Start-Process "$dir/KitsuV2.exe" -ArgumentList "--verify-installation" -PassThru
+          if (!$test.WaitForExit(60000) -or $test.ExitCode -ne 0) {throw "Echec au lancement du tableau de bord"}
           Copy-Item kitsu_v2.user.js app/dist/
+          $dir = Join-Path $env:RUNNER_TEMP KitsuV2
+          $setup = Start-Process "app/dist/$exe" -ArgumentList "/S","/D=$dir" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) {throw "Installation impossible"}
+          $test = Start-Process "$dir/KitsuV2.exe" -ArgumentList "--verify-installation" -PassThru
+          if (!$test.WaitForExit(60000) -or $test.ExitCode -ne 0) {throw "Echec au lancement du tableau de bord"}
           Copy-Item kitsu_v2.user.js app/dist/kitsu_ai.user.js
       - uses: actions/upload-artifact@v4
         with:
