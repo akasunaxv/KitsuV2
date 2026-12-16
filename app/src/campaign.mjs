@@ -126,7 +126,7 @@ export async function finishCampaign({priorStudies=[],G,SAVE,carte,idsAll,legal,
  const index=new Map(),groups=new Map();
  for(const w of G.ALL_WORLDS)w.fights.forEach((f,i)=>index.set(f.id,{index:i,boss:!!f.boss,title:f.t||f.id}));
  const meta=f=>index.get(f.split('@')[0])||{index:0,boss:!!G.findFight(f)?.boss,title:f};
- let tests=0,reused=0,specialistElapsed=0;
+ let tests=0,reused=0,specialistElapsed=0,moduleCandidatesTested=0,moduleTeamsTuned=0;
  const specialistBudget=Math.max(0,Math.min(1440,Number(request?.specialistsMinutes??60)||0))*60000;
  async function judge(variants,fights,count,seed,policy='auto'){
    if(!variants.length||!fights.length)return [];
@@ -160,7 +160,14 @@ export async function finishCampaign({priorStudies=[],G,SAVE,carte,idsAll,legal,
   return dressed.map(c=>{
     const x=G.CHAR_BY_ID[c.id],lk=(kept[c.id]||[]).map(G.linkKey),prev=SAVE.lk?.[c.id]||[];
     const slots=G.gearSlots(!!c.awakened),gear=(c.g||[]);
-    const gearNote=gear.length>=slots?null:kind==='off'?'Optimisation des modules désactivée':kind==='equipped'?'Aucun autre module déjà équipé compatible (emplacement, conflit ou plafond de puissance)':!options.length?'Aucun module disponible dans le stock':'Aucun module supplémentaire retenu après vérification des performances, des conflits et du plafond de puissance';
+    let gearNote=null;
+    if(gear.length<slots){
+     const available=kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>String(x.uid)===String(uid))).filter(Boolean):options;
+     if(kind==='off')gearNote='Optimisation des modules désactivée';
+     else if(!available.length)gearNote=kind==='equipped'?'Aucun autre module équipé':'Aucun module disponible dans le stock';
+     else if(!available.some(m=>allowed(G,dressed.map(y=>y===c?{...y,g:[...gear,m]}:y),cap)))gearNote='Aucun ajout compatible : stock, conflits ou plafond de puissance';
+     else gearNote='Des ajouts légaux existent, mais non retenus par la recherche ; optimisation non exhaustive';
+    }
     return {id:c.id,base:G.baseCardId?.(c.id)??c.id,name:x.n,img:x.img,rarity:G.cardRarityForOwner(x,SAVE).name,lv:c.lv,stars:c.stars,awakened:!!c.awakened,slots,gearNote,lk,
      activate:lk.filter(l=>!prev.includes(l)),remove:prev.filter(l=>!lk.includes(l)),
      excluded:kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>x.uid===uid)).filter(m=>m&&!gear.some(x=>String(x.uid)===String(m.uid))).map(m=>G.GEAR_BY_ID[m.id]?.name||m.id):[],
@@ -251,14 +258,23 @@ function variants(ids,offset){
       const alt=t.map(c=>({...c,lk:plan.active.filter(l=>l.ids.includes(G.baseCardId(c.id))).sort((a,b)=>Number(b.stat===stat)-Number(a.stat===stat)).slice(0,G.LINK_CAP||6).map(G.linkKey)}));
       expanded.push(alt);
     }
+    // Preserve the original single-slot search in addition to the sequential search.
+    for(let k=0;k<3;k++)for(let slot=0;slot<G.gearSlots(!!t[k].awakened)&&slot<=t[k].g.length;slot++){
+     const seen=new Set();
+     for(const m of options){
+      const id=[m.id,m.r,m.lv].join();
+      if(seen.has(id))continue;
+      const next=t.map(c=>({...c,g:[...c.g]}));next[k].g[slot]=m;
+      if(allowed(G,next,cap)){seen.add(id);expanded.push(next)}
+     }
+    }
   }
-  let moduleCandidatesTested=0,moduleTeamsTuned=0;
   if(options.length){
-   for(const [i,t] of tune.entries()){
+   for(const t of tune){
     const tuned=await optimizeEquipment(t,options,{
      slots:c=>G.gearSlots(!!c.awakened),
      valid:c=>allowed(G,c,cap),
-     evaluate:(variants,k,slot)=>judge(uniq(variants),sample,repeats,25000+i*1000+k*10+slot),
+     evaluate:variants=>judge(uniq(variants),sample,repeats,23000),
      compare:order
     });
     expanded.push(tuned.team);
@@ -340,7 +356,7 @@ function variants(ids,offset){
      for(const [source,failed] of batches){
       if(specialistElapsed>=specialistBudget)break;
       const specialistStart=Date.now();
-      const pool=mutations(G,source,priority,carte,t=>allowed(G,t,cap),mode==='night'?60:30,kind!=='off'&&G.v2Dress?t=>G.v2Dress(t.map(({g,...c})=>c)).map(c=>({...c,g:c.g||[]})):undefined);
+      const pool=mutations(G,source,priority,carte,t=>allowed(G,t,cap),mode==='night'?60:30,kind==='equipped'&&G.v2Dress?t=>G.v2Dress(t.map(({g,...c})=>c)).map(c=>({...c,g:c.g||[]})):undefined);
       const screen=await judge(pool,failed,4,81000);
       const candidates=new Map(failed.map(f=>[f,[]]));
       for(const row of screen)for(const r of row.rows)candidates.get(r.f).push({t:row.t,points:r.points});
