@@ -1,5 +1,5 @@
 import {openings} from './opening.mjs';
-import {paired} from './advisor.mjs';
+import {paired} from './paired.mjs';
 
 // Tabular Monte Carlo policy improvement on complete combat trajectories.
 // A state includes the legal actions. Replaying a seed reconstructs the prefix.
