@@ -1721,11 +1721,11 @@ function planRender() {
     const rows = (iv.bannieres || []).flatMap(b => (b.cartes?.length ? b.cartes : (b.carte ? [b] : [])).filter(c => c.gain > (iv.bruit ?? 3) || (c.duplicate && (c.gain > 0 || c.gainEveil > (iv.bruit ?? 3))) || (c.pveRank != null && c.pveRank <= 5) || (c.pvpRank != null && c.pvpRank <= 5)).map(c => ({ ...b, ...c })));
     if (rows.length) {
       h += '<h3 style="margin-top:18px">Cartes intéressantes dans les bannières ouvertes</h3>' +
-        '<p class="muted">Le gain PVE est une estimation comparative avec les cartes de ta collection. Les tags PVE/PVP globaux proviennent des podiums natifs, avec les modules pris en compte.</p>' +
-        '<table><tr><th>Bannière</th><th>Carte / doublon</th><th>Progression</th><th class="n">Gain estimé</th><th>PVE global</th><th>PVP global</th><th class="n">Valeur / ×10</th><th>Rentabilité</th><th class="n">Pity</th></tr>' +
+        '<p class="muted">Gains mesurés en points sur les mêmes combats et adversaires, avec collectifs et modules du stock. Les rangs globaux restent indicatifs.</p>' +
+        '<table><tr><th>Bannière</th><th>Carte / doublon</th><th>Progression</th><th class="n">Gain PVE</th><th class="n">Gain PVP</th><th>PVE global</th><th>PVP global</th><th class="n">Valeur / ×10</th><th>Rentabilité</th><th class="n">Pity</th></tr>' +
         rows.map(b => '<tr><td>' + esc((b.souvenir ? 'Souvenirs ' : '') + b.serie) + '</td><td>' +
           (b.id ? pf(b.id) + ' ' : '') + esc(b.carte) + ' <span class="muted">' + esc(b.rarete || '') +
-          '</span>' + (b.possedee ? '<div class="muted">Déjà possédée</div>' : '<div class="muted">À obtenir</div>') + '</td><td>' + esc(b.evolution || (b.eveilPossible ? 'Éveil LR-X possible' : '—')) + (b.gainEveil != null ? '<div class="muted">Après éveil : ' + fmt(b.gainEveil) + '</div>' : '') + '</td><td class="n">' + fmt(b.gainPve ?? b.gain) + '</td><td>' + esc(b.pveLabel || 'Non mesuré') + '</td><td>' + esc(b.pvpLabel || 'Non mesuré') + '</td><td class="n">' + fmt(b.parX10) + '</td><td>' + esc(b.verdict || '—') + '</td><td class="n">' + b.pity + '/50</td></tr>').join('') + '</table>';
+          '</span>' + (b.possedee ? '<div class="muted">Déjà possédée</div>' : '<div class="muted">À obtenir</div>') + '</td><td>' + esc(b.evolution || (b.eveilPossible ? 'Éveil LR-X possible' : '—')) + (b.gainEveil != null ? '<div class="muted">Après éveil : ' + fmt(b.gainEveil) + '</div>' : '') + '</td><td class="n">' + fmt(b.gainPve) + '</td><td class="n">' + fmt(b.gainPvp) + '</td><td>' + esc(b.pveLabel || 'Non mesuré') + '</td><td>' + esc(b.pvpLabel || 'Non mesuré') + '</td><td class="n">' + fmt(b.parX10) + '</td><td>' + esc(b.verdict || '—') + '</td><td class="n">' + b.pity + '/50</td></tr>').join('') + '</table>';
     } else {
       h += '<p class="muted" style="margin-top:16px">Aucune carte ou progression de doublon des bannières ouvertes ne dépasse le seuil de mesure de ' +
         (iv.bruit ?? 3) + ' points. Ne farm pas une bannière juste parce qu’elle est ouverte.</p>';
@@ -1736,7 +1736,7 @@ function planRender() {
           pf(x.id) + ' ' + esc(x.carte) + (x.possedee ? ' · doublon ' + esc(x.evolution || '') : '') + ' <b class="okc" style="margin-left:6px">' + fmt(x.gain) +
           '</b>' + (x.gainEveil != null ? ' · éveil ' + fmt(x.gainEveil) : '') + '</span>').join('') + '</div>';
     }
-    h += '<p class="muted" style="font-size:12px;margin-top:14px">Gain PVE estimé = 3★ + ¼ des 2★ sur un trio au niveau maximal ; ce calcul rapide n'inclut pas les modules. Les podiums globaux PVE/PVP proviennent des moteurs natifs et tiennent compte des modules. Le pity donne une LR aléatoire du pool : son gain est une moyenne, pas une carte garantie précise.</p>' +
+    h += '<p class="muted" style="font-size:12px;margin-top:14px">Gain PVE : variation du taux de 3★ en Campagne ; gain PVP : variation du taux de victoire sur un panel simulé. Modules optimisés sur les finalistes avec le stock réel, au niveau maximal. Les résultats restent des estimations. Le pity donne une LR aléatoire du pool : son gain est une moyenne, pas une carte garantie précise.</p>' +
       '<div style="margin-top:14px">' + runButton('Remesurer les bannières') + '</div>';
   }
   h += '</div>';
