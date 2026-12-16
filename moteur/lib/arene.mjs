@@ -43,7 +43,7 @@ export function scoreAreneTrios({ G, B }, save, teams, adversaires = [], options
     return 0.8 * ratio(0.02 + attack, 0.02 + defence) + 0.13 * ratio(1 + ally.spd, 1 + enemy.spd);
   };
   return teams.filter(t => Array.isArray(t) && t.length === 3 && new Set(t.map(Number)).size === 3 &&
-    t.every(id => cards[id]) && cap.ok(t)).map(team => {
+    t.every(id => cards[id]) && new Set(t.map(id => G.baseCardId?.(id) ?? id)).size === 3 && cap.ok(t)).map(team => {
     const { state, units } = build(team);
     const roles = units.map(unit => ['skill', 'ult'].map(kind => B.kitRole(unit, kind) || {}));
     const support = roles.some(rs => rs.some(role => role.heal || role.shield || role.revive));
@@ -115,7 +115,7 @@ export function analyserArene({ G, B }, save, adversaires = [], options = {}) {
   for (let a = 0; a < picks.length; a++) for (let b = a + 1; b < picks.length; b++) for (let c = b + 1; c < picks.length; c++) {
     const entries = [picks[a], picks[b], picks[c]];
     const team = entries.map(x => x.id);
-    if (!cap.ok(team)) continue;
+    if (new Set(team.map(id => G.baseCardId?.(id) ?? id)).size !== 3 || !cap.ok(team)) continue;
     const roles = (entries.some(x => x.support) ? 0.035 : 0) + (entries.some(x => x.control) ? 0.035 : 0);
     combinations.push({ team, roles, initial: average(entries.map(x => x.score)) + roles });
   }
