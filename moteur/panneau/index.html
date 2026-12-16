@@ -1712,7 +1712,7 @@ function planRender() {
       : 'simulation native de ta collection';
     h += '<p class="muted">Référence : ' + origine +
       ' · moteur ' + esc(iv.version || '-') + ' · ' + (iv.combats || 0) + ' combats · ' + (iv.compositionsTestees ?? '—') + ' compositions testées avec ' + (iv.partenaires ?? '—') + ' cartes partenaires. Collection et palier vérifiés.</p>'; 
-    if(iv.simulationsReutilisees!=null)h+='<p class="muted">Journal : '+iv.simulationsReutilisees+' lots réutilisés · '+iv.simulationsNouvelles+' nouveaux. Tour : gain moyen en étages. Raid : variation de victoire avec partenaires simulés fixes.</p>';
+    if(iv.simulationsReutilisees!=null)h+='<p class="muted">Journal : '+iv.simulationsReutilisees+' lots réutilisés · '+iv.simulationsNouvelles+' nouveaux · '+(iv.resumedCards||0)+' cartes reprises intégralement. Tour : gain moyen en étages. Raid : variation de victoire avec partenaires simulés fixes.</p>';
     if (ch && ch.utile && c) {
       h += '<div class="grid g2" style="margin-top:12px">' +
         '<div class="tile"><div class="k">' + (ch.verdict === 'Prioritaire' ? 'Bannière prioritaire' : 'Bannière à considérer') + '</div><div class="v" style="font-size:17px">' +
@@ -1739,13 +1739,22 @@ function planRender() {
     }
     if(iv.adaptStats){
       const a=iv.adaptStats;
-      h+='<p class="muted">Recherche adaptative : '+a.screened+' candidats présélectionnés · '+a.refined+' affinés · '+a.tuned+' optimisations de modules · '+a.validated+' mesures indépendantes. Les scores de présélection ne sont pas utilisés comme résultats finaux.</p>';
+      h+='<p class="muted">Recherche adaptative : '+a.screened+' candidats présélectionnés · '+a.refined+' affinés · '+a.tuned+' optimisations de modules · '+a.validated+' mesures indépendantes · '+(a.learned||0)+' candidats proposés par la mémoire. Les scores de présélection ne sont pas utilisés comme résultats finaux.</p>';
+    }
+    if(iv.roadmap){
+      const road=iv.roadmap,res=road.resources;
+      h+='<details style="margin-top:16px" open><summary><b>Roadmap personnelle et ressources</b></summary><p class="muted">Gemmes : '+(res.gemmes??'—')+' · Tickets : '+(res.tickets??'—')+' · Tickets LR : '+(res.ticketsLR??'—')+' · '+esc(road.raison)+(road.partial?' · Analyse partielle':'')+'</p>'+
+        (road.actions.length?'<table><tr><th>Action</th><th>Gain normalisé</th><th>Condition</th></tr>'+road.actions.map(x=>'<tr><td>'+esc(x.label)+'</td><td>'+fmt(x.score)+'</td><td>'+esc(x.condition)+'</td></tr>').join('')+'</table>':'<p class="muted">Aucune action mesurée au-dessus du seuil.</p>')+'</details>';
+    }
+    if(iv.metaChanges){
+      const m=iv.metaChanges;
+      h+='<details style="margin-top:16px"><summary><b>Évolution après patch '+esc(m.from)+' → '+esc(m.to)+'</b></summary><p class="muted">Comparaison indicative pour la même collection ; les différences de scénarios peuvent influencer le résultat.</p><p>'+m.added.length+' nouvelles cartes · '+m.changes.length+' variations retenues</p><table><tr><th>Carte</th><th>Mode</th><th>Avant</th><th>Après</th></tr>'+m.changes.map(x=>'<tr><td>'+esc(x.carte)+'</td><td>'+esc(x.mode)+'</td><td>'+fmt(x.avant)+'</td><td>'+fmt(x.apres)+'</td></tr>').join('')+'</table></details>';
     }
     if(iv.catalogue?.cartes?.length){
       const cat=iv.catalogue;
       const val=(v,rank)=>v==null?'Non mesuré':fmt(v)+(rank?' (#'+rank+')':'');
-      h+='<details style="margin-top:16px"><summary><b>Catalogue MR / LR-X / LR — '+cat.mesurees+'/'+cat.total+' cartes mesurées</b></summary><p class="muted">Classement du gain personnel par mode, uniquement entre cartes manquantes mesurées. Doublons et projections d’éveil distincts ; aucune note inventée pour les cartes non testées.</p><table><tr><th>Carte</th><th>Rareté</th><th>État</th><th>Campagne</th><th>Arène</th><th>Tour</th><th>Raid</th></tr>'+
-        cat.cartes.map(x=>'<tr><td>'+pf(x.id)+' '+esc(x.carte)+'</td><td>'+esc(x.rarete)+'</td><td>'+(x.duplicate?'Doublon':x.possedee?'Possédée':'À obtenir')+(x.projection?'<div class="muted">Éveil projeté séparément</div>':'')+'</td>'+['gainPve','gainPvp','gainTour','gainRaid'].map(k=>'<td>'+val(x[k],x.rangs?.[k])+(x.projection?.[k]!=null?'<div class="muted">Éveil : '+fmt(x.projection[k])+'</div>':'')+'</td>').join('')+'</tr>').join('')+'</table></details>';
+      h+='<details style="margin-top:16px"><summary><b>Catalogue MR / LR-X / LR — '+(iv.coverage?.attempted??cat.mesurees)+'/'+cat.total+' cartes traitées · '+cat.mesurees+' mesures · '+(cat.projections||0)+' projections</b></summary><p class="muted">Classement du gain personnel par mode, uniquement entre cartes manquantes mesurées. Doublons et projections d’éveil distincts ; aucune note inventée pour les cartes non testées.</p><table><tr><th>Carte</th><th>Rareté</th><th>État</th><th>Campagne</th><th>Arène</th><th>Tour</th><th>Raid</th></tr>'+
+        cat.cartes.map(x=>'<tr><td>'+pf(x.id)+' '+esc(x.carte)+'</td><td>'+esc(x.rarete)+'</td><td>'+(x.duplicate?'Doublon':x.possedee?'Possédée':'À obtenir')+(x.projection?'<div class="muted">Éveil projeté séparément</div>':'')+'</td>'+['gainPve','gainPvp','gainTour','gainRaid'].map(k=>'<td>'+val(x[k],x.rangs?.[k])+(x.projection?.[k]!=null?'<div class="muted">Éveil : '+fmt(x.projection[k])+(x.rangsEveil?.[k]?' (#'+x.rangsEveil[k]+')':'')+'</div>':'')+'</td>').join('')+'</tr>').join('')+'</table></details>';
     }
     if (iv.ticketLR?.utiles?.length) {
       h += '<p style="margin-top:14px"><b>Cartes utiles pour ton ticket LR</b></p><div>' +
