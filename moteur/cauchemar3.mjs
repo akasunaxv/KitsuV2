@@ -28,9 +28,12 @@ import { chercherLiens, ciblesDuPlan } from './lib/liens.mjs';
 import { limitePuissance, decrireLimite, eveilDe, nomResultat, classeRarete, raretesChoisies } from './lib/puissance.mjs';
 import { collectionSignature } from './lib/plan.mjs';
 
-const unifiedCampaign=!!JSON.parse(process.env.KITSU_GEAR||'null')?.kind;
+const GEAR_REQUEST=JSON.parse(process.env.KITSU_GEAR||'null')||{};
+const ROSTER_MODE=GEAR_REQUEST.roster==='global'?'global':'owned';
+const unifiedCampaign=!!GEAR_REQUEST?.kind;
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, SIM = makeSim(G, B);
 const NIV = String(arg('niveaux', '99')), K = +arg('garder', 30), Z = +arg('z', 3), PAQ = +arg('paquet', 16);
+const OWNED_IDS=new Set(Object.keys(SAVE.owned||{}).filter(id=>SAVE.owned[id]>0).map(Number));
 // Ordre fixe : les 3 Cauchemar d'abord (cles du journal et resultats inchanges), puis la Campagne si demandee.
 const TOUTES = String(arg('difficultes', 'toutes')) !== 'cauchemar';
 const DIFF = [['normal', '@n'], ['difficile', '@hn'], ['extreme', '@xn'], ...(TOUTES ? [['campNormal', ''], ['campDifficile', '@h'], ['campExtreme', '@x']] : [])], ND = DIFF.length;
@@ -40,7 +43,7 @@ const OBJS = [{ k: 'Normal', d: [0], e: 1 }, { k: 'Difficile', d: [1], e: 1 }, {
 const DIS_TOUTES = DIFF.map((_, i) => i), DIS_ELIM = DIS_TOUTES.filter(i => i < 3), DIS_CAMP = DIS_TOUTES.filter(i => i >= 3);
 // 5.62 : Eveil (V2) : une carte eveillee monte au niveau 100 et joue avec aw / awakened (lus par setupBattle).
 const EV = eveilDe(SAVE, G, limitePuissance(G, SAVE)); // 5.64 : Eveil du compte du palier calcule
-const LV = id => NIV === '99' ? EV.niveauMax(id) : (SAVE.lv?.[id]?.l || 1), ET = id => SAVE.stars?.[id] || 0, LK = id => SAVE.lk?.[id] || null;
+const LV = id => ROSTER_MODE==='global' ? (OWNED_IDS.has(id) ? (EV.eveillee(id)?100:(SAVE.lv?.[id]?.l||1)) : 99) : (NIV === '99' ? EV.niveauMax(id) : (SAVE.lv?.[id]?.l || 1)), ET = id => OWNED_IDS.has(id) ? (SAVE.stars?.[id] || 0) : 0, LK = id => OWNED_IDS.has(id) ? (SAVE.lk?.[id] || null) : null;
 const nom = id => CH[id]?.n || String(id), noms = t => t.map(nom).join(' / ');
 // Partage des calculs (Reglages > Partage, coupe par defaut) : seulement avec les reglages standard du calcul,
 // et toujours avec l'IA commune (poids-communs.json), sinon les resultats ne se recoupent pas d'un PC a l'autre.
@@ -57,10 +60,10 @@ const WA = PARTAGE_OK ? WCX : WA_PC;
 const COUPE = PARTAGE_OK ? null : arg('sans-partage') ? 'lance sans partage' : !PART_ON ? 'base commune coupee au lancement du calcul (Reglages)' : MIENNE ? 'ton IA est nettement meilleure que l IA commune : calcul avec la tienne' : !WCX ? 'IA commune absente' : 'reglages de test ou paquet non standard';
 // 5.44 : raretes essayees (--raretes LR,UR,SSR, toutes par defaut ; codes du jeu M = LR, L = UR, E = SSR) et pause au bout d'un temps
 // de travail (--pause-apres minutes, 0 = jusqu'au bout) : le travail fait reste dans le journal, la relance reprend sans rien refaire.
-const RARETES = raretesChoisies(arg('raretes', '')); // 5.64 : MR, LR-X, LR, UR-X, UR, SSR-X, SSR (classes de cout de la V2)
+const RARETES = ROSTER_MODE==='global' ? ['MR','LR-X','LR'] : raretesChoisies(arg('raretes', '')); // Global : MR, LR-X et LR uniquement.
 const PAUSE = Math.max(0, +arg('pause-apres', 0) || 0);
-const IDS = Object.keys(SAVE.owned || {}).map(Number).filter(id => RARETES.includes(classeRarete(CH[id]))).sort((a, b) => a - b);
-if (IDS.length < 3) { console.log('Il faut au moins 3 cartes SSR/UR/LR dans la sauvegarde exportee.'); process.exit(1); }
+const IDS = (ROSTER_MODE==='global' ? Object.keys(CH||{}).map(Number) : [...OWNED_IDS]).filter(id => CH[id] && !CH[id].prototype && (ROSTER_MODE==='global'||OWNED_IDS.has(id)) && RARETES.includes(classeRarete(CH[id]))).sort((a, b) => a - b);
+if (IDS.length < 3) { console.log(ROSTER_MODE==='global' ? 'Moins de trois cartes MR/LR-X/LR dans le catalogue du moteur.' : 'Il faut au moins 3 cartes MR/LR-X/LR dans la sauvegarde exportée.'); process.exit(1); }
 
 // ---------- trios, combats, cles du journal ----------
 const sigCarte = makeSigCarte(G, B), sigG = signatureCombat(G, B, SIM, WA), wKey = h53(JSON.stringify(WA));
@@ -77,11 +80,13 @@ let TRI = new Uint16Array(3 * debutA[NI]); { let k = 0; for (let a = 0; a < NI; 
 // 5.62 : limite de puissance (V2) : seuls les trios que le jeu accepte sont joues (plafond selon tes Transcendances,
 // ou --transcendance N pour calculer un autre palier). rangVers : rang lexicographique d'un trio -> sa place dans TRI (-1 : absent).
 const LIM = limitePuissance(G, SAVE), NTOT = debutA[NI];
+const BASES=IDS.map(id=>G.baseCardId(id)),powerPosition=LIM.actif?LIM.okPositions(IDS):()=>true;
+const legalPosition=(a,b,c)=>BASES[a]!==BASES[b]&&BASES[a]!==BASES[c]&&BASES[b]!==BASES[c]&&powerPosition(a,b,c);
 // 5.63 : un autre palier que le tien (--transcendance N) a son propre fichier de resultats (cauchemar3-pN.json).
 const F3 = nomResultat('cauchemar3', LIM);
 let rangVers = null, rangs = null;
-if (LIM.actif) {
-  const okP = LIM.okPositions(IDS); let n = 0; const okR = new Uint8Array(NTOT); for (let r = 0; r < NTOT; r++) if (okP(TRI[3 * r], TRI[3 * r + 1], TRI[3 * r + 2])) { okR[r] = 1; n++; }
+if (LIM.actif || new Set(BASES).size !== BASES.length) {
+  const okP = legalPosition; let n = 0; const okR = new Uint8Array(NTOT); for (let r = 0; r < NTOT; r++) if (okP(TRI[3 * r], TRI[3 * r + 1], TRI[3 * r + 2])) { okR[r] = 1; n++; }
   rangs = new Int32Array(n); for (let r = 0, k = 0; r < NTOT; r++) if (okR[r]) rangs[k++] = r;
   log(`${decrireLimite(LIM)} : ${n} trios acceptes par le jeu sur ${NTOT}${F3 !== 'cauchemar3.json' ? `, resultats dans ${F3}` : ''}`);
 }
