@@ -14,6 +14,12 @@ const coach = fs
     "(S.pve?.team || []).join(),S.gear?.items,S.gear?.eq,S.gear?.shards,S.gear?.frags]);",
   )
   .replaceAll("5.74.11", version)
+  .replaceAll("Sante de KitsuAI", "Santé de KitsuV2")
+  .replaceAll("panneau KitsuAI", "panneau KitsuV2")
+  .replaceAll("KITSUAI", "KITSUV2")
+  .replaceAll("#ff7a2f", "#ff3155")
+  .replaceAll("Exporter pour le moteur local", "Exporter la sauvegarde JSON")
+  .replaceAll("Colle-le dans ta conversation avec Claude (Ctrl+V).", "Conserve ce rapport pour le diagnostic KitsuV2.")
   .replaceAll("47123", "47124")
   .replaceAll("kitsu_ai.user.js", "coach-classique.user.js");
 fs.writeFileSync(path.join(root, "coach-classique.user.js"), coach);
