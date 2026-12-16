@@ -8,7 +8,7 @@ import { loadEngine } from './lib/charger.mjs';
 import { makePool } from './lib/pool.mjs';
 import { dir as D } from './lib/chemins.mjs';
 import { readJ, arg, log, SAVE, POIDS, W0, WA, lvOf, stOf, fightSets, shuffle, ecrire } from './lib/commun.mjs';
-import { limitePuissance, decrireLimite, eveilDe, classeRarete } from './lib/puissance.mjs';
+import { limitePuissance, decrireLimite, eveilDe, classeRarete, nomResultat } from './lib/puissance.mjs';
 import { collectionSignature } from './lib/plan.mjs';
 import { isOwnedCard, nativeCampaignTeams } from './lib/invocation.mjs';
 import { catalogueArene } from './lib/arene.mjs';
@@ -186,8 +186,8 @@ if (PARTS.includes('equipes')) {
     }
     return [...unique.values()].sort((a,b)=>b.s3-a.s3).slice(0,5);
   };
-  const reportOwned=readJ(D('resultats','cauchemar3.json'));
-  const reportGlobal=readJ(D('resultats','cauchemar3-global.json'));
+  const reportOwned=readJ(D('resultats',nomResultat('cauchemar3',LIM)));
+  const reportGlobal=readJ(D('resultats',nomResultat('cauchemar3-global',LIM)));
   const reportValid=(r,globalMode)=>!!r&&r.collection===out.collection&&r.version===version&&r.modulesV2?.fingerprint===campaignProfile(SAVE)&&
     (globalMode?(r.niveaux==='mixte'&&['MR','LR-X','LR'].every(x=>(r.raretes||[]).includes(x))):['99','actuel'].includes(r.niveaux));
   const pveCollection=reportValid(reportOwned,false)?reportTeams(reportOwned):[];
