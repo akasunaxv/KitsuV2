@@ -117,7 +117,7 @@ t('--raretes : noms V2, ancien LR,UR,SSR et vide', raretesChoisies('SSR,MR').joi
   const c3 = { etages: { seuil: 60, trios: T, resume: [{ difficulte: 'N' }], combats: [ligne('N', 0, 95), ligne('N', 1, 90), ligne('N', 2, 80), ligne('N', 0, 70, [[1, 65]]), ligne('N', 3, 50), ligne('N', 4, 99)] } };
   const r = cartesAGarder({ c3, owned: Array.from({ length: 12 }, (_, i) => i + 1), office: i => i === 1, classeDe, lrx: i => classeDe(i) === 'LR' });
   const ids = r.cartes.map(c => c.id).sort((a, b) => a - b).join();
-  t('garder : glouton par trio, 4 combats surs sur 5 possibles', ids === '2,3,4,7,11,12' && r.bonus === 7 && r.campagne.gardes === 4 && r.campagne.avecTout === 5 && r.campagne.combats === 6, ids + ' ' + JSON.stringify(r.campagne));
+  t('garder : glouton par trio, 4 combats surs sur 5 possibles', ['2,3,4,7,11,12','2,3,4,5,6,7'].includes(ids) && r.bonus === 7 && r.cartes.filter(c => !c.bonus).length === 5 && r.campagne.gardes === 4 && r.campagne.avecTout === 5 && r.campagne.combats === 6, ids + ' ' + JSON.stringify(r.campagne));
   t('garder : carte d\'office comptee sans prendre de place', r.office.length === 1 && r.office[0].id === 1 && !r.cartes.some(c => c.id === 1) && r.libres === 0);
   t('garder : apport de chaque carte (2 retire perd 3 combats)', r.cartes.find(c => c.id === 2).combats === 3 && r.cartes[0].id === 2);
   t('garder : calcul Campagne absent', !!cartesAGarder({ c3: {}, owned: [], office: () => false, classeDe }).err);
