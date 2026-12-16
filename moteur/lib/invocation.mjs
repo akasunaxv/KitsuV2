@@ -3,7 +3,7 @@ import { collectionSignature } from './plan.mjs';
 export function cardBaseId(G, id) {
   try {
     const base = typeof G?.baseCardId === 'function' ? G.baseCardId(+id) : G?.CHAR_BY_ID?.[id]?.lrxBase;
-    return Number.isFinite(+base) ? +base : +id;
+    return base != null && Number.isFinite(+base) ? +base : +id;
   } catch {
     return +id;
   }
