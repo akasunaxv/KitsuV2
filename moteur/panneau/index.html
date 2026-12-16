@@ -1722,7 +1722,7 @@ function planRender() {
       h += '<div class="grid g2" style="margin-top:12px">' +
         '<div class="tile"><div class="k">Bannière prioritaire</div><div class="v" style="font-size:17px">' +
         esc((ch.souvenir ? 'Souvenirs ' : '') + ch.serie) + '</div><div class="s">' + pf(c.id) + ' ' + esc(c.nom) +
-        ' · ' + esc(c.rarete) + ' · gain estimé ' + fmt(c.gain) + ' points</div></div>' +
+        ' · ' + esc(c.rarete) + ' · gain global ' + fmt(c.gain) + ' pts' + (c.gainPve != null ? ' · PVE ' + fmt(c.gainPve) : '') + (c.gainPvp != null ? ' · PVP ' + fmt(c.gainPvp) + '%' : '') + '</div></div>' +
         '<div class="tile"><div class="k">Décision gemmes</div><div class="v" style="font-size:17px">' +
         (iv.gemmes?.verdict === 'tirer' ? 'Invoquer' : 'Garder tes gemmes') + '</div><div class="s">' +
         esc(iv.gemmes?.txt || '') + '</div></div></div>';
