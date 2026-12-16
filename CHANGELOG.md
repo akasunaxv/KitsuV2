@@ -1,3 +1,10 @@
+## 6.9.1
+
+- Synchronisation : installation du Coach depuis un seul bouton, sans code de liaison affiché. Désactiver l'ancien script Guide séparé dans Tampermonkey.
+- Démarrage partagé du serveur local, détection du Coach et lecture automatique de sa sauvegarde locale hors calcul actif.
+- Identité visuelle du Coach adaptée à KitsuV2 ; clés historiques conservées pour les données existantes.
+- La connexion réelle au navigateur et la migration des sauvegardes restent à vérifier sur le PC du joueur.
+
 ## 6.9.0
 
 - Arène. Sur un duel saisi, l’apprentissage couvre les décisions alliées jusqu’à la fin du combat. Les stratégies compatibles peuvent proposer des actions. Chaque candidate doit battre la stratégie active et le mode automatique sur des tirages indépendants avant adoption. Les cinq dernières générations acceptées sont restaurables.

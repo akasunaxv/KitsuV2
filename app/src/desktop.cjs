@@ -93,11 +93,10 @@ else
         );
       }
     });
-    handle("classic", async (save) => {
+    const startClassic = async (save) => {
       if (child) return true;
-      if (starting) return;
-      starting = true;
-      try {
+      if (starting) return starting;
+      starting = (async () => {
         const root = app.isPackaged
           ? process.resourcesPath
           : join(__dirname, "../..");
@@ -113,16 +112,44 @@ else
           save,
         );
         return true;
+      })();
+      try {
+        return await starting;
       } finally {
-        starting = false;
+        starting = null;
       }
-    });
+    };
+    handle("classic", startClassic);
+    let polling = false, coachStamp = "";
+    const pollCoach = async () => {
+      if (!child || polling) return;
+      polling = true;
+      try {
+        const response = await fetch("http://127.0.0.1:47124/ping", { signal: AbortSignal.timeout(2500) });
+        if (!response.ok) throw Error("Serveur local indisponible");
+        const { scriptVu } = await response.json();
+        const script = scriptVu?.v || null;
+        const status = script && Date.now() - scriptVu.t < 150000 ? (script === app.getVersion() ? "compatible" : "update-script") : "absent";
+        if (state.script !== script || state.status !== status) notify({ script, status });
+        const fs = require("node:fs/promises");
+        const file = join(classicData, "data", "sauvegarde.json");
+        const st = await fs.stat(file);
+        const stamp = `${st.mtimeMs}:${st.size}`;
+        if (stamp !== coachStamp) {
+          const save = JSON.parse(await fs.readFile(file, "utf8"));
+          if (save?.owned && save?.lv) { coachStamp = stamp; send("collection", save); }
+        }
+      } catch { /* Retry on the next poll; never replace a valid save with an error. */ }
+      finally { polling = false; }
+    };
+    const coachTimer = setInterval(pollCoach, 5000);
+    app.on("will-quit", () => clearInterval(coachTimer));
     app.on("will-quit", () => child?.kill());
     const {check,install}=require('./updater.cjs').attach(autoUpdater,notify,app.isPackaged);
     handle("check", check);
     handle("install",install);
     handle("script", () =>
-      shell.openExternal(base + "/download/kitsu_v2.user.js"),
+      shell.openExternal(base + "/download/coach-classique.user.js"),
     );
     handle("releases", () => shell.openExternal(base));
     handle("guide", (value) => {

@@ -213,7 +213,15 @@ worker.onmessage = ({ data: d }) => {
     stop();
   }
 };
-api.onCollection(load);
+let pendingCoachSave;
+api.onCollection(s => { pendingCoachSave = s; });
+setInterval(() => {
+  if (!pendingCoachSave || !ready || busy) return;
+  const next = pendingCoachSave;
+  pendingCoachSave = null;
+  const keys = ["owned","stars","lv","gear","pve","lk","rb","eveil","puissance","lrx","cardAwakenings","team"];
+  if (keys.some(k => JSON.stringify(save?.[k]) !== JSON.stringify(next[k]))) load(next);
+}, 2000);
 function update(s) {
   state = s;
   $("v").textContent = "KitsuV2   v" + s.version;
@@ -706,9 +714,7 @@ function podium(r) {
 }
 function sync() {
   return (
-    '<div class="tag">◆ &nbsp; Accès local</div><h1>Synchronisation</h1><div class="pair"><section><h2>Relier le jeu</h2><p>1. Installe Tampermonkey et le script KitsuV2.</p><button id="script">Installer le script publié ↗</button><p>2. Sur kitsu.games, ouvre le guide avec Alt + K. Saisis ce code puis sélectionne Envoyer. Après un calcul, utilise le nouveau code avec Lire le trio pour afficher le résultat dans le jeu.</p><code>' +
-    esc(state.code || "—") +
-    '</code><p>Si la connexion est bloquée, utilise Enregistrer dans le guide, puis Importer ma collection.</p></section><section><h2>Versions</h2><div class="row">Application <strong>' +
+    '<div class="tag">◆ &nbsp; Accès local</div><h1>Synchronisation</h1><div class="pair"><section><h2>Connecter le Coach</h2><p>Installe Tampermonkey et le Coach KitsuV2, puis recharge kitsu.games. Le Coach envoie sa sauvegarde au moteur local automatiquement.</p><button id="script">Installer ou mettre à jour le Coach ↗</button><p>En cas de problème, ouvre Santé dans le Coach et utilise Exporter, puis importe le JSON dans KitsuV2.</p></section><section><h2>Versions</h2><div class="row">Application <strong>' +
     esc(state.version) +
     '</strong></div><div class="row">Script <strong>' +
     esc(state.script || "Non détecté") +
@@ -718,7 +724,7 @@ function sync() {
         compatible: "Versions compatibles",
         "update-app": "Mets à jour l’application",
         "update-script": "Mets à jour le script",
-        absent: "Ouvre le guide pour vérifier sa version.",
+        absent: "Ouvre kitsu.games avec le Coach pour vérifier sa connexion.",
       }[state.status] || state.status,
     ) +
     "</p><p>" +
@@ -726,7 +732,7 @@ function sync() {
     '</p><div class="flex">' +
     (state.phase==='ready'?'<button class="primary" style="background:#d30b34;color:white" id="install" '+(busy?'disabled':'')+'>Installer et redémarrer</button>':'<button id="check" '+(['checking','download','installing'].includes(state.phase)?'disabled':'')+'>'+(state.phase==='error'?'Réessayer':'Vérifier')+'</button>')+
     (state.progress!=null?'<progress max="100" value="'+state.progress+'"></progress>':'')+
-    '</div>'+(state.notes?'<details><summary>Nouveautés</summary><p style="white-space:pre-line">'+esc(state.notes)+'</p></details>':'')+'<div class="flex"><button id="release">Versions GitHub ↗</button></div></section></div><section><h2>Données locales</h2><button id="fromCoach">Importer depuis le coach</button><p>Le premier import initialise aussi le panneau si sa sauvegarde est vide. Ensuite, le coach actualise le panneau séparément.</p><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" ' +
+    '</div>'+(state.notes?'<details><summary>Nouveautés</summary><p style="white-space:pre-line">'+esc(state.notes)+'</p></details>':'')+'<div class="flex"><button id="release">Versions GitHub ↗</button></div></section></div><section><h2>Données locales</h2><button id="fromCoach">Importer depuis le coach</button><p>Le Coach actualise automatiquement la collection locale. L’import manuel reste disponible en secours.</p><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" ' +
     (busy ? "disabled" : "") +
     ">Effacer les données du guide</button></section>"
   );
@@ -1156,7 +1162,10 @@ api
   .engine()
   .then((files) => {
     worker.postMessage({ files });
-    if (api.classic && page === "home") openPanel("accueil");
+    if (api.classic) {
+      if (page === "home") openPanel("accueil");
+      else api.classic(save || JSON.parse(localStorage.getItem(key) || "{}").save).catch(e => error(e.message));
+    }
   })
   .catch((e) => {
     error(e.message);
