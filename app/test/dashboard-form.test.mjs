@@ -28,3 +28,11 @@ test("La carte des mondes utilise exclusivement les résultats auto validés",()
  assert.ok(source.includes("function campaignMap(data,onChoose)"));
  assert.ok(source.includes("w.details.filter(r=>r.k===+select.value)"));
 });
+
+test('Les recommandations, graphiques et exports utilisent les validations équipées',()=>{
+ assert.ok(source.includes('data.globalValidated'));
+ assert.ok(source.includes('function planRows(w,data)'));
+ assert.ok(source.includes('function exportUnified(data,world)'));
+ assert.ok(source.includes('function strategyReport(data)'));
+ assert.ok(source.includes('oldExport.onclick='));
+});
