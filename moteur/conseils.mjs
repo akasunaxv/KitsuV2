@@ -13,7 +13,7 @@ import { dir as D } from './lib/chemins.mjs';
 import { readJ, arg, log, SAVE, POIDS, W0, WA, lvOf, stOf, fightSets, shuffle, ecrire } from './lib/commun.mjs';
 import { limitePuissance, decrireLimite, eveilDe, classeRarete, nomResultat } from './lib/puissance.mjs';
 import { collectionSignature } from './lib/plan.mjs';
-import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, legalInvocationTrios, invocationGains, invocationUtility, bannerValue, collectiveUnlocks } from './lib/invocation.mjs';
+import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, legalInvocationTrios, invocationGains, invocationUtility, bannerValue, collectiveUnlocks, retainCandidates, invocationStage, invocationCatalogue } from './lib/invocation.mjs';
 import { optimizationProfile, profile as campaignProfile } from './lib/campaign.mjs';
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, R = { M: 'LR', L: 'UR', E: 'SSR' };
 const pool = await makePool(arg('fils') ? +arg('fils') : Math.min(6,Math.max(1,(await import('node:os')).availableParallelism()-1)),version);
@@ -315,12 +315,14 @@ if (PARTS.includes('invocation')) {
     const plan=G.linkPlan(ids,SAVE.lk||{});
     return mk99(ids,o).map(c=>({...c,base:baseCard(c.id),slots:G.gearSlots(!!c.awakened),lk:(plan.kept[c.id]||[]).map(G.linkKey),g:[]}));
   };
-  const measure=async(teams,mode,final=false)=>{
+  const measure=async(teams,mode,stage='screen')=>{
     const rows=[];
     for(let i=0;i<teams.length;i+=24){
-      const chunk=teams.slice(i,i+24), fights=final?BENCH:QUICK.filter((_,k)=>k%4===0);
-      const panel=final?enemies:enemies.filter((_,k)=>k%4===0), count=final?8:1;
-      const seeds=Array.from({length:count},(_,k)=>(final?91000:51000)+k*7919);
+      const chunk=teams.slice(i,i+24), full=stage==='holdout'||stage==='select';
+      const fights=full?BENCH:stage==='screen'?QUICK.filter((_,k)=>k%4===0):QUICK;
+      const panel=full?enemies:stage==='screen'?enemies.filter((_,k)=>k%4===0):enemies.filter((_,k)=>k%2===0);
+      const {count,seed}=invocationStage(stage);
+      const seeds=Array.from({length:count},(_,k)=>seed+k*7919);
       const jobs=chunk.flatMap(team=>mode==='pvp'?panel.map(e=>({type:'coachDuel',team,enemy:e.team,seeds})):
         mode==='tower'?[{type:'invocationTower',team,seeds}]:
         mode==='raid'?raidIds.map(raid=>({type:'invocationRaid',team,raid,seeds,partners:raidPartners})):
@@ -336,22 +338,33 @@ if (PARTS.includes('invocation')) {
     }
     return rows;
   };
+  // Multi-stage evaluation; all legal candidates enter screening, a bounded shortlist is refined.
+  const adaptStats={screened:0,refined:0,tuned:0,selected:0,validated:0};
   const meilleurMode=async(trios,o,mode)=>{
-    const pvp=mode==='pvp', ranked=[];let batch=[];
+    const pvp=mode==='pvp';let ranked=[],batch=[];
     if(pvp&&!enemies.length||mode==='raid'&&!raidReady)return null;
-    const flush=async()=>{if(!batch.length)return;ranked.push(...await measure(batch,mode));ranked.sort((a,b)=>b.v-a.v);ranked.length=Math.min(3,ranked.length);batch=[];};
+    const flush=async()=>{if(!batch.length)return;adaptStats.screened+=batch.length;ranked=retainCandidates(ranked,await measure(batch,mode,'screen'),16);batch=[];};
     for(const ids of trios()){
       if(mode==='raid'&&ids.some(id=>partnerBases.has(baseCard(id))))continue;
       const t=build(ids,o);if(!legal(t,pvp))continue;
       batch.push(t);if(batch.length>=24)await flush();
     }
     await flush();if(!ranked.length)return null;
+    adaptStats.refined+=ranked.length;
+    ranked=retainCandidates([],await measure(ranked.map(r=>r.t),mode,'refine'),3);
     const finals=[];
     for(const row of ranked){
-      const tuned=await optimizeEquipment(row.t,stock,{slots:c=>c.slots,valid:t=>legal(t,pvp),evaluate:ts=>measure(ts,mode),compare:(a,b)=>b.v-a.v});
+      adaptStats.tuned++;
+      const tuned=await optimizeEquipment(row.t,stock,{slots:c=>c.slots,valid:t=>legal(t,pvp),evaluate:ts=>measure(ts,mode,'tune'),compare:(a,b)=>b.v-a.v});
       finals.push(row.t,tuned.team);
     }
-    return (await measure(finals,mode,true)).sort((a,b)=>b.v-a.v)[0];
+    const unique=[...new Map(finals.map(t=>[JSON.stringify(t),t])).values()];
+    adaptStats.selected+=unique.length;
+    const winner=retainCandidates([],await measure(unique,mode,'select'),1)[0];
+    if(!winner)return null;
+    // Do not pick the winner using the holdout itself.
+    adaptStats.validated++;
+    return (await measure([winner.t],mode,'holdout'))[0]??null;
   };
   const meilleur=async(trios,o)=>{
     const pve=await meilleurMode(trios,o,'pve'),pvp=await meilleurMode(trios,o,'pvp');
@@ -413,7 +426,7 @@ if (PARTS.includes('invocation')) {
     const garantie=valuation.guarantee,parX10=valuation.expected;
     // The exported game pool is known, but its exact draw distribution is not yet verified.
     const meilleurGain=Math.max(0,...cartes.map(c=>c.gain??0));
-    const verdict=!inventoryKnown||!base.t||base.pvp==null||!valuation.complete?'Mesure incomplète':meilleurGain<=3?'Peu rentable':'À considérer';
+    const verdict = !inventoryKnown||!base.t||base.pvp==null||!valuation.complete?'Mesure incomplète':meilleurGain<=3?'Peu rentable':'À considérer';
     bannieres.push({serie:b.series,index:(G.BANNERS||[]).indexOf(b),souvenir:souv&&!norm,souvenirAussi:souv&&norm,fin:b.until||null,garantie,parX10,meilleurGain,verdict,probabilitesVerifiees:false,meilleure:cartes[0]||null,cartes});
     log(`invocation ${souv && !norm ? 'Souvenirs ' : ''}${b.series} : ${cartes[0]?.carte} (${cartes[0]?.gain}), garantie indicative ${garantie??'non mesurée'}, taux à vérifier`);
   }
@@ -424,7 +437,9 @@ if (PARTS.includes('invocation')) {
   const utiles = tl.filter(x => (x.gain ?? 0) > 3 || (x.gainEveil ?? 0) > 3).sort((a, b) => Math.max(b.gain ?? 0, b.gainEveil ?? 0) - Math.max(a.gain ?? 0, a.gainEveil ?? 0));
   const ticketLR = { lr: tl.length, moyenne: +(tl.reduce((a, x) => a + Math.max(0, x.gain ?? 0), 0) / Math.max(1, tl.length)).toFixed(2), utiles: utiles.map(({ id, carte, gain, possedee, evolution, copiesToSeven, gainEveil }) => ({ id, carte, gain, possedee, evolution, copiesToSeven, gainEveil })) };
   log(`invocation : ticket LR, ${tl.length} LR, gain moyen ${ticketLR.moyenne}, ${utiles.length} utiles`);
-  out.invocation = { date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, inventoryKnown, nativePaired:true, profile:optimizationProfile(SAVE), bruit: 3, partenaires: ref.length, compositionsTestees: triCount, simulationsReutilisees:reused, simulationsNouvelles:simulated, raidScenario:raidReady?'partenaires simulés fixes':'indisponible', modes:{campagne:base.v,arene:base.pvp,tour:base.tower,raid:base.raid}, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
+  const catalogue=invocationCatalogue(Object.values(CH),vu,classeRarete,possede,baseCard);
+  journal.flush();
+  out.invocation = { catalogue, adaptStats, date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, inventoryKnown, nativePaired:true, profile:optimizationProfile(SAVE), bruit: 3, partenaires: ref.length, compositionsTestees: triCount, simulationsReutilisees:reused, simulationsNouvelles:simulated, raidScenario:raidReady?'partenaires simulés fixes':'indisponible', modes:{campagne:base.v,arene:base.pvp,tour:base.tower,raid:base.raid}, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
     reference: base.t ? { s3: pct(base.s3), s2: pct(base.s2), source: 'kitsuv2-auto', origine: NATIVE_TEAMS.length ? 'campagne' : 'simulation-collection' } : { source: 'indisponible' }, collection: collectionSignature(SAVE), bannieres, ticketLR };
 }
 // Ne jamais fusionner des recommandations calculées sur une ancienne collection.
