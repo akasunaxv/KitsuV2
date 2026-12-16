@@ -188,7 +188,7 @@ if (PARTS.includes('equipes')) {
   const reportOwned=readJ(D('resultats','cauchemar3.json'));
   const reportGlobal=readJ(D('resultats','cauchemar3-global.json'));
   const reportValid=(r,globalMode)=>!!r&&r.collection===out.collection&&r.version===version&&
-    (globalMode?(r.niveaux==='mixte'&&['MR','LR-X','LR'].every(x=>(r.raretes||[]).includes(x))):r.niveaux==='99');
+    (globalMode?(r.niveaux==='mixte'&&['MR','LR-X','LR'].every(x=>(r.raretes||[]).includes(x))):['99','actuel'].includes(r.niveaux));
   const pveCollection=reportValid(reportOwned,false)?reportTeams(reportOwned):[];
   const pveGlobal=reportValid(reportGlobal,true)?reportTeams(reportGlobal):[];
   const pvpCollection=analyserArene({G,B},SAVE,[],{rosterMode:'owned'});
@@ -257,7 +257,7 @@ if (PARTS.includes('invocation')) {
   const arenaRefs = catalogueArene(G).sort((a,b)=>force(b)-force(a)).slice(0,16);
   const arenaData = readJ(D('resultats','arene.json'));
   const arenaFresh = arenaData?.collection === collectionSignature(SAVE) && arenaData?.version === version;
-  const arenaOwnRanking = arenaFresh ? (arenaData.ranking||[]) : analyserArene({G,B},SAVE,[],{rosterMode:'owned'}).ranking;
+  const arenaOwnRanking = arenaFresh ? (arenaData.ranking||[]) : (mine.length>=3 ? analyserArene({G,B},SAVE,[],{rosterMode:'owned'}).ranking : []);
   const arenaOwnTeams = arenaOwnRanking.map(x=>x.ids).filter(x=>Array.isArray(x)&&x.length===3&&x.every(possede));
   const strategicMine = mine.filter(id=>['MR','LR-X','LR'].includes(classeRarete(CH[id])));
   const anchors = ['MR','LR-X','LR'].flatMap(r=>strategicMine.filter(id=>classeRarete(CH[id])===r).sort((a,b)=>force(b)-force(a)).slice(0,3));
