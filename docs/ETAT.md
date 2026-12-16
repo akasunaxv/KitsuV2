@@ -1,3 +1,21 @@
+# État de KitsuV2 — 6.9.6
+
+## Conseiller automatique du Sanctuaire
+
+- [ ] Remplacement du formulaire manuel par une analyse automatique des modules possédés et des ressources importées.
+- [ ] Réutilisation des équipes issues des derniers calculs compatibles : un contexte par monde Campagne, raid, Tour et Arène selon les résultats disponibles. L’équipe actuelle du Coach sert de secours pour la Campagne.
+- [ ] Évaluation des changements sur toutes les équipes suivies. Un transfert depuis un donneur non observé est refusé ; une baisse statistiquement significative dans un autre contexte bloque le changement.
+- [ ] Affichage séparé du plan abordable, des améliorations à farmer, des coûts et des ressources manquantes. Le catalogue est conservé en référence repliée.
+- [ ] Validation automatique complète sur Windows, tests unitaires et vérification de l’installateur à effectuer avant publication.
+
+## Limites à garder visibles
+
+- Les résultats restent des simulations locales. Les modes sans calcul historique ne sont pas inventés : ils ne sont pas inclus dans le plan tant qu’aucune équipe de référence n’est disponible.
+- La protection porte sur les équipes présentes dans l’historique compatible et l’équipe actuelle connue du Coach. Elle ne peut pas garantir la conservation d’une équipe qui n’a jamais été enregistrée.
+- Le conseiller ne modifie jamais les équipements dans le jeu ; il fournit un plan à appliquer manuellement.
+
+---
+
 # Correctif 6.9.1 — synchronisation Coach
 
 - Connexion locale : démarrage partagé et vérification périodique du heartbeat sur le port 47124. Le pont historique 47123 reste disponible pour compatibilité, avec son contrôle de liaison intact.
