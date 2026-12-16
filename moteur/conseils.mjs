@@ -530,7 +530,13 @@ if (PARTS.includes('invocation')) {
     const references=[{id:null,t, v:original},...(topCard?[{id:topCard[0],...topCard[1].validatedTeams[mode]}]:[])];
     for(const ref of references){
       const keys=[...new Set(ref.t.flatMap(x=>x.lk||[]))].slice(0,18);
-      const candidates=keys.map(k=>({k,t:ref.t.map(x=>({...x,lk:(x.lk||[]).filter(y=>y!==k)}))})).filter(x=>legalMode(x.t));
+      const candidates=keys.map(k=>({k,t:ref.t.map(x=>({...x,lk:(x.lk||[]).filter(y=>y!==k)}))})).filter(x=>{
+        if(!legalMode(x.t))return false;
+        // The native planner may fill a vacant collective slot automatically.
+        // Do not attribute a replacement collective's effect to removing this one.
+        const plan=G.linkPlan(x.t.map(c=>c.id),Object.fromEntries(x.t.map(c=>[c.id,c.lk]))).kept;
+        return x.t.every(c=>JSON.stringify((plan[c.id]||[]).map(G.linkKey).sort())===JSON.stringify([...c.lk].sort()));
+      });
       const ablations=await measure(candidates.map(x=>x.t),mode,'holdout');
       for(const [i,x] of candidates.entries()){
         const delta=deltaFor(mode,ablations[i]?.v,ref.v);
