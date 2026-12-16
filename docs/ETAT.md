@@ -1,3 +1,12 @@
+# Synchronisation et mises à jour — correctif
+
+- Délai maximal de 15 secondes pour la vérification GitHub, avec retour à un état réessayable.
+- Version du Coach active distinguée de la dernière version détectée hors connexion ; lien vers le script correspondant exactement à l'application installée.
+- Message du Coach dans la barre latérale préservé indépendamment du statut de mise à jour de l'application.
+- Le script source et sa version d'exécution sont vérifiés dans la CI ; il faut toujours confirmer la mise à jour Tampermonkey et recharger le jeu.
+
+---
+
 # Raccordement du Coach au moteur natif
 
 - Les requêtes locales de classement des équipes et de confirmation Cauchemar utilisent désormais la fonction auto partagée. Les modules équipés du stock synchronisé sont intégrés aux trios admissibles ; absence d'inventaire signalée.

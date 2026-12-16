@@ -762,14 +762,15 @@ function sync() {
     '<div class="tag">◆ &nbsp; Accès local</div><h1>Synchronisation</h1><div class="pair"><section><h2>Connecter le Coach</h2><p>Installe Tampermonkey et le Coach KitsuV2, puis recharge kitsu.games. Le Coach envoie sa sauvegarde au moteur local automatiquement.</p><button id="script">Installer ou mettre à jour le Coach ↗</button><p>En cas de problème, ouvre Santé dans le Coach et utilise Exporter, puis importe le JSON dans KitsuV2.</p></section><section><h2>Versions</h2><div class="row">Application <strong>' +
     esc(state.version) +
     '</strong></div><div class="row">Script <strong>' +
-    esc(state.script || "Non détecté") +
+    esc(state.script || (state.lastScript ? "Déconnecté · dernière version vue : "+state.lastScript : "Non détecté")) +
     "</strong></div><p>" +
     esc(
       {
-        compatible: "Versions compatibles",
+        compatible: "Coach connecté · versions compatibles",
         "update-app": "Mets à jour l’application",
         "update-script": "Mets à jour le script",
-        absent: "Ouvre kitsu.games avec le Coach pour vérifier sa connexion.",
+        absent: "Coach non connecté récemment. Recharge kitsu.games après installation.",
+        invalid: "Version du Coach non reconnue.",
       }[state.status] || state.status,
     ) +
     "</p><p>" +
@@ -1058,6 +1059,8 @@ function sendPanel(where) {
       teams,
       where,
       version: state.version,
+      script: state.script,
+      coachStatus: state.status,
       update: state.update,
       updatePhase: state.phase,
       availableVersion: state.availableVersion,

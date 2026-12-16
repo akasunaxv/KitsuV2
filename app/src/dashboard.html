@@ -818,11 +818,14 @@ window.addEventListener('message',e=>{
  window.lastV2Error=d.error;
  window.v2Busy=d.busy;
  if(d.where)send(current());
- status=d.update||'Vérification en cours';
+ status=d.update||'En attente';
  const label=document.getElementById('majS');
- label.textContent=window.v2status();
+ label.textContent=window.v2status(label.textContent);
 });
-window.v2status=()=>MAJDISPO&&status==='Application à jour'?'Nouvelle version disponible · téléchargement manuel sur GitHub':status;
+window.v2status=fallback=>{
+ if(document.getElementById('majX')?.querySelector('[data-scr]'))return fallback||'Installe le Coach puis recharge kitsu.games.';
+ return MAJDISPO&&status==='Application à jour'?'Nouvelle version disponible · téléchargement manuel sur GitHub':status||fallback;
+};
 send('ready');
 })();
 </script>

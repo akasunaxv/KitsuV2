@@ -87,7 +87,7 @@ const html = fs
   .replace(/<!--v2-start-->[\s\S]*?<!--v2-end-->/g, "")
   .replace(
     "$('majS').textContent = S;",
-    "$('majS').textContent = window.v2status?.() || S;",
+    "$('majS').textContent = window.v2status?.(S) || S;",
   )
   .replace(
     /<\/body>\s*<\/html>\s*$/,
@@ -381,6 +381,7 @@ const scriptV2=enhancedCoach.slice(0,at)+`
                   }
                 }
 `+enhancedCoach.slice(at);
+if(scriptV2.match(/@version\s+(\S+)/)?.[1]!==version||!scriptV2.includes("__v: '"+version+"'")||!scriptV2.includes("window.KitsuAI.__v === '"+version+"'"))throw Error('Version du Coach incohérente');
 for(const name of ['coach-classique.user.js','kitsu_ai.user.js'])fs.writeFileSync(path.join(root,name),scriptV2);
 fs.copyFileSync(path.join(__dirname,'rescue.mjs'),path.join(filesRoot,'lib/rescue.mjs'));
 fs.copyFileSync(path.join(__dirname,'sweep.mjs'),path.join(filesRoot,'lib/sweep.mjs'));
@@ -479,3 +480,5 @@ patch('serveur.mjs',"try { return send(res, 200, analyserArene(ENG, save, ids), 
         const result=await avecPool(pool=>quickArena({G:ENG.G,save,ids,pool,inspect,valid,scenes}));
         return send(res,200,result,'application/json',CORS);
       }`);
+
+patch('panneau/index.html',"if (SCRV.v !== (sc.version || null) || SCRV.vu !== (vu?.v || null)) { SCRV = { v: sc.version || null, vu: vu?.v || null }; majSide(MAJDISPO); }","const liveScript=vu&&Date.now()-vu.t<150000?vu.v:null; if (SCRV.v !== (sc.version || null) || SCRV.vu !== liveScript) { SCRV = { v: sc.version || null, vu: liveScript }; majSide(MAJDISPO); }");

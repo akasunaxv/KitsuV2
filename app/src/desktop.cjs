@@ -14,6 +14,7 @@ const { bridge } = require("./bridge.cjs");
 const { load } = require("./assets.cjs");
 const url = pathToFileURL(join(__dirname, "../ui/index.html")).href;
 const base = "https://github.com/akasunaxv/KitsuV2/releases/latest";
+const {coachStatus,coachUrl}=require("./coach-version.cjs");
 let win, tray, server, guide;
 const state = {
   version: app.getVersion(),
@@ -77,7 +78,7 @@ else
       }));
     handle("engine", engine);
     handle("coach", () =>
-      shell.openExternal(base + "/download/coach-classique.user.js"),
+      shell.openExternal(coachUrl(app.getVersion())),
     );
     const classicData = join(app.getPath("userData"), "classique");
     handle("seed", (save) => require("./classic.cjs").seed(classicData, save));
@@ -120,7 +121,7 @@ else
       }
     };
     handle("classic", startClassic);
-    let polling = false, coachStamp = "";
+    let polling = false, coachStamp = "", lastCoach=null;
     const pollCoach = async () => {
       if (!child || polling) return;
       polling = true;
@@ -128,9 +129,9 @@ else
         const response = await fetch("http://127.0.0.1:47124/ping", { signal: AbortSignal.timeout(2500) });
         if (!response.ok) throw Error("Serveur local indisponible");
         const { scriptVu } = await response.json();
-        const script = scriptVu?.v || null;
-        const status = script && Date.now() - scriptVu.t < 150000 ? (script === app.getVersion() ? "compatible" : "update-script") : "absent";
-        if (state.script !== script || state.status !== status) notify({ script, status });
+        lastCoach=scriptVu||lastCoach;
+        const next=coachStatus(app.getVersion(),lastCoach);
+        if(Object.keys(next).some(k=>state[k]!==next[k]))notify(next);
         const fs = require("node:fs/promises");
         const file = join(classicData, "data", "sauvegarde.json");
         const st = await fs.stat(file);
@@ -139,7 +140,10 @@ else
           const save = JSON.parse(await fs.readFile(file, "utf8"));
           if (save?.owned && save?.lv) { coachStamp = stamp; send("collection", save); }
         }
-      } catch { /* Retry on the next poll; never replace a valid save with an error. */ }
+      } catch { /* Retry on the next poll; never replace a valid save with an error. */
+        const next=coachStatus(app.getVersion(),lastCoach);
+        if(Object.keys(next).some(k=>state[k]!==next[k]))notify(next);
+      }
       finally { polling = false; }
     };
     const coachTimer = setInterval(pollCoach, 5000);
@@ -149,7 +153,7 @@ else
     handle("check", check);
     handle("install",install);
     handle("script", () =>
-      shell.openExternal(base + "/download/coach-classique.user.js"),
+      shell.openExternal(coachUrl(app.getVersion())),
     );
     handle("releases", () => shell.openExternal(base));
     handle("downloadRelease", (value) => {
