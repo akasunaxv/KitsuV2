@@ -93,11 +93,10 @@ else
         );
       }
     });
-    handle("classic", async (save) => {
+    const startClassic = async (save) => {
       if (child) return true;
-      if (starting) return;
-      starting = true;
-      try {
+      if (starting) return starting;
+      starting = (async () => {
         const root = app.isPackaged
           ? process.resourcesPath
           : join(__dirname, "../..");
@@ -113,16 +112,20 @@ else
           save,
         );
         return true;
+      })();
+      try {
+        return await starting;
       } finally {
-        starting = false;
+        starting = null;
       }
-    });
+    };
+    handle("classic", startClassic);
     app.on("will-quit", () => child?.kill());
     const {check,install}=require('./updater.cjs').attach(autoUpdater,notify,app.isPackaged);
     handle("check", check);
     handle("install",install);
     handle("script", () =>
-      shell.openExternal(base + "/download/kitsu_v2.user.js"),
+      shell.openExternal(base + "/download/coach-classique.user.js"),
     );
     handle("releases", () => shell.openExternal(base));
     handle("guide", (value) => {
