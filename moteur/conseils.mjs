@@ -262,12 +262,12 @@ if (PARTS.includes('invocation')) {
         eveilPossible:planDup.awakeningPossible, gainDoublon:gainDup, gainEveil:gainAwake, s3:best?pct(best.s3):null,
         gainPve:Number.isFinite(gain)?gain:null, gain:Number.isFinite(gain)?gain:null,
         pveRank:rankPve,pveLabel:rankPve?'Top '+rankPve+' PVE global':pveGlobalFresh?'Hors du top 5 PVE global':'Analyse PVE globale à lancer',
-        pvpRank:rankPvp,pvpLabel:rankPvp?'Top '+rankPvp+' PVP global':pvpGlobalFresh?'Hors du podium PVP global':'Analyse PVP globale à lancer' };
+        pvpRank:rankPvp,pvpLabel:rankPvp?'Top '+rankPvp+' PVP global':pvpGlobalFresh?'Hors du top 5 PVP global':'Analyse PVP globale à lancer' };
     } else {
       const x = await meilleur(cand), gainPve = x ? +(100*(x.v-base.v)).toFixed(1) : null;
       r = { possedee:false, duplicate:false, s3:x?pct(x.s3):null, gainPve, gain:gainPve,
         pveRank:rankPve,pveLabel:rankPve?'Top '+rankPve+' PVE global':pveGlobalFresh?'Hors du top 5 PVE global':'Analyse PVE globale à lancer',
-        pvpRank:rankPvp,pvpLabel:rankPvp?'Top '+rankPvp+' PVP global':pvpGlobalFresh?'Hors du podium PVP global':'Analyse PVP globale à lancer',
+        pvpRank:rankPvp,pvpLabel:rankPvp?'Top '+rankPvp+' PVP global':pvpGlobalFresh?'Hors du top 5 PVP global':'Analyse PVP globale à lancer',
         scorePvp:pvpGlobalTeams.find(t=>t.ids.some(x=>(G.baseCardId?.(x)??x)===baseId))?.score??null };
     }
     vu.set(id,r); return r;
