@@ -207,7 +207,7 @@ if (PARTS.includes('equipes')) {
     pveCollectionStatus:pveCollection.length?'Rapport natif Campagne à jour · modules synchronisés':'Lance la Campagne avec ta collection et active les modules dans le calcul.',
     pveGlobalStatus:pveGlobal.length?'Rapport natif global à jour · modules du catalogue optimisés':'Lance la Campagne en global MR / LR-X / LR avec les modules du catalogue à farmer.',
     pvpCollection,pvpGlobal,
-    pvpCollectionStatus:pvpCollection.length?'Optimisation Arène native à jour':'Lance l’optimisation Arène avec ta collection et les modules équipés.',
+    pvpCollectionStatus:pvpCollection.length?'Optimisation Arène native à jour':'Lance l’optimisation Arène avec ta collection et tout le stock de modules possédés.',
     pvpGlobalStatus:pvpGlobal.length?'Optimisation Arène globale à jour':'Lance l’optimisation Arène en global MR / LR-X / LR (modules du catalogue).',
     pvpNote:'Classement issu du moteur natif Arène. Les modules affichés sont ceux réellement utilisés par le calcul ; en global, le moteur peut choisir dans le catalogue à farmer.',
     catalogue:{total:globalIds.length,raretes:['MR','LR-X','LR'],source:'moteur natif'},
