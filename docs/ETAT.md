@@ -1,3 +1,14 @@
+# État de KitsuV2 — 6.9.7
+
+## Fusion des résultats de Campagne
+- Podium et Top 10 issus d’une validation commune stratifiée (échantillon, non exhaustif), configurations équipées, couverture à 90 % prioritaire. Les anciennes présélections restent des candidats, pas des résultats définitifs.
+- Carte des mondes, plan par étape, diagnostics, graphiques de difficulté, de monde et de boss, export PNG des équipes et équipements alimentés par le rapport auto.
+- Comparaison de l’IA historique et d’Auto sur les mêmes équipes, modules, tirages et règle 3★ ; l’IA historique reste un conseil manuel. Les anciennes évaluations auto compatibles conservent leur espace de clés.
+- Le budget de spécialistes est utilisé par la recherche auto approfondie (limite contrôlée entre lots) au lieu de financer une seconde recherche historique. Les collectifs et diagnostics historiques approfondis sont évités dans le flux unifié ; le moteur historique demeure une présélection. Le guide reçoit uniquement les trios validés en auto lorsqu’un résultat compatible existe.
+- Tests Windows et vérification sur collection réelle requis. La fusion intégrale des algorithmes Tour/Raids/Arène et de l’apprentissage global reste à terminer ; le journal commun ne signifie pas que les politiques de combat sont fusionnées.
+
+---
+
 # État de KitsuV2 — 6.9.6
 
 ## Conseiller automatique du Sanctuaire

@@ -28,3 +28,20 @@ test("La carte des mondes utilise exclusivement les résultats auto validés",()
  assert.ok(source.includes("function campaignMap(data,onChoose)"));
  assert.ok(source.includes("w.details.filter(r=>r.k===+select.value)"));
 });
+
+test('Les recommandations, graphiques et exports utilisent les validations équipées',()=>{
+ assert.ok(source.includes('data.globalValidated'));
+ assert.ok(source.includes('function planRows(w,data)'));
+ assert.ok(source.includes('function exportUnified(data,world)'));
+ assert.ok(source.includes('function strategyReport(data)'));
+ assert.ok(source.includes('oldExport.onclick='));
+});
+
+test('La présélection historique ne relance pas les spécialistes du flux unifié',()=>{
+ const legacy=readFileSync(new URL('../../moteur/cauchemar3.mjs',import.meta.url),'utf8');
+ const stages=readFileSync(new URL('../../moteur/lib/etages.mjs',import.meta.url),'utf8');
+ const prepare=readFileSync(new URL('../src/prepare.cjs',import.meta.url),'utf8');
+ assert.ok(legacy.includes('selectionOnly: unifiedCampaign'));
+ assert.ok(stages.includes('!o.selectionOnly && i0 < reste.length'));
+ assert.ok(prepare.includes('trios: autoTeams'));
+});
