@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { collectionSignature, planInvocation, plan } from "../../moteur/lib/plan.mjs";
-import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, invocationGains, invocationUtility, legalInvocationTrios, bannerValue, collectiveUnlocks } from "../../moteur/lib/invocation.mjs";
+import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, invocationGains, invocationUtility, legalInvocationTrios, bannerValue, collectiveUnlocks, retainCandidates, invocationStage, invocationCatalogue } from "../../moteur/lib/invocation.mjs";
 
 const save = () => ({
   owned: { 1: 1, 2: 1 },
@@ -241,7 +241,7 @@ test("Le moteur d'invocation n'impose plus un catalogue partenaire de 18 cartes 
   assert.match(source, /if \(possede\(id\)\)/);
   assert.match(source, /nextDuplicatePlan/);
   assert.match(source, /globalCardRanks/);
-  assert.match(source, /const verdict =/);
+  assert.match(source, /const verdict\s*=/);
 });
 
 test("Les gains des quatre modes gardent des unités explicites et les données manquantes", () => {
@@ -274,4 +274,25 @@ test("Un patch et des probabilités inconnues empêchent une recommandation de d
   const jeu={invoc:{ki:10000,ouvertes:[{serie:"B"}]}};
   assert.equal(planInvocation({S,conseils:{invocation},jeu,engineVersion:"new"}).aRefaire,true);
   assert.equal(planInvocation({S,conseils:{invocation},jeu,engineVersion:"old"}).gemmes.verdict,"garder");
+});
+
+test("La présélection reste bornée et ignore les scores invalides",()=>{
+  const a={t:[{id:1}],v:.8},b={t:[{id:2}],v:.6},c={t:[{id:3}],v:.9};
+  assert.deepEqual(retainCandidates([a,b],[c,{...a,v:.7},{t:[],v:NaN}],2),[c,a]);
+});
+test("La validation finale utilise des graines distinctes de la sélection",()=>{
+  const seeds=stage=>{const x=invocationStage(stage);return Array.from({length:x.count},(_,i)=>x.seed+i*7919)};
+  const training=['screen','refine','tune','select'].flatMap(seeds);
+  assert.ok(seeds('holdout').every(s=>!training.includes(s)));
+  assert.equal(invocationStage('holdout').count,8);
+});
+test("Le catalogue ne classe pas les cartes non testées ni les projections LR-X",()=>{
+  const cards=[{id:1,n:'A',r:'LR'},{id:2,n:'B',r:'MR'},{id:101,n:'A-X',r:'LR-X'},{id:3,n:'C',r:'LR'}];
+  const values=new Map([[1,{gainPve:12,gainPvp:4,gainEveil:8,duplicate:true}],[2,{gainPve:5,gainPvp:7}]]);
+  const result=invocationCatalogue(cards,values,c=>c.r,id=>id===1||id===101,id=>id===101?1:id);
+  assert.equal(result.total,4);assert.equal(result.mesurees,2);
+  assert.equal(result.cartes.find(c=>c.id===2).rangs.gainPve,1);
+  assert.equal(result.cartes.find(c=>c.id===3).gainPve,null);
+  assert.equal(result.cartes.find(c=>c.id===101).projection.gainPve,8);
+  assert.deepEqual(result.cartes.find(c=>c.id===101).rangs,{});
 });
