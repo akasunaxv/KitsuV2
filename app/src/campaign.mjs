@@ -269,7 +269,7 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
        batches.get(source).push(f);
      }
      for(const [source,failed] of batches){
-      const pool=mutations(G,source,priority,carte,t=>allowed(G,t,cap),mode==='night'?60:30,kind==='equipped'?t=>G.v2Dress(t.map(c=>({...c,g:[]}))):undefined);
+      const pool=mutations(G,source,priority,carte,t=>allowed(G,t,cap),mode==='night'?60:30,kind==='equipped'&&G.v2Dress?t=>G.v2Dress(t.map(({g,...c})=>c)).map(c=>({...c,g:c.g||[]})):undefined);
       const screen=await judge(pool,failed,4,81000);
       const candidates=new Map(failed.map(f=>[f,[]]));
       for(const row of screen)for(const r of row.rows)candidates.get(r.f).push({t:row.t,points:r.points});
