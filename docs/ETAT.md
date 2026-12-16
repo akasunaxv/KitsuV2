@@ -1,3 +1,14 @@
+## Progresser — nettoyage et fiabilisation
+
+- Retrait du score global « modèle parfait » et des classements historiques de trios : ils mélangeaient des rapports de générations différentes et faisaient doublon avec les pages Campagne, Tour et Raids.
+- Retrait de la recherche théorique « équipe idéale parmi toutes les cartes » : elle ne décrivait pas l'équipe réellement possédée et lançait une longue recherche séparée.
+- Conservation du conseil d'invocation, désormais bloqué si la collection, le palier ou le rapport Campagne KitsuV2 ne correspondent pas à la mesure.
+- Les cartes déjà possédées sont exclues des cibles de bannière et des suggestions de ticket LR, y compris lorsqu'une carte a été éveillée en version X.
+- Le trio de référence est reconstruit à partir du rapport Campagne natif dont l'empreinte correspond à la sauvegarde. Les résultats historiques ne peuvent plus autoriser une recommandation de dépense.
+- Les anciens fichiers locaux ne sont pas effacés : ils restent disponibles dans les données du PC, mais ne sont plus présentés comme des recommandations actuelles.
+
+---
+
 # Préparation 6.10.4
 
 - PR 14 : fusion des principaux parcours Campagne/Cauchemar/Arène et raccordement du Coach, correctifs de synchronisation.
