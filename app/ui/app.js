@@ -948,7 +948,7 @@ document.addEventListener("click", (e) => {
   }
   if (b.id === "check") api.check();
   if (b.id === "install" && state.phase==="ready" && !busy) api.install().catch(()=>error("Installation impossible."));
-  if (b.id === "release") api.releases();
+  if (b.id === "release") api.downloadRelease(state.availableVersion).catch(()=>api.releases());
   if (b.id === "script") api.script();
   if (
     b.id === "clear" &&
@@ -1163,8 +1163,8 @@ window.addEventListener("message", (e) => {
     $("file").click();
     return;
   }
-  if (msg === "download-release") {
-    api.releases();
+  if (msg?.type === "download-release") {
+    api.downloadRelease(msg.version).catch(()=>api.releases());
     return;
   }
   if (msg === "install-coach") {
