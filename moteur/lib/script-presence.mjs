@@ -1,4 +1,4 @@
-const VERSION = /^(\\d+)\\.(\\d+)\\.(\\d+)$/;
+const VERSION = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
 const DEFAULT_TTL = 150_000;
 
 function compareVersions(a, b) {
@@ -25,7 +25,7 @@ export function createScriptPresence(ttl = DEFAULT_TTL) {
     record(version, now = Date.now()) {
       if (typeof version !== 'string' || !VERSION.test(version) || !Number.isFinite(now)) return false;
       prune(now);
-      seen.set(version, Math.max(now, seen.get(version) || 0));
+      seen.set(version, Math.max(now, seen.get(version) ?? now));
       return true;
     },
 

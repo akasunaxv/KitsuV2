@@ -129,7 +129,7 @@ else
         const response = await fetch("http://127.0.0.1:47124/ping", { signal: AbortSignal.timeout(2500) });
         if (!response.ok) throw Error("Serveur local indisponible");
         const { scriptVu } = await response.json();
-        lastCoach=scriptVu||lastCoach;
+        lastCoach=scriptVu;
         const next=coachStatus(app.getVersion(),lastCoach);
         if(Object.keys(next).some(k=>state[k]!==next[k]))notify(next);
         const fs = require("node:fs/promises");
