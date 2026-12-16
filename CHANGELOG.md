@@ -1,3 +1,10 @@
+## 6.7.0
+
+- Sanctuaire. Choisis trois cartes et un objectif. Compare les transferts, fabrications et améliorations avec ton équipement actuel. Le conseiller reteste le plan complet avant de proposer une dépense. Aucun achat automatique.
+- Arène. Indique les trois cartes et les modules adverses ou conserve le panel simulé. Consulte les contres, le premier personnage à jouer et les taux observés par action et cible. Les scénarios ne prédisent pas le classement réel.
+- Campagne. Périmètre au choix, y compris les combats déjà à 3★. Les combats sous 90 % reçoivent plus de candidats. Le trio initial et son alternative sont retestés sur les mêmes tirages. Le Coach distingue les avantages nets et les cas à vérifier.
+- Tour et Raids. Étages bloquants et bilan individuel des dégâts, gardes et ruptures du trio en raid.
+
 ## 6.6.0
 
 - Campagne → Tous les trios · auto. Chaque trio admissible passe une sélection courte sur les mêmes combats. Seule la sélection finale fait l’objet des essais approfondis. Les variantes d’équipement et les collectifs restent échantillonnés.

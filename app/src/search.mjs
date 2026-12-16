@@ -1,3 +1,5 @@
+import {advise} from './advisor.mjs';
+import {recommend} from './opening.mjs';
 import { climb } from "./tower.mjs";
 import { playRaid } from "./raid.mjs";
 export function inspect(G, s) {
@@ -55,6 +57,8 @@ export function inspect(G, s) {
     : null;
   return {
     cards,
+    opponents:Object.values(G.CHAR_BY_ID).filter(c=>c.r==='M'&&!c.prototype).map(c=>({id:c.id,name:c.n})),
+    costs:G.GEAR_RULES.CRAFT,
     catalog,
     inventory,
     cap: G.powerCap(s),
@@ -133,7 +137,7 @@ export function auto(G, st, pvp = false) {
     turns: st.cycle,
   };
 }
-function versus(G, t, opponents, seed) {
+export function duel(G, t, opponents, seed) {
   const B = G.BC;
   function units(team, side) {
     return team.map((c) => {
@@ -160,7 +164,10 @@ function versus(G, t, opponents, seed) {
 
   const st = B.create({ allies, enemies }, B.seeded(seed));
   if (seed % 2) st.units = [...enemies, ...allies];
-  return +auto(G, st, true).win;
+  return st;
+}
+function versus(G,t,opponents,seed){
+  return +auto(G,duel(G,t,opponents,seed),true).win;
 }
 export function scenes(G, opt) {
   if (opt.mode === "tower") return [{ title: "Tour de l’infini" }];
@@ -170,8 +177,20 @@ export function scenes(G, opt) {
       id: x.id,
     }));
   if (opt.mode === "arena") {
+    if(opt.enemyGear?.some(Boolean)&&!opt.enemy?.some(Boolean))throw Error('Choisis trois adversaires pour appliquer les modules.');
+    if(opt.enemy?.some(Boolean)){
+      const team=opt.enemy.map((id,i)=>{
+       if(!G.CHAR_BY_ID[id]||G.CHAR_BY_ID[id].r!=='M')throw Error('Sélectionne les trois adversaires.');
+       const [gear,r,lv]=String(opt.enemyGear?.[i]||'').split('/');
+       const m=G.GEAR.find(g=>g.id===gear&&g.on);
+       return {id,lv:99,stars:0,slots:1,base:G.baseCardId(id),g:m?[{id:m.id,name:m.name,r:+r,lv:+lv,grade:G.GEAR_RAR_NAME[r]}]:[]};
+      });
+      if(team.length!==3||!valid(G,team,opt.cap,true))throw Error('Adversaire invalide, vérifie les rôles, les doublons et le plafond.');
+      const links=G.linkPlan(opt.enemy,{}).kept;
+      return [{title:'Adversaire choisi',team:team.map(c=>({...c,lk:links[c.id].map(G.linkKey)}))}];
+    }
     const panels=G.GUARDIANS.map((x,i)=>({title:'Gardien '+(i+1),ids:x.team}));
-    const ids=Object.values(G.CHAR_BY_ID).filter(c=>c.r==='M'&&!c.prototype&&!c.special).sort((a,b)=>b.pw-a.pw||a.id-b.id).map(c=>c.id);
+    const ids=Object.values(G.CHAR_BY_ID).filter(c=>c.r==='M'&&!c.prototype).sort((a,b)=>b.pw-a.pw||a.id-b.id).map(c=>c.id);
     const seen=new Set(panels.map(x=>x.ids.join()));
     for(let i=0;i<ids.length&&panels.length<48;i++){
       const team=[ids[i],ids[(i*7+1)%ids.length],ids[(i*13+2)%ids.length]];
@@ -182,6 +201,8 @@ export function scenes(G, opt) {
     const gear=G.GEAR.filter(m=>m.on);
     for(const [j,panel] of panels.entries()){
      const team=panel.ids.map(id=>({id,lv:99,stars:0,slots:1,base:G.baseCardId(id),g:[]}));
+     const active=G.linkPlan(panel.ids,{}).kept;
+     for(const c of team)c.lk=active[c.id].map(G.linkKey);
      result.push({...panel,team});
      if(!gear.length)continue;
      let geared=team;
@@ -282,13 +303,17 @@ export function* search(G, s, opt) {
         if (final) {
           rows[j] ??= { title: a.title, id: a.x?.id, points: 0 };
           rows[j].points += value;
-          if(pvp)rows[j].enemies=a.team.map(c=>({id:c.id,name:G.CHAR_BY_ID[c.id]?.n,img:G.CHAR_BY_ID[c.id]?.img,gear:c.g}));
+          if(pvp)rows[j].enemies=a.team.map(c=>({id:c.id,name:G.CHAR_BY_ID[c.id]?.n,img:G.CHAR_BY_ID[c.id]?.img,gear:c.g,links:c.lk}));
           if(opt.mode==='tower')(rows[j].floors??=[]).push(value);
           if(raidResult){
-            const r=rows[j].raid??={profiles:{},damage:0,turns:0,breaks:0,guards:0,revives:0,hpGain:0,failures:{}};
+            const r=rows[j].raid??={units:t.map(c=>({id:c.id,name:c.name,damage:0,breaks:0,guards:0})),profiles:{},damage:0,turns:0,breaks:0,guards:0,revives:0,hpGain:0,failures:{}};
             const p=r.profiles[raidResult.profile]??={wins:0,n:0};
             r.revives+=raidResult.revives;r.hpGain+=raidResult.hpGain;
             p.wins+=value;p.n++;r.damage+=raidResult.degats[0]||0;r.turns+=raidResult.tour||0;
+            for(const [slot,unit] of r.units.entries()){
+              const x=raidResult.parCarte['p0-'+slot];
+              if(x){unit.damage+=x.degats;unit.breaks+=x.ruptures;unit.guards+=x.gardes}
+            }
             for(const a of Object.values(raidResult.parCarte)){r.breaks+=a.ruptures;r.guards+=a.gardes}
             if(!value){const phase=String(1+(raidResult.stage||0));r.failures[phase]=(r.failures[phase]||0)+1}
           }
@@ -318,7 +343,7 @@ export function* search(G, s, opt) {
           plan = G.linkPlan(ids, s.lk || {});
         const t = trio.map((c) => ({
           ...c,
-          lk: plan.kept[c.id].map(G.linkKey),
+          lk: opt.mode==='raid'?[]:plan.kept[c.id].map(G.linkKey),
           g: [],
         }));
         const rounds=opt.mode==='tower'?1:12;
@@ -355,6 +380,12 @@ export function* search(G, s, opt) {
       tuned = [];
     for (const [i, x] of short.entries()) {
       let best = grade(x.t, opt.mode === "tower" ? 3 : 32, 2);
+      const replanned=G.linkPlan(x.t.map(c=>c.id),{}).kept;
+      const linked=x.t.map(c=>({...c,lk:replanned[c.id].map(G.linkKey)}));
+      if(opt.mode!=='raid'&&linked.some((c,j)=>c.lk.join()!==x.t[j].lk.join())){
+        const alt=grade(linked,opt.mode==='tower'?3:32,2);
+        if(order(alt,best)<0)best=alt;
+      }
       if (available?.length) {
         for (let slot = 0; slot < 2; slot++)
           for (let k = 0; k < 3; k++) {
@@ -441,8 +472,23 @@ export function* search(G, s, opt) {
           });
         }
     }
+    const counters=[];
+    if(pvp){
+      const difficult=list.map((a,j)=>({j,a,picks:long.map(x=>x.t)})).sort((a,b)=>leader.rows[a.j].points-leader.rows[b.j].points).slice(0,8);
+      for(const {a,j,picks} of difficult){
+        const score=(t,offset,num)=>grade(t,num,offset,false,a).score;
+        const chosen=picks.map(t=>({t,p:score(t,4000+j,32)})).sort((a,b)=>b.p-a.p)[0].t;
+        const n=Math.max(128,opt.trials),p=score(chosen,6000+j,n),baseline=score(leader.t,6000+j,n);
+        const t=p>baseline?chosen:leader.t;
+        const opening=recommend(seed=>duel(G,t,a.team,seed),st=>auto(G,st,true),G.BC,list.length===1?128:48);
+        total+=opening.trials;
+        counters.push({j,t,p:Math.max(p,baseline),baseline,n,opening});
+        yield progress('Contres et ouvertures',counters.length,difficult.length);
+      }
+    }
     return {
-      policy:'auto-6.5.0',
+      counters,
+      policy:'auto-6.7.0',
       podium,
       total,
       count,
@@ -452,4 +498,35 @@ export function* search(G, s, opt) {
   } finally {
     G.LINKS.splice(0, G.LINKS.length, ...original);
   }
+}
+
+export function* sanctuary(G,s,opt){
+ const info=inspect(G,s),stock=info.inventory;
+ if(!stock)throw Error('Importe la sauvegarde avec le stock du Sanctuaire.');
+ const ids=opt.ids,plan=G.linkPlan(ids,s.lk||{}).kept;
+ const team=ids.map(id=>{
+  const c=info.cards.find(c=>c.id===id);
+  if(!c)throw Error('Carte absente de la collection.');
+  return {...c,lk:plan[id].map(G.linkKey),g:(s.gear.eq?.[id]||[]).map(uid=>stock.find(x=>x.uid===uid)).filter(Boolean).map(m=>({...m,name:G.GEAR_BY_ID[m.id].name,grade:G.GEAR_RAR_NAME[m.r]}))};
+ });
+ const check=t=>valid(G,t,info.cap,opt.mode==='arena');
+ if(!check(team))throw Error('Trio ou équipement invalide. Vérifie les doublons, rôles et plafond.');
+ const pool=scenes(G,{...opt,cap:info.cap});
+ if(!pool.length)throw Error('Aucun combat disponible.');
+ let total=0;
+ function measure(t,n,offset){
+  const values=[];
+  for(let i=0;i<n;i++){
+   const a=pool[(Math.floor((i+.5)*pool.length/n)+offset*19)%pool.length],seed=(offset*100000+i*7919)>>>0;
+   const val=opt.mode==='arena'?versus(G,t,a.team,seed):opt.mode==='tower'?climb(G,G.BC,t,seed):
+    opt.mode==='raid'?Number(playRaid(G,t,a.id,seed,false,opt.players)):Number(auto(G,G.setupBattle(a.x,t,seed).st).perfect);
+   values.push(val);total++;
+  }
+  return values;
+ }
+ const iter=advise(G,team,stock,s.gear,check,measure,opt.mode);
+ for(let a=iter.next();;a=iter.next()){
+  if(a.done)return {...a.value,total,opt};
+  yield {...a.value,total};
+ }
 }

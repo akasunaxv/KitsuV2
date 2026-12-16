@@ -50,7 +50,7 @@ export function fightGuide(report,fid,profile,version){
   const pack=(cards,points)=>({points,team:cards.map(c=>({id:c.id,level:c.lv,
    gear:c.gear.map(g=>g.name+' '+g.grade+' +'+g.lv),links:c.lk||[]}))});
   const a=row.alternative,alt=a&&world.byDifficulty.find(x=>x.k===row.k)?.alternatives?.[a.choice];
-  return {n:data.n,kind:data.kind,main:pack(world.cards,row.points),alternative:alt?pack(alt,a.points):null};
+  return {n:data.n,kind:data.kind,...(a?.control!=null?{control:a.control,strong:a.strong}:{}),main:pack(world.cards,row.points),alternative:alt?pack(alt,a.points):null};
  }
  return null;
 }

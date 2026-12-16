@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KitsuV2 - conseiller de combat, d'equipe et de tirage
 // @namespace    https://github.com/akasunaxv/KitsuV2
-// @version      6.6.0
+// @version      6.7.0
 // @description  Coach manuel connecté au serveur local KitsuV2, avec conseils en Arène et en Raids
 // @match        https://kitsu.games/*
 // @match        https://*.kitsu.games/*
@@ -119,7 +119,7 @@
       //   Alt+K                      replie / deplie le dock (deplacable a la souris par sa barre)
 
       (() => {
-        if (window.KitsuAI && window.KitsuAI.__v === '6.6.0') return;
+        if (window.KitsuAI && window.KitsuAI.__v === '6.7.0') return;
         try { window.KitsuAI?.stop?.(); } catch {}
         const B = window.BattleCore;
         const COST = { basic: 10, skill: 25, ult: 20, rest: -45 };
@@ -1300,7 +1300,7 @@
         };
         const evScrolls = S => { const sc = S.ev?.sc || {}; return { n: (sc.s || 0) + (sc.m || 0) + (sc.l || 0), xp: (sc.s || 0) * 500 + (sc.m || 0) * 2500 + (sc.l || 0) * 10000, sc }; };
         const KitsuAI = {
-          __v: '6.6.0',
+          __v: '6.7.0',
           W: (() => { const d = { norm: W_NORM, boss: W_BOSS, nm: W_NM, tower: W_TOWER }, w = lsGet(LS.w, null); if (!w) return d; for (const k of Object.keys(d)) if (w[k]?.length === NF) d[k] = w[k]; return d; })(),
           _train: null,
 
@@ -1322,7 +1322,7 @@
             setTimeout(() => this.selfCheck().catch(() => {}), 15000);
             const lvSnap = () => { const S0 = save(), h = lsGet('kitsu_ai_lvhist', []); if (!h.length || Date.now() - h[h.length - 1].t > 6 * 3600000) { h.push({ t: Date.now(), lv: Object.fromEntries(Object.keys(S0.owned || {}).filter(id => ['E', 'L', 'M'].includes(window.CHAR_BY_ID?.[id]?.r)).map(id => [id, S0.lv?.[id]?.l || 1])) }); lsSet('kitsu_ai_lvhist', h.filter(x => Date.now() - x.t < 3 * 86400000).slice(-12)); } };
             lvSnap(); clearInterval(window.__kitsuLvT); window.__kitsuLvT = setInterval(lvSnap, 3600000);
-            return 'KitsuAI v6.6.0 actif';
+            return 'KitsuAI v6.7.0 actif';
           },
 
           // ---------- Bloc 2 : recompenses et plan de progression ----------
@@ -3232,7 +3232,7 @@
                 const record=this._autoV2;
                 if(record?.fid===W.f.id&&record.plan){
                   const plan=record.plan;
-                  for(const [label,p] of [['Auto KitsuV2',plan.main],['Alternative',plan.alternative]]){
+                  for(const [label,p] of [['Auto KitsuV2',plan.main],[plan.strong?'Alternative · avantage net':'Alternative à vérifier',plan.alternative]]){
                     if(!p||!p.team.every(c=>S.owned?.[c.id]))continue;
                     const box=document.createElement('details'),head=document.createElement('summary');
                     head.textContent=label+' · '+p.points+'/'+plan.n+' à 3★ · équipement simulé';

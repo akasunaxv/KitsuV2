@@ -61,7 +61,7 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
  const catalog=G.GEAR.filter(m=>m.on).flatMap(m=>[1,2,3].map(r=>({id:m.id,r,lv:G.gearLvMax(r)})));
  const options=kind==='stock'?stock:kind==='farm'?catalog:[];
  const worlds=[],fingerprint=profile(SAVE);
- const manifest={algorithm:'6.6.0',pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000};
+ const manifest={algorithm:'6.7.0',pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000};
  const base=JSON.stringify(['auto-6.4.1',sigG,version,kind,cap,manifest.gear]);
  const index=new Map(),groups=new Map();
  for(const w of G.ALL_WORLDS)w.fights.forEach((f,i)=>index.set(f.id,{index:i,boss:!!f.boss,title:f.t||f.id}));
@@ -226,14 +226,19 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
     const specialists=refined.map(r=>({t:r.t,...summarize(r.rows.filter(row=>set.has(row.f)),repeats*3)})).sort(order);
     const result=(await judge([best],l,n,51000))[0];
     const trouble=result.rows.filter(x=>x.points*10<9*n).map(x=>x.f);
-    const alts=await judge(specialists.filter(x=>x.t!==best).slice(0,mode==='quick'?1:3).map(x=>x.t),trouble,repeats*4,61000);
+    const alts=await judge(specialists.filter(x=>x.t!==best).slice(0,mode==='quick'?2:6).map(x=>x.t),trouble,repeats*4,61000);
     const choices=new Map();
     for(const a of alts)for(const r of a.rows)if(!choices.has(r.f)||choices.get(r.f).points<r.points)choices.set(r.f,{t:a.t,points:r.points});
     const lookup=new Map();
+    const [reference]=alts.length?await judge([best],trouble,n,71000):[];
+    const controls=new Map(reference?.rows.map(r=>[r.f,r.points]));
     for(const alt of alts){
      const selected=trouble.filter(f=>choices.get(f)?.t===alt.t);
      const [valid]=await judge([alt.t],selected,n,71000);
-     for(const row of valid?.rows||[])lookup.set(row.f,{...row,choice:alts.indexOf(alt)});
+     for(const row of valid?.rows||[]){
+      const control=controls.get(row.f);
+      lookup.set(row.f,{...row,control,choice:alts.indexOf(alt),strong:interval(row.points,n)[0]>interval(control,n)[1]});
+     }
     }
     completed+=l.length;
     log('Validation auto '+completed+'/'+totalFights+' · '+w.nom+' · '+Math.round((Date.now()-started)/1000*(totalFights-completed)/completed)+' s restantes');
@@ -280,5 +285,5 @@ export function splitStats(rows,n){
  return {...summary,bosses:summarize(rows.filter(r=>r.boss),n),
   uncertain:rows.filter(r=>{const [a,b]=interval(r.points,n);return a<.9&&b>=.9}).length,
   robust:rows.filter(r=>interval(r.points,n)[0]>=.9).length,
-  rescued:rows.filter(r=>r.points*10<n*9&&r.alternative?.points*10>=n*9).length};
+  rescued:rows.filter(r=>r.points*10<n*9&&r.alternative?.points*10>=n*9&&(r.alternative.control==null||r.alternative.control*10<n*9)).length};
 }

@@ -115,9 +115,10 @@ function load(s) {
 const key = "guide-6.0.0-D8kWxcsn";
 function cache() {
   try {
-    localStorage.setItem(key, JSON.stringify({ save, historyList }));
+    localStorage.setItem(key, JSON.stringify({ save, historyList, advice }));
   } catch {
-    error("Sauvegarde locale impossible. Espace insuffisant.");
+    try{localStorage.setItem(key,JSON.stringify({save,historyList}));error('Plan conservé en mémoire seulement. Espace insuffisant.')}
+    catch{error("Sauvegarde locale impossible. Espace insuffisant.")}
   }
 }
 worker.onmessage = ({ data: d }) => {
@@ -133,6 +134,7 @@ worker.onmessage = ({ data: d }) => {
     if (last.save) {
       save = last.save;
       historyList = last.historyList || [];
+      if(last.advice?.signature?.advisor==='6.7.0')advice=last.advice;
       for (const r of historyList) if(r.opt.mode!=="campaign") results[r.opt.mode] = r;
       worker.postMessage({ save, restore: true });
     } else worker.postMessage({ save: { owned: {} } });
@@ -141,6 +143,7 @@ worker.onmessage = ({ data: d }) => {
     info = d.info;
     error("");
     if (save) {
+      if(!d.restore)advice=null;
       if (!d.restore) {
         results = {};
         historyList = [];
@@ -190,6 +193,7 @@ worker.onmessage = ({ data: d }) => {
   }
   if (d.result) {
     const r = d.result;
+    if(r.opt.advice){advice=r;cache();stop();return}
     results[r.opt.mode] = r;
     historyList = historyList.filter(
       (x) => x.opt.mode !== r.opt.mode || x.opt.name !== r.opt.name,
@@ -373,6 +377,54 @@ function home() {
   );
 }
 const opt = (v, l) => '<option value="' + esc(v) + '">' + esc(l) + "</option>";
+let advice=null;
+const select67=(label,id,options)=>'<label>'+esc(label)+'<select id="'+id+'">'+options+'</select></label>';
+const triple67=(id,values)=>[0,1,2].map(i=>select67('Carte '+(i+1),id+i,opt('', 'Choisir')+values)).join('');
+function opposition(){
+ if(!info)return '';
+ const cards=info.opponents.map(c=>opt(c.id,c.name)).join('');
+ const items=opt('', 'Aucun')+info.catalog.flatMap(g=>Array.from({length:g.lv+1},(_,lv)=>opt([g.id,g.r,lv].join('/'),g.name+' · '+g.grade+' +'+lv))).join('');
+ return '<details><summary>Tester un adversaire précis</summary><p>Trois cartes niveau 99, sans étoiles. Un module par carte, collectifs proposés par le moteur. Laisse les trois cartes vides pour le panel simulé.</p>'+
+ [0,1,2].map(i=>'<div class="flex">'+select67('Adversaire '+(i+1),'enemy'+i,opt('','Panel automatique')+cards)+select67('Module','eg'+i,items)+'</div>').join('')+'</details>';
+}
+function mini67(t){
+ return '<div class="flex">'+t.map(c=>'<div style="width:92px"><button data-card="'+c.id+'" class="card '+esc(c.rarity)+'">'+image(c)+'</button><div>'+c.g.map(m=>'<span class="item r'+m.r+'" title="'+esc(m.name+' · '+m.grade+' +'+m.lv)+'">'+icon(m)+'</span>').join('')+'</div></div>').join('')+'</div>';
+}
+function counterView(r){
+ if(!r.counters?.length)return '';
+ const labels={basic:'Attaque',skill:'Technique',ult:'Ultime',rest:'Repos',auto:'Auto'};
+ return '<section><h2>Ouvertures et contres</h2><p>Première décision après le module automatique, puis combat auto. Les taux par action sont exploratoires. Les collectifs adverses sont simulés.</p>'+
+ r.counters.map(({j,t,p,baseline,n,opening})=>{
+ const row=r.podium[0].rows[j];
+ return '<details><summary>'+esc(row.title)+' · '+pct(p)+' sur '+n+' essais</summary>'+mini67(t)+
+ '<p>Trio du podium '+pct(baseline)+' · '+row.enemies.reduce((s,e)=>s+(e.links?.length||0),0)+' liens retenus en cumul sur les cartes adverses</p>'+
+ opening.groups.slice(0,3).map(g=>'<h3>'+esc(t.find(c=>c.id===g.actor)?.name)+' · '+g.n+' ouvertures</h3>'+
+ g.actions.map(a=>'<div class="row"><strong>'+labels[a.kind]+(a.target?' → '+esc(row.enemies.find(c=>c.id===a.target)?.name):'')+'</strong><progress value="'+a.wins+'" max="'+g.n+'"></progress>'+pct(a.wins/g.n)+'</div>').join('')).join('')+'</details>';
+ }).join('')+'</section>';
+}
+function workshop(){
+ if(!info?.inventory)return '<section><h2>Conseiller du Sanctuaire</h2><p>Importe une sauvegarde contenant les modules pour mesurer les gains.</p></section>';
+ const cards=info.cards.map(c=>opt(c.id,c.name)).join('');
+ const sets=info.worlds.map(w=>opt('campaign/'+w.id,'Cauchemar Extrême · '+w.name)).join('')+
+ opt('arena/','Arène · panel simulé')+opt('tower/','Tour · étages')+info.raids.flatMap(r=>[2,3].map(n=>opt('raid/'+r.id+'/'+n,r.name+' · '+n+' joueurs'))).join('');
+ const balance=save.gear;
+ let html='<section><h2>Plan du Sanctuaire</h2><p>'+esc(balance.shards??'Solde inconnu')+' éclats · '+esc(balance.frags??'Solde inconnu')+' fragments</p><div class="flex">'+triple67('ally',cards)+select67('Objectif','objective',sets)+'<button class="hot" id="run" '+(busy?'disabled':'')+'>Comparer</button></div><p>Potentiel 99/100. Compare tes équipements actuels avec les transferts, fabrications et améliorations possibles. Vérifie le déblocage du Sanctuaire en jeu.</p></section>';
+ if(!advice)return html;
+ const {plan,team,rows,screen,confirm,mode,total,opt:o}=advice;
+ const delta=x=>(x>0?'+':'')+(mode==='tower'?x.toFixed(2)+' étages':(100*x).toFixed(2)+' pts');
+ function action(a){
+  const m=a.item;
+  return '<div class="row"><span class="item r'+m.r+'">'+icon(m)+'</span><strong>'+esc(team[a.i].name)+' · '+(a.slot+1)+'<br>'+esc(m.name)+' · '+esc(m.grade)+' +'+m.lv+'</strong><small>'+
+   (a.craft?'Fabriquer':(a.owner&&+a.owner!==team[a.i].id?'Transférer depuis '+esc(info.cards.find(c=>c.id===+a.owner)?.name||a.owner)+' · ':'')+'Stock +'+a.from)+
+   ' · '+a.shards+' éclats · '+a.frags+' fragments'+(!a.room?' · sac plein':!a.affordable?' · budget insuffisant ou inconnu':'')+'</small><b>'+
+   (a.effect?delta(a.effect.delta)+' / '+a.effect.n:delta(a.screen)+' / '+screen+' · préfiltre')+'</b></div>';
+ }
+ html+='<section><h2>'+esc(o.name)+'</h2><p>'+fmt(total)+' simulations · '+rows.length+' variantes · '+confirm+' essais de confirmation par finaliste</p>'+mini67(team);
+ if(plan)html+='<h2>Plan mesuré ensemble</h2>'+mini67(plan.team)+'<p>'+plan.shards+' éclats · '+plan.frags+' fragments · '+delta(plan.effect.delta)+' sur '+plan.effect.n+' essais indépendants · '+plan.effect.better+' meilleurs et '+plan.effect.worse+' moins bons</p>'+plan.actions.map(action).join('');
+ else html+='<h3>Conserve tes ressources</h3><p>Aucun plan abordable avec un gain suffisamment net sur les essais indépendants.</p>';
+ return html+'<details><summary>Coûts et gains individuels · '+rows.length+'</summary><p>Les gains individuels ne s’additionnent pas. Les variantes du préfiltre restent incertaines.</p>'+rows.map(action).join('')+'</details></section>';
+}
+
 function mode(m) {
   const r = results[m],
     camp = m === "campaign",
@@ -409,6 +461,7 @@ function mode(m) {
       opt("farm", "À farmer") +
       opt("off", "Sans module") +
       "</select></label>") +
+    (m==='arena'?opposition():'')+
     (raid?'<label>Groupe<select id="players"><option value="3">3 joueurs</option><option value="2">2 joueurs</option></select></label>':'')+
     (m==='tower'?'<label>Objectif<select id="target"><option value="0">Étage moyen</option>'+[100,125,150,160,170,180,185,190,200].map(n=>opt(n,'Passer le '+n)).join('')+'</select></label>':'')+
     '<label>Essais en finale<select id="trials"><option>64</option><option>128</option><option>256</option></select></label><button class="hot" id="run" ' +
@@ -423,7 +476,7 @@ function mode(m) {
       arena:
         "Gardiens et trios du catalogue au niveau 99, sans étoiles, avec et sans modules légendaires simulés selon le plafond. Estimation hors classé.",
     }[m] +
-    "</p><small>MR · LR-X · LR &nbsp; / &nbsp; niveaux 99 et 100 &nbsp; / &nbsp; liens de la sauvegarde &nbsp; / &nbsp; modules optimisés sur les trios présélectionnés</small></section>" +
+    "</p><small>MR · LR-X · LR &nbsp; / &nbsp; niveaux 99 et 100 &nbsp; / &nbsp; " + (raid?'collectifs non appliqués par le moteur de raid':'collectifs de la sauvegarde et variante automatique')+" &nbsp; / &nbsp; modules optimisés sur les trios présélectionnés</small></section>" +
     (!r
       ? '<div class="single">' + showcase(m, modes.indexOf(m)) + "</div>"
       : "") +
@@ -506,7 +559,7 @@ function report(r){
   const first=r.podium[0],mode=r.opt.mode,n=r.opt.trials,row=first.rows[0];
   let html='';
   if(mode==='arena'){
-   html+='<section><h2>Contres parmi les finalistes</h2>';
+   html+=counterView(r)+'<section><h2>Contres parmi les finalistes</h2>';
    for(const [j,x] of first.rows.entries()){
     const pick=r.podium.map((t,i)=>({i,p:t.rows[j].points})).sort((a,b)=>b.p-a.p)[0];
     const faces=x.enemies?.map(e=>'<span style="display:inline-grid">'+('<button data-card="'+e.id+'" title="'+esc(e.name)+'">'+image(e)+'</button>')+e.gear.map(icon).join('')+'</span>').join('');
@@ -527,6 +580,7 @@ function report(r){
    for(const [k,v] of Object.entries(d.profiles))html+='<div class="row">'+esc(k)+'<b>'+v.wins+' / '+v.n+'</b></div>';
    html+='<p>Dégâts moyens de ton trio '+fmt(Math.round(d.damage/n))+' · '+(d.turns/n).toFixed(1)+' tours</p><p>Sur tous les essais du groupe · '+d.breaks+' ruptures · '+d.guards+' gardes</p>';
    if(d.revives!=null)html+='<p>'+r.opt.players+' joueurs · '+d.revives+' réanimations · '+fmt(d.hpGain)+' PV nets récupérés sur les tours en hausse, hors réanimations</p>';
+   for(const u of d.units||[])html+='<div class="row"><strong>'+esc(u.name)+'</strong><span>'+fmt(Math.round(u.damage/n))+' dégâts moyens</span><small>'+u.breaks+' ruptures · '+u.guards+' gardes au total</small></div>';
    for(const [k,v] of Object.entries(d.failures))html+='<p>Échecs en phase '+esc(k)+' · '+v+'</p>';
    html+='</section>';
   }
@@ -663,7 +717,7 @@ function render() {
       "</div>";
   else
     html =
-      "<h1>Modules</h1><p>" +
+      "<h1>Modules</h1>"+workshop()+"<p>" +
       (info?.inventory
         ? "Stock issu du dernier import."
         : "Inventaire inconnu. Les modules affichés viennent du catalogue.") +
@@ -701,7 +755,12 @@ function render() {
         .join("") || "Chargement…") +
       "</section>";
   $("body").innerHTML = html;
+  if(page==='gear'&&advice){
+   advice.opt.ids.forEach((v,i)=>$('ally'+i).value=v);
+   $('objective').value=advice.opt.set;
+  }
   const prior = results[page]?.opt;
+  if(page==='arena'&&prior?.enemy)prior.enemy.forEach((v,i)=>{$('enemy'+i).value=v||'';$('eg'+i).value=prior.enemyGear[i]});
   if (prior) {
     if ($("world")) $("world").value = prior.world;
     if ($("gear")) $("gear").value = prior.gear;
@@ -817,9 +876,17 @@ document.addEventListener("click", (e) => {
     worker.postMessage(paused ? { pause: true } : { resume: true });
   }
   if (b.id === "run" && !busy) {
+    if(page==='gear'){
+      const ids=[0,1,2].map(i=>+$('ally'+i).value);
+      if(ids.includes(0)||new Set(ids).size<3)return error('Sélectionne trois cartes différentes.');
+      const set=$('objective').value,[mode,world,n]=set.split('/');
+      queue=[];run({advice:true,ids,mode,world,players:+n||3,nightmare:true,difficulty:2,set,name:$('objective').selectedOptions[0].textContent});
+      return;
+    }
     const idx = +($("diff")?.value || 0);
     active = {
       mode: page,
+      ...(page==='arena'?{enemy:[0,1,2].map(i=>+$('enemy'+i).value),enemyGear:[0,1,2].map(i=>$('eg'+i).value)}:{}),
       world: $("world")?.value,
       difficulty: 2 - (idx % 3),
       nightmare: idx < 3,
@@ -827,7 +894,7 @@ document.addEventListener("click", (e) => {
       trials: +$("trials").value,
       players:+($('players')?.value||3),target:+($('target')?.value||0),
       name:
-        ["world", "diff", "gear"]
+        ["world", "diff", "gear",...(page==="arena"&&$("enemy0").value?["enemy0","enemy1","enemy2","eg0","eg1","eg2"]:[])]
           .map((k) => $(k)?.selectedOptions[0].text)
           .filter(Boolean)
           .join(" · ") || names[page],

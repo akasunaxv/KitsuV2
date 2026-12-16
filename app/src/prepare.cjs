@@ -167,7 +167,7 @@ patch(
 fs.copyFileSync(path.join(__dirname,'raid-strategy.mjs'),path.join(filesRoot,'lib/raid.mjs'));
 fs.copyFileSync(path.join(__dirname,"campaign.mjs"),path.join(filesRoot,"lib/campaign.mjs"));
 const source=fs.readFileSync(path.join(__dirname,"search.mjs"),"utf8");
-const auto=source.slice(source.indexOf("export function auto("),source.indexOf("function versus("));
+const auto=source.slice(source.indexOf("export function auto("),source.indexOf("export function duel("));
 if(!auto.includes("perfect:"))throw Error("Politique auto manquante");
 fs.writeFileSync(path.join(filesRoot,"lib/auto.mjs"),auto);
 patch("lib/worker.mjs","import { parentPort,", "import {auto as autoV2} from './auto.mjs';\nimport { parentPort,");
@@ -308,7 +308,7 @@ const scriptV2=enhancedCoach.slice(0,at)+`
                 const record=this._autoV2;
                 if(record?.fid===W.f.id&&record.plan){
                   const plan=record.plan;
-                  for(const [label,p] of [['Auto KitsuV2',plan.main],['Alternative',plan.alternative]]){
+                  for(const [label,p] of [['Auto KitsuV2',plan.main],[plan.strong?'Alternative · avantage net':'Alternative à vérifier',plan.alternative]]){
                     if(!p||!p.team.every(c=>S.owned?.[c.id]))continue;
                     const box=document.createElement('details'),head=document.createElement('summary');
                     head.textContent=label+' · '+p.points+'/'+plan.n+' à 3★ · équipement simulé';
@@ -351,3 +351,6 @@ patch('panneau/index.html','async function lancer(action, confirme) {','async fu
 patch('panneau/index.html',"if (!confirme && est && est.total", "if (!enqueue && !confirme && est && est.total");
 patch('panneau/index.html',"try { await api('/api/lancer', { method: 'POST', body: JSON.stringify({ action, options: { ...o, v2:",`if(enqueue)return window.v2Enqueue(action,{...o,v2:window.v2Loadout?.(action)});
   try { await api('/api/lancer', { method: 'POST', body: JSON.stringify({ action, options: { ...o, v2:`);
+
+patch('serveur.mjs', "cmd: ['cauchemar3.mjs'], opts: o => ['--niveaux'", "cmd: ['cauchemar3.mjs'], opts: o => [...(o.v2?.replay===true?['--rejouer-valides']:[]),'--niveaux'");
+patch('panneau/index.html','const V = P.valides || {}, nV =', "const V = $('v2scope')?.value==='all'?{}:P.valides||{}, nV =");

@@ -1,4 +1,4 @@
-import { inspect, search } from "../src/search.mjs";
+import { inspect, search, sanctuary } from "../src/search.mjs";
 // Isolate the browser-only engine and supply an empty in-memory page.
 const el = () =>
   new Proxy(function () {}, {
@@ -98,8 +98,8 @@ self.onmessage = async ({ data }) => {
     }
     if (data.pause) running = false;
     if (data.start) {
-      signature={engine,collection:await hash([s.owned,s.lv,s.stars,s.lk,s.rb,s.eveil,s.lrx,s.cardAwakenings]),modules:await hash(s.gear||{}),settings:await hash(data.start)};
-      job = search(G, s, data.start);
+      signature={engine,advisor:'6.7.0',collection:await hash([s.owned,s.lv,s.stars,s.lk,s.rb,s.eveil,s.lrx,s.cardAwakenings]),modules:await hash(s.gear||{}),settings:await hash(data.start)};
+      job = (data.start.advice?sanctuary:search)(G, s, data.start);
     }
     if ((data.start || data.resume) && job && !running) {
       running = true;

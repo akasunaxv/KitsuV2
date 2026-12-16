@@ -108,7 +108,7 @@ function selector(section,mode){
  return line;
 }
 window.v2Loadout=action=>{
- if(action==='cauchemar3')return {kind:gear.value,trials:+trials.value,mode:profileMode.value};
+ if(action==='cauchemar3')return {kind:gear.value,trials:+trials.value,mode:profileMode.value,replay:scope67.value==='all'};
  const mode=engineModes[action]||'all',kind=controls.get(mode)?.value||'off';
  const cards=teams.find(t=>t.m===mode)?.cardsForEngine||[];
  return kind==='podium' ? {kind,cards} : {kind};
@@ -159,7 +159,7 @@ function display(d){
    tmp.content.querySelector('h1')?.remove();
    tmp.content.querySelector('h2')?.remove();
  }
- const run=tmp.content.querySelector('#run');if(run){run.textContent='Optimiser';if(d.busy)run.disabled=true;}
+ const run=tmp.content.querySelector('#run');if(run){if(d.page!=='gear')run.textContent='Optimiser';if(d.busy)run.disabled=true;}
  tmp.content.querySelector('#clear')?.remove();
  shadow.replaceChildren(el('style','',css),tmp.content);
 }
@@ -180,6 +180,7 @@ function field(label,id,values){
 }
 const gear=field('Modules','v2gear',[['equipped','Équipés'],['stock','Optimiser · possédés'],['farm','Optimiser · à farmer'],['off','Sans module']]);
 const trials=field('Essais par combat en finale','v2trials',[64,128,256].map(n=>[n,n]));
+const scope67=field('Périmètre','v2scope',[['remaining','Combats restants'],['all','Tous · inclure les 3★']]);
 const profileMode=field('Recherche','v2profile',[['quick','Rapide'],['wide','Tous les trios · auto'],['deep','Approfondie'],['night','Nocturne'],['custom','Personnalisée']]);
 profileMode.value='quick';
 profileMode.onchange=()=>{if(profileMode.value!=='custom')trials.value=({quick:64,wide:128,deep:128,night:256})[profileMode.value];hintText()};
@@ -191,7 +192,7 @@ function hintText(){
  hint.textContent=(n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(gear.value==='stock'||gear.value==='farm'?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+({wide:'Chaque trio autorisé passe un test auto court. Seuls les meilleurs et une sélection diversifiée passent en finale. Le temps peut être long.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course historique sans plafond de présélection.',custom:'Course historique sans plafond de présélection.'})[profileMode.value]+' Recherche approchée. Les alternatives peuvent prolonger la durée.';
 }
 gear.onchange=hintText;hintText();
-for(const field of [profileMode,trials])field.addEventListener('change',()=>campPrev(true));
+for(const field of [profileMode,trials,scope67])field.addEventListener('change',()=>campPrev(true));
 window.v2Check=()=>{
  const n=CP.prev?.gearCount;
  if((gear.value==='stock'&&!n)||(gear.value==='equipped'&&n==null)){
@@ -304,6 +305,7 @@ function diagnostics(w,data){
     if(r.interval)row.append(el('p','muted','Intervalle à 95 % · '+r.interval.map(x=>(100*x).toFixed(1)+' %').join(' – ')));
     const a=r.alternative;
     if(a){
+     if(a.control!=null)row.append(el('p','muted','Nouveau test à tirages identiques · trio principal '+a.control+'/'+data.n+' · alternative '+a.points+'/'+data.n+(a.strong?' · avantage net sur ce test':' · avantage non établi')));
      row.append(el('b','','Alternative sur tirages indépendants · '+a.points+'/'+data.n+' à 3★ · '+pct(a.wins,data.n)+' victoires'),lineup(w.byDifficulty.find(d=>d.k===r.k).alternatives[a.choice]));
     }
     list.append(row);
