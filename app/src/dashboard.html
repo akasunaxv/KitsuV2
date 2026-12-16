@@ -394,24 +394,6 @@ function lineup(cards){
  }
  return row;
 }
-function validatedTeams(w){
- const box=el('div','kvStats'),unique=new Map();
- for(const row of w.validatedPodium||[]){
-  const key=(row.cards||[]).map(c=>String(c.base??c.id)).sort().join(',');
-  const previous=unique.get(key);
-  if(!previous||row.points>previous.points||(row.points===previous.points&&row.safe>previous.safe))unique.set(key,row);
- }
- const rows=[...unique.values()].sort((a,b)=>b.safe-a.safe||b.points-a.points||b.wins-a.wins||a.cycles-b.cycles);
- if(!rows.length){box.append(el('p','muted','Aucune composition distincte validée pour ce monde.'));return box;}
- box.append(el('h3','','Compositions réellement distinctes · '+rows.length),el('p','muted','Chaque équipe est comparée sur les mêmes combats et les mêmes tirages. Le classement suit les résultats de validation, pas l’ordre de présélection.'));
- rows.forEach((r,i)=>{
-  const line=el('div','kvRank'),label=el('div','kvRankLabel'),metric=el('div','kvRankMetric');
-  label.append(el('strong','',i===0?'Meilleure validation':'Alternative '+i),el('small','muted',i===0?'Équipe recommandée':'Composition différente'));
-  metric.append(el('strong','',r.safe+' / '+r.total+' au seuil'),el('small','muted',pct(r.points,r.attempts)+' de 3★ · '+pct(r.wins,r.attempts)+' victoires'));
-  line.append(label,lineup(r.cards),metric);box.append(line);
- });
- return box;
-}
 function specialistsPanel(data){
  const all=data.worlds.flatMap(w=>w.details.filter(r=>r.alternative?.rescue).map(r=>({w,r,alt:w.byDifficulty.find(x=>x.k===r.k)?.alternatives?.[r.alternative.choice]})).filter(x=>x.alt));
  if(!all.length)return null;
@@ -540,47 +522,6 @@ function campaignMap(data,onChoose){
  for(const k of available){const b=button(diffNames[k],()=>{selected=k;renderMap()},'ghost');b.dataset.k=String(k);filters.append(b);}
  renderMap();return card;
 }
-function planRows(w,data){
- const box=el('div','kvMore');
- box.append(el('h2','','Ton trio, combat par combat · '+w.name),el('p','muted','Trio équipé du moteur KitsuV2 · '+data.n+' essais par combat. Seules les alternatives confirmées sont proposées. Les étapes non simulées ne sont pas des échecs.'));
- const controls=el('div','kvLine'),mode=el('select',''),filter=el('select',''),list=el('div','kvPlanScroll');
- const available=w.byDifficulty.map(d=>d.k).sort((a,b)=>a-b);
- if(available.some(k=>k<3))mode.add(new Option('Cauchemar','night'));
- if(available.some(k=>k>=3))mode.add(new Option('Campagne','normal'));
- for(const [v,l] of [['all','Toutes les étapes simulées'],['changes','Changements d’équipe'],['weak','Combats sous 90 %']])filter.add(new Option(l,v));
- controls.append(mode,filter);box.append(controls,list);
- function renderPlan(){
-  list.replaceChildren();
-  const ks=available.filter(k=>mode.value==='night'?k<3:k>=3),stages=new Map();
-  for(const r of w.details.filter(r=>ks.includes(r.k)).sort((a,b)=>a.index-b.index)){
-   const key=Number.isInteger(r.index)?String(r.index):'unknown:'+r.title;
-   if(!stages.has(key))stages.set(key,new Map());stages.get(key).set(r.k,r);
-  }
-  const table=el('table','kvPlanTable'),head=el('thead',''),hr=el('tr','');
-  hr.append(el('th','','Combat'));for(const k of ks)hr.append(el('th','',diffNames[k]));head.append(hr);table.append(head);
-  const body=el('tbody','');table.append(body);
-  const alternative=r=>r?.alternative?.rescue&&w.byDifficulty.find(d=>d.k===r.k)?.alternatives?.[r.alternative.choice];
-  for(const row of stages.values()){
-   const values=[...row.values()];
-   if(filter.value==='changes'&&!values.some(alternative))continue;
-   if(filter.value==='weak'&&!values.some(r=>(alternative(r)?r.alternative.points:r.points)*10<9*data.n))continue;
-   const first=values[0],tr=el('tr','');tr.append(el('td','',(Number.isInteger(first.index)?(first.index+1)+' · ':'')+first.title));
-   for(const k of ks){
-    const r=row.get(k),td=el('td','');tr.append(td);
-    if(!r){td.append(el('span','muted','Non simulé'));continue;}
-    const alt=alternative(r),points=alt?r.alternative.points:r.points;
-    td.className=alt?'kvChange':points*10<9*data.n?'kvWeak':'';
-    const details=el('details',''),label=el('summary','',alt?'Changer de trio':'Trio de base');
-    details.append(label);
-    details.ontoggle=()=>{if(details.open&&details.children.length===1)details.append(lineup(alt||w.cards));};
-    td.append(el('b','',pct(points,data.n)),details);
-   }
-   body.append(tr);
-  }
-  if(!body.children.length)list.append(el('p','muted','Aucun combat dans ce filtre.'));else list.append(table);
- }
- mode.onchange=filter.onchange=renderPlan;renderPlan();return box;
-}
 function unifiedGlobal(data){
  const box=el('div','kvMore'),rows=data.globalValidated||[];
  box.append(el('h2','','Podium et Top 10 · validation commune'));
@@ -699,7 +640,7 @@ function refreshCampaign(){
   const bar=el('progress','');bar.max=w.total;bar.value=w.safe;
   summary.append(el('strong','',w.safe+' / '+w.total+' combats au seuil'),bar,el('p','muted','Au moins 90 % de 3★ en auto, sans K.O. en 8 tours maximum. Les combats déjà validés sont exclus.'));
   for(const d of w.byDifficulty)summary.append(el('div','',['Cauchemar normal','Cauchemar difficile','Cauchemar extrême','Normal','Difficile','Extrême'][d.k]+' · '+d.safe+' / '+d.total));
-  view.replaceChildren(units,summary);extra.replaceChildren(planRows(w,data),validatedTeams(w),diagnostics(w,data));
+  view.replaceChildren(units,summary);extra.replaceChildren(diagnostics(w,data));
  }
  for(const w of data.worlds)list.append(button(w.name,()=>choose(w)));
  choose(data.worlds[0]);
