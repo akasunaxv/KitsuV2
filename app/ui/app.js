@@ -213,7 +213,15 @@ worker.onmessage = ({ data: d }) => {
     stop();
   }
 };
-api.onCollection(load);
+let pendingCoachSave;
+api.onCollection(s => { pendingCoachSave = s; });
+setInterval(() => {
+  if (!pendingCoachSave || !ready || busy) return;
+  const next = pendingCoachSave;
+  pendingCoachSave = null;
+  const keys = ["owned","stars","lv","gear","pve","lk","rb","eveil","puissance","lrx","cardAwakenings","team"];
+  if (keys.some(k => JSON.stringify(save?.[k]) !== JSON.stringify(next[k]))) load(next);
+}, 2000);
 function update(s) {
   state = s;
   $("v").textContent = "KitsuV2   v" + s.version;
@@ -724,7 +732,7 @@ function sync() {
     '</p><div class="flex">' +
     (state.phase==='ready'?'<button class="primary" style="background:#d30b34;color:white" id="install" '+(busy?'disabled':'')+'>Installer et redémarrer</button>':'<button id="check" '+(['checking','download','installing'].includes(state.phase)?'disabled':'')+'>'+(state.phase==='error'?'Réessayer':'Vérifier')+'</button>')+
     (state.progress!=null?'<progress max="100" value="'+state.progress+'"></progress>':'')+
-    '</div>'+(state.notes?'<details><summary>Nouveautés</summary><p style="white-space:pre-line">'+esc(state.notes)+'</p></details>':'')+'<div class="flex"><button id="release">Versions GitHub ↗</button></div></section></div><section><h2>Données locales</h2><button id="fromCoach">Importer depuis le coach</button><p>Le premier import initialise aussi le panneau si sa sauvegarde est vide. Ensuite, le coach actualise le panneau séparément.</p><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" ' +
+    '</div>'+(state.notes?'<details><summary>Nouveautés</summary><p style="white-space:pre-line">'+esc(state.notes)+'</p></details>':'')+'<div class="flex"><button id="release">Versions GitHub ↗</button></div></section></div><section><h2>Données locales</h2><button id="fromCoach">Importer depuis le coach</button><p>Le Coach actualise automatiquement la collection locale. L’import manuel reste disponible en secours.</p><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" ' +
     (busy ? "disabled" : "") +
     ">Effacer les données du guide</button></section>"
   );
