@@ -345,7 +345,17 @@ patch('serveur.mjs','const okT = t => !L || L.ok(t);',`const okT = t => !L || L.
         const autoPlan=fightGuide(c3,String(q.fid),profileV2(readJ(D('data','sauvegarde.json'))),VER);
         const autoTeams=guideChoices(autoPlan).map(p=>p.team.map(c=>c.id)).filter(okT);`);
 patch('serveur.mjs','{ trios: row ? [...new Set([row[2], row[4]])].filter(i => i >= 0).map(i => e.trios[i]).filter(t => Array.isArray(t) && okT(t)) : [], niveaux:',`{ autoPlan, trios: autoTeams, niveaux:`);
-const enhancedCoach=coach.replace('const ex = c.exact, exIds',`this._autoV2={fid,plan:c.autoPlan};
+const enhancedCoach=coach
+ .replace("if (!ids.length || new Set(ids).size !== ids.length)", "if (ids.length!==3 || new Set(ids).size !== ids.length)")
+ .replace("Sélectionne de une à trois cartes différentes.", "Sélectionne trois cartes différentes.")
+ .replace("localAsk('/arene-contre', { ids }, 12000)", "localAsk('/arene-contre', { ids }, 25000)")
+ .replace("trio.score + ' pts'", "trio.score + ' % de victoire (' + trio.wins + '/' + trio.n + ')'")
+ .replace("output.replaceChildren(list, 'Niveaux adverses estimés à 99.');", "output.replaceChildren(list, 'Analyse rapide : ' + result.trios + ' trios · adversaires estimés niveau 99 sans modules · ' + (result.inventoryKnown?'modules équipés synchronisés':'inventaire absent, simulation sans modules'));")
+ .replace("return fid + '|' + (base ?", "return 'auto-v2|' + JSON.stringify([S.gear,S.lk,S.eveil,S.rb]) + '|' + fid + '|' + (base ?")
+ .replace("if (r?.res?.length === list.length) res = list.map", "if (r?.source==='kitsuv2-auto' && r.res?.length === list.length) res = list.map")
+ .replace("if (r?.res?.length === rows.length) return r.res.map", "if (r?.source==='kitsuv2-auto' && r.res?.length === rows.length) return r.res.map")
+ .replace("Calcul du PC · ", "KitsuV2 auto · ")
+ .replace('const ex = c.exact, exIds',`this._autoV2={fid,plan:c.autoPlan};
             const ex = c.exact, exIds`);
 const anchor="              };\n              setTimeout(chunk, 0);\n            }), 300);";
 const at=enhancedCoach.indexOf(anchor,enhancedCoach.indexOf('const exR = res.find'));
@@ -440,3 +450,32 @@ patch('serveur.mjs',"if(u.pathname==='/api/attente'&&req.method==='POST')",`if(u
         catch(e){return send(res,409,{err:e.code?'Fichiers indisponibles. Relance le calcul.':e.message})}
       }
       if(u.pathname==='/api/attente'&&req.method==='POST')`);
+
+fs.copyFileSync(path.join(__dirname,'coach-engine.mjs'),path.join(filesRoot,'lib/coach-engine.mjs'));
+patch('lib/worker.mjs',"import {auto as autoV2} from './auto.mjs';", "import {auto as autoV2} from './auto.mjs';\nimport {coachFight,coachRoll} from './coach-engine.mjs';\nimport {duel as duelV2} from './v2search/search.mjs';");
+patch('lib/worker.mjs',"if (j.type === 'roll') return roll(j);",`if(j.type==='coachFight')return coachFight(G,autoV2,j);
+      if(j.type==='coachRoll')return coachRoll(G,autoV2,j);
+      if(j.type==='coachDuel')return {n:j.seeds.length,win:j.seeds.reduce((sum,seed)=>sum+Number(autoV2(G,duelV2(G,j.team,j.enemy,seed),true).win),0)};
+      if (j.type === 'roll') return roll(j);`);
+patch('serveur.mjs',"async function conseil0(pool, { st, key, cands, W, budget, objectif }) {","async function conseil0(pool, { st, key, cands, W, budget, objectif }) {\n  const pvp=objectif==='arene';");
+patch('serveur.mjs',"const val = troisEtoiles ?", "const val = pvp ? r=>r.win/Math.max(1,r.n) : troisEtoiles ?");
+patch('serveur.mjs',"jobs.push({ type: 'roll', st, key,", "jobs.push({ type: 'coachRoll', pvp, st, key,");
+patch('serveur.mjs',"seed: seed + p * 1000003 + round * 7", "seed: seed + p * 1000003 + round * 10000019");
+patch('serveur.mjs',"const out = stats.map(r =>", "const out = stats.filter(r=>r.n>0).map(r =>");
+patch('serveur.mjs',"return { ms: Date.now() - t0, sims: stats.reduce", "return { source:'kitsuv2-auto', ms: Date.now() - t0, sims: stats.reduce");
+patch('serveur.mjs',"if (q.dom && q.dom !== MAN.dom) return send(res, 409, { err: 'version' }, 'application/json', CORS);\n      const strict", "if (q.dom && q.dom !== MAN.dom) return send(res, 409, { err: 'version' }, 'application/json', CORS);\n      await moteur();\n      const strict");
+patch('serveur.mjs',"const r = await avecPool(pool => pool.runAll(q.equipes.map(team => ({ team, fights: [q.fid], seeds, strict })), q.W, {}, 4));\n      return send(res, 200, { ms: Date.now() - t0, res: r }, 'application/json', CORS);",`
+      const {coachTeam}=await import('./lib/coach-engine.mjs'),{valid}=await import('./lib/v2search/search.mjs');
+      const save=readJ(D('data','sauvegarde.json'))||{};
+      if(!Array.isArray(q.equipes)||q.equipes.length>512||seeds.length>128)return send(res,400,{err:'Lot invalide'},'application/json',CORS);
+      const teams=q.equipes.map(team=>{try{return coachTeam(ENG.G,save,team,valid)}catch{return null}});
+      const jobs=teams.filter(Boolean).map(team=>({type:'coachFight',team,fights:[q.fid],seeds,strict}));
+      const rows=jobs.length?await avecPool(pool=>pool.runAll(jobs,{}, {},4)):[];
+      let i=0;const r=teams.map(t=>t?rows[i++]:{n:seeds.length,win:0,s2:0,s3:0,invalid:true});
+      return send(res,200,{source:'kitsuv2-auto',inventoryKnown:Array.isArray(save.gear?.items),ms:Date.now()-t0,res:r},'application/json',CORS);`);
+patch('serveur.mjs',"try { return send(res, 200, analyserArene(ENG, save, ids), 'application/json', CORS); }",`try {
+        await moteur();
+        const {quickArena}=await import('./lib/coach-engine.mjs'),{inspect,valid,scenes}=await import('./lib/v2search/search.mjs');
+        const result=await avecPool(pool=>quickArena({G:ENG.G,save,ids,pool,inspect,valid,scenes}));
+        return send(res,200,result,'application/json',CORS);
+      }`);
