@@ -1,3 +1,11 @@
+## 6.9.2
+
+- Le Coach KitsuV2 devient le seul script maintenu ; l'ancien Guide séparé est retiré.
+- Relais local revu, détection indépendante du chargement du moteur et diagnostic des erreurs.
+- Synchronisation automatique toutes les 30 secondes et bouton de synchronisation directe ; l'export JSON reste un secours.
+- Protection des sauvegardes : refus des collections vides, invalides ou obsolètes et copie locale précédente avant remplacement.
+- La communication réelle avec Tampermonkey sur le PC reste à confirmer ; les tests de compilation ne remplacent pas cette vérification.
+
 ## 6.9.1
 
 - Synchronisation : installation du Coach depuis un seul bouton, sans code de liaison affiché. Désactiver l'ancien script Guide séparé dans Tampermonkey.

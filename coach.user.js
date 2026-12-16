@@ -6,6 +6,7 @@
 // @match        https://kitsu.games/*
 // @match        https://*.kitsu.games/*
 // @run-at       document-start
+// @noframes
 // @homepageURL  https://github.com/akasunaxv/KitsuV2
 // @updateURL    https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js
 // @downloadURL  https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js
@@ -15,6 +16,7 @@
 // ==/UserScript==
 
 (function () {
+  if (location.origin !== 'https://kitsu.games' || window.top !== window.self) return;
   function kitsuMain() {
     console.log('KitsuAI : script charge, attente du jeu...');
     // L'Arène en direct transporte son état par WebSocket. Le script injecté
@@ -828,14 +830,27 @@
         // Rien d'autre ne sort : uniquement l'etat du combat en cours, vers ta propre machine.
         const localPC = { connected: false, ok: false, fils: 0, msg: '', t: 0 };
         let localSeq = 0; const localWait = {};
-        window.addEventListener('message', e => { const d = e.data; if (e.source !== window || e.origin !== location.origin || !d || !d.kitsuLocalRes) return; const w = localWait[d.kitsuLocalRes]; if (w) { delete localWait[d.kitsuLocalRes]; w(d.ok ? d.data : null); } });
-        const localAsk = (path, body, timeout = 3000) => new Promise(res => { const id = ++localSeq; localWait[id] = res; window.postMessage({ kitsuLocalReq: { id, path, body, timeout } }, location.origin); setTimeout(() => { if (localWait[id]) { delete localWait[id]; res(null); } }, timeout + 500); });
+        document.addEventListener('kitsuv2:local-response', e => {
+          try {
+            const d = JSON.parse(e.detail), w = localWait[d.id];
+            if (w) { delete localWait[d.id]; w(d); }
+          } catch {}
+        });
+        const localAsk = (path, body, timeout = 3000) => new Promise(res => {
+          const id = ++localSeq;
+          localWait[id] = d => {
+            localPC.transportError = d.ok ? '' : d.error || 'Réponse locale invalide';
+            res(d.ok ? d.data : null);
+          };
+          document.dispatchEvent(new CustomEvent('kitsuv2:local-request', { detail: JSON.stringify({id,path,body,timeout}) }));
+          setTimeout(() => { if (localWait[id]) { delete localWait[id]; localPC.transportError = 'Relais Tampermonkey sans réponse'; res(null); } }, timeout + 1000);
+        });
         // Nom du fichier du moteur du jeu (comme le manifeste du moteur local depuis 5.61), compare par le serveur du PC.
         const domFile = () => MOTEUR?.file || (assetUrl(/\/assets\/dom-[^/]+\.js$/) || '').split('/').pop();
         const localPing = async () => {
-          try { await trouveMoteur(); } catch {}
-          const r = await localAsk('/ping?v=' + encodeURIComponent(window.KitsuAI?.__v || ''), null, 1500); localPC.t = Date.now(); localPC.connected = !!r?.ok; localPC.ok = localPC.connected && (!r.dom || r.dom === domFile()); localPC.fils = r?.fils || 0;
-          localPC.msg = r?.ok && r.dom && r.dom !== domFile() ? 'moteur du PC pas a jour : panneau KitsuAI, « Mettre a jour » puis « Recharger le moteur »' : r?.ok ? '' : 'non lance';
+          const r = await localAsk('/ping?v=' + encodeURIComponent(window.KitsuAI?.__v || ''), null, 4000);
+          if (r?.ok) try { await trouveMoteur(); } catch {} localPC.t = Date.now(); localPC.connected = !!r?.ok; localPC.ok = localPC.connected && (!r.dom || r.dom === domFile()); localPC.fils = r?.fils || 0;
+          localPC.msg = r?.ok && r.dom && r.dom !== domFile() ? 'moteur du PC pas a jour : panneau KitsuAI, « Mettre a jour » puis « Recharger le moteur »' : r?.ok ? '' : localPC.transportError || 'Serveur local inaccessible';
           // Reglages de l'IA entraines sur le PC (panneau local) : adoptes s'ils sont plus recents.
           if (localPC.ok && r.poidsT && r.poidsT > (lsGet('kitsu_ai_wLocalT', 0) || 0)) {
             const p = await localAsk('/poids', null, 2000), K = window.KitsuAI;
@@ -848,12 +863,21 @@
           return localPC.ok;
         };
         // Sauvegarde automatique (a chaque changement de collection, sinon toutes les 30 min) et etat du jeu pour les alertes.
-        let lastSaveSig = '', lastSaveT = 0;
-        const localSync = async () => {
-          if (!localPC.connected || !window.KitsuAI || !G) return;
+        let lastSaveSig = '', lastSaveT = 0, syncing = false;
+        const localSync = async (force = false) => {
+          if (!localPC.connected || !window.KitsuAI || syncing) return false;
+          syncing = true;
           try {
-            const S = save(), sig = JSON.stringify([Object.keys(S.owned || {}).length, Object.values(S.lv || {}).reduce((a, x) => a + (x?.l || 0), 0), Object.values(S.stars || {}).reduce((a, x) => a + x, 0), (S.pve?.team || []).join()]);
-            if (sig !== lastSaveSig || Date.now() - lastSaveT > 30 * 60000) { const d = await window.KitsuAI.exportData(); const r = await localAsk('/sauvegarde', d, 4000); if (r?.ok) { lastSaveSig = sig; lastSaveT = Date.now(); } }
+            const S = save(), sig = JSON.stringify([S.owned,S.lv,S.stars,S.pve?.team,S.pve?.stars,S.lk,S.rb,S.gear,S.lrx,S.cardAwakenings,S.eveil,S.tower?.best]);
+            if (!S.owned || !S.lv || !Object.keys(S.owned).length) return false;
+            if (force || sig !== lastSaveSig || Date.now() - lastSaveT > 30 * 60000) {
+              const d = await window.KitsuAI.exportData();
+              if (!d?.owned || !Object.keys(d.owned).length) return false;
+              const r = await localAsk('/sauvegarde', d, 8000);
+              if (!r?.ok) return false;
+              lastSaveSig = sig; lastSaveT = Date.now();
+            }
+            if (!G) return true;
             const now = Date.now(); let en = null; try { en = { v: G.energy(S, now).v, max: G.enMax(S, now) }; } catch {}
             const gd = lsGet('kitsu_ai_guild', null), evr = lsGet('kitsu_ai_events', null)?.combats || [];
             const evs = openEvents(now).map(e => ({ titre: e.banner?.series || e.title, fin: e.banner?.until || null, reste: evr.filter(r => r.evId === e.id && !r.fait && !S.ev?.clear?.[r.id] && r.kind !== 'farm').length }));
@@ -864,9 +888,12 @@
             // chaque minute sur l'ecran des bannieres (5.70.1 : une mesure toute fraiche du launcher est vue tout de suite).
             const pxT = lsGet('kitsu_ai_planxp', null)?.t || 0, surBan = /^#(invocation|boosters|lr)(\/|$)/.test(location.hash);
             if (Date.now() - pxT > (surBan ? 50000 : 10 * 60000)) { const p = await localAsk('/plan', null, 4000); if (p && !p.err) lsSet('kitsu_ai_planxp', { t: Date.now(), cible: p.cible || null, suite: Array.isArray(p.suite) ? p.suite : [], marche: Array.isArray(p.marche) ? p.marche : [], garder: p.garder && Array.isArray(p.garder.ids) ? p.garder : null, invocation: p.invocation?.mesure ? p.invocation : null }); }
-          } catch (e) { health.err('synchro PC : ' + e.message); }
+            return true;
+          } catch (e) { health.err('synchro PC : ' + e.message); return false; }
+          finally { syncing = false; }
         };
-        setTimeout(() => { localPing().then(localSync); setInterval(() => localPing().then(localSync), 60000); }, 5000);
+        const syncTick = async () => { try { await localPing(); await localSync(); } catch (e) { health.err('synchro PC : ' + e.message); } };
+        setTimeout(() => { syncTick(); setInterval(syncTick, 30000); }, 1000);
         const TAG = { basic: 'Attaque', skill: 'Technique', ult: 'Ultime', rest: 'Repos' };
         const COSTS = { basic: 10, skill: 25, ult: 20, rest: 0 }, IDX = { basic: 0, skill: 1, ult: 2 };
         const mv = (u, k) => {
@@ -1698,7 +1725,8 @@
               const T = this._train, tm = lsGet('kitsu_ai_teams', {});
               const rows = [
                 ['Script', 'v' + this.__v],
-                ['Calcul du PC (serveur local)', localPC.ok ? `connecte (${localPC.fils} fils)` : (localPC.msg || 'non lance') + ' : lance l\'application KitsuV2'],
+                ['Calcul du PC (serveur local)', localPC.ok ? `Connecté (${localPC.fils} fils)` : (localPC.msg || 'Connexion en cours')],
+                ['Synchronisation collection', lastSaveT ? age(lastSaveT) : 'Pas encore confirmée'],
                 ['Jeu', `${v.dom || '?'} · ${v.fights || '?'} combats · ${v.chars || '?'} cartes`],
                 ['Calcul en fil separe', worker ? 'actif' : worker === false ? 'indisponible (fil principal)' : 'pas encore lance'],
                 ['Plan', age(lsGet('kitsu_ai_plan', null)?.t)],
@@ -1717,10 +1745,16 @@
                 + rows.map(([k, x]) => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><span style="opacity:.7">${k}</span><span>${x}</span></div>`).join('')
                 + (health.errors.length ? `<div style="margin-top:6px;color:#ff5f6d;font-size:11px">${health.errors.slice(0, 4).map(e => `${age(e.t)} : ${e.m}`).join('<br>')}</div>` : '<div style="margin-top:6px;color:#2fd27a;font-size:11px">Aucune erreur recente</div>')
                 + `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><span id="kitsuRecalc" style="cursor:pointer;background:#1b1f28;padding:3px 8px;border-radius:6px;font-size:11px">Tout recalculer</span>`
-                + `<span id="kitsuExpBtn" style="cursor:pointer;background:#1d3a5a;padding:3px 8px;border-radius:6px;font-size:11px">Exporter pour le moteur local</span>`
+                + `<span id="kitsuSyncBtn" style="cursor:pointer;background:#8c1831;padding:3px 8px;border-radius:6px;font-size:11px">Synchroniser maintenant</span><span id="kitsuExpBtn" style="cursor:pointer;background:#1d3a5a;padding:3px 8px;border-radius:6px;font-size:11px">Exporter JSON (secours)</span>`
                 + `<span id="kitsuRepBtn" style="cursor:pointer;background:#5a2f17;padding:3px 8px;border-radius:6px;font-size:11px">Signaler (copie l'ecran)</span>`
                 + `<span id="kitsuEnBtn" style="cursor:pointer;background:${lsGet('kitsu_ai_enAlert', null) === true ? '#1f4d34' : '#1b1f28'};padding:3px 8px;border-radius:6px;font-size:11px">Alerte energie pleine : ${lsGet('kitsu_ai_enAlert', null) === true ? (('Notification' in window && Notification.permission === 'granted') ? 'active' : 'autorisation bloquee') : 'activer'}</span></div>`;
-              document.getElementById('kitsuExpBtn').onclick = async () => { await this.exportMoteur(); toast('<b class="k-tt">sauvegarde.json telechargee</b><br>Glisse-la dans le panneau KitsuAI (zone « Ta sauvegarde »).', 8000); };
+              document.getElementById('kitsuSyncBtn').onclick = async () => {
+                await localPing();
+                const ok = await localSync(true);
+                toast(ok ? 'Collection synchronisée avec KitsuV2' : 'Synchronisation non confirmée : ' + (localPC.transportError || localPC.msg || 'réessaie'), 6000);
+                render();
+              };
+              document.getElementById('kitsuExpBtn').onclick = async () => { await this.exportMoteur(); toast('Sauvegarde JSON de secours téléchargée.', 4000); };
               document.getElementById('kitsuRepBtn').onclick = () => { this.signal(); toast('<b class="k-tt">Rapport copie</b><br>Colle-le dans ta conversation avec Claude (Ctrl+V).', 7000); };
               document.getElementById('kitsuEnBtn').onclick = () => { const on = lsGet('kitsu_ai_enAlert', null) === true; this.energyAlert(!on); render(); };
               document.getElementById('kitsuRecalc').onclick = async () => {
@@ -1760,7 +1794,7 @@
               + tabs.map(([k, , id]) => `#kitsuDock:not([data-tab="${k}"]) #${id}{display:none!important}`).join('');
             document.head.appendChild(css);
             const d = document.createElement('div'); d.id = 'kitsuDock';
-            d.innerHTML = `<div id="kitsuDockHead"><svg viewBox="0 0 16 16"><path d="M1 2l4.2 3.4h5.6L15 2l-1.4 7L8 14.5 2.4 9z" fill="#ff7a2f"/><path d="M5.3 8.2l1.6.9M10.7 8.2l-1.6.9" stroke="#0c0e13" stroke-width="1.3" stroke-linecap="round"/></svg><span class="kd-b">Kitsu<em>AI</em></span><span id="kitsuDockCtx"></span><span id="kitsuDockPc">PC</span><span id="kitsuDockMin" title="Alt+K">–</span></div><div id="kitsuDockTabs">${tabs.map(([k, n]) => `<span class="kd-tab" data-kd="${k}">${n}</span>`).join('')}</div><div id="kitsuDockBody"><div id="kitsuPriv"></div></div>`;
+            d.innerHTML = `<div id="kitsuDockHead"><svg viewBox="0 0 16 16"><path d="M1 2l4.2 3.4h5.6L15 2l-1.4 7L8 14.5 2.4 9z" fill="#ff7a2f"/><path d="M5.3 8.2l1.6.9M10.7 8.2l-1.6.9" stroke="#0c0e13" stroke-width="1.3" stroke-linecap="round"/></svg><span class="kd-b">Kitsu<em>V2</em></span><span id="kitsuDockCtx"></span><span id="kitsuDockPc">PC</span><span id="kitsuDockMin" title="Alt+K">–</span></div><div id="kitsuDockTabs">${tabs.map(([k, n]) => `<span class="kd-tab" data-kd="${k}">${n}</span>`).join('')}</div><div id="kitsuDockBody"><div id="kitsuPriv"></div></div>`;
             document.body.appendChild(d);
             const saved = lsGet('kitsu_ai_dock', {});
             const pos = { right: 12, top: 110, min: false, ...saved };
@@ -3566,7 +3600,8 @@
           },
           sim: { step, cands, feat, policy, smartPol, score, evalLive, pool, runWin, runScore },
         };
-        window.KitsuAI = KitsuAI;
+        window.KitsuAI = KitsuAI; // Compatibilité des extensions et des sauvegardes existantes.
+        window.KitsuV2 = KitsuAI;
         console.log('KitsuAI v3 pret : await KitsuAI.start()');
       })();
 
@@ -3578,16 +3613,44 @@
       else if (++tries > 240) { clearInterval(t); console.warn('KitsuAI : jeu non detecte'); }
     }, 500);
   }
-  // Pont vers le serveur local du PC (moteur/serveur.bat) : seulement /ping, /conseil, /poids, /equipes, /sauvegarde et /jeu, seulement vers 127.0.0.1.
-  window.addEventListener('message', e => {
-    if (e.source !== window || e.origin !== location.origin) return;
-    const q = e.data && e.data.kitsuLocalReq; if (!q || !(/^\/ping(\?v=[\w.%-]*)?$/.test(q.path) || ['/conseil', '/poids', '/equipes', '/sauvegarde', '/jeu', '/raid', '/plan', '/arene-contre'].includes(q.path))) return;
-    const reply = (ok, data) => window.postMessage({ kitsuLocalRes: q.id, ok, data }, location.origin);
+  // Début du relais KitsuV2 : exécuté dans le contexte privilégié de Tampermonkey.
+  const allowedLocal = new Set(['/conseil','/poids','/equipes','/sauvegarde','/jeu','/raid','/plan','/arene-contre']);
+  function requestLocal(q, done) {
+    if (!q || typeof q.path !== 'string' || !(/^\/ping(\?v=[\w.%-]*)?$/.test(q.path) || allowedLocal.has(q.path))) {
+      done({ok:false,error:'Route locale refusée'}); return;
+    }
+    const finish = (ok, data, error) => done({ok,data,error});
     try {
-      GM_xmlhttpRequest({ method: q.body ? 'POST' : 'GET', url: 'http://127.0.0.1:47123' + q.path, data: q.body ? JSON.stringify(q.body) : undefined, headers: { 'Content-Type': 'application/json', 'X-Kitsu-Script': '1' }, timeout: q.timeout || 3000,
-        onload: r => { try { reply(true, JSON.parse(r.responseText)); } catch { reply(false); } }, onerror: () => reply(false), ontimeout: () => reply(false) });
-    } catch { reply(false); }
+      const body = q.body == null ? undefined : JSON.stringify(q.body);
+      if (body && body.length > 8000000) { finish(false,null,'Sauvegarde trop volumineuse'); return; }
+      GM_xmlhttpRequest({
+        method: body === undefined ? 'GET' : 'POST',
+        url: 'http://127.0.0.1:47123' + q.path,
+        anonymous: true,
+        data: body,
+        headers: {'Content-Type':'application/json','X-Kitsu-Script':'1'},
+        timeout: Math.min(30000,Math.max(1000,Number(q.timeout)||4000)),
+        onload: r => {
+          if (r.status < 200 || r.status >= 300) { finish(false,null,'Serveur local : HTTP '+r.status); return; }
+          try { finish(true,JSON.parse(r.responseText)); } catch { finish(false,null,'Réponse locale non JSON'); }
+        },
+        onerror: () => finish(false,null,'Connexion locale refusée ou inaccessible (127.0.0.1:47123)'),
+        ontimeout: () => finish(false,null,'Délai de réponse du serveur local dépassé'),
+        onabort: () => finish(false,null,'Requête locale interrompue')
+      });
+    } catch { finish(false,null,'Accès local Tampermonkey indisponible'); }
+  }
+  document.addEventListener('kitsuv2:local-request', e => {
+    let q;
+    try { q = JSON.parse(e.detail); } catch { return; }
+    if (!Number.isSafeInteger(q?.id) || q.id < 1) return;
+    requestLocal(q, result => document.dispatchEvent(new CustomEvent('kitsuv2:local-response', {detail:JSON.stringify({id:q.id,...result})})));
   });
+  // Détection indépendante du chargement du moteur dans la page du jeu.
+  const heartbeat = () => requestLocal({path:'/ping?v=5.74.11',timeout:4000}, () => {});
+  heartbeat();
+  setInterval(heartbeat,30000);
+  // Fin du relais KitsuV2.
   const s = document.createElement('script');
   s.textContent = '(' + kitsuMain.toString() + ')();';
   const inject = () => {
