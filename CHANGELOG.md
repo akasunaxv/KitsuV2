@@ -1,3 +1,8 @@
+## 6.9.4
+
+- Tour, Raids et Arène : un seul formulaire de lancement par mode, avec les paramètres adaptés à la méthode sélectionnée. Suppression des encarts d’optimisation et de modules en double.
+- Conservation des options, du journal et des résultats des deux méthodes. Les moteurs et leurs historiques restent distincts : leur fusion technique complète reste à réaliser.
+
 ## 6.9.3
 
 - Tableau de bord : suppression des quatre encarts redondants de trios sous les tuiles principales. Les détails et calculs de chaque mode restent disponibles.
