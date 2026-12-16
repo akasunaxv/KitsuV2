@@ -58,7 +58,8 @@ test('La Campagne ne présente plus les archives et les anciens classements',()=
 });
 test('Le bouton de mise à jour ouvre le téléchargement de secours dans le navigateur',()=>{
  const ui=readFileSync(new URL('../ui/app.js',import.meta.url),'utf8');
- assert.ok(source.includes("send('download-release')"));
- assert.ok(ui.includes('msg === "download-release"'));
+ assert.ok(source.includes("type:'download-release'"));
+ assert.ok(ui.includes('msg?.type === "download-release"'));
+ assert.ok(ui.includes('api.downloadRelease(msg.version)'));
  assert.ok(ui.includes('api.releases()'));
 });
