@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { collectionSignature, planInvocation } from "../../moteur/lib/plan.mjs";
+import { collectionSignature, planInvocation, plan } from "../../moteur/lib/plan.mjs";
 import { isOwnedCard, nativeCampaignTeams } from "../../moteur/lib/invocation.mjs";
 
 const save = () => ({
@@ -101,4 +101,67 @@ test("Progresser ne présente plus les classements historiques ni l'équipe idé
   assert.doesNotMatch(panel, /id="idlBox"|function idlRender|tabsNiv|tabsCat|id="rescat"|Vers le modèle parfait|Équipe idéale \(toutes les cartes du jeu\)/);
   assert.match(panel, /Gain moyen du pity/);
   assert.match(panel, /Remesurer les bannières/);
+});
+
+test("Le plan XP ignore les rapports Campagne, Tour et Raid d'une ancienne collection", () => {
+  const S = {
+    owned: { 1: 1, 2: 1, 3: 1 },
+    lv: {},
+    stars: {},
+    lk: {},
+    rb: { n: 2 },
+    eveil: { aw: 0, cartes: [] },
+    gear: {},
+    lrx: {},
+    cardAwakenings: {},
+    puissance: {},
+    pve: { stars: {} },
+  };
+  const signature = collectionSignature(S);
+  const campagne = {
+    collection: signature,
+    niveaux: "99",
+    etages: {
+      seuil: 60,
+      trios: [[1, 2, 3]],
+      resume: [{ difficulte: "normal" }],
+      colonnes: ["combat", "difficulte", "meilleurTrio", "meilleur3e", "trioDuPlan", "plan3e", "specialiste", "script3e", "combatDeBase", "autres", "pret", "acquisJeu"],
+      combats: [["fight@n", 0, 0, 90, 0, 80, 0, 0, "fight", [[0, 90]], [0, 90], 0]],
+    },
+  };
+  const valide = plan({ G: null, S, campagne, tour: null, raid: null, conseils: null, jeu: null });
+  assert.equal(valide.modes.some(m => m.cle === "campagne"), true);
+  assert.equal(valide.cartes.length > 0, true);
+
+  const obsolete = plan({
+    G: null,
+    S,
+    campagne: { ...campagne, collection: "ancienne-collection" },
+    tour: { collection: "ancienne-collection", niveaux: "99", classement: [{ ids: [1, 2, 3], etageMoyen: 10 }] },
+    raid: { collection: "ancienne-collection", niveaux: "99", classement: [{ ids: [1, 2, 3], note: 99 }] },
+    conseils: null,
+    jeu: null,
+  });
+  assert.deepEqual(obsolete.modes, []);
+  assert.deepEqual(obsolete.cartes, []);
+});
+
+test("Le plan XP accepte Tour et Raid uniquement avec une empreinte de collection identique", () => {
+  const S = {
+    owned: { 1: 1, 2: 1, 3: 1 }, lv: {}, stars: {}, lk: {}, rb: { n: 2 },
+    eveil: { aw: 0, cartes: [] }, gear: {}, lrx: {}, cardAwakenings: {}, puissance: {}, pve: { stars: {} },
+  };
+  const signature = collectionSignature(S);
+  const tour = { collection: signature, niveaux: "99", classement: [{ ids: [1, 2, 3], etageMoyen: 120 }] };
+  const raid = { collection: signature, niveaux: "99", classement: [{ ids: [1, 2, 3], note: 95 }] };
+  const current = plan({ G: null, S, campagne: null, tour, raid, conseils: null, jeu: null });
+  assert.equal(current.modes.some(m => m.cle === "tour"), true);
+  assert.equal(current.modes.some(m => m.cle === "raid"), true);
+  const stale = plan({
+    G: null, S, campagne: null,
+    tour: { ...tour, collection: "stale" },
+    raid: { ...raid, collection: "stale" },
+    conseils: null, jeu: null,
+  });
+  assert.deepEqual(stale.modes, []);
 });
