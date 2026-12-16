@@ -1,5 +1,6 @@
 <style>
 #v2tools {display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}
+.kvLegacy[hidden],.v2embed[hidden]{display:none!important}
 #v2tools button,.v2strip button{font:800 12px var(--body);padding:7px 12px;text-transform:none;letter-spacing:0;border-radius:8px;cursor:pointer}
 #v2tools button+button{background:#191922;color:#eee;border:1px solid #34343f;box-shadow:none}
 #dbModes{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
@@ -94,17 +95,17 @@ for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['syn
  tools.append(button(label,()=>navigate(page)));
 }
 root.before(tools);
-const controls=new Map(), engineModes={cauchemar3:'campaign',tour:'tower',raid:'raid'};
-function selector(section,mode){
+const controls=new Map(), unified=new Map(), engineModes={cauchemar3:'campaign',tour:'tower',raid:'raid'};
+function selector(section,mode,mount){
  const line=el('div','v2engine'),sel=el('select','');
- line.append(el('strong','','Modules du calcul historique'),sel,el('small','muted','Le choix s’applique au prochain lancement. Si le trio dépasse le plafond, il est simulé sans modules.'));
+ line.append(el('strong','','Modules'),sel,el('small','muted','Si le trio dépasse le plafond, il est simulé sans modules.'));
  sel.add(new Option('Équipés dans la sauvegarde','equipped'));
  if(mode!=='all')sel.add(new Option('Trio conseillé','podium'));
  sel.add(new Option('Sans module','off'));
  sel.value=localStorage.getItem('kv2-'+mode)||'equipped';
  sel.onchange=()=>localStorage.setItem('kv2-'+mode,sel.value);
  controls.set(mode,sel);
- section.querySelector('.lead').after(line);
+ if(mount)mount.prepend(line);else section.querySelector('.lead').after(line);
  return line;
 }
 window.v2Loadout=action=>{
@@ -126,10 +127,44 @@ for(const [m,id] of Object.entries(routes)){
  hosts[m]=shadow;
  if(['gear','sync','cards'].includes(m))section.append(host);
  else{
- const line=m==='arena'?section.querySelector('.lead'):selector(section,m);
- const box=el('details','v2box');box.open=true;
- box.append(el('summary','','Optimiser le trio et ses modules'),host);
- line.after(box);
+ const action={tower:'tour',raid:'raid',arena:'arene'}[m];
+ const original=section.querySelector('[data-act="'+action+'"]');
+ const form=original?.closest('.card');
+ if(!form)throw Error('Formulaire absent : '+m);
+ const legacy=el('div','kvLegacy');
+ const heading=form.querySelector('h2,h3');
+ const job=form.querySelector('#twJob,#rdJob,#areneResultat');
+ for(const child of [...form.children])if(child!==heading&&child!==job)legacy.append(child);
+ if(heading)heading.firstChild.textContent='Lancer le calcul ';
+ original.style.display='none';
+ if(m!=='arena')selector(section,m,legacy);
+ const method=el('select','');
+ method.add(new Option(m==='arena'?'Analyse globale de la collection':'Recherche complète · journal et niveaux réels','complete'));
+ method.add(new Option(m==='arena'?'Duel et adversaires personnalisés':'Optimisation des trios et modules · sélection ciblée','optimized'));
+ const pref='kv2-method-'+m;
+ method.value=localStorage.getItem(pref)||(m==='arena'?'optimized':'complete');
+ if(!method.value)method.value='complete';
+ const methodLabel=el('label','','Méthode ');
+ methodLabel.append(method);
+ const row=el('div','row');row.append(methodLabel);
+ const launch=button('Lancer le calcul',()=>{
+   if(launch.disabled)return;
+   if(method.value==='complete'){original.click();return;}
+   shadow.querySelector('#run')?.click();
+ },'big');
+ const footer=el('div','row lance');footer.style.justifyContent='flex-end';footer.append(launch);
+ const note=el('p','muted');
+ const refresh=()=>{
+   const optimized=method.value==='optimized';
+   legacy.hidden=optimized;host.hidden=!optimized;
+   note.textContent=optimized?'Recherche ciblée avec les paramètres ci-dessous. Les résultats de cette méthode restent distincts des analyses complètes.':'Recherche complète avec les options du moteur historique.';
+   const run=shadow.querySelector('#run');
+   launch.disabled=!!window.v2Busy||!!(E?.job&&!E.job.fin)||(optimized?(!run||run.disabled):original.disabled);
+ };
+ method.onchange=()=>{localStorage.setItem(pref,method.value);refresh()};
+ if(job)job.before(row,note,legacy,host,footer);else form.append(row,note,legacy,host,footer);
+ unified.set(m,{refresh});
+ refresh();
  }
  shadow.addEventListener('click',e=>{
    const b=e.target.closest('button');if(!b)return;
@@ -137,7 +172,7 @@ for(const [m,id] of Object.entries(routes)){
    if(b.id==='install'&&E?.job&&!E.job.fin)return toast('Mets le calcul en pause avant de redémarrer.');
    if(b.dataset.page)return navigate(b.dataset.page);
    if(b.id==='run'&&typeof E!=='undefined'&&E?.job&&!E.job.fin)return toast('Un calcul historique est en cours.');
-   send({type:'button',page:m,action:b.id,index:[...shadow.querySelectorAll('button')].indexOf(b),fields:Object.fromEntries([...shadow.querySelectorAll('select')].map(x=>[x.id,x.value]))});
+   send({type:'button',page:m,action:b.id,index:Number(b.dataset.v2Index??[...shadow.querySelectorAll('button')].indexOf(b)),fields:Object.fromEntries([...shadow.querySelectorAll('select')].map(x=>[x.id,x.value]))});
  });
 }
 function display(d){
@@ -146,6 +181,7 @@ function display(d){
  const prior=Object.fromEntries([...shadow.querySelectorAll('select')].map(x=>[x.id,x.value]));
  shadow.previous=d.content;shadow.busy=d.busy;
  const tmp=document.createElement('template');tmp.innerHTML=d.content;
+ [...tmp.content.querySelectorAll('button')].forEach((b,i)=>b.dataset.v2Index=String(i));
  for(const tag of tmp.content.querySelectorAll('script,iframe,object,embed,link,style'))tag.remove();
  for(const n of tmp.content.querySelectorAll('*'))for(const a of [...n.attributes])if(a.name.startsWith('on'))n.removeAttribute(a.name);
  for(const i of tmp.content.querySelectorAll('img')){
@@ -159,10 +195,12 @@ function display(d){
    tmp.content.querySelector('h1')?.remove();
    tmp.content.querySelector('h2')?.remove();
  }
- const run=tmp.content.querySelector('#run');if(run){if(d.page!=='gear')run.textContent='Optimiser';if(d.busy)run.disabled=true;}
+ const run=tmp.content.querySelector('#run');if(run){if(unified.has(d.page))run.style.display='none';if(d.busy)run.disabled=true;}
  tmp.content.querySelector('#clear')?.remove();
- shadow.replaceChildren(el('style','',css),tmp.content);
+ shadow.replaceChildren(el('style','',css+(unified.has(d.page)?' section:first-of-type{background:none;border:0;padding:0;box-shadow:none} .tag{display:none}':'')),tmp.content);
+ unified.get(d.page)?.refresh();
 }
+setInterval(()=>{for(const u of unified.values())u.refresh()},500);
 const current=()=>Object.keys(routes).find(m=>routes[m]===(location.hash.slice(1)||'accueil'))||'home';
 window.addEventListener('hashchange',()=>send(current()));
 let teams=[],sig='',status='';
