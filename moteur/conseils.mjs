@@ -261,6 +261,16 @@ if (PARTS.includes('invocation')) {
   const mine = Object.keys(SAVE.owned || {}).map(Number).filter(id => CH[id] && ['M', 'L', 'E'].includes(CH[id].r));
   // Cartes de reference : trios du rapport Campagne natif, completes par tes cartes possedees les plus fortes.
   // La reference est ensuite entierement re-simulee avec le moteur actuel ; aucun score historique n'est reutilise.
+  const pveGlobalReport=readJ(D('resultats','cauchemar3-global.json'));
+  const pveGlobalFresh=!!pveGlobalReport&&pveGlobalReport.collection===collectionSignature(SAVE)&&pveGlobalReport.version===version&&
+    pveGlobalReport.niveaux==='mixte'&&['MR','LR-X','LR'].every(x=>(pveGlobalReport.raretes||[]).includes(x))&&pveGlobalReport.modulesV2?.fingerprint===campaignProfile(SAVE);
+  const pveMap=new Map();
+  if(pveGlobalFresh)for(const row of Object.values(pveGlobalReport.meilleurs||{}).flat().filter(x=>Array.isArray(x.ids)&&x.ids.length===3)){
+    const ids=row.ids.map(Number),key=ids.map(id=>G.baseCardId?.(id)??id).sort((a,b)=>a-b).join(',');
+    const diffs=Array.isArray(row.parDifficulte)?row.parDifficulte:[],score=diffs.length?diffs.reduce((n,x)=>n+(Number(x.troisEtoiles)||0),0)/diffs.length:Number(row.troisEtoiles)||0;
+    if(!pveMap.has(key)||score>pveMap.get(key).score)pveMap.set(key,{ids,score});
+  }
+  const pveGlobalTeams=[...pveMap.values()].sort((a,b)=>b.score-a.score).slice(0,5).map((x,i)=>({...x,rank:i+1}));
   const pvpProfile = optimizationProfile(SAVE), pvpGlobalReport = readJ(D('resultats','optimisation-arena-global.json'));
   const pvpGlobalFresh = !!pvpGlobalReport && pvpGlobalReport.version===version && pvpGlobalReport.fingerprint===pvpProfile &&
     pvpGlobalReport.rosterMode==='global' && Array.isArray(pvpGlobalReport.podium);
@@ -286,12 +296,13 @@ if (PARTS.includes('invocation')) {
       r = { possedee: true, ids: x?.t || null, equipe: x ? noms(x.t) : null, s3: x ? pct(x.s3) : null, gainPve: x ? +(100 * (x.v - base.v)).toFixed(1) : null, gainPvp: null, gain: x ? +(100 * (x.v - base.v)).toFixed(1) : null };
     } else {
       const x = await meilleur(cand);
-      const pv = pvpGlobalTeams.find(t=>t.ids.includes(id)) || null;
+      const pve = pveGlobalTeams.find(t=>t.ids.includes(id)) || null, pv = pvpGlobalTeams.find(t=>t.ids.includes(id)) || null;
       const gainPve = x ? +(100 * (x.v - base.v)).toFixed(1) : null;
-      r = { possedee: false, ids: x?.t || pv?.ids || null, equipe: x ? noms(x.t) : pv ? noms(pv.ids) : null,
-        s3: x ? pct(x.s3) : null, gainPve, gainPvp:null, pvpRank:pv?.rank??null,
-        pvpLabel:pv?'Top '+pv.rank+' PVP global':pvpGlobalFresh?'Hors du top 5 PVP global':'Analyse PVP globale à lancer',
-        equipePve:x?.t||null, equipePvp:pv?.ids||null, scorePvp:pv?.score??null, gain:gainPve };
+      r = { possedee: false, ids: x?.t || pve?.ids || pv?.ids || null, equipe: x ? noms(x.t) : pve ? noms(pve.ids) : pv ? noms(pv.ids) : null,
+        s3: x ? pct(x.s3) : null, gainPve, pveRank:pve?.rank??null,
+        pveLabel:pve?'Top '+pve.rank+' PVE global':pveGlobalFresh?'Hors du top 5 PVE global':'Analyse PVE globale à lancer',
+        pvpRank:pv?.rank??null,pvpLabel:pv?'Top '+pv.rank+' PVP global':pvpGlobalFresh?'Hors du top 5 PVP global':'Analyse PVP globale à lancer',
+        equipePve:x?.t||pve?.ids||null,equipePvp:pv?.ids||null,scorePvp:pv?.score??null,gain:gainPve };
     }
     vu.set(id, r); return r;
   };
@@ -307,7 +318,7 @@ if (PARTS.includes('invocation')) {
     const mr = souv || b.mr ? Object.values(CH).filter(c => c.memoryExclusive && c.s === (b.from || b.s?.id)).map(c => c.id).slice(0, 1) : [];
     const cartes = [];
     for (const [ids, rar, p1] of [[lr, 'LR', 0.004 * up / Math.max(1, lr.length)], [ur, 'UR', 0.01 * up / Math.max(1, ur.length)], [mr, 'MR', tauxMR]]) for (const id of ids) if (!possede(id)) cartes.push({ id, carte: nom(id), rarete: rar, chanceX10: +(100 * (1 - (1 - p1) ** 10)).toFixed(3), ...(await valeur(id)) });
-    cartes.sort((x, y) => (y.gain ?? -99) - (x.gain ?? -99) || (x.pvpRank ?? 999) - (y.pvpRank ?? 999));
+    cartes.sort((x, y) => (y.gain ?? -99) - (x.gain ?? -99) || (x.pveRank ?? 999) - (y.pveRank ?? 999) || (x.pvpRank ?? 999) - (y.pvpRank ?? 999));
     const gl = cartes.filter(c => c.rarete === 'LR').map(c => Math.max(0, c.gain ?? 0)), garantie = gl.length ? gl.reduce((a, x) => a + x, 0) / gl.length : 0;
     // Valeur d'un x10 : chaque carte vedette (chance x gain si positif) + la LR garantie au 50e x10.
     const parX10 = cartes.reduce((a, c) => a + c.chanceX10 / 100 * Math.max(0, c.gain ?? 0), 0) + garantie / 50;
