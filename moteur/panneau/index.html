@@ -1718,7 +1718,7 @@ function planRender() {
       h += '<div class="tile" style="margin-top:12px"><div class="k">Décision</div><div class="v" style="font-size:17px">Garde tes gemmes</div><div class="s">' +
         esc(iv.gemmes?.txt || 'Aucune bannière ouverte ne présente de cible suffisamment intéressante.') + '</div></div>';
     }
-    const rows = (iv.bannieres || []).flatMap(b => (b.cartes?.length ? b.cartes : (b.carte ? [b] : [])).filter(c => c.gain > (iv.bruit ?? 3) || (c.duplicate && c.gain > 0) || (c.pveRank != null && c.pveRank <= 5) || (c.pvpRank != null && c.pvpRank <= 5)).map(c => ({ ...b, ...c })));
+    const rows = (iv.bannieres || []).flatMap(b => (b.cartes?.length ? b.cartes : (b.carte ? [b] : [])).filter(c => c.gain > (iv.bruit ?? 3) || (c.duplicate && (c.gain > 0 || c.gainEveil > (iv.bruit ?? 3))) || (c.pveRank != null && c.pveRank <= 5) || (c.pvpRank != null && c.pvpRank <= 5)).map(c => ({ ...b, ...c })));
     if (rows.length) {
       h += '<h3 style="margin-top:18px">Cartes intéressantes dans les bannières ouvertes</h3>' +
         '<p class="muted">Le gain PVE est une estimation comparative avec les cartes de ta collection. Les tags PVE/PVP globaux proviennent des podiums natifs, avec les modules pris en compte.</p>' +
