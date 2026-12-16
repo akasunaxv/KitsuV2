@@ -178,10 +178,10 @@ test("La priorité d'invocation conserve plusieurs cartes par bannière et leurs
     reference:{source:"kitsuv2-auto",equipe:"A / B / C"},
     bannieres:[{
       serie:"Bannière test",fin:now+10000,parX10:1,garantie:8,
-      meilleure:{id:5,carte:"Cible PVE",rarete:"LR",gain:9,gainPve:12,gainPvp:6,equipePve:[1,2,5],equipePvp:[1,2,5]},
+      meilleure:{id:5,carte:"Cible PVE",rarete:"LR",gain:9,gainPve:12,pvpRank:1,pvpLabel:'Top 1 PVP global',equipePve:[1,2,5],equipePvp:[1,2,5]},
       cartes:[
         {id:5,carte:"Cible PVE",rarete:"LR",gain:9,gainPve:12,gainPvp:6,equipePve:[1,2,5],equipePvp:[1,2,5]},
-        {id:6,carte:"Cible PVP",rarete:"MR",gain:7,gainPve:3,gainPvp:11,equipePve:[1,2,6],equipePvp:[1,2,6]},
+        {id:6,carte:"Cible PVP",rarete:"MR",gain:7,gainPve:3,pvpRank:2,pvpLabel:'Top 2 PVP global',equipePve:[1,2,6],equipePvp:[1,2,6]},
       ],
     }],
     ticketLR:{lr:10,moyenne:1,utiles:[]},
@@ -194,6 +194,7 @@ test("La priorité d'invocation conserve plusieurs cartes par bannière et leurs
   assert.equal(result.aRefaire,false);
   assert.equal(result.bannieres[0].cartes.length,2);
   assert.equal(result.bannieres[0].cartes[1].gainPve,3);
-  assert.equal(result.bannieres[0].cartes[1].gainPvp,11);
-  assert.equal(result.choix.carte.gainPvp,6);
+  assert.equal(result.bannieres[0].cartes[1].pvpRank,2);
+  assert.equal(result.bannieres[0].cartes[1].pvpLabel,'Top 2 PVP global');
+  assert.equal(result.choix.carte.pvpRank,1);
 });
