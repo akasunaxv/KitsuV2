@@ -60,7 +60,7 @@ let jeu = null;
 // ---------- plan d'XP et de banniere (5.21) : tous les modes, a partir des resultats deja calcules, sans simulation ----------
 // Le script prive (extension) peut ajouter sa part : Tour exacte, Arene, cartes a guetter (EXT.planPrive). Sans lui : public seul.
 // 5.70 : plan d'invocation pour le script (banniere conseillee, ordre de paiement, LR utiles du ticket LR et de la boutique).
-const invocationScript = v => !v?.mesure ? { mesure: false } : { mesure: true, aRefaire: !!v.aRefaire, choix: v.choix ? { serie: v.choix.serie, index: v.choix.index, souvenir: v.choix.souvenir, carte: v.choix.carte && { nom: v.choix.carte.nom, rarete: v.choix.carte.rarete, gain: v.choix.carte.gain }, utile: v.choix.utile } : null, gemmes: v.gemmes?.verdict || 'garder', gemmesTxt: v.gemmes?.txt || '', utilesLR: (v.ticketLR?.utiles || []).map(c => c.id), date: v.date || null, palier: v.palier ?? null, bruit: v.bruit ?? 3, bannieres: (v.bannieres || []).slice(0, 6).map(b => ({ serie: b.serie, souvenir: !!b.souvenir, carte: b.carte, rarete: b.rarete, gain: b.gain, pity: b.pity })) };
+const invocationScript = v => !v?.mesure ? { mesure: false } : { mesure: true, aRefaire: !!v.aRefaire, choix: v.choix ? { serie: v.choix.serie, index: v.choix.index, souvenir: v.choix.souvenir, carte: v.choix.carte && { nom: v.choix.carte.nom, rarete: v.choix.carte.rarete, gain: v.choix.carte.gain, gainPve:v.choix.carte.gainPve, gainPvp:v.choix.carte.gainPvp, equipePve:v.choix.carte.equipePve, equipePvp:v.choix.carte.equipePvp }, utile: v.choix.utile } : null, gemmes: v.gemmes?.verdict || 'garder', gemmesTxt: v.gemmes?.txt || '', utilesLR: (v.ticketLR?.utiles || []).map(c => c.id), date: v.date || null, palier: v.palier ?? null, bruit: v.bruit ?? 3, bannieres: (v.bannieres || []).slice(0, 20).map(b => ({ serie: b.serie, souvenir: !!b.souvenir, carte: b.carte, rarete: b.rarete, gain: b.gain, pity: b.pity, garantie:b.garantie, cartes:(b.cartes||[]).slice(0,5).map(c=>({id:c.id,carte:c.carte,rarete:c.rarete,gain:c.gain,gainPve:c.gainPve,gainPvp:c.gainPvp,equipePve:c.equipePve,equipePvp:c.equipePvp})) })) };
 const planCalcule = async G => {
   const S = readJc(D('data', 'sauvegarde.json')); if (!S?.owned) return { err: 'aucune sauvegarde : ouvre le jeu avec le script, ou importe-la' };
   let prive = null; if (EXT?.planPrive) { try { prive = await EXT.planPrive({ D, readJ: readJc, S }); } catch (e) { say('plan prive : ' + e.message); } }
@@ -360,7 +360,7 @@ const ACTIONS = {
   raid: { nom: 'Raid : meilleur trio', cmd: ['raid.mjs'], opts: o => ['--niveaux', o.niveaux === '99' ? '99' : 'actuel', '--tirages', String(Math.max(2, Math.min(40, +o.tirages || 8)))] },
   comparerIA: { nom: "Comparer ton IA a l'IA commune", cmd: ['comparer-ia.mjs'], admin: true },
   deployerPartage: { nom: 'Mettre a jour le serveur de la base commune', cmd: ['partage-deployer.mjs'], admin: true },
-  conseils: { nom: 'Conseils de cartes', cmd: ['conseils.mjs'], opts: o => ['--parties', o.parties || 'collectifs,xp,duos,marche'] },
+  conseils: { nom: 'Conseils de cartes', cmd: ['conseils.mjs'], opts: o => ['--parties', o.parties || 'collectifs,xp,equipes,marche'] },
   // 5.63 : MR des Souvenirs (7 jours apres une Transcendance) mesurees au palier vise (1 par defaut : apres ta 1re Transcendance).
   // 5.70 : quelle banniere ouvrir (normales et Souvenirs) et valeur d'un ticket LR, avec les cartes que tu possedes.
   invocation: { nom: 'Bannieres : quoi invoquer', cmd: ['conseils.mjs'], opts: () => ['--parties', 'invocation'] },
