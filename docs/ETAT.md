@@ -1,5 +1,16 @@
 # État de KitsuV2 — 6.10.0
 
+## Ajustements Campagne demandés — branche dédiée
+
+- Le tableau « Ton trio, combat par combat » et son tableau par difficulté ont été retirés de l’interface. Les combats sous 90 % restent accessibles dans « Combats à corriger » ; les combats déjà validés en jeu ne sont plus étiquetés « Non simulé » dans ce tableau supprimé.
+- Les spécialistes confirmés sont regroupés par monde selon l’ordre des cartes, leurs modules et leurs collectifs. Une composition n’est affichée qu’une fois et liste toutes les étapes où elle a été confirmée.
+- La recherche de modules ne s’arrête plus à une seule case supplémentaire : elle teste séquentiellement les modules disponibles sur chaque emplacement légal des meilleures équipes candidates, avec les mêmes combats et graines pour comparer les variantes. Le nombre de variantes testées est ajouté à l’audit.
+- Les emplacements encore libres affichent le nombre et la raison déclarée : optimisation désactivée, inventaire équipé insuffisant ou absence de module retenu après contrôle des performances, des conflits et du plafond de puissance.
+- Des tests unitaires couvrent le remplissage contigu, le respect du plafond et le rejet d’un module qui dégrade le résultat. Des tests d’interface vérifient la suppression du tableau et le regroupement des spécialistes.
+- Validation restante avant fusion : exécuter toute la suite npm test et npm run lint, mesurer le temps du calcul avec un inventaire volumineux, puis contrôler le rendu et les modules sur une sauvegarde réelle. Aucun résultat de collection réelle n’est déclaré validé par cette branche.
+
+---
+
 ## Contrôles du 16 décembre 2026
 
 Branche feature/multi-mode-learning issue du commit a483097. La liste ci-dessous complète les checklists des versions précédentes. Les cases validées concernent le parcours indiqué.
