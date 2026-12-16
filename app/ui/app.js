@@ -74,6 +74,7 @@ let page = "home",
   historyList = [],
   queue = [],
   save;
+let coachImportPending = false, syncFeedback = "";
 let worker = new Worker("./worker.js", { type: "module" });
 let engineFiles;
 function error(msg) {
@@ -91,12 +92,22 @@ function stop() {
 }
 const workerError = (e) => {
   stop();
+  if (coachImportPending) {
+    coachImportPending = false;
+    syncFeedback = "Échec de l'import : moteur indisponible.";
+    render();
+  }
   error(e.message || "Erreur du moteur");
 };
 function load(s) {
-  if (busy)
-    return error("Attends la fin du calcul avant de changer de collection.");
-  if (!s?.owned) return error("Export invalide, collection absente.");
+  if (busy) {
+    error("Attends la fin du calcul avant de changer de collection.");
+    return false;
+  }
+  if (!s?.owned) {
+    error("Export invalide, collection absente.");
+    return false;
+  }
   save = Object.fromEntries(
     [
       "owned",
@@ -114,8 +125,12 @@ function load(s) {
       "team",
     ].map((k) => [k, s[k]]),
   );
-  if (ready) worker.postMessage({ save });
-  else error("Chargement du moteur avant import…");
+  if (ready) {
+    worker.postMessage({ save });
+    return true;
+  }
+  error("Chargement du moteur avant import…");
+  return false;
 }
 const key = "guide-6.0.0-D8kWxcsn";
 function cache() {
@@ -129,6 +144,11 @@ function cache() {
 const workerMessage = ({ data: d }) => {
   if (d.error) {
     stop();
+    if (coachImportPending) {
+      coachImportPending = false;
+      syncFeedback = "Échec de l'import : " + d.error;
+      render();
+    }
     return error(d.error);
   }
   if (d.ready) {
@@ -148,6 +168,10 @@ const workerMessage = ({ data: d }) => {
     info = d.info;
     profile = d.profile;
     error("");
+    if (coachImportPending) {
+      coachImportPending = false;
+      syncFeedback = "Import réussi : " + fmt(Object.keys(save?.owned || {}).length) + " cartes récupérées depuis le Coach.";
+    }
     if (save) {
       if(!compatible(advice?.signature,d.profile)||advice?.signature?.advisor!=='6.9.6')advice=null;
       historyList = historyList.filter(r=>sameCollection(r.signature,d.profile));
@@ -778,7 +802,7 @@ function sync() {
     '</p><div class="flex">' +
     (state.phase==='ready'?'<button class="primary" style="background:#d30b34;color:white" id="install" '+(busy?'disabled':'')+'>Installer et redémarrer</button>':'<button id="check" '+(['checking','download','installing'].includes(state.phase)?'disabled':'')+'>'+(state.phase==='error'?'Réessayer':'Vérifier')+'</button>')+
     (state.progress!=null?'<progress max="100" value="'+state.progress+'"></progress>':'')+
-    '</div>'+(state.notes?'<details><summary>Nouveautés</summary><p style="white-space:pre-line">'+esc(state.notes)+'</p></details>':'')+'<div class="flex"><button id="release">Télécharger manuellement sur GitHub ↗</button></div></section></div><section><h2>Données locales</h2><button id="fromCoach">Importer depuis le coach</button><p>Le Coach actualise automatiquement la collection locale. L’import manuel reste disponible en secours.</p><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" ' +
+    '</div>'+(state.notes?'<details><summary>Nouveautés</summary><p style="white-space:pre-line">'+esc(state.notes)+'</p></details>':'')+'<div class="flex"><button id="release">Télécharger manuellement sur GitHub ↗</button></div></section></div><section><h2>Données locales</h2><button id="fromCoach" '+(coachImportPending?'disabled':'')+'>'+(coachImportPending?'Import en cours…':'Importer depuis le coach')+'</button><p id="syncFeedback" role="status" style="color:#ff7189;min-height:18px">'+esc(syncFeedback)+'</p><p>Le Coach actualise automatiquement la collection locale. L’import manuel reste disponible en secours.</p><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" '+
     (busy ? "disabled" : "") +
     ">Effacer les données du guide</button></section>"
   );
@@ -878,17 +902,31 @@ document.addEventListener("click", (e) => {
   if (b.id === "classic" || b.id === "dashboard")
     return openPanel(b.id === "classic" ? "calculs" : "accueil");
   if (b.id === "fromCoach") {
-    if (
-      !busy &&
-      (!save ||
-        confirm(
-          "Remplacer la collection et les résultats du guide par la collection du coach ?",
-        ))
-    )
-      api
-        .readCoach()
-        .then(load)
-        .catch((e) => error(e.message));
+    if (busy) {
+      syncFeedback = "Un calcul est en cours. Attends sa fin avant l'import.";
+      render();
+      return;
+    }
+    if (save && !confirm("Remplacer la collection et les résultats du guide par la collection du coach ?")) return;
+    coachImportPending = true;
+    syncFeedback = "Lecture de la sauvegarde du Coach…";
+    render();
+    api.readCoach()
+      .then((snapshot) => {
+        const count = Object.keys(snapshot?.owned || {}).length;
+        if (!count || !snapshot?.lv || Array.isArray(snapshot.owned) || Array.isArray(snapshot.lv))
+          throw Error("La sauvegarde du Coach est vide ou invalide.");
+        if (!ready) throw Error("Le moteur de KitsuV2 n'est pas encore prêt. Redémarre l'application puis réessaie.");
+        syncFeedback = "Sauvegarde détectée : " + fmt(count) + " cartes. Import en cours…";
+        render();
+        if (!load(snapshot)) throw Error("KitsuV2 n'a pas pu démarrer l'import.");
+      })
+      .catch((e) => {
+        coachImportPending = false;
+        syncFeedback = "Import impossible : " + e.message;
+        render();
+        error(e.message);
+      });
     return;
   }
   if (b.id === "coach") {

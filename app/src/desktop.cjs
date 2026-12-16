@@ -83,16 +83,38 @@ else
     const classicData = join(app.getPath("userData"), "classique");
     handle("seed", (save) => require("./classic.cjs").seed(classicData, save));
     handle("readCoach", async () => {
+      // The local Coach engine owns the save file. Start it before trying to
+      // read that file; otherwise the confirmation succeeds but there is no
+      // process syncing the game collection into classicData yet.
+      await startClassic();
+      const fs = require("node:fs/promises");
       const file = join(classicData, "data", "sauvegarde.json");
-      try {
-        return JSON.parse(
-          await require("node:fs/promises").readFile(file, "utf8"),
-        );
-      } catch {
-        throw Error(
-          "Aucune collection lisible dans le panneau. Ouvre le jeu avec le coach.",
-        );
+      const deadline = Date.now() + 15000;
+      let lastError;
+      // The userscript may need a moment to reconnect to the freshly started
+      // local server and send its first snapshot.
+      while (Date.now() < deadline) {
+        try {
+          const save = JSON.parse(await fs.readFile(file, "utf8"));
+          if (
+            save?.owned &&
+            save?.lv &&
+            !Array.isArray(save.owned) &&
+            !Array.isArray(save.lv) &&
+            Object.keys(save.owned).length
+          ) {
+            return save;
+          }
+          lastError = Error("La sauvegarde du Coach est vide ou invalide.");
+        } catch (e) {
+          lastError = e;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 300));
       }
+      throw Error(
+        "Aucune collection reçue du Coach après 15 secondes. Vérifie que le jeu est ouvert et que le Coach est connecté. " +
+          (lastError?.message || ""),
+      );
     });
     const startClassic = async (save) => {
       if (child) return true;
