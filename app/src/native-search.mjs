@@ -8,7 +8,6 @@ import {ouvrirJournal} from './lib/journal.mjs';
 import {dir as D} from './lib/chemins.mjs';
 import {optimizationProfile} from './lib/campaign.mjs';
 import {search} from './lib/v2search/search.mjs';
-import {analyserArene} from './lib/arene.mjs';
 
 import {readMemory,writeMemory} from './lib/team-memory-store.mjs';
 import {labels} from './lib/v2search/tactics.mjs';
@@ -24,6 +23,7 @@ for(const f of readdirSync(assets).filter(f=>f.endsWith('.js')&&!f.endsWith('.me
 }
 const source=createHash('sha256');
 for(const f of ['search','roster','learner','advisor','opening','tower','raid','raid-strategy'])source.update(readFileSync(new URL('./lib/v2search/'+f+'.mjs',import.meta.url)));
+// Retain the previous score namespace: evaluator and existing sampled scores are unchanged.
 source.update(readFileSync(new URL('./lib/arene.mjs',import.meta.url)));
 const fingerprint=optimizationProfile(SAVE);
 const engineId=engine.digest('hex'),sourceId=source.digest('hex');
@@ -42,10 +42,8 @@ const J=ouvrirJournal(D('data','journal-optimisation-'+opt.mode+'.jsonl'));
 let reused=0;
 const memo={get:k=>{const x=J.get(hash([key,k]))??(oldKey?J.get(hash([oldKey,k])):null);if(x==null)return null;try{const v=JSON.parse(x);return Number.isFinite(v.score)?v:null}catch{return null}},
  set:(k,v)=>J.set(hash([key,k]),JSON.stringify(v)),hit:n=>{reused+=n}};
-let seeds=[];
-if(opt.mode==='arena'){
- try{seeds=analyserArene(eng,SAVE).ranking.map(x=>x.ids);log('Présélection historique : '+seeds.length+' équipes de référence, puis simulations réelles.')}catch(e){log('Présélection historique indisponible : '+e.message)}
-}
+// Native search already evaluates every admissible trio; a currently equipped team is only a candidate.
+const seeds=[SAVE.team].filter(t=>Array.isArray(t)&&t.length===3&&new Set(t).size===3&&t.every(id=>SAVE.owned[id]>0));
 let previous;
 const file=D('resultats','optimisation-'+opt.mode+'.json');
 {

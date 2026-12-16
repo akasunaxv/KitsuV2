@@ -339,7 +339,7 @@ patch('panneau/index.html','function campProgres(L) {',`function campProgres(L) 
   if(survey)return {pct:Math.floor(100*survey[1]/Math.max(1,+survey[2])),txt:survey[0]};
   const phase=[...L].reverse().map(l=>l.match(/Validation auto ([0-9]+)\\/([0-9]+)(.*)/)).find(Boolean);
   if(phase)return {pct:Math.floor(100*phase[1]/Math.max(1,+phase[2])),txt:'Finale auto · '+phase[1]+' / '+phase[2]+phase[3]};`);
-patch('panneau/index.html',"pct: 98, txt: 'Plan, liens actifs et diagnostic : presque fini.'","pct: 98, txt: 'Présélection historique · préparation de la validation auto.'");
+patch('panneau/index.html',"pct: 98, txt: 'Plan, liens actifs et diagnostic : presque fini.'","pct: 98, txt: 'Préparation de la validation automatique.'");
 patch('serveur.mjs','const okT = t => !L || L.ok(t);',`const okT = t => !L || L.ok(t);
         const {fightGuide,guideChoices}=await import('./lib/report.mjs');
         const autoPlan=fightGuide(c3,String(q.fid),profileV2(readJ(D('data','sauvegarde.json'))),VER);

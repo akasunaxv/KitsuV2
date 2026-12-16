@@ -41,10 +41,10 @@ export function modeCampagne(c3, C) {
   const diffs = (e.resume || []).map(r => r.difficulte);
   const viseDi = new Set(diffs.map((d, i) => CAUCHEMAR.includes(d) ? i : -1).filter(i => i >= 0));
   // Trios essayes sur chaque combat : colonne « autres » (5.21) ; avant, seulement le meilleur et celui du plan (approximatif).
-  const iA = (e.colonnes || []).indexOf('autres'), approx = iA < 0;
+  const iA = (e.colonnes || []).indexOf('autres'), approx = iA < 0 || !!e.conditionalLoadout;
   // Ancien format : le trio du script (tes 10 cartes les plus fortes, deja au 99 en general) sert de base « deja sur ».
   const iS = (e.colonnes || []).indexOf('script3e');
-  const L = e.combats.filter(c => viseDi.has(c[1])).map(c => ({ di: c[1], base: approx && iS >= 0 && c[iS] >= seuil, l: (approx ? [[c[2], c[3]], [c[4], c[5]]] : c[iA] || []).filter(([t, p]) => t >= 0 && p >= seuil).map(([t]) => e.trios[t]).filter(t => t?.every(C.possede) && C.accepte(t)) }));
+  const L = e.combats.filter(c => viseDi.has(c[1])).map(c => ({ di: c[1], base: iA < 0 && iS >= 0 && c[iS] >= seuil, l: (iA < 0 ? [[c[2], c[3]], [c[4], c[5]]] : c[iA] || []).filter(([t, p]) => t >= 0 && p >= seuil).map(([t]) => e.trios[t]).filter(t => t?.every(C.possede) && C.accepte(t)) }));
   if (!L.length) return null;
   const surAvec = M => L.map(f => f.base || f.l.some(t => t.every(id => tous99 || C.au99(id) || M.has(id))));
   const s0 = surAvec(new Set()), n0 = s0.filter(Boolean).length, total = L.length;
