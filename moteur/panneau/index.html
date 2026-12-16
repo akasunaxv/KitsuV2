@@ -1721,7 +1721,7 @@ function planRender() {
       h += '<div class="grid g2" style="margin-top:12px">' +
         '<div class="tile"><div class="k">Bannière prioritaire</div><div class="v" style="font-size:17px">' +
         esc((ch.souvenir ? 'Souvenirs ' : '') + ch.serie) + '</div><div class="s">' + pf(c.id) + ' ' + esc(c.nom) +
-        ' · ' + esc(c.rarete) + ' · gain PVE ' + fmt(c.gainPve ?? c.gain) + ' pts' + (c.pvpLabel ? ' · ' + esc(c.pvpLabel) : '') + '</div></div>' +
+        ' · ' + esc(c.rarete) + ' · gain PVE ' + fmt(c.gainPve ?? c.gain) + ' pts' + (c.pveLabel ? ' · ' + esc(c.pveLabel) : '') + (c.pvpLabel ? ' · ' + esc(c.pvpLabel) : '') + '</div></div>' +
         '<div class="tile"><div class="k">Décision gemmes</div><div class="v" style="font-size:17px">' +
         (iv.gemmes?.verdict === 'tirer' ? 'Invoquer' : 'Garder tes gemmes') + '</div><div class="s">' +
         esc(iv.gemmes?.txt || '') + '</div></div></div>';
@@ -1729,15 +1729,15 @@ function planRender() {
       h += '<div class="tile" style="margin-top:12px"><div class="k">Décision</div><div class="v" style="font-size:17px">Garde tes gemmes</div><div class="s">' +
         esc(iv.gemmes?.txt || 'Aucune bannière ouverte ne présente de cible suffisamment intéressante.') + '</div></div>';
     }
-    const rows = (iv.bannieres || []).flatMap(b => (b.cartes?.length ? b.cartes : (b.carte ? [b] : [])).filter(c => c.gain > (iv.bruit ?? 3) || (c.pvpRank != null && c.pvpRank <= 5)).map(c => ({ ...b, ...c })));
+    const rows = (iv.bannieres || []).flatMap(b => (b.cartes?.length ? b.cartes : (b.carte ? [b] : [])).filter(c => c.gain > (iv.bruit ?? 3) || (c.pveRank != null && c.pveRank <= 5) || (c.pvpRank != null && c.pvpRank <= 5)).map(c => ({ ...b, ...c })));
     if (rows.length) {
       h += '<h3 style="margin-top:18px">Cartes intéressantes dans les bannières ouvertes</h3>' +
-        '<table><tr><th>Bannière</th><th>Carte manquante</th><th class="n">Gain PVE</th><th>PVP global</th><th class="n">Gain moyen du pity</th><th class="n">Pity</th></tr>' +
+        '<table><tr><th>Bannière</th><th>Carte manquante</th><th class="n">Gain PVE</th><th>PVE global</th><th>PVP global</th><th class="n">Gain moyen du pity</th><th class="n">Pity</th></tr>' +
         rows.map(b => '<tr><td>' + esc((b.souvenir ? 'Souvenirs ' : '') + b.serie) + '</td><td>' +
           (b.id ? pf(b.id) + ' ' : '') + esc(b.carte) + ' <span class="muted">' + esc(b.rarete || '') +
           '</span>' + (b.equipePve?.length ? '<div class="muted" style="font-size:11px">PVE : ' + esc(b.equipePve.map(id=>carte(id).n).join(' / ')) + '</div>' : '') +
           (b.equipePvp?.length ? '<div class="muted" style="font-size:11px">PVP : ' + esc(b.equipePvp.map(id=>carte(id).n).join(' / ')) + '</div>' : '') +
-          '</td><td class="n">' + fmt(b.gainPve ?? b.gain) + '</td><td>' + esc(b.pvpLabel || 'Non mesuré') + '</td><td class="n">' + fmt(b.garantie) + '</td><td class="n">' + b.pity + '/50</td></tr>').join('') + '</table>';
+          '</td><td class="n">' + fmt(b.gainPve ?? b.gain) + '</td><td>' + esc(b.pveLabel || 'Non mesuré') + '</td><td>' + esc(b.pvpLabel || 'Non mesuré') + '</td><td class="n">' + fmt(b.garantie) + '</td><td class="n">' + b.pity + '/50</td></tr>').join('') + '</table>';
     } else {
       h += '<p class="muted" style="margin-top:16px">Aucune carte manquante des bannières ouvertes ne dépasse le bruit de mesure de ' +
         (iv.bruit ?? 3) + ' points. Ne farm pas une bannière juste parce qu’elle est ouverte.</p>';
