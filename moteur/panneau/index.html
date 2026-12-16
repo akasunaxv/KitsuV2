@@ -1648,6 +1648,13 @@ function rgRender() {
   el.innerHTML = h;
 }
 
+function exportMobileReport(){
+  const iv=PX.j?.invocation;if(!iv?.mesure||iv.aRefaire){toast('Relance une mesure valide avant export');return}
+  const {version,date,mesure,aRefaire,catalogue,coverage,roadmap,bannieres,gemmes,adaptStats,metaChanges}=iv;
+  const report={schema:'kitsuv2-mobile-1',exportedAt:new Date().toISOString(),invocation:{version,date,mesure,aRefaire,catalogue,coverage,roadmap,bannieres,gemmes,adaptStats,metaChanges}};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(report)],{type:'application/json'})),a=document.createElement('a');
+  a.href=url;a.download='KitsuV2-mobile.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
 async function planCharger(force) { if (!force && Date.now() - PX.t < 5000) return; PX.t = Date.now(); try { PX.j = await api('/api/plan'); } catch (e) { PX.j = { err: e.message }; } planRender(); renderCons(); }
 const nbFr = x => String(x).replace('.', ',');
 function planRender() {
@@ -1741,6 +1748,7 @@ function planRender() {
       const a=iv.adaptStats;
       h+='<p class="muted">Recherche adaptative : '+a.screened+' candidats présélectionnés · '+a.refined+' affinés · '+a.tuned+' optimisations de modules · '+a.validated+' mesures indépendantes · '+(a.learned||0)+' candidats proposés par la mémoire. Les scores de présélection ne sont pas utilisés comme résultats finaux.</p>';
     }
+    h+='<div style="margin-top:12px"><button onclick="exportMobileReport()">Exporter pour mobile</button> <a href="/mobile.html" target="_blank" rel="noopener">Ouvrir le lecteur mobile</a></div>';
     if(iv.roadmap){
       const road=iv.roadmap,res=road.resources;
       h+='<details style="margin-top:16px" open><summary><b>Roadmap personnelle et ressources</b></summary><p class="muted">Gemmes : '+(res.gemmes??'—')+' · Tickets : '+(res.tickets??'—')+' · Tickets LR : '+(res.ticketsLR??'—')+' · '+esc(road.raison)+(road.partial?' · Analyse partielle':'')+'</p>'+
