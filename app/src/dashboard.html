@@ -385,33 +385,17 @@ function draw(){
  if(!teams.length||anchors.length!==4)return;
  root.querySelectorAll('.v2strip').forEach(n=>n.remove());
  anchors.forEach((a,i)=>{
- const t=i===0&&selectedWorld?worldTeam(selectedWorld):teams[i],open=()=>navigate(t.m);
+ const t=i===0&&selectedWorld?worldTeam(selectedWorld):teams[i];
  let bg=a.querySelector('.ph');
  if((!bg||bg.dataset.local)&&t.personal){
    bg?.remove();bg=el('div','ph');bg.dataset.local='1';
    for(const c of t.cards)bg.append(img(c.img,c.name));a.prepend(bg);
  }
  if(!t.personal&&bg)bg.remove();
- const strip=el('section','v2strip'),title=el('div','');
- title.append(button(['Campagne','Tour','Raids','Arène'][i],open,'v2open'),el('small','',t.personal?'Local':''));
- const units=el('div','v2units');
- if(!t.personal){strip.append(title,empty(),el('small','','Calcul nécessaire'));root.append(strip);return}
- t.cards.forEach((c,j)=>{
-   const u=el('div',''),pic=button(c.name[0],()=>c.id?fiche(c.id):open(),'v2pic '+c.rarity);
-   pic.title=c.name;pic.append(img(c.img,c.name),el('b','',c.rarity));u.append(pic);
-   c.gear.forEach((g,k)=>{
-     const b=button('+'+g.lv,()=>i===0?explain(c,g):send({type:'gear',mode:t.m,card:j,slot:k}),'v2gear');
-     b.title=g.name+' · '+g.grade;b.style.borderColor=['#777','#558ded','#b879ff','#ffc958'][g.r]||'#ffc958';
-     b.prepend(img('/img/sanct/relics/'+g.id+'.webp',g.name));u.append(b);
-   });
-   units.append(u);
- });
- const metric=el('div',''),bar=el('progress','');bar.max=1;bar.value=t.ratio;
- metric.append(el('strong','',t.metric),el('small','',t.label));
- strip.append(title,units,metric,bar);root.append(strip);
+
  });
 }
-new MutationObserver(()=>{if(!root.querySelector('.v2strip'))draw()}).observe(root,{childList:true});
+new MutationObserver(()=>draw()).observe(root,{childList:true});
 document.getElementById('majCard').onclick=()=>navigate('sync');
 window.addEventListener('message',e=>{
  if(e.source!==parent||!Array.isArray(e.data?.teams))return;
