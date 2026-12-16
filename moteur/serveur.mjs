@@ -1,4 +1,5 @@
 import { analyserArene } from './lib/arene.mjs';
+import { validateSnapshot } from './lib/sync-save.mjs';
 // KitsuV2, panneau local et serveur du conseil en combat.
 // - http://127.0.0.1:47123/        panneau (etat, analyses, entrainement, resultats, sauvegarde, journal)
 // - POST /conseil                  conseil en combat demande par le script (anticipation sur tous les coeurs)
@@ -6,7 +7,7 @@ import { analyserArene } from './lib/arene.mjs';
 // Ecoute seulement sur cette machine. Les actions du panneau exigent le jeton de la page (aucun autre site ne peut les lancer).
 import http from 'node:http';
 import os from 'node:os';
-import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync, renameSync } from 'node:fs';
 import { spawn, exec } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
@@ -434,9 +435,22 @@ http.createServer(async (req, res) => {
     const duScript = req.headers['x-kitsu-script'] === '1';
     if (['/sauvegarde', '/equipes', '/jeu', '/raid', '/arene-contre'].includes(u.pathname) && req.method === 'POST' && !duScript) return send(res, 403, { err: 'reserve au script KitsuV2' }, 'application/json', CORS);
     if (u.pathname === '/sauvegarde' && req.method === 'POST') {
-      const j = JSON.parse(await body(req)); if (!j.owned || !j.lv) return send(res, 400, { err: 'export invalide' }, 'application/json', CORS);
-      const old = readJ(D('data', 'sauvegarde.json')); mkdirSync(D('data'), { recursive: true });
-      if (hashSave(old) !== hashSave(j) || hashJeu(old) !== hashJeu(j) || !old?.guild && j.guild) { writeFileSync(D('data', 'sauvegarde.json'), JSON.stringify({ ...j, auto: true })); say(`sauvegarde mise a jour par le script (${Object.keys(j.owned).length} cartes)`); }
+      const j = JSON.parse(await body(req));
+      const file = D('data', 'sauvegarde.json'), old = readJ(file);
+      const validation = validateSnapshot(j, old);
+      if (!validation.ok) return send(res, validation.reason === 'stale' ? 409 : 400, { err: validation.reason }, 'application/json', CORS);
+      mkdirSync(D('data'), { recursive: true });
+      const fields = ['team','gear','puissance','lrx','cardAwakenings','acct','ki','collection','albumsV1','guild','worldboss','pain'];
+      if (hashSave(old) !== hashSave(j) || hashJeu(old) !== hashJeu(j) || fields.some(k => JSON.stringify(old?.[k]) !== JSON.stringify(j[k]))) {
+        if (old?.owned && Object.keys(old.owned).length) {
+          const previous = D('data', 'sauvegarde.precedente.json');
+          writeFileSync(previous + '.tmp', JSON.stringify(old));
+          renameSync(previous + '.tmp', previous);
+        }
+        writeFileSync(file + '.tmp', JSON.stringify({ ...j, auto: true }));
+        renameSync(file + '.tmp', file);
+        say(`sauvegarde mise a jour par le script (${Object.keys(j.owned).length} cartes)`);
+      }
       return send(res, 200, { ok: true }, 'application/json', CORS);
     }
     if (u.pathname === '/jeu' && req.method === 'POST') { jeu = { ...JSON.parse(await body(req)), t: Date.now() }; verifierAlertes(); return send(res, 200, { ok: true }, 'application/json', CORS); }
