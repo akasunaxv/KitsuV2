@@ -176,7 +176,7 @@ test("La priorité d'invocation conserve plusieurs cartes par bannière et leurs
   const S=save(),now=1000;
   const invocation={
     collection:collectionSignature(S),palier:2,version:"engine-test",date:new Date(now).toISOString(),bruit:3,
-    reference:{source:"kitsuv2-auto",equipe:"A / B / C"},
+    reference:{source:"kitsuv2-auto"},
     bannieres:[{
       serie:"Bannière test",fin:now+10000,parX10:1,garantie:8,
       meilleure:{id:5,carte:"Cible PVE",rarete:"LR",gain:9,gainPve:12,pveRank:1,pveLabel:'Top 1 PVE global',pvpRank:1,pvpLabel:'Top 1 PVP global'},
@@ -193,6 +193,7 @@ test("La priorité d'invocation conserve plusieurs cartes par bannière et leurs
     now,
   });
   assert.equal(result.aRefaire,false);
+  assert.equal("equipe" in result.reference,false);
   assert.equal(result.bannieres[0].cartes.length,2);
   assert.equal(result.bannieres[0].cartes[1].gainPve,3);
   assert.equal(result.bannieres[0].cartes[1].pveRank,2);
