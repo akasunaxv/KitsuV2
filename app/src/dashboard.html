@@ -305,11 +305,15 @@ setInterval(async()=>{
 window.addEventListener('message',async e=>{
  if(e.source!==parent||!e.data?.nativeRun||nativePending)return;
  const opt=e.data.nativeRun;
- if(e.data.enqueue&&['arena','tower','raid'].includes(opt.mode))return dispatchQueue('add',{action:'optimisationV2',options:{options:opt}});
- if(!['arena','tower','raid'].includes(opt.mode)||E?.job&&!E.job.fin)return toast('Un calcul est déjà actif.');
+ if(!['arena','tower','raid'].includes(opt.mode))return;
+ const action=({arena:'arene',tower:'tour',raid:'raid'})[opt.mode],v2=window.v2Loadout?.(action)||{kind:'off',roster:'owned'};
+ const request={...opt,roster:v2.roster||'owned'};
+ if(request.roster==='global')request.gear='farm';
+ if(e.data.enqueue)return dispatchQueue('add',{action:'optimisationV2',options:{options:request,v2}});
+ if(E?.job&&!E.job.fin)return toast('Un calcul est déjà actif.');
  nativePending=true;
  for(const u of unified.values())u.refresh();
- try{await api('/api/lancer',{method:'POST',body:JSON.stringify({action:'optimisationV2',options:{options:opt}})});lastLog=-1;await refresh();toast('Calcul lancé · journal local actif');}
+ try{await api('/api/lancer',{method:'POST',body:JSON.stringify({action:'optimisationV2',options:{options:request,v2}})});lastLog=-1;await refresh();toast('Calcul lancé · journal local actif');}
  catch(err){toast(err.message)}
  finally{nativePending=false;for(const u of unified.values())u.refresh();}
 });
