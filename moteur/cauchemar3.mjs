@@ -448,7 +448,7 @@ if (!arg('sans-etages')) {
   }
   if (acquisJeu.size) log(`acquis en jeu : ${acquisJeu.size} combats a 3 etoiles dans ta partie, sans specialistes`);
   etages = await parCombat({ pool, J, WA, paquets, DIFF, trios, cleTrio, indexDe, equipeDe: t => trios[t].map(id => carte(id)), cands, scriptSet, sigG, wKey, sigColl, sigCombat, log,
-    seuil: +arg('seuil', 60) / 100, budget: unifiedCampaign ? 0 : +arg('budget-specialistes', 60), connu, connu1, dejaAu99: au99, essais, acquisJeu, tous: DIRECT });
+    seuil: +arg('seuil', 60) / 100, budget: unifiedCampaign ? 0 : +arg('budget-specialistes', 60), selectionOnly: unifiedCampaign, connu, connu1, dejaAu99: au99, essais, acquisJeu, tous: DIRECT });
   etages.valides = VALIDES.size; etages.mode = DIRECT ? 'direct' : 'course';
   etages.scriptCartes = [...dix].map(nom); etages.reprisCourse = vusReutilises;
   log(`par combat : ${vusReutilises} combats repris de la course au lieu d'etre rejoues`);

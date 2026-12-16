@@ -87,7 +87,7 @@ export async function parCombat(o) {
   const cleS = fi => h53(`S|${sigG}|${wKey}|${sigCombat(F[fi].f)}|${sigColl}|${conf}`);
   for (const fi of durs) { const v = J.get(cleS(fi)); if (v) { specs.set(fi, JSON.parse(v)); repris++; } }
   const reste = durs.filter(fi => !specs.has(fi)), msCombat = []; let debutS = Date.now(), campFini = false;
-  log(`par combat : ${sousSeuil} combats sous ${Math.round(seuil * 100)} % de 3 etoiles${campPlus ? ` et ${campPlus} combats ${TOUS ? 'entre ' + Math.round(seuil * 100) + ' et 100 %' : 'de Campagne sous 100 %'}` : ''}, ${specs.size} deja cherches (journal), ${reste.length} a chercher sur tous les ${T} trios, ${TOUS ? 'sans budget (recherche directe)' : `budget ${Math.round(budget / 60e3)} min`}`);
+  log(`par combat : ${sousSeuil} combats sous ${Math.round(seuil * 100)} % de 3 etoiles${campPlus ? ` et ${campPlus} combats ${TOUS ? 'entre ' + Math.round(seuil * 100) + ' et 100 %' : 'de Campagne sous 100 %'}` : ''}, ${specs.size} deja cherches (journal), ${reste.length} a chercher sur tous les ${T} trios, ${o.selectionOnly ? 'présélection seule, recherche approfondie dans le moteur auto' : TOUS ? 'sans budget (recherche directe)' : `budget ${Math.round(budget / 60e3)} min`}`);
   // 5.47 : combats cherches par groupes de GS (8) : une seule tache par trio joue tous les combats du groupe qu'il n'a pas deja joues
   // dans la course (memes combats, memes graines, memes etoiles). Mesure : 1 combat par tache 7 400 a 8 100 combats/s, 8 par tache
   // 12 500 a 18 300 combats/s (4 fils), etoiles identiques. Le budget est verifie avant chaque groupe.
@@ -99,7 +99,7 @@ export async function parCombat(o) {
     const out = new Array(paires.length); ts.forEach((t, j) => { const L = m.get(t); L.forEach((i, q) => { out[i] = nb3(r[j].st, L.length, q, seeds.length); }); }); return out;
   };
   let k = 0;
-  for (let i0 = 0; i0 < reste.length;) {
+  for (let i0 = 0; !o.selectionOnly && i0 < reste.length;) {
     const fi0 = reste[i0];
     if (!camp(fi0) && !campFini) { campFini = true; debutS = Date.now(); } // le budget compte a partir du Cauchemar
     if (!TOUS && !camp(fi0) && Date.now() - debutS >= budget) break;
