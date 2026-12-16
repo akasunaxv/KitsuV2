@@ -308,7 +308,7 @@ function garderCalcule() {
   const tw={trios:[...teams(native.tower,'tower'),...(twOld?.trios||[])]};
   const cle=[c3.date,twOld?.date,native.tower?.date,native.raid?.date,native.arena?.date,scope,Object.keys(S.owned).length,S.t||'',palier].join('|');if(GARDER.cle===cle)return GARDER.r;
   const CH=G.CHAR_BY_ID||{},owned=Object.keys(S.owned).map(Number).filter(id=>CH[id]);
-  const r=cartesAGarder({c3,tw,modes,owned,office:id=>estOffice(G,S,CH[id]),classeDe:id=>classeRarete(CH[id])||CH[id]?.r,nom:id=>CH[id]?.n||String(id),lrx:id=>peutLRX(CH[id]),force:id=>G.cardPower?.(id)||0,places:G.REBIRTH?.KEEP||5});
+  const r=cartesAGarder({c3,tw,modes,owned,office:id=>estOffice(G,S,CH[id]),classeDe:id=>classeRarete(CH[id])||CH[id]?.r,nom:id=>CH[id]?.n||String(id),lrx:id=>peutLRX(CH[id]),force:id=>G.cardPower?.(id)||0,base:id=>G.baseCardId?.(id)??id,places:G.REBIRTH?.KEEP||5});
   const res = r.err ? r : { ...r, palier, palierReel: reel, suivant: palier === reel + 1, campagneDate: c3.date, tourDate: tw?.date || null };
   GARDER = { cle, r: res }; return res;
 }
