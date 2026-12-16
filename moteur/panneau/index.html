@@ -928,8 +928,15 @@
     <div class="sp"></div>
     <div id="gdBox" hidden></div>
     <div class="sp"></div>
-    <div class="card"><h2>Cartes à garder pour la Transcendance <span class="r" id="colN"></span></h2>
-      <p class="muted">Sélection calculée avec les combats sûrs de KitsuV2 : cinq LR pouvant devenir LR-X, plus une UR/SSR bonus. Les cartes limitées et X conservées automatiquement ne consomment pas ces places.</p>
+    <div class="card"><h2>Catalogue global — MR, LR-X et LR <span class="r" id="colN"></span></h2>
+      <p class="muted">Toutes les cartes de ces trois raretés présentes dans les données du jeu, que tu les possèdes ou non. Clique sur une carte pour ouvrir sa fiche.</p>
+      <div class="row" style="gap:10px;flex-wrap:wrap;margin:12px 0">
+        <input id="colQ" type="search" placeholder="Rechercher une carte ou une série…" oninput="colSet('q',this.value)" style="flex:1;min-width:220px;background:var(--panel);border:1px solid var(--line);color:var(--txt);padding:9px 12px;border-radius:10px;font:inherit">
+        <select id="colRarity" onchange="colSet('rarity',this.value)" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);padding:9px 12px;border-radius:10px;font:inherit">
+          <option value="all">Toutes les raretés</option><option value="MR">MR</option><option value="LR-X">LR-X</option><option value="LR">LR</option>
+        </select>
+      </div>
+      <div class="muted" id="colStats" style="font-size:12px;margin-bottom:12px">Chargement du catalogue du jeu…</div>
       <div class="coll" id="coll"><div class="skel" style="grid-column:1/-1"></div></div>
     </div>
   </section>
@@ -2654,23 +2661,30 @@ function evRender() {
 }
 
 // ---------- collection (Sauvegarde) ----------
-const COL = { j: null, charge: false }; let colMax = 120;
+const COL = { j: null, charge: false };
+let COL_Q = '', COL_RARITY = 'all';
 async function colCharger() { COL.charge = true; try { COL.j = await api('/api/collection'); } catch { COL.j = null; } COL.charge = false; colRender(); if (CP.j) { tcRender(); cmRender(); } }
 const RORD = { LR: 6, UR: 5, SSR: 4, SR: 3, R: 2, N: 1 }, KORD = { MR: 9, 'LR-X': 8, LR: 7, 'UR-X': 6, UR: 5, 'SSR-X': 4.5, SSR: 4, SR: 3, R: 2, N: 1 }, sansAcc = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-function mesTrios() { const s = new Set(), M = E?.dernier?.modes; for (const m of Object.values(M || {})) for (const c of Object.values(m)) for (const x of (c.top || []).slice(0, 5)) eqList(x.ids || []).forEach(i => s.add(String(i))); for (const L of Object.values(CP.j?.meilleurs || {})) for (const x of L.slice(0, 5)) x.ids.forEach(i => s.add(String(i))); for (const x of (TW.j?.trios || []).slice(0, 5)) x.ids.forEach(i => s.add(String(i))); return s; }
+function colSet(k,v) { if (k === 'q') COL_Q = String(v || ''); else if (k === 'rarity') COL_RARITY = v || 'all'; colRender(); }
 function colRender() {
   if (pageAct() !== 'sauvegarde') return;
-  const j=GD.j;
-  if(!j&&!GD.charge){setH('coll','<div class="muted" style="grid-column:1/-1">Importe ta sauvegarde pour calculer les cartes à garder.</div>');$('colN').textContent='';return;}
-  if(!j||GD.charge){setH('coll','<div class="skel" style="grid-column:1/-1"></div>');$('colN').textContent='';return;}
-  if(j.err){const m=j.err==='calcul Campagne absent'?'Lance d’abord un calcul Campagne KitsuV2 pour obtenir une sélection fondée sur les combats réels.':j.err==='aucune LR pouvant devenir LR-X dans ta collection'?'Aucune LR éligible au passage LR-X n’a été trouvée dans ta collection.':j.err;setH('coll',`<div class="muted" style="grid-column:1/-1">${esc(m)}</div>`);$('colN').textContent='';return;}
-  const main=j.cartes.filter(x=>!x.bonus).slice(0,5),bonus=j.cartes.find(x=>x.bonus||x.id===j.bonus);
-  const tile=x=>{const modes=[x.campagne?'Campagne':null,x.tour?'Tour':null,x.raid?'Raid':null,x.arena?'Arène':null].filter(Boolean).join(' · ');return `<div class="it">${pf(x.id)}<span>${esc(court(x.nom))}</span><small>${esc(x.classe)} · ${x.bonus?'place bonus UR/SSR':'peut devenir LR-X'} · ${x.combats||0} combat${x.combats===1?'':'s'} préservé${x.combats===1?'':'s'} · ${x.globalPresence||0} présence${x.globalPresence===1?'':'s'} dans les trios de référence${modes?' · '+esc(modes):''}</small></div>`};
-  const refs=['Campagne',...(j.modesAnalyses||[]).map(x=>x==='tower'?'Tour':x==='raid'?'Raid':'Arène')].join(' · ');const summary=`<div class="muted" style="grid-column:1/-1">Analyse ${j.rosterMode==='global'?'globale MR / LR-X / LR':'de ta collection'} · Références : ${esc(refs)} · ${j.office.length} carte(s) conservée(s) automatiquement · ${main.length}/5 LR éligibles${bonus?' · 1 bonus UR/SSR':' · aucun bonus UR/SSR disponible'} · ${j.campagne.gardes}/${j.campagne.avecTout} combats sûrs conservés.${j.avertissement?' '+j.avertissement:''}</div>`;
-  setH('coll',summary+main.map(tile).join('')+(bonus?tile(bonus):'')||'<div class="muted" style="grid-column:1/-1">Aucune recommandation disponible.</div>');
-  $('colN').textContent=`${main.length}/5 LR${bonus?' + bonus':''}`;
+  if (!CARTES) { setH('coll','<div class="skel" style="grid-column:1/-1"></div>'); $('colN').textContent=''; return; }
+  const all=Object.entries(CARTES).map(([id,c])=>({id,c,r:c[10]||c[1],name:c[0]||String(id),series:c[3]||''}))
+    .filter(x=>['MR','LR-X','LR'].includes(x.r));
+  const counts=all.reduce((a,x)=>(a[x.r]=(a[x.r]||0)+1,a),{MR:0,'LR-X':0,LR:0});
+  const q=sansAcc(COL_Q.trim()),own=COL.j?.owned||{};
+  const list=all.filter(x=>(COL_RARITY==='all'||x.r===COL_RARITY)&&(!q||sansAcc(x.name+' '+x.series).includes(q)))
+    .sort((a,b)=>({MR:0,'LR-X':1,LR:2}[a.r]-({MR:0,'LR-X':1,LR:2}[b.r])||a.series.localeCompare(b.series,'fr')||a.name.localeCompare(b.name,'fr'));
+  const tiles=list.map(x=>{
+    const possessed=!!COL.j&&Object.prototype.hasOwnProperty.call(own,x.id)&&Number(own[x.id])>0;
+    const state=!COL.j?'Sauvegarde non importée':possessed?`Possédée · Niv. ${COL.j.lv?.[x.id]||1} · ${COL.j.stars?.[x.id]||0}★`:'Non possédée';
+    return `<div class="it">${pf(x.id)}<span>${esc(x.name)}</span><small>${esc(x.r)} · ${esc(x.series||'Série inconnue')}<br>${esc(state)}</small></div>`;
+  }).join('');
+  const nOwned=all.filter(x=>Object.prototype.hasOwnProperty.call(own,x.id)&&Number(own[x.id])>0).length;
+  $('colN').textContent=`${list.length} / ${all.length} cartes`;
+  setH('colStats',`${all.length} cartes au total · ${counts.MR} MR · ${counts['LR-X']} LR-X · ${counts.LR} LR · ${COL.j?`${nOwned} possédées`:'importe ta sauvegarde pour voir lesquelles tu possèdes'}`);
+  setH('coll',tiles||'<div class="muted" style="grid-column:1/-1">Aucune carte ne correspond à cette recherche.</div>');
 }
-
 // ---------- 5.69 : cartes a garder a la Transcendance (/api/garder, calcul Campagne et Tour du palier suivant) ----------
 const GD = { j: null, charge: false }, gdJour = d => jourMois(typeof d === 'number' ? d : Date.parse(d) || Date.now());
 async function gdCharger() { if (GD.charge) return; GD.charge = true; try { GD.j = await api('/api/garder'); } catch (e) { GD.j = { err: e.message }; } GD.charge = false; gdRender(); colRender(); }
