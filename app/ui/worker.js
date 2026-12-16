@@ -97,6 +97,10 @@ self.onmessage = async ({ data }) => {
       s = data.save;
       postMessage({ info: inspect(G, s), restore: data.restore, profile:await fingerprint(s,engine,{},hash) });
     }
+    if(data.nativeResult&&s){
+      const fingerprintSave=await hash([s.owned,s.lv,s.stars,s.lk,s.rb?.n,s.eveil,s.gear,s.lrx,s.cardAwakenings,s.puissance]);
+      if(data.nativeResult.fingerprint===fingerprintSave)postMessage({nativeResult:{...data.nativeResult,signature:await fingerprint(s,engine,data.nativeResult.opt,hash)}});
+    }
     if (data.pause) running = false;
     if (data.start) {
       signature=await fingerprint(s,engine,data.start,hash);

@@ -1,3 +1,38 @@
+# État de KitsuV2 — 6.9.6
+
+## Conseiller automatique du Sanctuaire
+
+- [ ] Remplacement du formulaire manuel par une analyse automatique des modules possédés et des ressources importées.
+- [ ] Réutilisation des équipes issues des derniers calculs compatibles : un contexte par monde Campagne, raid, Tour et Arène selon les résultats disponibles. L’équipe actuelle du Coach sert de secours pour la Campagne.
+- [ ] Évaluation des changements sur toutes les équipes suivies. Un transfert depuis un donneur non observé est refusé ; une baisse statistiquement significative dans un autre contexte bloque le changement.
+- [ ] Affichage séparé du plan abordable, des améliorations à farmer, des coûts et des ressources manquantes. Le catalogue est conservé en référence repliée.
+- [ ] Validation automatique complète sur Windows, tests unitaires et vérification de l’installateur à effectuer avant publication.
+
+## Fusion progressive
+- Le trio principal de Campagne est choisi sur la couverture à 90 % de la validation commune, avant de calculer les spécialistes, diagnostics et améliorations.
+- Carte des mondes reconstruite depuis les résultats auto, avec les archives historiques conservées séparément.
+- Arène : analyse rapide historique par défaut ; arrêt direct du worker des optimisations, sans rechargement du panneau.
+- Les optimisations Tour/Raids/Arène passent par le serveur local et son ordonnanceur. Les évaluations terminées sont journalisées par empreinte du moteur, de la collection, des paramètres et des sources. Arrêt via la commande native ; relance avec les mêmes paramètres pour reprendre les évaluations.
+- L'analyse rapide historique de l'Arène reste disponible par défaut et ses équipes servent de référence à la recherche approfondie. Les scores heuristiques ne sont pas des taux de victoire. Le premier balayage de la simulation générale reste approché.
+- La reprise des ouvertures et de l'apprentissage en cours de duel, la fusion intégrale du podium global, des exports et de tous les modes restent à terminer. Les tests Windows doivent passer avant publication.
+
+## Campagne — résultats et décisions
+
+- Les compositions sont dédoublonnées par identité de carte, indépendamment de l'ordre et des formes d'une même carte. Le podium final est classé sur la validation commune, et le trio affiché correspond à la meilleure validation.
+- Les spécialistes confirmés sont regroupés par monde et difficulté, avec le numéro d'étape, le contrôle du trio principal et la solution équipée.
+- Le détail des combats devient un assistant filtrable : étape, difficulté, taux 3★, boss, alternative et modules par emplacement.
+- Les classements globaux et présélections internes ne sont plus affichés dans le rapport courant ; les données et calculs restent conservés.
+- Les emplacements sont lus depuis l'état réel d'éveil de la carte. Les conflits et doublons ne sont pas codés avec une règle universelle : ils sont contrôlés par les règles natives du mode. Des tests couvrent les deux emplacements, les exemplaires physiques et le filtrage des doublons.
+- Les résultats de campagne utilisent l'algorithme 6.9.6. Un nouveau calcul est nécessaire pour produire le rapport avec cette sélection canonique.
+
+## Limites à garder visibles
+
+- Les résultats restent des simulations locales. Les modes sans calcul historique ne sont pas inventés : ils ne sont pas inclus dans le plan tant qu’aucune équipe de référence n’est disponible.
+- La protection porte sur les équipes présentes dans l’historique compatible et l’équipe actuelle connue du Coach. Elle ne peut pas garantir la conservation d’une équipe qui n’a jamais été enregistrée.
+- Le conseiller ne modifie jamais les équipements dans le jeu ; il fournit un plan à appliquer manuellement.
+
+---
+
 # Correctif 6.9.1 — synchronisation Coach
 
 - Connexion locale : démarrage partagé et vérification périodique du heartbeat sur le port 47124. Le pont historique 47123 reste disponible pour compatibilité, avec son contrôle de liaison intact.

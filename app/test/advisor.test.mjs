@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {price,paired,fits,choices,advise} from '../src/advisor.mjs';
+import {price,paired,fits,choices,advise,adviseGlobal} from '../src/advisor.mjs';
 import {openings,recommend} from '../src/opening.mjs';
 const G={GEAR:[{id:'a',on:true},{id:'b',on:true}],GEAR_RAR_NAME:{},GEAR_RULES:{CRAFT:[300,1500,6000],BAG:2},gearLvMax:()=>2,gearUpCost:m=>200*(m.lv+1),gearUpFrags:m=>m.r===1?0:10};
 const team=[0,1,2].map(id=>({id,g:[],slots:1}));
@@ -25,6 +25,33 @@ test('Budget commun, sac et absence de double emploi',()=>{
  assert.equal(run(299),null);assert.equal(run(300).actions.length,1);
  assert.equal(run(600).actions.length,2);
  assert.equal(run(600,[{},{}]),null);assert.equal(run(600,[],true),null);
+});
+test('Conseiller global : un transfert est refusé s’il dégrade une autre équipe',()=>{
+ const G={GEAR:[{id:'a',on:true}],GEAR_RAR_NAME:{1:'Rare'},GEAR_RULES:{CRAFT:[300,1500,6000],BAG:5},gearLvMax:()=>0,gearUpCost:()=>0,gearUpFrags:()=>0};
+ const card=(id,g=[])=>({id,name:'Carte '+id,slots:1,g});
+ const contexts=[
+  {mode:'campaign',label:'Campagne',team:[card(1),card(2),card(3)],check:()=>true,measure:(t,n)=>Array(n).fill(t[0].g.length?1:0)},
+  {mode:'tower',label:'Tour',team:[card(4,[{id:'a',uid:7,r:1,lv:0}]),card(5),card(6)],check:()=>true,measure:(t,n)=>Array(n).fill(t[0].g.length?1:0)}
+ ];
+ const eq={4:[7]},it=adviseGlobal(G,contexts,[{id:'a',uid:7,r:1,lv:0}],{shards:0,frags:0,eq},eq);
+ let r;do{r=it.next()}while(!r.done);
+ assert.equal(r.value.plan,null);
+ assert.ok(r.value.rows.every(a=>a.item.uid!==7));
+ assert.ok(r.value.farm.length>0);
+ assert.ok(r.value.blockedCount>0);
+});
+test('Conseiller global : propose un équipement possédé et calcule le farm manquant',()=>{
+ const G={GEAR:[{id:'a',on:true}],GEAR_RAR_NAME:{1:'Rare'},GEAR_RULES:{CRAFT:[300,1500,6000],BAG:5},gearLvMax:()=>0,gearUpCost:()=>0,gearUpFrags:()=>0};
+ const card=(id)=>({id,name:'Carte '+id,slots:1,g:[]});
+ const contexts=[{mode:'campaign',label:'Campagne',team:[card(1),card(2),card(3)],check:()=>true,measure:(t,n)=>Array(n).fill(t[0].g.length?1:0)}];
+ function finish(it){let r;do{r=it.next()}while(!r.done);return r.value}
+ const owned=finish(adviseGlobal(G,contexts,[{id:'a',uid:7,r:1,lv:0}],{shards:0,frags:0},{}));
+ assert.equal(owned.plan.actions[0].cardId,1);
+ assert.equal(owned.plan.actions[0].item.uid,7);
+ const farm=finish(adviseGlobal(G,contexts,[],{shards:0,frags:0},{}));
+ assert.equal(farm.plan,null);
+ assert.equal(farm.farm[0].missingShards,300);
+ assert.equal(farm.farm[0].missingFrags,0);
 });
 test('Essais appariés et écart trop fragile',()=>{
  assert.equal(paired([1,0],[0,1]).positive,false);

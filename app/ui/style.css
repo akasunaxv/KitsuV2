@@ -685,3 +685,58 @@ body.dashboard #alert:not([hidden]) {
 }
 .blankTeam{display:flex;gap:8px;justify-content:center;margin:15px 0}
 .blankTeam i{width:29%;max-width:90px;aspect-ratio:3/4;border:1px dashed #58303b;border-radius:9px}
+
+
+.advisor-head {
+  border-color: #7d2739;
+  background: linear-gradient(135deg, #211016, #100d11 68%);
+}
+.advisor-head .tag {
+  color: #ff526d;
+  font: 12px Anton;
+  letter-spacing: 1.5px;
+}
+.advisor-head h2 {
+  margin: 8px 0;
+  font: 30px Anton;
+  text-transform: uppercase;
+}
+.advisor-head .dim,
+.dim {
+  color: var(--dim);
+}
+.advisor-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.advisor-stats div {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0c0a0d;
+}
+.advisor-stats small {
+  color: var(--dim);
+}
+.advisor-stats strong {
+  font: 23px Anton;
+  color: #ffcf63;
+}
+.advisor-action {
+  align-items: center;
+}
+.advisor-action strong {
+  min-width: 150px;
+}
+.advisor-action small {
+  max-width: 420px;
+}
+@media (max-width: 900px) {
+  .advisor-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -1,6 +1,16 @@
 # KitsuV2 · Guide Windows
 
-[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest/download/KitsuV2-Setup-6.9.0.exe) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
+[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest/download/KitsuV2-Setup-6.9.6.exe) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
+
+## 6.9.6
+
+- Campagne : rapport clarifié par monde, spécialistes confirmés numérotés par étape, compositions réellement distinctes et classement selon les validations finales.
+- Assistant de combat avec filtres et recommandations de remplacement équipées ; données de présélection conservées en interne.
+- Vérifications de non-régression des emplacements de modules et des règles de doublons propres à chaque mode.
+- Les coûts et priorités d’amélioration sont centralisés dans le Sanctuaire.
+
+- Sanctuaire : conseiller automatique relié à l’inventaire et aux équipes calculées. Il recommande les équipements, améliorations et farms utiles, avec coûts exacts, tout en protégeant les autres équipes suivies.
+- Les coûts du catalogue complet sont désormais masqués dans une section de référence ; ils ne sont plus confondus avec des priorités de farm.
 
 ## 6.9.0
 

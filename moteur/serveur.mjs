@@ -324,6 +324,12 @@ const ACTIONS = {
   // 5.30 : les trios du plan du calcul Campagne s'il existe (--trios plan), sinon les n meilleures equipes de la derniere analyse.
   equipes: { nom: 'Entrainement par equipe', cmd: ['entrainer.mjs'], opts: o => ['--types', 'aucun', '--par-equipe', String(o.n || 3), '--trios', 'plan', '--generations', String(o.generations || 25)] },
   arene: { nom: 'Arène : meilleur trio', cmd: ['arene.mjs'] },
+  optimisationV2: { nom: 'Optimisation : trios, modules et collectifs', cmd: ['optimiser-v2.mjs'], opts: o => {
+    const p=o.options;
+    if(!p||!['arena','tower','raid'].includes(p.mode)||![64,128,256].includes(p.trials)||!['stock','equipped','farm','off'].includes(p.gear))throw new Error('Paramètres invalides');
+    const json=JSON.stringify(p);if(json.length>12000)throw new Error('Paramètres trop longs');
+    return ['--options',json];
+  } },
   tour: { nom: "Tour de l'infini", cmd: ['tour.mjs'], opts: o => ['--niveaux', o.niveaux === '99' ? '99' : 'actuel', ...choixCalcul(o)] },
   cauchemar3: { nom: 'Campagne : 3 etoiles', cmd: ['cauchemar3.mjs'], opts: o => ['--niveaux', o.niveaux === 'actuel' ? 'actuel' : '99', '--difficultes', o.difficultes === 'cauchemar' ? 'cauchemar' : 'toutes', '--budget-specialistes', String(o.specialistes == null ? 60 : Math.max(0, Math.min(1440, Math.round(+o.specialistes) || 0))), ...choixCalcul(o)] },
   diagnostic3: { nom: 'Campagne : pourquoi la 3e etoile saute', cmd: ['diagnostic3.mjs'] },

@@ -1,3 +1,18 @@
+## 6.9.6
+
+- Campagne : carte des mondes basée sur les résultats auto et sélection du trio principal avant les diagnostics et spécialistes.
+- Optimisations Tour, Raids et Arène : tâches du serveur local, arrêt natif, journal de reprise des évaluations compatibles. Analyse rapide historique de l’Arène disponible par défaut ; ses équipes servent de références à la recherche approfondie.
+
+- Campagne : résultats refondus par monde. Compositions réellement distinctes (identité canonique des cartes), classement selon la validation finale, spécialistes confirmés par monde/difficulté et numéros d’étape exacts.
+- Assistant de combat : filtres par difficulté, boss et seuil 3★, affichage de la meilleure équipe alternative et de ses modules par emplacement. Classements globaux et présélections internes retirés de la vue principale, données conservées.
+- Modules : tests de non-régression sur les deux emplacements, les exemplaires physiques uniques et les conflits décidés par le validateur natif propre au mode.
+- Les coûts et arbitrages d’amélioration restent centralisés dans le Sanctuaire.
+
+- Sanctuaire : remplacement du formulaire manuel par un conseiller automatique connecté à l’inventaire réel et aux équipes déjà calculées dans Campagne, Tour, Raids et Arène.
+- Recommandations globales : équipement, amélioration ou farm avec coûts et ressources manquantes exacts. Les transferts inconnus et les changements qui dégradent significativement une autre équipe suivie sont exclus.
+- Catalogue complet replié dans une section de référence ; il n’est plus présenté comme une liste de farm.
+- Conservation de l’historique des calculs compatibles entre versions du conseiller. Les résultats anciens ne sont pas réutilisés comme résultats du nouvel algorithme.
+
 ## 6.9.5
 
 - Campagne : recherche des emplacements de modules supplémentaires, optimisation du stock par défaut, jusqu’à trois compositions distinctes validées sur les mêmes combats et tirages, affichage de chaque module et de son emplacement. Les anciennes analyses sont distinguées des résultats auto.

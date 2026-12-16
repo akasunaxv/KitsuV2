@@ -187,9 +187,9 @@ patch("lib/worker.mjs","if (j.type === 'tower')",`if(j.type==='v2auto'){
         return result;
       }
       if (j.type === 'tower')`);
-patch("serveur.mjs","function prevision() {","import {profile as profileV2,completion} from './lib/campaign.mjs';\nfunction prevision() {");
+patch("serveur.mjs","function prevision() {","import {profile as profileV2,optimizationProfile,completion} from './lib/campaign.mjs';\nfunction prevision() {");
 patch("serveur.mjs","return { valides, cartes, puissance:", "return { ...completion(COMBATS_DIFF.carte,sv?.pve?.stars), profil:profileV2(sv), gearCount:sv?.gear?.items?.length??null, cartes, puissance:");
-patch("serveur.mjs","sauvegarde: sv ? { t: sv.t,", "sauvegarde: sv ? { profil:profileV2(sv), t: sv.t,");
+patch("serveur.mjs","sauvegarde: sv ? { t: sv.t,", "sauvegarde: sv ? { profil:profileV2(sv), optimisationProfil:optimizationProfile(sv), t: sv.t,");
 patch("serveur.mjs","const p = D('resultats', f); if (!existsSync(p))",`const p = D('resultats', f);
         if(/^cauchemar3(?:-p[0-9]+)?[.]json$/.test(f)){
           const data=readJc(p),sv=readJc(D('data','sauvegarde.json'));
@@ -369,3 +369,9 @@ const idxV2=campaignIndex(G);
 const S = makeSim(G, B);`);
 patch('lib/worker.mjs','const out = jobs.map(j => {',`const out = jobs.map(j => {
       idxV2.focus(j.type==='survey'||j.type==='v2auto'?j.team:null);`);
+
+// Native optimization tasks use the same local scheduler and journal as historical analyses.
+const searchRoot=path.join(filesRoot,'lib','v2search');
+fs.mkdirSync(searchRoot,{recursive:true});
+for(const f of ['search','roster','learner','advisor','opening','tower','raid','raid-strategy'])fs.copyFileSync(path.join(__dirname,f+'.mjs'),path.join(searchRoot,f+'.mjs'));
+fs.copyFileSync(path.join(__dirname,'native-search.mjs'),path.join(filesRoot,'optimiser-v2.mjs'));
