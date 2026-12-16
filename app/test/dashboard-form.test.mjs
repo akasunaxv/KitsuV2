@@ -1,0 +1,20 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const source = readFileSync(new URL("../src/dashboard.html", import.meta.url), "utf8");
+const panel = readFileSync(new URL("../../moteur/panneau/index.html", import.meta.url), "utf8");
+
+test("Le script du panneau unifié reste syntaxiquement valide", () => {
+  const script = source.match(/<script>([\s\S]*?)<\/script>/)[1];
+  assert.doesNotThrow(() => new Function(script));
+});
+test("Tour, raids et arène utilisent leurs formulaires existants", () => {
+  for (const action of ["tour", "raid", "arene"])
+    assert.ok(panel.includes('data-act="' + action + '"'));
+  assert.doesNotMatch(source, /Optimiser le trio et ses modules|Modules du calcul historique/);
+  assert.ok(source.includes("legacy.hidden=optimized;host.hidden=!optimized;"));
+  assert.ok(source.includes("original.click();return;"));
+  assert.ok(source.includes("shadow.querySelector('#run')?.click()"));
+  assert.ok(source.includes("if(unified.has(d.page))run.style.display='none'"));
+});
