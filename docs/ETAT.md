@@ -1,3 +1,10 @@
+# Correctif 6.9.1 — synchronisation Coach
+
+- Connexion locale : démarrage partagé et vérification périodique du heartbeat sur le port 47124. Le pont historique 47123 reste disponible pour compatibilité, avec son contrôle de liaison intact.
+- Synchronisation : lecture locale de la sauvegarde du Coach et import différé pendant les calculs du guide. Pas de suppression des clés historiques ni des sauvegardes.
+- Installation : un seul Coach recommandé ; désactiver le Guide séparé dans Tampermonkey. Export JSON conservé.
+- Validation : compilation Windows via Actions ; connexion réelle au navigateur et comportement des deux historiques à contrôler sur le PC. La fusion complète des moteurs n’est pas réalisée.
+
 # État de KitsuV2 — 6.9.0
 
 ## Reprise du 16 décembre 2026 après la 6.8.0
