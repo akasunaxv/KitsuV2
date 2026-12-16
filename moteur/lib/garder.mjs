@@ -20,12 +20,18 @@ export const tient = (choix, classeDe, places = 5) => choix.length <= places || 
 
 // c3 : resultat cauchemar3 (avec etages) ; tw : resultat tour (ou null) ; owned : ids possedes ; office(id) : garde d'office ;
 // classeDe(id) : 'LR', 'UR', 'SSR', 'MR', 'LR-X'... ; places : 5 (REBIRTH.KEEP).
-export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classeDe, places = 5, nom = String, lrx = () => false, force = () => 0 }) {
+export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classeDe, places = 5, nom = String, lrx = () => false, force = () => 0, base = id => id }) {
   const E = c3?.etages;
   if (!E?.combats?.length || !E.trios) return { err: 'calcul Campagne par combat absent' };
   const own = new Set(owned.map(Number)), off = new Set([...own].filter(office));
   const T = E.trios, seuil = E.seuil ?? 60, noms = (E.resume || []).map(r => r.difficulte);
-  const lr = new Set([...own].filter(id => !off.has(id) && classeDe(id) === 'LR' && lrx(id)));
+  const lrByBase=new Map();
+  for(const id of own){
+    if(off.has(id)||classeDe(id)!=='LR'||!lrx(id))continue;
+    const key=base(id),previous=lrByBase.get(key);
+    if(previous==null||(Number(force(id))||0)>(Number(force(previous))||0))lrByBase.set(key,id);
+  }
+  const lr = new Set(lrByBase.values());
   if (!lr.size) return { err: 'aucune LR pouvant devenir LR-X dans ta collection', office: [...off] };
   const bonusPool = [...own].filter(id => !off.has(id) && BONUS.has(classeDe(id)));
   const combats = E.combats.map(c => ({
