@@ -13,8 +13,10 @@ import {readMemory,writeMemory} from './lib/team-memory-store.mjs';
 import {labels} from './lib/v2search/tactics.mjs';
 import {proposedTeams} from './lib/team-memory.mjs';
 const opt=JSON.parse(arg('options','{}'));
-if(!['tower','raid','arena'].includes(opt.mode)||![64,128,256].includes(opt.trials)||!['stock','equipped','farm','off'].includes(opt.gear))throw Error('Paramètres de calcul invalides.');
+if(!['tower','raid','arena'].includes(opt.mode)||![64,128,256].includes(opt.trials)||!['stock','equipped','farm','off'].includes(opt.gear)||!['owned','global',undefined].includes(opt.roster))throw Error('Paramètres de calcul invalides.');
 if(!SAVE.owned)throw Error('Synchronise ta collection avant de lancer un calcul.');
+opt.roster=opt.roster==='global'?'global':'owned';
+if(opt.roster==='global')opt.gear='farm';
 const eng=await loadEngine(),{G,version}=eng;
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const assets=path.join(engineDir(version),'assets'),engine=createHash('sha256');
@@ -64,7 +66,7 @@ let last=0;
 try{
  for(let item=iter.next();;item=iter.next()){
   if(item.done){
-   const result={...item.value,modelKey,trainingSamples:memory.length,proposed:proposals.length,fingerprint,version,date:Date.now(),reused,analysisKey:key};
+   const result={...item.value,modelKey,trainingSamples:memory.length,proposed:proposals.length,fingerprint,version,date:Date.now(),reused,analysisKey:key,rosterMode:opt.roster};
    if(result.tactics)result.tactics.label=labels[result.tactics.active];
    mkdirSync(D('resultats'),{recursive:true});
    if(result.tactics||result.learned){
