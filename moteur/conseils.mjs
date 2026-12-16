@@ -268,7 +268,7 @@ if (PARTS.includes('invocation')) {
   const arenaOwnTeams = arenaFresh ? (arenaData.ranking||[]).map(x=>x.ids).filter(x=>Array.isArray(x)&&x.length===3&&x.every(possede)) : [];
   const ref = [...new Set([...NATIVE_TEAMS.flat(), ...arenaOwnTeams.flat(), ...mine.slice().sort((a,b)=>force(b)-force(a))])]
     .filter(possede).slice(0,18);
-  const lv99 = id => EV.niveauMax(id), mk99 = (ids, o = {}) => mk(ids, { ...o, lv: Object.fromEntries(ids.map(id => [id, o.lv?.[id] ?? lv99(id)])) });
+  const lv99 = id => classeRarete(CH[id]) === 'LR-X' ? 100 : EV.niveauMax(id), mk99 = (ids, o = {}) => ids.map(id => ({ ...mk([id], { ...o, lv: { ...(o.lv||{}), [id]: o.lv?.[id] ?? lv99(id) } })[0], ...(classeRarete(CH[id]) === 'LR-X' ? { awakened: true, lv: 100 } : {}) }));
   const meilleur = async (trios, o) => { if (!trios.length) return null; const q = await evalTeams(trios.map(t => mk99(t, o)), QUICK, [1]); const ord = q.map((r, i) => [r.v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3); const fin = await evalTeams(ord.map(([, i]) => mk99(trios[i], o)), BENCH, [1,2]); const k = fin.map((r, j) => [r.v, j]).sort((a, b) => b[0] - a[0])[0][1]; return { t: trios[ord[k][1]], ...fin[k] }; };
   const tri = []; for (let a = 0; a < ref.length; a++) for (let b = a + 1; b < ref.length; b++) for (let c = b + 1; c < ref.length; c++) { const t = [ref[a], ref[b], ref[c]]; if (okT(t)) tri.push(t); }
   const pairs = []; for (let a = 0; a < ref.length; a++) for (let b = a + 1; b < ref.length; b++) pairs.push([ref[a], ref[b]]);
