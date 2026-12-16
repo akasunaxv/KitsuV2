@@ -399,7 +399,7 @@ function lineup(cards){
 }
 function specialistKey(cards){
  return JSON.stringify((cards||[]).map(c=>[
-  c.id,[...(c.lk||[])].sort(),(c.gear||[]).map(g=>[g.id,g.r,g.lv])
+  c.id,!!c.awakened,c.lv,c.stars,[...(c.lk||[])].sort(),(c.gear||[]).map(g=>[g.id,g.r,g.lv])
  ]));
 }
 function specialistsPanel(data){
