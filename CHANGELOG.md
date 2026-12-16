@@ -1,5 +1,9 @@
-## 6.10.5
+## 6.10.6
 
+- Synchronisation Coach : correction de l'import manuel. L'application démarre le moteur local, attend la première sauvegarde du Coach et valide la collection avant de l'importer.
+- Synchronisation : affichage d'un état de lecture, d'import et de réussite avec le nombre de cartes récupérées ; les erreurs de lecture ou du moteur sont maintenant explicites.
+
+## 6.10.5
 - Synchronisation Coach : le serveur conserve les versions actives vues sur les 150 dernières secondes et privilégie la plus récente. Une ancienne copie ouverte ne peut plus écraser la détection du Coach à jour.
 - Ajout de tests de régression pour les installations multiples, l'expiration des signaux et les versions invalides.
 
