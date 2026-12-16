@@ -81,7 +81,7 @@ if (PARTS.includes('xp')) {
     rows.push({ carte: nom(id), id, rarete: R[CH[id].r], niveau: l0, paliers: pts.map(({ v, ...p }) => ({ ...p, combats: combatsPour(p.xp) })), depasse, conseil: depasse && best ? { jusqua: best.niveau, xp: best.xp, combats: combatsPour(best.xp), gainParDixMille: +best.parDixMille.toFixed(2), s2: best.s2, s3: best.s3 } : null });
     log(`xp ${nom(id)} niv ${l0} dans ${noms(t)} : ${pts.map(p => `${p.niveau}:${p.s2}%`).join(' ')} (ref ${pct(refR.s2)}%)`);
   }
-  out.xp = { xpParCombat: Math.round(xpCombat), reference: ref ? { ids: ref, equipe: noms(ref), s2: pct(refR.s2), s3: pct(refR.s3) } : null, cartes: rows.sort((a, b) => (b.conseil?.gainParDixMille || 0) - (a.conseil?.gainParDixMille || 0) || b.paliers.at(-1).s3 - a.paliers.at(-1).s3) };
+  out.xp = { xpParCombat: Math.round(xpCombat), reference: ref ? { s2: pct(refR.s2), s3: pct(refR.s3) } : null, cartes: rows.sort((a, b) => (b.conseil?.gainParDixMille || 0) - (a.conseil?.gainParDixMille || 0) || b.paliers.at(-1).s3 - a.paliers.at(-1).s3) };
 }
 // ---------- 3. Valeur des cartes des bannieres ouvertes ----------
 if (PARTS.includes('tirage') && TEAMS.length) {
@@ -192,7 +192,7 @@ if (PARTS.includes('souvenirs') && TEAMS.length) {
       const deja = !!SAVE.owned?.[c.id]; let best = null;
       if (deja) { const t = TEAMS.find(t => t.includes(c.id)); if (t) { const r = (await evalTeams([mk(t, { stars: { [c.id]: stOf(c.id) + 1 } })]))[0]; best = { t, ...r }; } }
       else { const cand = pairs.filter(p => !p.includes(c.id)).map(p => [c.id, ...p]).filter(okT); if (cand.length) { const q = await evalTeams(cand.map(t => mk(t, { lv: { [c.id]: 99 } })), QUICK, [1]); const k = q.map((r, i) => ({ i, v: r.v })).sort((x, y) => y.v - x.v)[0]; const t = cand[k.i]; const r = (await evalTeams([mk(t, { lv: { [c.id]: 99 } })]))[0]; best = { t, ...r }; } }
-      lignes.push({ carte: c.n, id: c.id, rarete: rar(CH[c.id]), cout: LIM.actif ? LIM.cout([c.id]) : null, possedee: deja, ids: best?.t || null, equipe: best ? noms(best.t) : null, s3: best ? pct(best.s3) : null, gain: best ? +(100 * (best.v - base.v)).toFixed(1) : null });
+      lignes.push({ carte: c.n, id: c.id, rarete: rar(CH[c.id]), cout: LIM.actif ? LIM.cout([c.id]) : null, possedee: deja, s3: best ? pct(best.s3) : null, gain: best ? +(100 * (best.v - base.v)).toFixed(1) : null });
     }
     lignes.sort((x, y) => (y.gain ?? -1e9) - (x.gain ?? -1e9));
     const mr = lignes.filter(l => l.rarete === 'MR');
@@ -201,7 +201,7 @@ if (PARTS.includes('souvenirs') && TEAMS.length) {
     log(`souvenirs ${b.series} : MR ${mr.map(l => `${l.carte} ${l.gain ?? 'hors limite'}`).join(', ') || 'aucune trouvee'} ; meilleure carte ${lignes[0]?.carte} (${lignes[0]?.gain})`);
   }
   bannieres.sort((x, y) => (y.meilleureLR?.gain ?? -1e9) - (x.meilleureLR?.gain ?? -1e9));
-  out.souvenirs = { palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, date: new Date().toISOString(), reference: baseTeam ? { ids: baseTeam, equipe: noms(baseTeam), s3: pct(base.s3) } : null, combats: BENCH.length, tauxMR: G.MEMORY_MR_RATE ?? 0.01, pity: 50, coutX10: 50, jours: G.MEMORY_DURATION ? Math.round(G.MEMORY_DURATION / 86400000) || 7 : 7, bannieres };
+  out.souvenirs = { palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, date: new Date().toISOString(), reference: baseTeam ? { s3: pct(base.s3) } : null, combats: BENCH.length, tauxMR: G.MEMORY_MR_RATE ?? 0.01, pity: 50, coutX10: 50, jours: G.MEMORY_DURATION ? Math.round(G.MEMORY_DURATION / 86400000) || 7 : 7, bannieres };
   if (!MB.length) log('souvenirs : aucune banniere Souvenirs dans ce moteur du jeu');
 }
 // ---------- 6. Invocation (5.70) : quelle banniere ouvrir et avec quoi payer ----------
@@ -283,7 +283,7 @@ if (PARTS.includes('invocation')) {
   bannieres.sort((x, y) => y.parX10 - x.parX10 || (y.meilleure?.gain ?? -99) - (x.meilleure?.gain ?? -99));
   // Ticket LR : une LR au hasard parmi toutes celles qu'on peut obtenir (l'interface du jeu n'en propose pas d'autre).
   const toutes = Object.values(CH).filter(c => c.r === 'M' && !c.awakenX && !c.memoryExclusive && !c.raidExclusive && c.appearanceRarity !== 'MR' && c.appearanceRarity !== 'LR-X' && (() => { try { return typeof G.obtainable !== 'function' || G.obtainable(c, now); } catch { return true; } })());
-  const tl = []; for (const c of toutes) tl.push(possede(c.id) ? { id: c.id, carte: c.n, possedee: true, gain: 0, equipe: null } : { id: c.id, carte: c.n, ...(await valeur(c.id)) });
+  const tl = []; for (const c of toutes) tl.push(possede(c.id) ? { id: c.id, carte: c.n, possedee: true, gain: 0 } : { id: c.id, carte: c.n, ...(await valeur(c.id)) });
   const utiles = tl.filter(x => !x.possedee && (x.gain ?? 0) > 3).sort((a, b) => b.gain - a.gain);
   const ticketLR = { lr: tl.length, moyenne: +(tl.reduce((a, x) => a + Math.max(0, x.gain ?? 0), 0) / Math.max(1, tl.length)).toFixed(2), utiles: utiles.map(({ id, carte, gain }) => ({ id, carte, gain })) };
   log(`invocation : ticket LR, ${tl.length} LR, gain moyen ${ticketLR.moyenne}, ${utiles.length} utiles`);
