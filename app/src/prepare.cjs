@@ -369,3 +369,9 @@ const idxV2=campaignIndex(G);
 const S = makeSim(G, B);`);
 patch('lib/worker.mjs','const out = jobs.map(j => {',`const out = jobs.map(j => {
       idxV2.focus(j.type==='survey'||j.type==='v2auto'?j.team:null);`);
+
+// Native optimization tasks use the same local scheduler and journal as historical analyses.
+const searchRoot=path.join(filesRoot,'lib','v2search');
+fs.mkdirSync(searchRoot,{recursive:true});
+for(const f of ['search','roster','learner','advisor','opening','tower','raid','raid-strategy'])fs.copyFileSync(path.join(__dirname,f+'.mjs'),path.join(searchRoot,f+'.mjs'));
+fs.copyFileSync(path.join(__dirname,'native-search.mjs'),path.join(filesRoot,'optimiser-v2.mjs'));

@@ -232,18 +232,18 @@ export function scopeLinks(G,ids){
  return ()=>{G.LINKS.splice(0,G.LINKS.length,...original)};
 }
 
-export function* search(G,s,opt,previous,peers=[]){
+export function* search(G,s,opt,previous,peers=[],memo=null,seeds=[]){
  // Only restrict when both rosters are known. Keep engine ordering.
  const fixed=opt.mode==='arena'&&opt.enemy?.length===3&&opt.enemy.every(Boolean);
- if(!fixed&&opt.mode!=='tower')return yield* fullSearch(G,s,opt,previous,peers);
+ if(!fixed&&opt.mode!=='tower')return yield* fullSearch(G,s,opt,previous,peers,memo,seeds);
  const ids=inspect(G,s).cards.map(c=>c.id);
  const restore=scopeLinks(G,fixed?ids.concat(opt.enemy):ids);
- try{return yield* fullSearch(G,s,opt,previous,peers)}finally{restore()}
+ try{return yield* fullSearch(G,s,opt,previous,peers,memo,seeds)}finally{restore()}
 }
 
-function* fullSearch(G,s,opt,previous,peers){
+function* fullSearch(G,s,opt,previous,peers,memo,seeds){
  const retrain=opt.mode==='arena'&&opt.enemy?.every(Boolean)&&opt.enemy.length===3;
- const r=previous|| (yield* rank(G,s,opt));
+ const r=previous|| (yield* rank(G,s,opt,memo,seeds));
  if(retrain){
   const c=r.counters[0],opponent=scenes(G,{...opt,cap:G.powerCap(s)})[0];
   const iter=trainDuel(seed=>duel(G,c.t,opponent.team,seed),st=>auto(G,st,true),G.BC,r.learned,peers);
@@ -264,7 +264,7 @@ export function partnerRoster(G,ids,players){
    new Set(ids.map(id=>G.baseCardId(id))).size!==ids.length)throw Error('Complète les trios partenaires sans doublon ou laisse toutes les cartes vides.');
  return ids.map(id=>({id,lv:99,stars:0,g:[]}));
 }
-function* rank(G, s, opt) {
+function* rank(G, s, opt, memo, seeds=[]) {
   const { cards, cap, catalog, inventory } = inspect(G, s),
     list = scenes(G, {...opt,cap}),
     pvp = opt.mode === "arena";
@@ -317,6 +317,9 @@ function* rank(G, s, opt) {
       n = cards.length;
     function grade(t, num, offset, final = false, scene = null) {
       focus(t);
+      const cacheKey=memo?JSON.stringify([t,num,offset,final,scene?list.indexOf(scene):-1]):null;
+      const cached=cacheKey&&memo.get(cacheKey);
+      if(cached){memo.hit(num);return {...cached,t};}
       let hits=0;
       let sum = 0,
         turns = 0;
@@ -366,7 +369,7 @@ function* rank(G, s, opt) {
           }
         }
       }
-      return {
+      const value = {
         t,
         score: opt.mode==='tower'&&opt.target===-1?regularity(floors)+sum/num/1000:opt.mode==="tower"&&opt.target>0?hits/num+sum/num/1000000:sum/num,
         turns: turns / num,
@@ -377,12 +380,17 @@ function* rank(G, s, opt) {
             list.length
           : 0,
       };
+      if(cacheKey){const stored={...value};delete stored.t;memo.set(cacheKey,stored);}
+      return value;
     }
     const order = (a, b) => b.score - a.score || a.turns - b.turns;
     const progress = (step, i, max) => ({ step, i, max, total });
     // Use paired seeds for bare and equipped variants before pruning.
     const max = (n * (n - 1) * (n - 2)) / 6;
-    for (const trio of combinations(cards)) {
+    const seeded=seeds.map(ids=>ids.map(id=>cards.find(c=>c.id===id))).filter(t=>t.length===3&&t.every(Boolean));
+    const known=new Set(seeded.map(t=>t.map(c=>c.id).sort((a,b)=>a-b).join(',')));
+    function* candidates(){yield* seeded;for(const t of combinations(cards))if(!known.has(t.map(c=>c.id).sort((a,b)=>a-b).join(',')))yield t;}
+    for (const trio of candidates()) {
       count++;
       if (!trio.some(c=>banned.has(c.base))&&valid(G, trio, cap, pvp)) {
         focus(trio);
@@ -393,7 +401,7 @@ function* rank(G, s, opt) {
           lk: opt.mode==='raid'?[]:plan.kept[c.id].map(G.linkKey),
           g: [],
         }));
-        const rounds=opt.mode==='tower'?1:12;
+        const rounds=opt.mode==='tower'?1:opt.mode==='arena'&&!opt.enemy?.some(Boolean)?3:12;
         let pick=t;
         if(equipped){
           for(let k=0;k<3;k++){
