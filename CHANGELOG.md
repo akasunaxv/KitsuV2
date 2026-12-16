@@ -1,3 +1,10 @@
+## 6.10.8
+
+- Refonte de Progresser : recommandations natives, retrait des classements historiques et protection contre les données périmées.
+- Campagne, Tour, Raids et Arène : choix entre collection personnelle et catalogue global MR, LR-X et LR, résultats séparés.
+- Sauvegarde : sélection des cinq LR éligibles au passage LR-X et d'une UR/SSR bonus.
+- Correction du filtrage des équipes équipées et ajout du cas Raid aux tests de Transcendance.
+
 ## 6.10.7
 
 - Sanctuaire : retrait du conseiller automatique et des simulations/recommandations d’équipes.
