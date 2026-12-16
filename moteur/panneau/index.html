@@ -739,12 +739,11 @@
       </div>
       <div class="card act">
         <h3><span class="dur">5 à 20 min</span><i data-ic="collectifs"></i>Conseils de cartes</h3>
-        <p>Les 6 collectifs à cocher, quelle carte monter, les meilleures équipes complètes PVE/PVP et la valeur des cartes des bannières ouvertes.</p>
+        <p>Les 6 collectifs à cocher, les priorités d'XP et les cartes des bannières qui améliorent réellement ta progression.</p>
         <div class="row">
           <label><input type="checkbox" id="o_ccol" checked> Collectifs</label>
           <label><input type="checkbox" id="o_cxp" checked> XP</label>
           <label><input type="checkbox" id="o_ctir" checked> Tirage</label>
-          <label><input type="checkbox" id="o_cequipes" checked> Équipes PVE/PVP</label>
           <label><input type="checkbox" id="o_cmar" checked> Marché</label>
           <button data-act="conseils">Lancer</button>
         </div>
@@ -787,7 +786,7 @@
     <p class="lead">Deux décisions concrètes : quoi monter et quand invoquer.</p>
     <div id="syProg"><div class="card"><div class="muted">Chargement…</div></div></div>
     <details class="sy-det" id="resDet">
-      <summary>Conseils complémentaires <span class="r">Collectifs, équipes PVE/PVP et marché</span></summary>
+      <summary>Conseils complémentaires <span class="r">Collectifs, XP, tirages et marché</span></summary>
       <div class="sp"></div>
       <div class="sub" id="tabsCons"></div>
       <div class="card" id="cons"><div class="muted">Lance « Conseils de cartes » dans Calculs pour afficher ces résultats.</div></div>
@@ -1113,7 +1112,7 @@ const dur = s => s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min ' + S
 const quand = t => t ? new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-';
 const toast = m => { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 2600); };
 const CATS = { campagne_extreme: 'Campagne (Extrême)', boss_extreme: 'Boss (Extrême)', cauchemar: 'Cauchemar, tous', cauchemar_multi: 'Cauchemar, plusieurs ennemis', cauchemar_boss: 'Cauchemar, boss', evenements: 'Événements et Salle', tour: "Tour de l'infini", guilde: 'Boss de guilde', pain: 'Pain (guilde)'};
-const STEPS = [['Moteur du jeu', 'mise à jour'], ["Entraînement de l'IA", 'Cauchemar, boss, normal'], ['Analyse complète', 'tes niveaux puis 99'], ["IA de la Tour", 'entraînement'], ['IA par équipe', 'tes 3 meilleures'], ['Conseils de cartes', 'collectifs, XP, tirage, équipes PVE/PVP']];
+const STEPS = [['Moteur du jeu', 'mise à jour'], ["Entraînement de l'IA", 'Cauchemar, boss, normal'], ['Analyse complète', 'tes niveaux puis 99'], ["IA de la Tour", 'entraînement'], ['IA par équipe', 'tes 3 meilleures'], ['Conseils de cartes', 'collectifs, XP et tirages']];
 let E = null, niv = null, cat = null, lastLog = -1;
 
 // ---------- navigation ----------
@@ -1210,7 +1209,7 @@ function renderCons() {
     setH('cons', '<div class="muted">Aucun conseil à jour pour cette sauvegarde. Lance « Conseils de cartes » après avoir synchronisé ta collection et recalculé la Campagne.</div>');
     return;
   }
-  const T = { collectifs: 'Collectifs', equipes: 'Équipes PVE/PVP', marche: 'Marché' } /* XP et tirage : dans le plan d'XP et de banniere (5.21) */, ks = Object.keys(T).filter(k => C[k]); if (!ks.includes(consTab)) consTab = ks[0]; if (!consTab) return;
+  const T = { collectifs: 'Collectifs', marche: 'Marché' } /* XP et tirage : dans le plan d'XP et de banniere (5.21) */, ks = Object.keys(T).filter(k => C[k]); if (!ks.includes(consTab)) consTab = ks[0]; if (!consTab) return;
   setH('tabsCons', ks.map(k => `<a class="${k === consTab ? 'on' : ''}" onclick="consTab='${k}';renderCons()">${ic(k)}${T[k]}</a>`).join(''));
   const pc = (a, b) => `${a} %${b != null ? ` <span class="muted">→</span> <b style="color:${b > a ? 'var(--ok,#22c55e)' : 'inherit'}">${b} %</b>` : ''}`; let h = `<h2>${ic(consTab)}${T[consTab]} <span class="r">${quand(C.date)} · ${C.combats} combats Cauchemar Extrême</span></h2>`;
   if (consTab === 'collectifs') {
@@ -1222,17 +1221,7 @@ function renderCons() {
     h += `<p class="muted">Référence : ${esc(ref?.equipe || '-')} (${ref?.s3} % de 3 étoiles, ${ref?.s2} % de 2+). Une carte vaut l’XP seulement si son meilleur trio dépasse cette équipe. Nombre de combats : estimation sur le combat de référence le plus payant${X.xpParCombat ? ` (≈ ${X.xpParCombat.toLocaleString('fr-FR')} XP par combat à 3★, sans le bonus de difficulté)` : ''}.</p><table><tr><th>Carte</th><th>Meilleur trio</th><th>3 étoiles selon le niveau</th><th>Conseil</th></tr>` + X.cartes.map(c => `<tr><td>${carteHTML(c.id || c.carte, ` <span class="muted">niv ${c.niveau}</span>`)}</td><td>${equipeHTML(c.ids || c.equipe, 1)}</td><td style="font-size:12px">${c.paliers.map(p => `${p.niveau} : ${p.s3} %`).join(' · ')}</td><td>${c.conseil ? `<b>monter au ${c.conseil.jusqua}</b><div class="muted" style="font-size:11px">${c.conseil.xp.toLocaleString('fr-FR')} XP${c.conseil.combats ? ` · ≈ ${c.conseil.combats.toLocaleString('fr-FR')} combats gagnés à 3★` : ''}</div>` : '<span class="muted">pas prioritaire</span>'}</td></tr>`).join('') + '</table>';
   }
   if (consTab === 'tirage') {
-    h += C.tirage.map(b => `<h3 style="margin-top:14px">${esc(b.banniere)} <span class="muted" style="font-weight:400;font-size:12px">jusqu’au ${new Date(b.fin).toLocaleDateString('fr-FR')} · gain moyen d’une LR : ${b.gainMoyenLR ?? '-'} pts</span></h3><table><tr><th>Carte</th><th>Meilleur trio avec elle</th><th class="n">2+ étoiles</th><th class="n">3 étoiles</th><th class="n">Gain</th></tr>` + b.cartes.map(c => `<tr><td>${carteHTML(c.id || c.carte, c.possedee ? '<div class="muted" style="font-size:11px">déjà à toi (+1 étoile)</div>' : '')}</td><td>${c.equipe ? equipeHTML(c.ids || c.equipe, 1) : '-'}</td><td class="n">${c.s2 ?? '-'} %</td><td class="n">${c.s3 ?? '-'} %</td><td class="n" style="color:${(c.gain || 0) > 0 ? 'var(--ok,#22c55e)' : 'var(--mute)'}">${c.gain > 0 ? '+' : ''}${c.gain ?? '-'}</td></tr>`).join('') + '</table>').join('') + `<p class="muted" style="margin-top:8px">Gain = points de score (2+ étoiles, plus la moitié des 3 étoiles) par rapport à ta meilleure équipe actuelle (${esc(C.tirage[0]?.reference?.equipe || '-')}). Carte supposée niveau 99.</p>`;
-  }
-  if (consTab === 'equipes') {
-    const X=C.equipes||{};
-    const table=(title,rows,kind,status)=>`<div class="card" style="margin-top:12px"><h3>${title}</h3>${rows?.length?`<table><tr><th>#</th><th>Composition (3 cartes)</th><th class="n">${kind==='pve'?'2+ étoiles':'Score natif'}</th><th class="n">${kind==='pve'?'3 étoiles':'Modules utilisés'}</th></tr>`+rows.map((t,i)=>`<tr><td>${i+1}</td><td>${equipeHTML(t.ids||[],1)}</td><td class="n"><b>${kind==='pve'?(t.s2+' %'):t.score+' pts'}</b></td><td class="n">${kind==='pve'?(t.s3+' %'):(t.modules??0)+' module(s)'+(t.gear?.length?'<div class="muted" style="font-size:11px">'+t.gear.map(g=>esc(carte(g.id)?.n||String(g.id))+': '+esc(g.items.join(', ')||'aucun')).join(' · ')+'</div>':'')}</td></tr>`).join('')+`</table>`:'<p class="muted">'+esc(status||'Aucun résultat disponible.')+'</p>'}</div>`;
-    h += table('PVE · Ta collection',X.pveCollection,'pve',X.pveCollectionStatus);
-    h += table('PVE · Catalogue global MR / LR-X / LR (possédées à leur niveau, autres au 99)',X.pveGlobal,'pve',X.pveGlobalStatus);
-    h += table('PVP · Ta collection',X.pvpCollection,'pvp','Lance « Analyser ma collection » dans Arène.');
-    h += table('PVP · Catalogue global MR / LR-X / LR (niveau 99)',X.pvpGlobal,'pvp','Lance le calcul Équipes PVE/PVP pour actualiser le catalogue.');
-    h += `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px"><button onclick="lancer('optimisationV2',false,{roster:'owned'})">Calculer PVP · Ma collection + modules possédés</button><button class="ghost" onclick="lancer('optimisationV2',false,{roster:'global'})">Calculer PVP · Catalogue MR / LR-X / LR</button></div>`;
-    h += `<p class="muted" style="margin-top:10px">${esc(X.pvpNote||'Le score PVP est indicatif, pas un taux de victoire.')} Catalogue : ${X.catalogue?.total||0} cartes analysées, ${X.catalogue?.selection||0} présélectionnées pour la recherche PVE globale.</p>`;
+    h += C.tirage.map(b => `<h3 style="margin-top:14px">${esc(b.banniere)} <span class="muted" style="font-weight:400;font-size:12px">jusqu’au ${new Date(b.fin).toLocaleDateString('fr-FR')} · gain moyen d’une LR : ${b.gainMoyenLR ?? '-'} pts</span></h3><table><tr><th>Carte</th><th class="n">2+ étoiles</th><th class="n">3 étoiles</th><th class="n">Gain</th></tr>` + b.cartes.map(c => `<tr><td>${carteHTML(c.id || c.carte, c.possedee ? '<div class="muted" style="font-size:11px">déjà à toi (+1 étoile)</div>' : '')}</td><td class="n">${c.s2 ?? '-'} %</td><td class="n">${c.s3 ?? '-'} %</td><td class="n" style="color:${(c.gain || 0) > 0 ? 'var(--ok,#22c55e)' : 'var(--mute)'}">${c.gain > 0 ? '+' : ''}${c.gain ?? '-'}</td></tr>`).join('') + '</table>').join('') + `<p class="muted" style="margin-top:8px">Gain = points de score (2+ étoiles, plus la moitié des 3 étoiles) par rapport à ta meilleure équipe actuelle (${esc(C.tirage[0]?.reference?.equipe || '-')}). Carte supposée niveau 99.</p>`;
   }
   if (consTab === 'marche') {
     const Mk = C.marche, g = x => `<b style="color:${x > 0 ? 'var(--ok,#22c55e)' : 'inherit'}">${x > 0 ? '+' : ''}${x} pts</b>`;
@@ -1431,7 +1420,7 @@ async function lancer(action, confirme, extra = {}) {
   if (action === 'entrainer') Object.assign(o, { types: [['nm', 'o_tnm'], ['boss', 'o_tbo'], ['norm', 'o_tno'], ['tour', 'o_ttw']].filter(([, i]) => $(i).checked).map(([k]) => k).join(','), generations: +$('o_gen').value });
   if (action === 'mode') Object.assign(o, { mode: $('o_mode').value, lv99: $('o_lv99').checked, top: +$('o_top').value });
   if (action === 'plafond') Object.assign(o, { n: +$('o_n').value });
-  if (action === 'conseils') { const p = [['collectifs', 'o_ccol'], ['xp', 'o_cxp'], ['tirage', 'o_ctir'], ['equipes', 'o_cequipes'], ['marche', 'o_cmar']].filter(([, i]) => $(i).checked).map(([k]) => k); if (!p.length) return; o.parties = p.join(','); }
+  if (action === 'conseils') { const p = [['collectifs', 'o_ccol'], ['xp', 'o_cxp'], ['tirage', 'o_ctir'], ['marche', 'o_cmar']].filter(([, i]) => $(i).checked).map(([k]) => k); if (!p.length) return; o.parties = p.join(','); }
   if (action === 'equipes') o.n = +$('o_neq').value;
   if (action === 'cauchemar3') Object.assign(o, { niveaux: $('o_c3niv').value, difficultes: $('o_c3dif').value, specialistes: $('o_c3spec').value });
   if (action === 'tour') o.niveaux = $('o_twniv').value;
@@ -1736,9 +1725,7 @@ function planRender() {
         '<table><tr><th>Bannière</th><th>Carte manquante</th><th class="n">Gain PVE estimé</th><th>PVE global</th><th>PVP global</th><th class="n">Gain moyen du pity</th><th class="n">Pity</th></tr>' +
         rows.map(b => '<tr><td>' + esc((b.souvenir ? 'Souvenirs ' : '') + b.serie) + '</td><td>' +
           (b.id ? pf(b.id) + ' ' : '') + esc(b.carte) + ' <span class="muted">' + esc(b.rarete || '') +
-          '</span>' + (b.equipePve?.length ? '<div class="muted" style="font-size:11px">PVE : ' + esc(b.equipePve.map(id=>carte(id).n).join(' / ')) + '</div>' : '') +
-          (b.equipePvp?.length ? '<div class="muted" style="font-size:11px">PVP : ' + esc(b.equipePvp.map(id=>carte(id).n).join(' / ')) + '</div>' : '') +
-          '</td><td class="n">' + fmt(b.gainPve ?? b.gain) + '</td><td>' + esc(b.pveLabel || 'Non mesuré') + '</td><td>' + esc(b.pvpLabel || 'Non mesuré') + '</td><td class="n">' + fmt(b.garantie) + '</td><td class="n">' + b.pity + '/50</td></tr>').join('') + '</table>';
+          '</span>' + '</td><td class="n">' + fmt(b.gainPve ?? b.gain) + '</td><td>' + esc(b.pveLabel || 'Non mesuré') + '</td><td>' + esc(b.pvpLabel || 'Non mesuré') + '</td><td class="n">' + fmt(b.garantie) + '</td><td class="n">' + b.pity + '/50</td></tr>').join('') + '</table>';
     } else {
       h += '<p class="muted" style="margin-top:16px">Aucune carte manquante des bannières ouvertes ne dépasse le bruit de mesure de ' +
         (iv.bruit ?? 3) + ' points. Ne farm pas une bannière juste parce qu’elle est ouverte.</p>';
