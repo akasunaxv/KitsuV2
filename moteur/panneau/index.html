@@ -1249,7 +1249,7 @@ function planRender() {
   const j = PX.j; if (!j) return;
   if (j.err) return setH('syProg', '<div class="card"><h2>Progresser</h2><div class="muted">' + esc(j.err) + '</div></div>');
   const iv = j.invocation;
-  const runButton = label => '<button data-act="invocation" onclick="lancer(\\'invocation\\')">' + label + '</button>';
+  const runButton = label => '<button data-act="invocation" onclick="lancer(&quot;invocation&quot;)">' + label + '</button>';
   if (!iv?.mesure) {
     return setH('syProg', '<div class="card hot"><h2>Choisir tes prochaines invocations</h2>' +
       '<p class="muted">La mesure compare les cartes manquantes des bannières ouvertes à une équipe de référence issue de ton dernier calcul Campagne KitsuV2.</p>' +
@@ -1262,7 +1262,7 @@ function planRender() {
     h += '<p class="warnc">Cette mesure ne correspond plus à ta collection ou à ton palier, ou ne repose pas sur un rapport Campagne KitsuV2 actuel. Ne dépense pas tes gemmes avec ces anciens résultats.</p>' +
       '<p class="muted">Lance d’abord un calcul Campagne KitsuV2 avec ta collection synchronisée, puis remesure les bannières.</p>' +
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' + runButton('Remesurer les bannières') +
-      '<button class="ghost" onclick="go(\\'campagne\\')">Ouvrir Campagne</button></div>';
+      '<button class="ghost" onclick="go(&quot;campagne&quot;)">Ouvrir Campagne</button></div>';
   } else {
     const ch = iv.choix, c = ch?.carte;
     h += '<p class="muted">Référence : ' + esc(iv.reference?.equipe || '-') + ' · moteur ' + esc(iv.version || '-') +
