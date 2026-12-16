@@ -31,7 +31,10 @@ test("La carte des mondes utilise exclusivement les résultats auto validés",()
 
 test('Les recommandations, graphiques et exports utilisent les validations équipées',()=>{
  assert.ok(source.includes('data.globalValidated'));
- assert.ok(source.includes('function specialistsPanel(data)'));\n assert.ok(source.includes('function specialistKey(cards)'));\n assert.doesNotMatch(source,/function planRows|planRows\\(w,data\\)/);\n assert.doesNotMatch(source,/function validatedTeams/);
+ assert.ok(source.includes('function specialistsPanel(data)'));
+ assert.ok(source.includes('function specialistKey(cards)'));
+ assert.doesNotMatch(source,/function planRows|planRows\\(w,data\\)/);
+ assert.doesNotMatch(source,/function validatedTeams/);
  assert.ok(source.includes('function exportUnified(data,world)'));
  assert.ok(source.includes('function strategyReport(data)'));
  assert.ok(source.includes('oldExport.onclick='));
@@ -53,8 +56,11 @@ test('La Campagne ne présente plus les archives et les anciens classements',()=
  assert.ok(source.includes('syCampRender=actualCampaignProgress'));
  assert.ok(source.includes('!Array.isArray(data.globalValidated)'));
  assert.ok(source.includes('result.append(extra,unifiedGlobal(data),audit)'));
- assert.ok(source.includes('kvPlanTable'));
- assert.ok(source.includes('Non simulé'));
+ assert.doesNotMatch(source,/kvPlanTable|Non simulé|Ton trio, combat par combat/);
+ assert.ok(source.includes('Étapes concernées'));
+ assert.ok(source.includes('Combats à corriger'));
+ assert.ok(source.includes('c.gearNote'));
+ assert.ok(source.includes('emplacement(s) libre(s)'));
 });
 test('Le bouton de mise à jour ouvre le téléchargement de secours dans le navigateur',()=>{
  const ui=readFileSync(new URL('../ui/app.js',import.meta.url),'utf8');
