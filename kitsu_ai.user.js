@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KitsuV2 - conseiller de combat, d'equipe et de tirage
 // @namespace    https://github.com/akasunaxv/KitsuV2
-// @version      6.10.2
+// @version      6.10.3
 // @description  Coach manuel connecté au serveur local KitsuV2, avec conseils en Arène et en Raids
 // @match        https://kitsu.games/*
 // @match        https://*.kitsu.games/*

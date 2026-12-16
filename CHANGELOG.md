@@ -1,3 +1,11 @@
+## 6.10.3
+
+- Campagne et Cauchemar : conservation des modules déjà équipés et traçabilité des exemplaires physiques dans les résultats.
+- Diagnostic des places libres : distinguer inventaire non synchronisé, stock vide, exemplaire utilisé, placement refusé, conflit, plafond de puissance et recherche limitée.
+- Affinage du finaliste : remplissage, échanges de modules et variantes de collectifs, comparés au témoin avec des tirages appariés supplémentaires.
+- Réduction des variantes équivalentes ; les simulations compatibles restent réutilisables.
+- Validation PR 13 : 99 tests applicatifs, 61 contrôles moteur et compilation Windows réussis. Les essais sur 15 mondes et six difficultés utilisent des modules théoriques, non le stock réel. La recherche reste approchée ; aucun gain général de vitesse ou de taux de victoire n'est garanti.
+
 ## 6.10.2
 
 - Campagne : retrait du tableau « Ton trio, combat par combat » et de l'ancien classement local redondant. La carte des mondes, les meilleurs trios, le podium global, le Top 10 et les graphiques sont conservés.

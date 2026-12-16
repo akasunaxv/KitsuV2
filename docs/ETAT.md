@@ -1,3 +1,13 @@
+# État de KitsuV2 — 6.10.3
+
+- [x] PR 13 fusionnée : modules équipés conservés, UID tracés, diagnostic des places libres, échanges et optimisation des collectifs.
+- [x] [CI Windows PR 13](https://github.com/akasunaxv/KitsuV2/actions/runs/49810302900) : 99 tests applicatifs, 61 contrôles moteur, lint, compilation et installation de contrôle.
+- [x] Banc théorique : 83/90 à 88/90 emplacements sur le panel boss Cauchemar normal ; relecture ponctuelle des 16 392 étapes : 14 158 à 14 181 succès 3★. Cauchemar normal hors sélection : 2 321 à 2 315. Ces mesures ne garantissent pas une amélioration générale.
+- [ ] Stock réel non validé : sauvegarde disponible sans inventaire des modules. Nouvel export du Coach nécessaire.
+- [ ] Contrôle visuel sur le PC utilisateur et mesure reproductible des performances à grande échelle.
+
+---
+
 # État de KitsuV2 — 6.10.2
 
 - [x] Les trois correctifs Campagne ont été fusionnés dans main via la PR 11, sur la base de la 6.10.1.
