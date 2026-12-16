@@ -1,6 +1,12 @@
 # KitsuV2 · Guide Windows
 
-[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest/download/KitsuV2-Setup-6.9.6.exe) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
+[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
+
+## 6.9.8
+
+- Campagne : un seul rapport visible, carte des mondes et tableau combat par combat alimentés par le moteur KitsuV2. Les données historiques compatibles sont conservées.
+- Téléchargement de secours dans le navigateur, état de mise à jour clarifié, versions du Coach et du Guide synchronisées.
+- Les modèles multi-mode et les validations sur une collection réelle restent en développement.
 
 ## 6.9.6
 
