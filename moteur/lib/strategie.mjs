@@ -1,6 +1,6 @@
 // Personal strategic intelligence: observations are separate from synthetic trials.
 export const MODES=['gainPve','gainPvp','gainTour','gainRaid'];
-export const GOALS={balanced:[1,1,1,0.5],pve:[3,0,2,1],pvp:[0,1,0,0],tower:[0,0,1,0],raid:[0,0,0,1]};
+export const GOALS={balanced:[1,1,1,0.5],campaign:[1,0,0,0],pve:[3,0,2,1],pvp:[0,1,0,0],tower:[0,0,1,0],raid:[0,0,0,1]};
 export const goalOf=x=>Object.hasOwn(GOALS,x)?x:'balanced';
 export const modeWeight=(goal,key)=>GOALS[goalOf(goal)][MODES.indexOf(key)]??0;
 export function objectiveScore(g,goal='balanced'){
@@ -40,11 +40,11 @@ export function observedModel(rows,version){
 export function observedPrior(model,team){
   const ids=team.map(c=>c.id).sort((a,b)=>a-b),keys=ids.map(id=>'c:'+id);
   for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)keys.push('p:'+ids[i]+':'+ids[j]);
-  const m=new Map((model?.signals||[]).map(x=>[x.key,x.residual]));
+  const m=model?.priorMap??new Map((model?.signals||[]).map(x=>[x.key,x.residual]));
   return keys.reduce((a,k)=>a+(m.get(k)||0),0)/Math.max(1,keys.length);
 }
 export function underratedCards(catalogue,mode='gainPve'){
-  return (catalogue?.cartes||[]).filter(c=>c.mesuree&&!c.duplicate&&Number.isFinite(c[mode])&&c[mode]>3&&c.globalRanks?.[mode]==null)
+  return (catalogue?.cartes||[]).filter(c=>c.mesuree&&!c.duplicate&&Number.isFinite(c[mode])&&c[mode]>(mode==='gainTour'?12:3)&&c.globalFresh?.[mode]===true&&c.globalRanks?.[mode]==null)
     .sort((a,b)=>b[mode]-a[mode]).slice(0,20).map(c=>({id:c.id,carte:c.carte,gain:c[mode],mode,reason:'Gain personnel mesuré ; absence du podium global ne prouve pas une sous-évaluation.'}));
 }
 export function moduleDelta(mode,before,after){
@@ -57,4 +57,11 @@ export function investmentPreview({gains,cost,available,goal='balanced',conditio
   const funds=Number.isFinite(available)&&available>=0;
   return {score,cost:known?cost:null,remaining:known&&funds?available-cost:null,affordable:known&&funds?available>=cost:null,
     per1000:known&&cost>0&&score!=null?Math.round(score*100000/cost)/100:null,conditional,advice:conditional?'Projection conditionnelle, pas une probabilité d’obtention.':'Gain isolé estimé ; non cumulable sans nouvelle simulation.'};
+}
+
+export function goalBanner(b,goal,legacy=false){
+  const cards=(b.cartes||[]).map(c=>({...c,objectiveGain:objectiveScore(c,goal)}));
+  const ranked=cards.filter(c=>Number.isFinite(c.objectiveGain)).sort((a,b)=>b.objectiveGain-a.objectiveGain||a.id-b.id);
+  if(!ranked.length&&legacy&&b.meilleure)return {...b,objectiveGain:b.meilleure.gain??null};
+  return {...b,cartes,meilleure:ranked[0]??null,objectiveGain:ranked[0]?.objectiveGain??null};
 }
