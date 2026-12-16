@@ -191,7 +191,7 @@ patch("serveur.mjs","function prevision() {","import {profile as profileV2,optim
 patch("serveur.mjs","return { valides, cartes, puissance:", "return { ...completion(COMBATS_DIFF.carte,sv?.pve?.stars), profil:profileV2(sv), gearCount:sv?.gear?.items?.length??null, cartes, puissance:");
 patch("serveur.mjs","sauvegarde: sv ? { t: sv.t,", "sauvegarde: sv ? { profil:profileV2(sv), optimisationProfil:optimizationProfile(sv), t: sv.t,");
 patch("serveur.mjs","const p = D('resultats', f); if (!existsSync(p))",`const p = D('resultats', f);
-        if(/^cauchemar3(?:-p[0-9]+)?[.]json$/.test(f)){
+        if(/^cauchemar3(?:-global)?(?:-p[0-9]+)?[.]json$/.test(f)){
           const data=readJc(p),sv=readJc(D('data','sauvegarde.json'));
           if(!sv || !data?.modulesV2 || data.modulesV2.fingerprint!==profileV2(sv) || data.version!==VER)return send(res,404,{err:'Calcul nécessaire pour cette collection'});
         }
