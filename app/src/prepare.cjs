@@ -167,8 +167,8 @@ patch(
 );
 patch(
   "panneau/index.html",
-  "async function lancer(action, confirme) {",
-  "async function lancer(action, confirme, enqueue=false) {\n  if(window.v2RouteJob?.(action))return;\n  if(!enqueue&&window.v2Busy)return toast('Termine ou arrête l’optimisation en cours.');",
+  "async function lancer(action, confirme, extra = {}) {",
+  "async function lancer(action, confirme, extra = {}, enqueue=false) {\n  if(window.v2RouteJob?.(action))return;\n  if(!enqueue&&window.v2Busy)return toast('Termine ou arrête l’optimisation en cours.');",
 );
 fs.copyFileSync(path.join(__dirname,'raid-strategy.mjs'),path.join(filesRoot,'lib/raid.mjs'));
 fs.copyFileSync(path.join(__dirname,"campaign.mjs"),path.join(filesRoot,"lib/campaign.mjs"));
