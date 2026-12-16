@@ -13,7 +13,7 @@ import { dir as D } from './lib/chemins.mjs';
 import { readJ, arg, log, SAVE, POIDS, W0, WA, lvOf, stOf, fightSets, shuffle, ecrire } from './lib/commun.mjs';
 import { limitePuissance, decrireLimite, eveilDe, classeRarete, nomResultat } from './lib/puissance.mjs';
 import { collectionSignature } from './lib/plan.mjs';
-import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, legalInvocationTrios, invocationGains, invocationUtility, bannerValue } from './lib/invocation.mjs';
+import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, legalInvocationTrios, invocationGains, invocationUtility, bannerValue, collectiveUnlocks } from './lib/invocation.mjs';
 import { optimizationProfile, profile as campaignProfile } from './lib/campaign.mjs';
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, R = { M: 'LR', L: 'UR', E: 'SSR' };
 const pool = await makePool(arg('fils') ? +arg('fils') : Math.min(6,Math.max(1,(await import('node:os')).availableParallelism()-1)),version);
@@ -40,6 +40,49 @@ log(`moteur ${version}, ${pool.n} fils, ${BENCH.length} combats de reference (Ca
 // ---------- 1. Collectifs : les 6 a cocher quand une carte en a plus ----------
 if (PARTS.includes('collectifs')) {
   out.collectifs = [];
+  const {valid,scenes}=await import('./lib/v2search/search.mjs');
+  const inventoryKnown=Array.isArray(SAVE.gear?.items);
+  const state=inventoryKnown?G.gearState(structuredClone(SAVE)):null;
+  const stock=new Map((state?.items||[]).map(m=>[String(m.uid),m]));
+  const knownTeams=[...TEAMS,...[SAVE.team,SAVE.pve?.team].filter(t=>Array.isArray(t)&&t.length===3&&t.every(id=>Number.isSafeInteger(+id)&&possede(+id))).map(t=>t.map(Number))];
+  const roster=own.filter(possede).sort((a,b)=>(CH[b].atk||0)+(CH[b].def||0)-(CH[a].atk||0)-(CH[a].def||0));
+  if(!knownTeams.length){const t=legalInvocationTrios(roster.slice(0,24),baseCard,okT).next().value;if(t)knownTeams.push(t);}
+  const refs=[...new Map(knownTeams.filter(t=>t.every(id=>CH[id])&&okT(t)&&new Set(t.map(baseCard)).size===3).map(t=>[t.map(baseCard).sort((a,b)=>a-b).join(','),t])).values()].slice(0,8);
+  const legal=(t,pvp=false)=>valid(G,t,LIM.plafond,pvp);
+  const buildLinks=ids=>{
+    const linked=G.linkPlan(ids,SAVE.lk||{}).kept;
+    let team=mk(ids,{lv:Object.fromEntries(ids.map(id=>[id,isAwakened(id)||classeRarete(CH[id])==='LR-X'?100:99]))}).map(c=>({...c,base:baseCard(c.id),awakened:!!c.awakened||classeRarete(CH[c.id])==='LR-X',slots:G.gearSlots(!!c.awakened||classeRarete(CH[c.id])==='LR-X'),lk:(linked[c.id]||[]).map(G.linkKey),g:[]}));
+    if(!legal(team))return null;
+    // Keep only existing physical modules that remain legal after replacing a card.
+    for(let i=0;i<team.length;i++)for(const uid of state?.eq?.[team[i].id]||[]){
+      const m=stock.get(String(uid));if(!m||team[i].g.length>=team[i].slots)continue;
+      const next=team.map((c,j)=>i===j?{...c,g:[...c.g,{...m,stockId:m.uid}]}:c);
+      if(legal(next))team=next;
+    }
+    return team;
+  };
+  const enemyPanel=scenes(G,{mode:'arena',cap:LIM.plafond}).filter(x=>legal(x.team,true));
+  const foes=enemyPanel.filter((_,i)=>i%Math.max(1,Math.ceil(enemyPanel.length/6))===0);
+  const fights=QUICK.slice(0,12),seeds=Array.from({length:8},(_,i)=>81000+i*7919), cache=new Map();
+  async function scoreLinks(ids){
+    const t=buildLinks(ids);if(!t||!fights.length)return null;
+    const key=JSON.stringify(t);if(cache.has(key))return cache.get(key);
+    const jobs=fights.map(f=>({type:'coachFight',team:t,fights:[f],seeds}));
+    const pvp=legal(t,true)&&foes.length?foes.map(e=>({type:'coachDuel',team:t,enemy:e.team,seeds})):[];
+    const rows=await pool.runAll([...jobs,...pvp],W,{},4);
+    const pve=rows.slice(0,jobs.length).reduce((a,r)=>a+r.s3,0)/(jobs.length*seeds.length);
+    const arena=pvp.length?rows.slice(jobs.length).reduce((a,r)=>a+r.win,0)/(pvp.length*seeds.length):null;
+    const result={v:pve,pvp:arena,team:t};cache.set(key,result);return result;
+  }
+  out.collectifsDeblocables=[];
+  for(const candidate of collectiveUnlocks(G,SAVE,refs,okT,48)){
+    const after=await scoreLinks(candidate.after);if(!after||!after.team.some(c=>c.lk.includes(candidate.key)))continue;
+    const before=await scoreLinks(candidate.before);if(!before)continue;
+    const gains=invocationGains(before,after);
+    out.collectifsDeblocables.push({key:candidate.key,nom:candidate.name,stat:candidate.stat,bonus:candidate.bonus,manquantes:candidate.missing,ajouter:candidate.added,remplacer:candidate.replaced,avant:{pve:pct(before.v),pvp:before.pvp==null?null:pct(before.pvp)},apres:{pve:pct(after.v),pvp:after.pvp==null?null:pct(after.pvp)},...gains});
+  }
+  out.collectifsDeblocables.sort((a,b)=>Math.max(b.gainPve??-100,b.gainPvp??-100)-Math.max(a.gainPve??-100,a.gainPvp??-100));
+  out.collectifsMeta={references:refs.length,inventoryKnown,combats:fights.length,adversaires:foes.length,tirages:seeds.length,limiteCandidats:48};
   const comb = (arr, k) => { const r = []; const f = (s, c) => { if (c.length === k) { r.push(c); return; } for (let i = s; i < arr.length; i++) f(i + 1, [...c, arr[i]]); }; f(0, []); return r; };
   for (const t of TEAMS) {
     const plan = G.linkPlan(t, SAVE.lk || {}), act = G.activeLinks(t), lignes = [];
@@ -386,7 +429,8 @@ if (PARTS.includes('invocation')) {
 }
 // Ne jamais fusionner des recommandations calculées sur une ancienne collection.
 let ancien = {}; try { ancien = readJ(D('resultats', 'conseils-ia.json')) || {}; } catch {}
-if (ancien.collection !== out.collection) ancien = {};
+if (ancien.collection !== out.collection || ancien.version !== version) ancien = {};
+delete ancien.equipes;delete ancien.duos;
 // L'ancien tableau de tirage est remplacé par le conseiller natif d'invocation.
 if (!PARTS.includes('tirage') || !TEAMS.length) out.tirage = [];
 if (PARTS.includes('marche') && (!SAVE.market || !TEAMS.length)) out.marche = null;
