@@ -158,7 +158,7 @@ patch(
 patch(
   "panneau/index.html",
   "JSON.stringify({ action, options: o })",
-  "JSON.stringify({ action, options: { ...o, v2:window.v2Loadout?.(action) } })",
+  "JSON.stringify({ action, options: { ...o, v2:o.v2 || window.v2Loadout?.(action) } })",
 );
 patch(
   "serveur.mjs",
