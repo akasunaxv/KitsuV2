@@ -31,15 +31,6 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
     const refs=[...new Set([...(combat[9]||[]).filter(x=>x[1]>=seuil).map(x=>x[0]),...(combat[3]>=seuil&&combat[2]>=0?[combat[2]]:[])])];
     for (const t of refs) if (Array.isArray(T[t])) for (const id of T[t]) if (own.has(+id)) metaPresence.set(+id,(metaPresence.get(+id)||0)+1);
   }
-  const lrByBase = new Map();
-  for (const id of own) {
-    if (off.has(id) || classeDe(id) !== 'LR' || !lrx(id)) continue;
-    const key = base(id), previous = lrByBase.get(key);
-    if (previous == null || (metaPresence.get(id)||0)>(metaPresence.get(previous)||0) || ((metaPresence.get(id)||0)===(metaPresence.get(previous)||0) && (Number(force(id)) || 0) > (Number(force(previous)) || 0))) lrByBase.set(key, id);
-  }
-  const lr = new Set(lrByBase.values());
-  if (!lr.size) return { err: 'aucune LR pouvant devenir LR-X dans ta collection', office: [...off] };
-  const bonusPool = [...own].filter(id => !off.has(id) && BONUS.has(classeDe(id)));
   const combats = E.combats.map(c => ({
     d: c[1],
     surs: [...new Set([...(c[9] || []).filter(x => x[1] >= seuil).map(x => x[0]), ...(c[3] >= seuil && c[2] >= 0 ? [c[2]] : [])])]
@@ -49,6 +40,19 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
   const allTours = (tw?.trios || []).filter(x => x.ids?.length === 3);
   const tours = allTours.filter(x => x.ids.every(id => own.has(+id))).sort((a, b) => (b.etageMoyen || 0) - (a.etageMoyen || 0));
   const modeTeams = modes.filter(x => ['tower', 'raid', 'arena'].includes(x.mode) && x.ids?.length === 3);
+  const referenceTeams=new Map();
+  for(const x of allTours)referenceTeams.set('tower|'+x.ids.map(Number).sort((a,b)=>a-b).join(','),x);
+  for(const x of modeTeams)referenceTeams.set(x.mode+'|'+x.ids.map(Number).sort((a,b)=>a-b).join(','),x);
+  for(const x of referenceTeams.values())for(const id of x.ids)if(own.has(+id))metaPresence.set(+id,(metaPresence.get(+id)||0)+1);
+  const lrByBase = new Map();
+  for (const id of own) {
+    if (off.has(id) || classeDe(id) !== 'LR' || !lrx(id)) continue;
+    const key = base(id), previous = lrByBase.get(key);
+    if (previous == null || (metaPresence.get(id)||0)>(metaPresence.get(previous)||0) || ((metaPresence.get(id)||0)===(metaPresence.get(previous)||0) && (Number(force(id)) || 0) > (Number(force(previous)) || 0))) lrByBase.set(key, id);
+  }
+  const lr = new Set(lrByBase.values());
+  if (!lr.size) return { err: 'aucune LR pouvant devenir LR-X dans ta collection', office: [...off] };
+  const bonusPool = [...own].filter(id => !off.has(id) && BONUS.has(classeDe(id)));
   const trioCombats = new Map();
   for (let i = 0; i < combats.length; i++) for (const t of combats[i].surs) {
     if (!trioCombats.has(t)) trioCombats.set(t, []);
@@ -57,11 +61,6 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
   const compatible = (ids, bonus) => ids.every(id => off.has(+id) || lr.has(+id) || (+id === bonus));
   const frequencies = new Map(), bonusSet = new Set(bonusPool);
   for (const id of bonusPool) if (metaPresence.has(id)) frequencies.set(id,metaPresence.get(id));
-  for (const t of tTous) for (const id of T[t]) if (bonusSet.has(+id)) frequencies.set(+id,(frequencies.get(+id)||0)+1);
-  const frequencyTeams=new Map();
-  for(const x of allTours)frequencyTeams.set('tower|'+x.ids.map(Number).sort((a,b)=>a-b).join(','),x);
-  for(const x of modeTeams)frequencyTeams.set(x.mode+'|'+x.ids.map(Number).sort((a,b)=>a-b).join(','),x);
-  for(const x of frequencyTeams.values())for(const id of x.ids)if(bonusSet.has(+id))frequencies.set(+id,(frequencies.get(+id)||0)+1);
   const bonusCandidates = bonusPool.sort((a, b) =>
     (frequencies.get(b) || 0) - (frequencies.get(a) || 0) ||
     (Number(force(b)) || 0) - (Number(force(a)) || 0) || a - b).slice(0, 8);
