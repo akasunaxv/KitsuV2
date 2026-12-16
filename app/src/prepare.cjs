@@ -456,9 +456,11 @@ patch('serveur.mjs',"if(u.pathname==='/api/attente'&&req.method==='POST')",`if(u
       if(u.pathname==='/api/attente'&&req.method==='POST')`);
 
 fs.copyFileSync(path.join(__dirname,'coach-engine.mjs'),path.join(filesRoot,'lib/coach-engine.mjs'));
-patch('lib/worker.mjs',"import {auto as autoV2} from './auto.mjs';", "import {auto as autoV2} from './auto.mjs';\nimport {coachFight,coachRoll} from './coach-engine.mjs';\nimport {duel as duelV2} from './v2search/search.mjs';");
+patch('lib/worker.mjs',"import {auto as autoV2} from './auto.mjs';", "import {auto as autoV2} from './auto.mjs';\nimport {coachFight,coachRoll} from './coach-engine.mjs';\nimport {duel as duelV2} from './v2search/search.mjs';\nimport {climb as invocationClimb} from './v2search/tower.mjs';\nimport {playRaid as invocationRaid} from './v2search/raid.mjs';");
 patch('lib/worker.mjs',"if (j.type === 'roll') return roll(j);",`if(j.type==='coachFight')return coachFight(G,autoV2,j);
       if(j.type==='coachRoll')return coachRoll(G,autoV2,j);
+      if(j.type==='invocationTower')return {n:j.seeds.length,floors:j.seeds.reduce((sum,seed)=>sum+invocationClimb(G,B,j.team,seed),0)};
+      if(j.type==='invocationRaid')return {n:j.seeds.length,win:j.seeds.reduce((sum,seed)=>sum+Number(invocationRaid(G,j.team,j.raid,seed,false,3,j.partners)),0)};
       if(j.type==='coachDuel')return {n:j.seeds.length,win:j.seeds.reduce((sum,seed)=>sum+Number(autoV2(G,duelV2(G,j.team,j.enemy,seed),true).win),0)};
       if (j.type === 'roll') return roll(j);`);
 patch('serveur.mjs',"async function conseil0(pool, { st, key, cands, W, budget, objectif }) {","async function conseil0(pool, { st, key, cands, W, budget, objectif }) {\n  const pvp=objectif==='arene';");
