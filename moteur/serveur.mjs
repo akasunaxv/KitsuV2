@@ -1,4 +1,5 @@
 import { analyserArene } from './lib/arene.mjs';
+import { goalOf, mergeObservations, observedModel, investmentPreview } from './lib/strategie.mjs';
 import { validateSnapshot } from './lib/sync-save.mjs';
 import { createScriptPresence } from './lib/script-presence.mjs';
 // KitsuV2, panneau local et serveur du conseil en combat.
@@ -65,7 +66,7 @@ const planCalcule = async G => {
   const S = readJc(D('data', 'sauvegarde.json')); if (!S?.owned) return { err: 'aucune sauvegarde : ouvre le jeu avec le script, ou importe-la' };
   let prive = null; if (EXT?.planPrive) { try { prive = await EXT.planPrive({ D, readJ: readJc, S }); } catch (e) { say('plan prive : ' + e.message); } }
   const R = f => readJc(D('resultats', f));
-  return planXp({ G, S, engineVersion:VER, campagne: R('cauchemar3.json'), tour: R('tour.json'), raid: R('raid.json'), conseils: R('conseils-ia.json'), jeu, prive });
+  return planXp({ G, S, engineVersion:VER, strategicGoal:goalOf(reglages().strategicGoal), observations:observedModel(readJ(D('data','combats-observes.json'))||[],MAN.dom), campagne: R('cauchemar3.json'), tour: R('tour.json'), raid: R('raid.json'), conseils: R('conseils-ia.json'), jeu, prive });
 };
 // Le modele vivant (5.28) : instantane apres chaque calcul et a l'ouverture de la page, ajoute seulement si quelque chose a change.
 let MODELE_EN_COURS = null;
@@ -149,7 +150,7 @@ function previsionTour(niv) {
     dernier: d?.methode === 'course' ? { date: d.date, vitesse: d.vitesse, duree: d.duree, trios: d.triosEssayes, montees: d.monteesSimulees, entonnoir: d.entonnoir } : null };
 }
 // ---------- reglages (onglet Reglages du panneau) ----------
-const REG_DEF = { conseilMs: 700, filsReserves: 2, objectif: 's2', partage: { utiliser: false, envoyer: false, verifier: false, controler: true }, alertes: { energie: true, guilde: true, evenements: true, bannieres: true, patch: true, calcul: true, calculConseille: true } };
+const REG_DEF = { strategicGoal:'balanced', conseilMs: 700, filsReserves: 2, objectif: 's2', partage: { utiliser: false, envoyer: false, verifier: false, controler: true }, alertes: { energie: true, guilde: true, evenements: true, bannieres: true, patch: true, calcul: true, calculConseille: true } };
 const reglages = () => { const r = readJ(D('data', 'reglages.json')) || {}; return { ...REG_DEF, ...r, alertes: { ...REG_DEF.alertes, ...(r.alertes || {}) } }; };
 // ---------- alertes : file lue par l'application (notifications Windows) et par le panneau ----------
 const alertes = []; const vues = new Set(readJ(D('data', 'alertes-vues.json')) || []);
@@ -485,7 +486,16 @@ http.createServer(async (req, res) => {
       }
       return send(res, 200, { ok: true }, 'application/json', CORS);
     }
-    if (u.pathname === '/jeu' && req.method === 'POST') { jeu = { ...JSON.parse(await body(req)), t: Date.now() }; verifierAlertes(); return send(res, 200, { ok: true }, 'application/json', CORS); }
+    if (u.pathname === '/jeu' && req.method === 'POST') {
+      const {observations,...state}=JSON.parse(await body(req));
+      if(Array.isArray(observations)&&observations.length){
+        const file=D('data','combats-observes.json'),old=readJ(file)||[],next=mergeObservations(old,observations);
+        if(JSON.stringify(old)!==JSON.stringify(next)){
+          mkdirSync(D('data'),{recursive:true});writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});renameSync(file+'.new',file);
+        }
+      }
+      jeu={...state,t:Date.now()};verifierAlertes();return send(res,200,{ok:true},'application/json',CORS);
+    }
     if (u.pathname === '/arene-contre' && req.method === 'POST') {
       const q = JSON.parse(await body(req));
       const ids = q?.ids;
@@ -544,7 +554,7 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/lancer' && req.method === 'POST') { const q = JSON.parse(await body(req)); return send(res, 200, { id: lancer(q.action, q.options || {}) }); }
       if (u.pathname === '/api/arreter' && req.method === 'POST') { if (job && !job.fin) { if (job.chaine) job.chaine.arretee = true; job.proc.kill(); say(job.nom + ' : arrete'); } return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/script') return send(res, 200, scriptInfo(false));
-      if (u.pathname === '/api/reglages' && req.method === 'POST') { const r = { ...reglages(), ...JSON.parse(await body(req)) }; mkdirSync(D('data'), { recursive: true }); writeFileSync(D('data', 'reglages.json'), JSON.stringify(r, null, 1)); say('reglages enregistres'); return send(res, 200, r); }
+      if (u.pathname === '/api/reglages' && req.method === 'POST') { const r = { ...reglages(), ...JSON.parse(await body(req)) }; r.strategicGoal=goalOf(r.strategicGoal); mkdirSync(D('data'), { recursive: true }); writeFileSync(D('data', 'reglages.json'), JSON.stringify(r, null, 1)); say('reglages enregistres'); return send(res, 200, r); }
       // Fiches des cartes pour l'affichage (nom, rarete, serie, adresse du portrait). Les portraits ne sont pas copies :
       // le panneau les affiche depuis leur adresse d'origine, comme le jeu.
       // 5.63 : limite de puissance (V2) : trios acceptes sur le total, pour ton palier et pour chaque palier du guide.
@@ -564,6 +574,22 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/collection') { const sv = readJ(D('data', 'sauvegarde.json')); if (!sv?.owned) return send(res, 404, { err: 'aucune sauvegarde' }); return send(res, 200, { t: sv.t || null, owned: sv.owned, lv: Object.fromEntries(Object.entries(sv.lv || {}).map(([k, v]) => [k, v?.l || 1])), stars: sv.stars || {}, team: sv.team || [], pve: sv.pve?.stars || null, tour: sv.tower?.best ?? null }); }
       if (u.pathname === '/api/campagne/prevision') return send(res, 200, prevision());
       if (u.pathname === '/api/tour/prevision') return send(res, 200, previsionTour(u.searchParams.get('niveaux')));
+      if (u.pathname === '/api/investissement' && req.method === 'POST') {
+        const q=JSON.parse(await body(req)),p=await planCalcule(ENG.G),iv=p?.invocation;
+        if(!iv?.mesure||iv.aRefaire)return send(res,409,{err:'Mesure actuelle requise'});
+        if(!['carte','eveil','module'].includes(q?.type))return send(res,400,{err:'Type invalide'});
+        const card=iv.catalogue?.cartes?.find(c=>c.id===q.id);
+        const mod=iv.moduleComparisons?.find(m=>m.key===q.id);
+        const gains=q.type==='module'?mod?.gains:q.type==='eveil'?card?.projection:card;
+        if(!gains)return send(res,404,{err:'Action non mesurée'});
+        const cost=q.cost==null?null:Number(q.cost);
+        if(cost!=null&&(!Number.isFinite(cost)||cost<0))return send(res,400,{err:'Coût invalide'});
+        const available=q.available==null?null:Number(q.available);
+        if(available!=null&&(!Number.isFinite(available)||available<0))return send(res,400,{err:'Budget invalide'});
+        const goal=q.type==='module'?({pve:'pve',pvp:'pvp',tower:'tower',raid:'raid'}[mod.mode]||iv.strategicGoal):iv.strategicGoal;
+        const result=investmentPreview({gains,cost,available,goal,conditional:q.type!=='carte'||!card?.possedee});
+        return send(res,200,{...result,gains,goal,unit:q.unit==='gemmes'?'gemmes':q.unit==='essences'?'essences':q.unit==='fragments'?'fragments':'ressources'});
+      }
       if (u.pathname === '/api/plan') return send(res, 200, await planCalcule(ENG.G));
       // Repond tout de suite avec l'historique ; s'il manque un instantane, il est pris apres la reponse (le panneau redemande ensuite).
       if (u.pathname === '/api/modele') { const enCours = !MODELE.aJour(); send(res, 200, { historique: MODELE.historique(), adn: MODELE.adn(), enCours }); if (enCours) setImmediate(() => noterModele().catch(e => say('modele : ' + e.message))); return; }
