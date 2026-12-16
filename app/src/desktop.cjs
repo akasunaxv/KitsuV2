@@ -83,14 +83,29 @@ else
     const classicData = join(app.getPath("userData"), "classique");
     handle("seed", (save) => require("./classic.cjs").seed(classicData, save));
     handle("readCoach", async () => {
+      // The local Coach engine owns the save file. Start it before trying to
+      // read that file; otherwise the confirmation succeeds but there is no
+      // process syncing the game collection into classicData yet.
+      await startClassic();
       const file = join(classicData, "data", "sauvegarde.json");
       try {
-        return JSON.parse(
+        const save = JSON.parse(
           await require("node:fs/promises").readFile(file, "utf8"),
         );
-      } catch {
+        if (
+          !save?.owned ||
+          !save?.lv ||
+          !Object.keys(save.owned).length ||
+          Array.isArray(save.owned) ||
+          Array.isArray(save.lv)
+        ) {
+          throw Error("La sauvegarde du Coach est vide ou invalide.");
+        }
+        return save;
+      } catch (e) {
         throw Error(
-          "Aucune collection lisible dans le panneau. Ouvre le jeu avec le coach.",
+          "Aucune collection lisible dans le panneau. Ouvre le jeu avec le Coach, attends sa synchronisation, puis réessaie. " +
+            e.message,
         );
       }
     });
