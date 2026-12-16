@@ -115,10 +115,10 @@ t('--raretes : noms V2, ancien LR,UR,SSR et vide', raretesChoisies('SSR,MR').joi
   t('garder : 5 cartes tiennent, 6 seulement avec une UR ou SSR', tient([1, 2, 3, 4, 5], classeDe) && !tient([1, 2, 3, 4, 5, 6], classeDe) && tient([1, 2, 3, 4, 5, 7], classeDe));
   const T = [[1, 2, 3], [1, 2, 4], [5, 6, 7], [8, 9, 10], [1, 11, 12]], ligne = (d, b, p, autres = []) => ['c', d, b, p, -1, 0, -1, 0, null, autres];
   const c3 = { etages: { seuil: 60, trios: T, resume: [{ difficulte: 'N' }], combats: [ligne('N', 0, 95), ligne('N', 1, 90), ligne('N', 2, 80), ligne('N', 0, 70, [[1, 65]]), ligne('N', 3, 50), ligne('N', 4, 99)] } };
-  const r = cartesAGarder({ c3, owned: Array.from({ length: 12 }, (_, i) => i + 1), office: i => i === 1, classeDe });
+  const r = cartesAGarder({ c3, owned: Array.from({ length: 12 }, (_, i) => i + 1), office: i => i === 1, classeDe, lrx: i => classeDe(i) === 'LR' });
   const ids = r.cartes.map(c => c.id).sort((a, b) => a - b).join();
-  t('garder : glouton par trio, 4 combats surs sur 5 possibles', ids === '2,3,4,11,12' && r.campagne.gardes === 4 && r.campagne.avecTout === 5 && r.campagne.combats === 6, ids + ' ' + JSON.stringify(r.campagne));
-  t('garder : carte d\'office comptee sans prendre de place', r.office.length === 1 && r.office[0].id === 1 && !r.cartes.some(c => c.id === 1) && r.libres === 1);
+  t('garder : glouton par trio, 4 combats surs sur 5 possibles', ids === '2,3,4,7,11,12' && r.bonus === 7 && r.campagne.gardes === 4 && r.campagne.avecTout === 5 && r.campagne.combats === 6, ids + ' ' + JSON.stringify(r.campagne));
+  t('garder : carte d\'office comptee sans prendre de place', r.office.length === 1 && r.office[0].id === 1 && !r.cartes.some(c => c.id === 1) && r.libres === 0);
   t('garder : apport de chaque carte (2 retire perd 3 combats)', r.cartes.find(c => c.id === 2).combats === 3 && r.cartes[0].id === 2);
   t('garder : calcul Campagne absent', !!cartesAGarder({ c3: {}, owned: [], office: () => false, classeDe }).err);
   t('garder : office d\'apres rebirthKeeps du jeu, sinon editions et LR-X', estOffice({ rebirthKeeps: () => true }, {}, { id: 1 }) && estOffice({}, {}, { id: 2, edition: 1 }) && estOffice({}, { lrx: [3] }, { id: 3 }) && !estOffice({}, {}, { id: 4, r: 'M' }));
