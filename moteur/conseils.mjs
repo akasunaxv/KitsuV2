@@ -11,7 +11,7 @@ import { readJ, arg, log, SAVE, POIDS, W0, WA, lvOf, stOf, fightSets, shuffle, e
 import { limitePuissance, decrireLimite, eveilDe, classeRarete } from './lib/puissance.mjs';
 import { collectionSignature } from './lib/plan.mjs';
 import { isOwnedCard, nativeCampaignTeams } from './lib/invocation.mjs';
-import { analyserArene, catalogueArene } from './lib/arene.mjs';
+import { analyserArene, catalogueArene, scoreAreneTrios } from './lib/arene.mjs';
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, R = { M: 'LR', L: 'UR', E: 'SSR' };
 const pool = await makePool(arg('fils') ? +arg('fils') : undefined);
 const PARTS = String(arg('parties', 'collectifs,xp,equipes,marche')).split(',');
@@ -262,19 +262,37 @@ if (PARTS.includes('invocation')) {
   const mine = Object.keys(SAVE.owned || {}).map(Number).filter(id => CH[id] && ['M', 'L', 'E'].includes(CH[id].r));
   // Cartes de reference : trios du rapport Campagne natif, completes par tes cartes possedees les plus fortes.
   // La reference est ensuite entierement re-simulee avec le moteur actuel ; aucun score historique n'est reutilise.
-  const ref = [...new Set(NATIVE_TEAMS.flat().filter(possede))].slice(0, 12);
-  for (const id of mine.slice().sort((a, b) => force(b) - force(a))) { if (ref.length >= 12) break; if (!ref.includes(id)) ref.push(id); }
+  const arenaRefs = catalogueArene(G).sort((a,b)=>force(b)-force(a)).slice(0,16);
+  const arenaData = readJ(D('resultats','arene.json'));
+  const arenaFresh = arenaData?.collection === collectionSignature(SAVE) && arenaData?.version === version;
+  const arenaOwnTeams = arenaFresh ? (arenaData.ranking||[]).map(x=>x.ids).filter(x=>Array.isArray(x)&&x.length===3&&x.every(possede)) : [];
+  const ref = [...new Set([...NATIVE_TEAMS.flat(), ...arenaOwnTeams.flat(), ...mine.slice().sort((a,b)=>force(b)-force(a))])]
+    .filter(possede).slice(0,18);
   const lv99 = id => EV.niveauMax(id), mk99 = (ids, o = {}) => mk(ids, { ...o, lv: Object.fromEntries(ids.map(id => [id, o.lv?.[id] ?? lv99(id)])) });
-  const meilleur = async (trios, o) => { if (!trios.length) return null; const q = await evalTeams(trios.map(t => mk99(t, o)), QUICK, [1]); const ord = q.map((r, i) => [r.v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3); const fin = await evalTeams(ord.map(([, i]) => mk99(trios[i], o))); const k = fin.map((r, j) => [r.v, j]).sort((a, b) => b[0] - a[0])[0][1]; return { t: trios[ord[k][1]], ...fin[k] }; };
+  const meilleur = async (trios, o) => { if (!trios.length) return null; const q = await evalTeams(trios.map(t => mk99(t, o)), QUICK, [1]); const ord = q.map((r, i) => [r.v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3); const fin = await evalTeams(ord.map(([, i]) => mk99(trios[i], o)), BENCH, [1,2]); const k = fin.map((r, j) => [r.v, j]).sort((a, b) => b[0] - a[0])[0][1]; return { t: trios[ord[k][1]], ...fin[k] }; };
   const tri = []; for (let a = 0; a < ref.length; a++) for (let b = a + 1; b < ref.length; b++) for (let c = b + 1; c < ref.length; c++) { const t = [ref[a], ref[b], ref[c]]; if (okT(t)) tri.push(t); }
   const pairs = []; for (let a = 0; a < ref.length; a++) for (let b = a + 1; b < ref.length; b++) pairs.push([ref[a], ref[b]]);
   const base = (await meilleur(tri)) || { t: null, v: 0, s2: 0, s3: 0 };
-  log(`invocation : reference ${base.t ? noms(base.t) : 'aucune'} (3 etoiles ${pct(base.s3)} %, ${ref.length} cartes, ${tri.length} trios)`);
+  const basePvpTeam = arenaOwnTeams[0] || base.t;
+  const basePvp = basePvpTeam ? scoreAreneTrios({G,B},SAVE,[basePvpTeam],arenaRefs,{rosterMode:'global'})[0] : null;
+  log(`invocation : reference PVE ${base.t ? noms(base.t) : 'aucune'} / PVP ${basePvpTeam ? noms(basePvpTeam) : 'aucune'} (${ref.length} cartes possedees, ${tri.length} trios)`);
   const vu = new Map();
   const valeur = async id => {
     if (vu.has(id)) return vu.get(id); let r;
-    if (possede(id)) { const x = await meilleur(tri.filter(t => t.includes(id)), { stars: { [id]: Math.min(7, stOf(id) + 1) } }); r = { possedee: true, ids: x?.t || null, equipe: x ? noms(x.t) : null, s3: x ? pct(x.s3) : null, gain: x ? +(100 * (x.v - base.v)).toFixed(1) : null }; }
-    else { const x = await meilleur(pairs.filter(p => !p.includes(id)).map(p => [id, ...p]).filter(okT)); r = { possedee: false, ids: x?.t || null, equipe: x ? noms(x.t) : null, s3: x ? pct(x.s3) : null, gain: x ? +(100 * (x.v - base.v)).toFixed(1) : null }; }
+    const cand = pairs.filter(p => !p.includes(id)).map(p => [id, ...p]).filter(okT);
+    if (possede(id)) {
+      const x = await meilleur(tri.filter(t => t.includes(id)), { stars: { [id]: Math.min(7, stOf(id) + 1) } });
+      r = { possedee: true, ids: x?.t || null, equipe: x ? noms(x.t) : null, s3: x ? pct(x.s3) : null, gainPve: x ? +(100 * (x.v - base.v)).toFixed(1) : null, gainPvp: null, gain: x ? +(100 * (x.v - base.v)).toFixed(1) : null };
+    } else {
+      const x = await meilleur(cand);
+      const pv = scoreAreneTrios({G,B},SAVE,cand,arenaRefs,{rosterMode:'global'})[0] || null;
+      const gainPve = x ? +(100 * (x.v - base.v)).toFixed(1) : null;
+      const gainPvp = pv && basePvp ? +(100 * (pv.score - basePvp.score) / Math.max(1,basePvp.score)).toFixed(1) : null;
+      const gains=[gainPve,gainPvp].filter(Number.isFinite);
+      r = { possedee: false, ids: x?.t || pv?.ids || null, equipe: x ? noms(x.t) : pv ? noms(pv.ids) : null,
+        s3: x ? pct(x.s3) : null, gainPve, gainPvp, equipePve:x?.t||null, equipePvp:pv?.ids||null,
+        scorePvp:pv?.score??null, gain:gains.length?+(gains.reduce((a,b)=>a+b,0)/gains.length).toFixed(1):null };
+    }
     vu.set(id, r); return r;
   };
   const S1 = { ...SAVE, rb: { ...(SAVE.rb || {}) } }, ouvSouv = b => { try { return !!SAVE.rb?.at && typeof G.memoryBannerOpen === 'function' && G.memoryBannerOpen(S1, now, b); } catch { return false; } };
