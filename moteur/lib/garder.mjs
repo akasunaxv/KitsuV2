@@ -168,7 +168,7 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
   }
   return {
     seuil, places, office: [...off].map(id => ({ id, nom: nom(id), classe: classeDe(id) })),
-    cartes: cards, bonus: best.bonus, libres: Math.max(0, places - best.selected.length),
+    modesAnalyses:[...new Set(modeTeams.map(x=>x.mode))], cartes: cards, bonus: best.bonus, libres: Math.max(0, places - best.selected.length),
     avertissement: best.selected.length < places ? 'Moins de cinq LR éligibles disponibles.' : null,
     campagne: { combats: combats.length, gardes, avecTout: tous, parDiff, difficultes: noms },
     tour: { avecTout: tours[0]?.etageMoyen ?? null, apres: best.etage || null },
