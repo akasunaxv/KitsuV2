@@ -739,12 +739,12 @@
       </div>
       <div class="card act">
         <h3><span class="dur">5 à 20 min</span><i data-ic="collectifs"></i>Conseils de cartes</h3>
-        <p>Les 6 collectifs à cocher, quelle carte monter en niveau, ce que vaut chaque carte des bannières ouvertes, les duos qui marchent ensemble.</p>
+        <p>Les 6 collectifs à cocher, quelle carte monter, les meilleures équipes complètes PVE/PVP et la valeur des cartes des bannières ouvertes.</p>
         <div class="row">
           <label><input type="checkbox" id="o_ccol" checked> Collectifs</label>
           <label><input type="checkbox" id="o_cxp" checked> XP</label>
           <label><input type="checkbox" id="o_ctir" checked> Tirage</label>
-          <label><input type="checkbox" id="o_cduo" checked> Duos</label>
+          <label><input type="checkbox" id="o_cequipes" checked> Équipes PVE/PVP</label>
           <label><input type="checkbox" id="o_cmar" checked> Marché</label>
           <button data-act="conseils">Lancer</button>
         </div>
@@ -1101,7 +1101,7 @@ const IC = {
   collectifs: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="16" r="3"/><path d="M10.5 10.5l3 3M16 5v6M13 8h6"/>',
   xp: '<path d="M12 20V5m-6 6l6-6 6 6"/><path d="M5 21h14"/>',
   tirage: '<rect x="4" y="5" width="11" height="15" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v13"/>',
-  duos: '<circle cx="8.5" cy="9" r="3.5"/><circle cx="15.5" cy="9" r="3.5"/><path d="M3 20c.8-3 3-4.5 5.5-4.5S13 17 14 20M10 20c.8-3 3-4.5 5.5-4.5S20.2 17 21 20"/>',
+  equipes: '<circle cx="12" cy="6" r="3"/><circle cx="5" cy="11" r="2.5"/><circle cx="19" cy="11" r="2.5"/><path d="M6 21c0-4 2-6 6-6s6 2 6 6M1.5 20c0-3 1.2-5 4-5M22.5 20c0-3-1.2-5-4-5"/>',
 };
 const ic = k => IC[k] ? `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>` : '';
 // N'ecrit le HTML que s'il a change : les portraits ne sont pas recharges toutes les 1,5 s.
@@ -1113,7 +1113,7 @@ const dur = s => s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min ' + S
 const quand = t => t ? new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-';
 const toast = m => { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 2600); };
 const CATS = { campagne_extreme: 'Campagne (Extrême)', boss_extreme: 'Boss (Extrême)', cauchemar: 'Cauchemar, tous', cauchemar_multi: 'Cauchemar, plusieurs ennemis', cauchemar_boss: 'Cauchemar, boss', evenements: 'Événements et Salle', tour: "Tour de l'infini", guilde: 'Boss de guilde', pain: 'Pain (guilde)'};
-const STEPS = [['Moteur du jeu', 'mise à jour'], ["Entraînement de l'IA", 'Cauchemar, boss, normal'], ['Analyse complète', 'tes niveaux puis 99'], ["IA de la Tour", 'entraînement'], ['IA par équipe', 'tes 3 meilleures'], ['Conseils de cartes', 'collectifs, XP, tirage, duos']];
+const STEPS = [['Moteur du jeu', 'mise à jour'], ["Entraînement de l'IA", 'Cauchemar, boss, normal'], ['Analyse complète', 'tes niveaux puis 99'], ["IA de la Tour", 'entraînement'], ['IA par équipe', 'tes 3 meilleures'], ['Conseils de cartes', 'collectifs, XP, tirage, équipes PVE/PVP']];
 let E = null, niv = null, cat = null, lastLog = -1;
 
 // ---------- navigation ----------
@@ -1213,7 +1213,7 @@ function renderCons() {
     setH('cons', '<div class="muted">Aucun conseil à jour pour cette sauvegarde. Lance « Conseils de cartes » après avoir synchronisé ta collection et recalculé la Campagne.</div>');
     return;
   }
-  const T = { collectifs: 'Collectifs', duos: 'Duos', marche: 'Marché' } /* XP et tirage : dans le plan d'XP et de banniere (5.21) */, ks = Object.keys(T).filter(k => C[k]); if (!ks.includes(consTab)) consTab = ks[0]; if (!consTab) return;
+  const T = { collectifs: 'Collectifs', equipes: 'Équipes PVE/PVP', marche: 'Marché' } /* XP et tirage : dans le plan d'XP et de banniere (5.21) */, ks = Object.keys(T).filter(k => C[k]); if (!ks.includes(consTab)) consTab = ks[0]; if (!consTab) return;
   setH('tabsCons', ks.map(k => `<a class="${k === consTab ? 'on' : ''}" onclick="consTab='${k}';renderCons()">${ic(k)}${T[k]}</a>`).join(''));
   const pc = (a, b) => `${a} %${b != null ? ` <span class="muted">→</span> <b style="color:${b > a ? 'var(--ok,#22c55e)' : 'inherit'}">${b} %</b>` : ''}`; let h = `<h2>${ic(consTab)}${T[consTab]} <span class="r">${quand(C.date)} · ${C.combats} combats Cauchemar Extrême</span></h2>`;
   if (consTab === 'collectifs') {
@@ -1227,8 +1227,14 @@ function renderCons() {
   if (consTab === 'tirage') {
     h += C.tirage.map(b => `<h3 style="margin-top:14px">${esc(b.banniere)} <span class="muted" style="font-weight:400;font-size:12px">jusqu’au ${new Date(b.fin).toLocaleDateString('fr-FR')} · gain moyen d’une LR : ${b.gainMoyenLR ?? '-'} pts</span></h3><table><tr><th>Carte</th><th>Meilleur trio avec elle</th><th class="n">2+ étoiles</th><th class="n">3 étoiles</th><th class="n">Gain</th></tr>` + b.cartes.map(c => `<tr><td>${carteHTML(c.id || c.carte, c.possedee ? '<div class="muted" style="font-size:11px">déjà à toi (+1 étoile)</div>' : '')}</td><td>${c.equipe ? equipeHTML(c.ids || c.equipe, 1) : '-'}</td><td class="n">${c.s2 ?? '-'} %</td><td class="n">${c.s3 ?? '-'} %</td><td class="n" style="color:${(c.gain || 0) > 0 ? 'var(--ok,#22c55e)' : 'var(--mute)'}">${c.gain > 0 ? '+' : ''}${c.gain ?? '-'}</td></tr>`).join('') + '</table>').join('') + `<p class="muted" style="margin-top:8px">Gain = points de score (2+ étoiles, plus la moitié des 3 étoiles) par rapport à ta meilleure équipe actuelle (${esc(C.tirage[0]?.reference?.equipe || '-')}). Carte supposée niveau 99.</p>`;
   }
-  if (consTab === 'duos') {
-    h += `<table><tr><th>Duo</th><th>Meilleur 3e</th><th class="n">Synergie</th><th class="n">Moyenne</th><th class="n">Meilleur trio</th></tr>` + C.duos.map(d => `<tr><td>${d.ids ? equipeHTML(d.ids, 1) : esc(d.duo)}</td><td>${carteHTML(d.troisiemeId || d.troisieme)}</td><td class="n" style="color:${d.synergie > 0 ? 'var(--ok,#22c55e)' : 'inherit'}">${d.synergie > 0 ? '+' : ''}${d.synergie}</td><td class="n">${d.moyenne}</td><td class="n">${d.meilleur}</td></tr>`).join('') + '</table><p class="muted" style="margin-top:8px">Synergie = ce que le duo apporte de plus que ses deux cartes séparément, sur tous les trios testés.</p>';
+  if (consTab === 'equipes') {
+    const X=C.equipes||{};
+    const table=(title,rows,kind)=>`<div class="card" style="margin-top:12px"><h3>${title}</h3>${rows?.length?`<table><tr><th>#</th><th>Composition (3 cartes)</th><th class="n">${kind==='pve'?'2+ étoiles':'Score indicatif'}</th><th class="n">${kind==='pve'?'3 étoiles':'Rôles'}</th></tr>`+rows.map((t,i)=>`<tr><td>${i+1}</td><td>${equipeHTML(t.ids||[],1)}</td><td class="n"><b>${kind==='pve'?(t.s2+' %'):t.score+' pts'}</b></td><td class="n">${kind==='pve'?(t.s3+' %'):[t.support?'Soutien':'',t.control?'Contrôle':''].filter(Boolean).join(' · ')||'—'}</td></tr>`).join('')+`</table>`:'<p class="muted">Aucun résultat disponible. Lance le calcul correspondant.</p>'}</div>`;
+    h += table('PVE · Ta collection',X.pveCollection,'pve');
+    h += table('PVE · Catalogue global MR / LR-X / LR (niveau 99)',X.pveGlobal,'pve');
+    h += table('PVP · Ta collection',X.pvpCollection,'pvp');
+    h += table('PVP · Catalogue global MR / LR-X / LR (niveau 99)',X.pvpGlobal,'pvp');
+    h += `<p class="muted" style="margin-top:10px">${esc(X.pvpNote||'Le score PVP est indicatif, pas un taux de victoire.')} Catalogue : ${X.catalogue?.total||0} cartes analysées, ${X.catalogue?.selection||0} présélectionnées pour la recherche PVE globale.</p>`;
   }
   if (consTab === 'marche') {
     const Mk = C.marche, g = x => `<b style="color:${x > 0 ? 'var(--ok,#22c55e)' : 'inherit'}">${x > 0 ? '+' : ''}${x} pts</b>`;
@@ -1427,7 +1433,7 @@ async function lancer(action, confirme) {
   if (action === 'entrainer') Object.assign(o, { types: [['nm', 'o_tnm'], ['boss', 'o_tbo'], ['norm', 'o_tno'], ['tour', 'o_ttw']].filter(([, i]) => $(i).checked).map(([k]) => k).join(','), generations: +$('o_gen').value });
   if (action === 'mode') Object.assign(o, { mode: $('o_mode').value, lv99: $('o_lv99').checked, top: +$('o_top').value });
   if (action === 'plafond') Object.assign(o, { n: +$('o_n').value });
-  if (action === 'conseils') { const p = [['collectifs', 'o_ccol'], ['xp', 'o_cxp'], ['tirage', 'o_ctir'], ['duos', 'o_cduo'], ['marche', 'o_cmar']].filter(([, i]) => $(i).checked).map(([k]) => k); if (!p.length) return; o.parties = p.join(','); }
+  if (action === 'conseils') { const p = [['collectifs', 'o_ccol'], ['xp', 'o_cxp'], ['tirage', 'o_ctir'], ['equipes', 'o_cequipes'], ['marche', 'o_cmar']].filter(([, i]) => $(i).checked).map(([k]) => k); if (!p.length) return; o.parties = p.join(','); }
   if (action === 'equipes') o.n = +$('o_neq').value;
   if (action === 'cauchemar3') Object.assign(o, { niveaux: $('o_c3niv').value, difficultes: $('o_c3dif').value, specialistes: $('o_c3spec').value });
   if (action === 'tour') o.niveaux = $('o_twniv').value;
