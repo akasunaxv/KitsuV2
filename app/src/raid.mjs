@@ -1,9 +1,9 @@
 import { jouer, GROUPES, tirages } from "./raid-strategy.mjs";
 const byEngine=new WeakMap();
-export function playRaid(G, team, raid, seed, detail=false, players=3) {
+export function playRaid(G, team, raid, seed, detail=false, players=3,fixed=[]) {
   const excluded = new Set(team.map((card) => G.baseCardId(card.id)));
   if(!G.RAIDS.some(r=>r.id===raid))throw Error('Raid indisponible sur ce moteur');
-  const partners=[],needed=players===2?3:6;
+  const partners=[...fixed],needed=players===2?3:6;
   const profile=GROUPES[seed%GROUPES.length];
   if(!byEngine.has(G))byEngine.set(G,new Map());
   const cache=byEngine.get(G);
@@ -12,7 +12,7 @@ export function playRaid(G, team, raid, seed, detail=false, players=3) {
     cache.set(seed,tirages(G,profile,12,2,seed).flat());
   }
   const draws=cache.get(seed);
-  for(const card of draws){
+  if(!fixed.length)for(const card of draws){
     const base=G.baseCardId(card.id);
     if(excluded.has(base))continue;
     excluded.add(base);partners.push(card);
@@ -29,5 +29,5 @@ export function playRaid(G, team, raid, seed, detail=false, players=3) {
     owner: Math.floor(i / 3),
   }));
   const result=jouer(G,roster,seed,{raid});
-  return detail?{...result,profile:profile.nom}:result.gagne;
+  return detail?{...result,profile:fixed.length?"Partenaires saisis":profile.nom}:result.gagne;
 }

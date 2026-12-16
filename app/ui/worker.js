@@ -1,3 +1,4 @@
+import {fingerprint,lookup} from "../src/signature.mjs";
 import { inspect, search, sanctuary } from "../src/search.mjs";
 // Isolate the browser-only engine and supply an empty in-memory page.
 const el = () =>
@@ -73,7 +74,7 @@ function tick() {
 self.onmessage = async ({ data }) => {
   try {
     if (data.files) {
-      engine=Object.keys(data.files).sort();
+      engine=await Promise.all(Object.keys(data.files).sort().map(async name=>[name,await hash(data.files[name])]));
       const urls = {};
       for (const [name, source] of Object.entries(data.files).sort(([a], [b]) =>
         b.localeCompare(a),
@@ -98,8 +99,10 @@ self.onmessage = async ({ data }) => {
     }
     if (data.pause) running = false;
     if (data.start) {
-      signature={engine,advisor:'6.7.0',collection:await hash([s.owned,s.lv,s.stars,s.lk,s.rb,s.eveil,s.lrx,s.cardAwakenings]),modules:await hash(s.gear||{}),settings:await hash(data.start)};
-      job = (data.start.advice?sanctuary:search)(G, s, data.start);
+      signature=await fingerprint(s,engine,data.start,hash);
+      const previous=lookup(data.previous,signature);
+      if(previous&&data.start.advice){postMessage({result:{...previous,reusedSearch:true}});return}
+      job = (data.start.advice?sanctuary:search)(G, s, data.start,previous);
     }
     if ((data.start || data.resume) && job && !running) {
       running = true;

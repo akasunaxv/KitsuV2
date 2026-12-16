@@ -1,3 +1,4 @@
+import {mutations} from './rescue.mjs';
 import {legalTeams,probes,sweep} from './sweep.mjs';
 import {createHash} from 'node:crypto';
 export function profile(s){
@@ -61,7 +62,7 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
  const catalog=G.GEAR.filter(m=>m.on).flatMap(m=>[1,2,3].map(r=>({id:m.id,r,lv:G.gearLvMax(r)})));
  const options=kind==='stock'?stock:kind==='farm'?catalog:[];
  const worlds=[],fingerprint=profile(SAVE);
- const manifest={algorithm:'6.7.0',pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000};
+ const manifest={algorithm:'6.8.0',pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000};
  const base=JSON.stringify(['auto-6.4.1',sigG,version,kind,cap,manifest.gear]);
  const index=new Map(),groups=new Map();
  for(const w of G.ALL_WORLDS)w.fights.forEach((f,i)=>index.set(f.id,{index:i,boss:!!f.boss,title:f.t||f.id}));
@@ -238,6 +239,48 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
      for(const row of valid?.rows||[]){
       const control=controls.get(row.f);
       lookup.set(row.f,{...row,control,choice:alts.indexOf(alt),strong:interval(row.points,n)[0]>interval(control,n)[1]});
+     }
+    }
+    if(mode!=='quick'&&idsAll?.length){
+     const unresolved=trouble.filter(f=>(lookup.get(f)?.points??0)*10<9*n&&(controls.get(f)??0)*10<9*n);
+     const priority=[...new Set([...globalFinal.flatMap(r=>r.t.map(c=>c.id)),...local.flat(),...idsAll])];
+     const batches=new Map();
+     for(const f of unresolved){
+       const a=lookup.get(f),source=a&&a.points>a.control?alts[a.choice].t:best;
+       if(!batches.has(source))batches.set(source,[]);
+       batches.get(source).push(f);
+     }
+     for(const [source,failed] of batches){
+      const pool=mutations(G,source,priority,carte,t=>allowed(G,t,cap),mode==='night'?60:30,kind==='equipped'?t=>G.v2Dress(t.map(c=>({...c,g:[]}))):undefined);
+      const screen=await judge(pool,failed,4,81000);
+      const candidates=new Map(failed.map(f=>[f,[]]));
+      for(const row of screen)for(const r of row.rows)candidates.get(r.f).push({t:row.t,points:r.points});
+      const grouped=new Map();
+      for(const [f,arr] of candidates)for(const x of arr.sort((a,b)=>b.points-a.points).slice(0,5)){
+       if(!grouped.has(x.t))grouped.set(x.t,[]);
+       grouped.get(x.t).push(f);
+      }
+      const picks=new Map();
+      for(const [t,keys] of grouped){
+       const [tested]=await judge([t],keys,16,82000);
+       for(const r of tested.rows)if((picks.get(r.f)?.points??-1)<r.points)picks.set(r.f,{t,points:r.points});
+      }
+      for(const t of new Set([...picks.values()].map(x=>x.t))){
+       const keys=failed.filter(f=>picks.get(f)?.t===t);
+       const [trial,control]=await judge([t,source],keys,n,91000).then(rs=>[rs.find(x=>x.t===t),rs.find(x=>x.t===source)]);
+       const before=new Map(control.rows.map(r=>[r.f,r.points]));
+       const passed=trial.rows.filter(r=>r.points*10>=9*n&&interval(r.points,n)[0]>interval(before.get(r.f),n)[1]).map(r=>r.f);
+       if(!passed.length)continue;
+       const comparison=await judge([t,best],passed,n,101000);
+       const initial=new Map(comparison.find(x=>x.t===best).rows.map(r=>[r.f,r.points]));
+       let choice=-1;
+       for(const r of comparison.find(x=>x.t===t).rows){
+        const ref=initial.get(r.f);
+        if(r.points*10<9*n||ref*10>=9*n||interval(r.points,n)[0]<=interval(ref,n)[1])continue;
+        if(choice<0)choice=alts.push({t})-1;
+        lookup.set(r.f,{...r,control:ref,choice,strong:true,rescue:true});
+       }
+      }
      }
     }
     completed+=l.length;

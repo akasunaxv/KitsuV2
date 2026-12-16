@@ -1,3 +1,4 @@
+import {trainDuel} from './learner.mjs';
 import {advise} from './advisor.mjs';
 import {recommend} from './opening.mjs';
 import { climb } from "./tower.mjs";
@@ -222,10 +223,52 @@ export function scenes(G, opt) {
     x: G.inNm(G.inMode(x, opt.difficulty), opt.nightmare),
   }));
 }
-export function* search(G, s, opt) {
+export function scopeLinks(G,ids){
+ const original=G.LINKS.slice();
+ const bases=new Set(ids.flatMap(id=>[id,G.baseCardId(id)]));
+ const kept=original.filter(l=>l.ids.some(id=>bases.has(id)));
+ G.LINKS.splice(0,G.LINKS.length,...kept);
+ return ()=>{G.LINKS.splice(0,G.LINKS.length,...original)};
+}
+
+export function* search(G,s,opt,previous){
+ // Only restrict when both rosters are known. Keep engine ordering.
+ const fixed=opt.mode==='arena'&&opt.enemy?.length===3&&opt.enemy.every(Boolean);
+ if(!fixed&&opt.mode!=='tower')return yield* fullSearch(G,s,opt,previous);
+ const ids=inspect(G,s).cards.map(c=>c.id);
+ const restore=scopeLinks(G,fixed?ids.concat(opt.enemy):ids);
+ try{return yield* fullSearch(G,s,opt,previous)}finally{restore()}
+}
+
+function* fullSearch(G,s,opt,previous){
+ const retrain=opt.mode==='arena'&&opt.enemy?.every(Boolean)&&opt.enemy.length===3;
+ const r=previous|| (yield* rank(G,s,opt));
+ if(retrain){
+  const c=r.counters[0],opponent=scenes(G,{...opt,cap:G.powerCap(s)})[0];
+  const iter=trainDuel(seed=>duel(G,c.t,opponent.team,seed),st=>auto(G,st,true),G.BC,r.learned);
+  for(let a=iter.next();;a=iter.next()){
+   if(a.done)return {...r,learned:a.value,reusedSearch:!!previous};
+   yield a.value;
+  }
+ }
+ return {...r,reusedSearch:!!previous};
+}
+export function regularity(floors){
+ const sorted=[...floors].sort((a,b)=>a-b);
+ return sorted[Math.floor(sorted.length/10)];
+}
+export function partnerRoster(G,ids,players){
+ if(!ids?.some(Boolean))return [];
+ if(ids.length!==(players-1)*3||ids.some(id=>!G.CHAR_BY_ID[id]||G.CHAR_BY_ID[id].r!=='M')||
+   new Set(ids.map(id=>G.baseCardId(id))).size!==ids.length)throw Error('Complète les trios partenaires sans doublon ou laisse toutes les cartes vides.');
+ return ids.map(id=>({id,lv:99,stars:0,g:[]}));
+}
+function* rank(G, s, opt) {
   const { cards, cap, catalog, inventory } = inspect(G, s),
     list = scenes(G, {...opt,cap}),
     pvp = opt.mode === "arena";
+  const partners=opt.mode==='raid'?partnerRoster(G,opt.partners,opt.players):[];
+  const banned=new Set(partners.map(c=>G.baseCardId(c.id)));
   if (!list.length) throw Error("Aucun combat ouvert.");
   if (["stock","equipped"].includes(opt.gear) && !inventory)
     throw Error(
@@ -273,7 +316,7 @@ export function* search(G, s, opt) {
       let hits=0;
       let sum = 0,
         turns = 0;
-      const rows = [];
+      const rows = [],floors=[];
       for (let i = 0; i < num; i++) {
         const j = final
           ? Math.floor(i / opt.trials)
@@ -289,7 +332,7 @@ export function* search(G, s, opt) {
         if (pvp) value = versus(G, t, a.team, seed);
         else if (opt.mode === "tower") value = climb(G, G.BC, t, seed);
         else if (opt.mode === "raid") {
-          raidResult=playRaid(G,t,a.id,seed,true,opt.players);
+          raidResult=playRaid(G,t,a.id,seed,true,opt.players,partners);
           value=Number(raidResult.gagne);
         }
         else {
@@ -297,7 +340,7 @@ export function* search(G, s, opt) {
           value = +result.perfect;
           turns += result.win ? result.turns : 100;
         }
-        if(opt.mode==="tower"&&opt.target&&value>=opt.target)hits++;
+        if(opt.mode==='tower'){floors.push(value);if(opt.target>0&&value>=opt.target)hits++}
         sum += value;
         total++;
         if (final) {
@@ -321,7 +364,7 @@ export function* search(G, s, opt) {
       }
       return {
         t,
-        score: opt.mode==="tower"&&opt.target?hits/num+sum/num/1000000:sum/num,
+        score: opt.mode==='tower'&&opt.target===-1?regularity(floors)+sum/num/1000:opt.mode==="tower"&&opt.target>0?hits/num+sum/num/1000000:sum/num,
         turns: turns / num,
         rows,
         num,
@@ -337,7 +380,7 @@ export function* search(G, s, opt) {
     const max = (n * (n - 1) * (n - 2)) / 6;
     for (const trio of combinations(cards)) {
       count++;
-      if (valid(G, trio, cap, pvp)) {
+      if (!trio.some(c=>banned.has(c.base))&&valid(G, trio, cap, pvp)) {
         focus(trio);
         const ids = trio.map((c) => c.id),
           plan = G.linkPlan(ids, s.lk || {});
@@ -432,7 +475,8 @@ export function* search(G, s, opt) {
         );
       }
       podium.push({
-        targetRate:opt.mode==="tower"&&opt.target?rows[0].floors.filter(f=>f>=opt.target).length/opt.trials:0,
+        steady:opt.mode==='tower'?regularity(rows[0].floors):0,
+        targetRate:opt.mode==="tower"&&opt.target>0?rows[0].floors.filter(f=>f>=opt.target).length/opt.trials:0,
         t: x.t,
         rows,
         score:
@@ -442,7 +486,7 @@ export function* search(G, s, opt) {
       });
     }
     podium.sort(
-      (a, b) => b.targetRate-a.targetRate||
+      (a, b) => (opt.mode==="tower"&&opt.target===-1?b.steady-a.steady:0)||b.targetRate-a.targetRate||
         (opt.mode === "campaign" ? b.coverage - a.coverage : 0) ||
         b.score - a.score,
     );
@@ -488,7 +532,7 @@ export function* search(G, s, opt) {
     }
     return {
       counters,
-      policy:'auto-6.7.0',
+      policy:'auto-6.8.0',
       podium,
       total,
       count,

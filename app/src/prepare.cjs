@@ -311,7 +311,7 @@ const scriptV2=enhancedCoach.slice(0,at)+`
                   for(const [label,p] of [['Auto KitsuV2',plan.main],[plan.strong?'Alternative · avantage net':'Alternative à vérifier',plan.alternative]]){
                     if(!p||!p.team.every(c=>S.owned?.[c.id]))continue;
                     const box=document.createElement('details'),head=document.createElement('summary');
-                    head.textContent=label+' · '+p.points+'/'+plan.n+' à 3★ · équipement simulé';
+                    head.textContent=(plan.rescue&&p===plan.alternative?'Spécialiste confirmé':label)+' · '+p.points+'/'+plan.n+' à 3★ · équipement simulé';
                     box.append(head);
                     for(const c of p.team){
                       const line=document.createElement('div');
@@ -323,6 +323,7 @@ const scriptV2=enhancedCoach.slice(0,at)+`
                 }
 `+enhancedCoach.slice(at);
 for(const name of ['coach-classique.user.js','kitsu_ai.user.js'])fs.writeFileSync(path.join(root,name),scriptV2);
+fs.copyFileSync(path.join(__dirname,'rescue.mjs'),path.join(filesRoot,'lib/rescue.mjs'));
 fs.copyFileSync(path.join(__dirname,'sweep.mjs'),path.join(filesRoot,'lib/sweep.mjs'));
 patch('lib/worker.mjs',"if(j.type==='v2auto'){",`if(j.type==='survey'){
         let perfect=0,hard=0,wins=0,cycles=0;

@@ -305,6 +305,7 @@ function diagnostics(w,data){
     if(r.interval)row.append(el('p','muted','Intervalle à 95 % · '+r.interval.map(x=>(100*x).toFixed(1)+' %').join(' – ')));
     const a=r.alternative;
     if(a){
+     if(a.rescue)row.append(el('b','','Spécialiste confirmé après remplacement d’une carte'));
      if(a.control!=null)row.append(el('p','muted','Nouveau test à tirages identiques · trio principal '+a.control+'/'+data.n+' · alternative '+a.points+'/'+data.n+(a.strong?' · avantage net sur ce test':' · avantage non établi')));
      row.append(el('b','','Alternative sur tirages indépendants · '+a.points+'/'+data.n+' à 3★ · '+pct(a.wins,data.n)+' victoires'),lineup(w.byDifficulty.find(d=>d.k===r.k).alternatives[a.choice]));
     }
@@ -328,6 +329,15 @@ function refreshCampaign(){
  const list=el('div','v2worlds'),view=el('div','worldResult');
  result.append(el('small','muted',({farm:'À farmer',stock:'Possédés',equipped:'Équipés',off:'Sans module'})[data.kind]+' · '+data.n+' essais par combat · '+(CP.j.niveaux==='99'?'Potentiel':'Niveaux actuels')),list,view);
  if(data.scan?.tested)result.append(el('p','muted',data.scan.tested.toLocaleString('fr-FR')+' trios comparés sur '+data.scan.fights.length+' combats communs · '+data.scan.leaders.length+' retenus par le balayage · '+(data.scan.elapsedMs/1000).toFixed(1)+' s'));
+ const saved=data.worlds.flatMap(w=>w.details.filter(r=>r.alternative?.rescue).map(r=>({w,r})));
+ if(saved.length){
+  const box=el('details','kvMore');box.append(el('summary','','Spécialistes confirmés · '+saved.length+' combats'));
+  for(const {w,r} of saved){
+   const a=r.alternative;
+   box.append(el('h3','',w.name+' · '+r.title+' · '+diffNames[r.k]),el('p','','Contrôle '+a.control+'/'+data.n+' · remplacement '+a.points+'/'+data.n),lineup(w.byDifficulty.find(d=>d.k===r.k).alternatives[a.choice]));
+  }
+  result.append(box);
+ }
  const comp=data.comparison;
  if(comp)result.append(el('p','muted',comp.changed.length?'Calcul précédent non comparable · paramètres différents ('+comp.changed.length+')':'À conditions identiques · variation de couverture en combats '+(comp.delta>=0?'+':'')+comp.delta+' · moyenne 3★ '+comp.deltaPct.toFixed(2)+' points'));
  const summaryAll=el('details','kvMore');

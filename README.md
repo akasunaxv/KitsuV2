@@ -1,6 +1,15 @@
 # KitsuV2 · Guide Windows
 
-[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest/download/KitsuV2-Setup-6.7.0.exe) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
+[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest/download/KitsuV2-Setup-6.8.0.exe) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
+
+## 6.8.0
+
+- Arène avec adversaire saisi. Le conseiller apprend les trois premières décisions alliées. Relancer le même duel réutilise le classement et teste une nouvelle génération sur des tirages distincts.
+- Campagne hors mode rapide. Sur les combats encore sous 90 % de 3★, le calcul teste des remplacements ciblés et affiche les spécialistes confirmés.
+- Sanctuaire. Les six difficultés sont sélectionnables. Le plan indique les ressources manquantes.
+- Tour. Le nouveau critère de régularité privilégie l’étage atteint dans au moins neuf simulations sur dix.
+- Raids. Possibilité de saisir les trios partenaires, simulés au niveau 99 sans étoiles ni modules.
+- Les taux sont des résultats simulés. Le guide affiche les décisions PvP apprises, leur exécution en jeu reste à vérifier.
 
 ## 6.7.0
 

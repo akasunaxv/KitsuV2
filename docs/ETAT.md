@@ -1,3 +1,28 @@
+# État de KitsuV2 — 6.8.0
+
+## Reprise du 16 décembre 2026
+
+Les sections précédentes restent en historique. Ce bloc précise les changements et les limites depuis la 6.7.0.
+
+- [x] Campagne. Après les alternatives habituelles, regrouper les combats toujours sous le seuil par équipe de départ. Tester jusqu’à 30 substitutions, 60 en nocturne, avec nouveaux collectifs. Présélection de 4 essais puis 16 pour cinq variantes au maximum. Deux séries distinctes contre la source puis le trio du monde, seuil de 90 % et intervalles séparés. En mode équipé, réappliquer les modules des cartes de la sauvegarde. En stock ou farm, conserver les modules par emplacement. Recherche bornée, désactivée en rapide.
+- [x] Arène. Sur un adversaire choisi, apprentissage tabulaire des trois premières décisions alliées sur le contre retenu. Simulation des branches disponibles, stratégie automatique ensuite. Validation appariée sur 256 nouvelles graines. Historique local et conservation de la stratégie précédente si le gain est incertain. Les fréquences du guide décrivent des situations observées.
+- [x] Cache des calculs avancés. Empreintes du contenu des fichiers moteur, du conseiller, des paramètres, des modules et des données de collection utilisées. Les générations suivantes d’un même duel reprennent le classement. Les calculs historiques gardent leur journal distinct.
+- [x] Raids avec saisie des partenaires et contrôle des doublons, Tour avec critère de régularité, Sanctuaire avec choix des six difficultés et affichage des ressources manquantes.
+
+## Vérifications locales sur données synthétiques
+
+- 42 tests applicatifs et 61 tests de puissance réussis. Lint, préparation répétée et syntaxe des scripts contrôlés.
+- Chromium avec moteur D8kWxcsn et pont Electron simulé. Un duel fixe a donné 166 victoires contre 127 sur 256 tirages. La deuxième génération, 180 contre 165 sur une nouvelle série, a été écartée pour incertitude. Contrôles de la sortie du guide, du raid à deux, de la régularité et du cache du Sanctuaire (323 variantes). Aucune extrapolation au classement réel.
+- Filtrage des collectifs des deux trios fixes. 122 entrées conservées sur 3 233 dans ce cas. Après échauffement, deux lots de 300 duels par méthode, ordre ABBA, mêmes graines. 1 713 ms contre 1 218 ms cumulées, soit environ 29 % de temps en moins sur cette boucle. Résultats identiques pour victoires, K.O., 3★ et cycles. La vitesse globale reste à mesurer.
+- Banc wide, 455 trios, 72 combats, trois fils. 28,612 s à froid et 2,048 s à la reprise, zéro nouvel essai à la reprise. Même bilan de 69 combats au seuil et 4 541 réussites sur 4 608. Cette comparaison mesure la reprise uniquement.
+
+## Prochaines validations
+
+- [ ] Reprendre les combats faibles sur les 15 mondes avec journal compatible et mesurer les changements sur tirages indépendants. Aucun gain global confirmé pour les substitutions. Comparer les bilans à périmètre et paramètres identiques.
+- [ ] Sanctuaire avec inventaire réel, coût du transfert pour le donneur et allocation multi-mode. Tour avec collectifs optimisés. Vérifier niveaux, étoiles, bonus et modules des partenaires et adversaires dans le jeu.
+- [ ] Étendre l’apprentissage à d’autres modes, vérifier les conseils en situation, tester Coach et AutoPilot de bout en bout. Le modèle du duel ne généralise pas à tous les adversaires.
+- [ ] Conserver le suivi des autres rubriques ci-dessous, notamment fiches, progression, événements, analyses HTML, unification des historiques, maintenance et restauration stable. Vérifier la migration Windows dans Actions.
+
 # État de KitsuV2 — 6.7.0
 
 ## Livraison et reprise
