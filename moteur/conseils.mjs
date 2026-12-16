@@ -1,19 +1,20 @@
 // Conseils de choix de cartes, calcules avec le moteur du jeu sur tes cartes :
 //   collectifs (les 6 a cocher), plan d'XP (quelle carte monter, jusqu'ou), valeur des cartes des bannieres ouvertes,
-//   duos qui marchent le mieux ensemble. Objectif : 3 etoiles (note = 3 etoiles + 2 etoiles / 4), en Cauchemar Extreme.
+//   compositions completes de 3 cartes, en PVE et PVP. Les scores PVP sont des estimations comparatives du moteur.
 //   marche : lots du marche qui valent une offre d'echange, offres recues a accepter ou non.
 //   invocation (5.70) : banniere a ouvrir (normales et Souvenirs) et valeur d'un ticket LR, avec tes cartes possedees.
-//   node conseils.mjs [--parties collectifs,xp,duos,marche,invocation] [--fils 10]
+//   node conseils.mjs [--parties collectifs,xp,equipes,marche,invocation] [--fils 10]
 import { loadEngine } from './lib/charger.mjs';
 import { makePool } from './lib/pool.mjs';
 import { dir as D } from './lib/chemins.mjs';
 import { readJ, arg, log, SAVE, POIDS, W0, WA, lvOf, stOf, fightSets, shuffle, ecrire } from './lib/commun.mjs';
-import { limitePuissance, decrireLimite, eveilDe } from './lib/puissance.mjs';
+import { limitePuissance, decrireLimite, eveilDe, classeRarete } from './lib/puissance.mjs';
 import { collectionSignature } from './lib/plan.mjs';
 import { isOwnedCard, nativeCampaignTeams } from './lib/invocation.mjs';
+import { analyserArene, catalogueArene } from './lib/arene.mjs';
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, R = { M: 'LR', L: 'UR', E: 'SSR' };
 const pool = await makePool(arg('fils') ? +arg('fils') : undefined);
-const PARTS = String(arg('parties', 'collectifs,xp,duos,marche')).split(',');
+const PARTS = String(arg('parties', 'collectifs,xp,equipes,marche')).split(',');
 const sets = fightSets(G, B), BENCH = [...shuffle(sets.nmMulti, 3).slice(0, 70), ...shuffle(sets.nmBoss, 4).slice(0, 50)], QUICK = BENCH.filter((_, i) => i % 3 === 0);
 const nom = id => CH[id]?.n || String(id), noms = t => t.map(nom).join(' / ');
 // 5.62 : limite de puissance (V2) sur tous les trios essayes, Eveil (aw / awakened) sur chaque carte.
@@ -168,16 +169,51 @@ if (PARTS.includes('marche') && SAVE.market && TEAMS.length) {
   out.marche = { doublons, budget, reference: { ids: baseTeam || null, equipe: baseTeam ? noms(baseTeam) : null, s2: pct(base.s2) }, lots: lots.map(l => ({ ...l, proposer: aDonner(CH[l.id].r) })), offres, total: (M.lots || []).length, pity: { ki: 2500, note: 'LR de la banniere garantie par le pity (50 tirages x10 a 50 Ki)' } };
   log(`marche : ${(M.lots || []).length} lots, ${lots.length} cartes evaluees, meilleure ${lots[0]?.carte} (${lots[0]?.gain > 0 ? "+" : ""}${lots[0]?.gain}), ${offres.length} offre(s) recue(s)`);
 }
-// ---------- 4. Duos ----------
-if (PARTS.includes('duos')) {
-  const pick = [...new Set([...NATIVE_TEAMS.flat(), ...own.slice().sort((a, b) => (CH[b].atk + CH[b].def) - (CH[a].atk + CH[a].def))])].filter(possede).slice(0, 14);
-  const tr = []; for (let a = 0; a < pick.length; a++) for (let b = a + 1; b < pick.length; b++) for (let c = b + 1; c < pick.length; c++) if (okT([pick[a], pick[b], pick[c]])) tr.push([pick[a], pick[b], pick[c]]);
-  const r = await evalTeams(tr.map(t => mk(t)), QUICK, [1]);
-  const sc = tr.map((t, i) => ({ t, v: r[i].v })), moy = sc.reduce((a, x) => a + x.v, 0) / sc.length, pairs = {};
-  for (const x of sc) for (const [a, b] of [[x.t[0], x.t[1]], [x.t[0], x.t[2]], [x.t[1], x.t[2]]]) { const k = a + '-' + b; (pairs[k] ||= { a, b, vs: [] }).vs.push(x.v); }
-  const solo = {}; for (const id of pick) { const v = sc.filter(x => x.t.includes(id)).map(x => x.v); solo[id] = v.reduce((a, b) => a + b, 0) / v.length; }
-  out.duos = Object.values(pairs).map(p => { const s = p.vs.sort((a, b) => b - a), meilleur = s[0], m2 = s.reduce((a, b) => a + b, 0) / s.length; return { duo: `${nom(p.a)} + ${nom(p.b)}`, ids: [p.a, p.b], moyenne: pct(m2 / 1.5), meilleur: pct(meilleur / 1.5), synergie: +(100 * (m2 - (solo[p.a] + solo[p.b]) / 2) / 1.5).toFixed(1), troisieme: nom(sc.filter(x => x.t.includes(p.a) && x.t.includes(p.b)).sort((a, b) => b.v - a.v)[0].t.find(id => id !== p.a && id !== p.b)), troisiemeId: sc.filter(x => x.t.includes(p.a) && x.t.includes(p.b)).sort((a, b) => b.v - a.v)[0].t.find(id => id !== p.a && id !== p.b) }; }).sort((a, b) => b.synergie - a.synergie).slice(0, 15);
-  log(`duos : ${tr.length} trios de ${pick.length} cartes, meilleure synergie ${out.duos[0]?.duo} (+${out.duos[0]?.synergie})`);
+// ---------- 4. Equipes completes PVE / PVP : trios de 3, collection et catalogue global ----------
+if (PARTS.includes('equipes')) {
+  const force = id => (CH[id]?.atk || 0) + (CH[id]?.def || 0) + (CH[id]?.hp || 0) / 10;
+  const globalIds = catalogueArene(G);
+  const ownStrategic = own.filter(id => ['MR','LR-X','LR'].includes(classeRarete(CH[id])));
+  const ownPick = [...new Set([...NATIVE_TEAMS.flat(), ...ownStrategic.slice().sort((a,b)=>force(b)-force(a)).slice(0,22)])]
+    .filter(possede).slice(0,28);
+  const globalPick = [...new Set(['MR','LR-X','LR'].flatMap(r => globalIds
+    .filter(id => classeRarete(CH[id]) === r).sort((a,b)=>force(b)-force(a)).slice(0,9)))];
+  const trios = ids => {
+    const out=[];
+    for(let a=0;a<ids.length;a++)for(let b=a+1;b<ids.length;b++)for(let c=b+1;c<ids.length;c++){
+      const t=[ids[a],ids[b],ids[c]];
+      if(okT(t))out.push(t);
+    }
+    return out;
+  };
+  const mkGlobal = ids => ids.map(id => {
+    const x=classeRarete(CH[id])==='LR-X';
+    return {id,lv:x?100:99,stars:0,...EV.champs(id),...(x?{awakened:true}:{})};
+  });
+  const rankPve = async (ids, globalMode) => {
+    const teams=trios(ids); if(!teams.length)return [];
+    const make=globalMode?mkGlobal:mk;
+    const quick=await evalTeams(teams.map(t=>make(t)),QUICK,[1]);
+    const picks=quick.map((r,i)=>({i,v:r.v})).sort((a,b)=>b.v-a.v).slice(0,8).map(x=>teams[x.i]);
+    const final=await evalTeams(picks.map(t=>make(t)),BENCH,[1,2]);
+    return final.map((r,i)=>({ids:picks[i],noms:noms(picks[i]),s2:pct(r.s2),s3:pct(r.s3),score:+(100*r.v).toFixed(2)}))
+      .sort((a,b)=>b.score-a.score).slice(0,5);
+  };
+  const pveCollection=await rankPve(ownPick,false);
+  const pveGlobal=await rankPve(globalPick,true);
+  const pvpCollection=analyserArene({G,B},SAVE,[],{rosterMode:'owned'});
+  const pvpGlobal=analyserArene({G,B},SAVE,[],{rosterMode:'global'});
+  const arenaResult={...pvpCollection,collection:out.collection,version,global:pvpGlobal};
+  ecrire('arene.json',arenaResult);
+  out.equipes={
+    pveCollection,pveGlobal,
+    pvpCollection:pvpCollection.ranking.slice(0,5),
+    pvpGlobal:pvpGlobal.ranking.slice(0,5),
+    pvpNote:'Score comparatif basé sur les previews du moteur et les rôles. Ce n’est pas un taux de victoire ni une simulation complète 3 contre 3.',
+    catalogue:{total:globalIds.length,raretes:['MR','LR-X','LR'],selection:globalPick.length},
+    datePvp:arenaResult.t
+  };
+  log(`equipes PVE : ${pveCollection.length} trios personnels, ${pveGlobal.length} trios globaux ; PVP : ${pvpCollection.ranking.length} personnels, ${pvpGlobal.ranking.length} globaux (${globalIds.length} cartes MR/LR-X/LR)`);
 }
 // ---------- 5. Souvenirs (5.63) ----------
 // Apres une Transcendance, 7 jours de bannieres Souvenirs (G.MEMORY_BANNERS). Regle du jeu : la MR sort a 0,01 % par carte
