@@ -290,10 +290,25 @@ function garderCalcule() {
   };
   let palier = reel + 1, c3 = lire(palier); if (!c3) { palier = reel; c3 = lire(reel); }
   if (!c3) return { err: 'calcul Campagne absent', palierSuivant: reel + 1 };
-  const tw = (x => x && (x.puissance?.transcendances ?? reel) === palier ? x : null)(R(fichierDuPalier('tour', palier, reel)));
-  const cle = [c3.date, tw?.date, Object.keys(S.owned).length, S.t || '', palier].join('|'); if (GARDER.cle === cle) return GARDER.r;
-  const CH = G.CHAR_BY_ID || {}, owned = Object.keys(S.owned).map(Number).filter(id => CH[id]);
-  const r = cartesAGarder({ c3, tw, owned, office: id => estOffice(G, S, CH[id]), classeDe: id => classeRarete(CH[id]) || CH[id]?.r, nom: id => CH[id]?.n || String(id), lrx: id => peutLRX(CH[id]), force: id => G.cardPower?.(id) || 0, places: G.REBIRTH?.KEEP || 5 });
+  const scope=c3.rosterMode==='global'?'global':'owned';
+  const nativeReport=mode=>{const x=R('optimisation-'+mode+(scope==='global'?'-global':'')+'.json');return x&&x.rosterMode===scope&&x.version===VER&&x.fingerprint===profileV2(S)?x:null};
+  const teams=(report,mode)=>{
+    const rows=[...(report?.podium||[]),...(report?.globalValidated||[])],seen=new Set(),out=[];
+    for(const row of rows){
+      const cards=row.t||row.cards||[],ids=cards.map(x=>typeof x==='number'?+x:+x.id).filter(Number.isFinite),key=ids.slice().sort((a,b)=>a-b).join(',');
+      if(ids.length!==3||seen.has(key))continue;seen.add(key);
+      const floors=(row.rows||[]).flatMap(x=>Array.isArray(x.floors)?x.floors:[]).filter(Number.isFinite);
+      out.push({mode,ids,score:Number(row.score)||0,etageMoyen:floors.length?floors.reduce((a,b)=>a+b,0)/floors.length:Number(row.steady)||0});
+    }
+    return out;
+  };
+  const native=palier===reel?{tower:nativeReport('tower'),raid:nativeReport('raid'),arena:nativeReport('arena')}:{};
+  const modes=[...teams(native.tower,'tower'),...teams(native.raid,'raid'),...teams(native.arena,'arena')];
+  const twOld=(x=>x&&(x.puissance?.transcendances??reel)===palier?x:null)(R(fichierDuPalier('tour',palier,reel)));
+  const tw={trios:[...teams(native.tower,'tower'),...(twOld?.trios||[])]};
+  const cle=[c3.date,twOld?.date,native.tower?.date,native.raid?.date,native.arena?.date,scope,Object.keys(S.owned).length,S.t||'',palier].join('|');if(GARDER.cle===cle)return GARDER.r;
+  const CH=G.CHAR_BY_ID||{},owned=Object.keys(S.owned).map(Number).filter(id=>CH[id]);
+  const r=cartesAGarder({c3,tw,modes,owned,office:id=>estOffice(G,S,CH[id]),classeDe:id=>classeRarete(CH[id])||CH[id]?.r,nom:id=>CH[id]?.n||String(id),lrx:id=>peutLRX(CH[id]),force:id=>G.cardPower?.(id)||0,places:G.REBIRTH?.KEEP||5});
   const res = r.err ? r : { ...r, palier, palierReel: reel, suivant: palier === reel + 1, campagneDate: c3.date, tourDate: tw?.date || null };
   GARDER = { cle, r: res }; return res;
 }
