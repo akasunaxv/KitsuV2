@@ -161,7 +161,7 @@ export function spread(rows,limit){
  }
  return [...first.slice(0,Math.ceil(limit/2)),...[...first.slice(Math.ceil(limit/2)),...rest].sort(order)].slice(0,limit);
 }
-export async function finishCampaign({priorStudies=[],priorTeams=[],G,SAVE,carte,idsAll,legal,cap,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,check,request,trios}){
+export async function finishCampaign({priorStudies=[],priorTeams=[],G,SAVE,carte,idsAll,legal,cap,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,check,request,trios,rosterMode='owned'}){
  const started=Date.now(),kind=request?.kind||'off',n=[64,128,256].includes(request?.trials)?request.trials:64;
  const presets={wide:[6,10,3],quick:[4,6,2],deep:[9,12,4],night:[16,24,8],custom:[12,16,6]};
  const mode=Object.hasOwn(presets,request?.mode)?request.mode:'deep';
@@ -169,9 +169,9 @@ export async function finishCampaign({priorStudies=[],priorTeams=[],G,SAVE,carte
  const state=G.gearState(structuredClone(SAVE)),stock=state.items;
  const catalog=G.GEAR.filter(m=>m.on).flatMap(m=>[1,2,3].map(r=>({id:m.id,r,lv:G.gearLvMax(r)})));
  const options=kind==='stock'?stock:kind==='farm'?catalog:[];
- const worlds=[],fingerprint=profile(SAVE);
- const manifest={algorithm:'6.10.2-gear-audit-1',pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000,specialistsMinutes:request?.specialistsMinutes??60};
- const base=JSON.stringify(['auto-6.9.6',sigG,version,kind,cap,manifest.gear]);
+ const worlds=[],fingerprint=profile(SAVE),eligibleIds=new Set(idsAll),rosterKey=h53(JSON.stringify([rosterMode,idsAll]));
+ const manifest={algorithm:'6.10.7-roster-1',rosterMode,rosterKey,pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000,specialistsMinutes:request?.specialistsMinutes??60};
+ const base=JSON.stringify(['auto-6.10.7',sigG,version,kind,cap,manifest.gear,rosterKey]);
  const index=new Map(),groups=new Map();
  for(const w of G.ALL_WORLDS)w.fights.forEach((f,i)=>index.set(f.id,{index:i,boss:!!f.boss,title:f.t||f.id}));
  const meta=f=>index.get(f.split('@')[0])||{index:0,boss:!!G.findFight(f)?.boss,title:f};
@@ -214,7 +214,7 @@ export async function finishCampaign({priorStudies=[],priorTeams=[],G,SAVE,carte
      const available=kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>String(x.uid)===String(uid))).filter(Boolean):options;
      gearNote=vacancy(G,dressed,c,available,cap,kind,Array.isArray(SAVE.gear?.items));
     }
-    return {id:c.id,base:G.baseCardId?.(c.id)??c.id,name:x.n,img:x.img,rarity:G.cardRarityForOwner(x,SAVE).name,lv:c.lv,stars:c.stars,awakened:!!c.awakened,slots,gearNote,lk,
+    return {id:c.id,base:G.baseCardId?.(c.id)??c.id,name:x.n,img:x.img,rarity:(SAVE.owned?.[c.id]>0?G.cardRarityForOwner(x,SAVE)?.name:null)||x.appearanceRarity||(x.r==='M'&&x.awakenX?'LR-X':x.r==='M'?'LR':x.r==='L'?'UR':x.r==='E'?'SSR':x.r),lv:c.lv,stars:c.stars,awakened:!!c.awakened,slots,gearNote,lk,
      activate:lk.filter(l=>!prev.includes(l)),remove:prev.filter(l=>!lk.includes(l)),
      excluded:kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>String(x.uid)===String(uid))).filter(m=>m&&!gear.some(x=>String(x.uid)===String(m.uid))).map(m=>G.GEAR_BY_ID[m.id]?.name||m.id):[],
      gear:gear.map(g=>{
@@ -232,7 +232,7 @@ function* linkVariants(t){
     }
 }
 function variants(ids,offset){
-   if(ids?.length!==3||!ids.every(id=>SAVE.owned[id]>0))return [];
+   if(ids?.length!==3||!ids.every(id=>eligibleIds.has(id)))return [];
    const t=ids.map(id=>({...carte(id),g:[]}));
    if(!allowed(G,t,cap))return [];
    const out=[t],plan=G.linkPlan(ids,{}).kept;
@@ -559,7 +559,7 @@ function variants(ids,offset){
   const [b]=await judge([w.team],w.fights,count,141000,'smart');
   if(a&&b)comparisons.push({id:w.id,name:w.name,n:count,auto:validationSummary(a.rows,count,fullMeta),smart:validationSummary(b.rows,count,fullMeta)});
  }
- return {scan,fingerprint,kind,n,tests,reused,worlds,manifest,global:globalFinal.slice(0,10).map(ranking),globalValidated,globalSample:common.length,comparisons,specialistElapsed,specialistBudget,moduleCandidatesTested,moduleTeamsTuned,elapsedMs:Date.now()-started,peakKiB:process.resourceUsage().maxRSS};
+ return {scan,fingerprint,kind,n,rosterMode,tests,reused,worlds,manifest,global:globalFinal.slice(0,10).map(ranking),globalValidated,globalSample:common.length,comparisons,specialistElapsed,specialistBudget,moduleCandidatesTested,moduleTeamsTuned,elapsedMs:Date.now()-started,peakKiB:process.resourceUsage().maxRSS};
 }
 
 // Wilson score interval for a fixed-size validation, per fight.
