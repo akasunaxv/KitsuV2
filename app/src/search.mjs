@@ -88,9 +88,11 @@ export function valid(G, t, cap, pvp = false) {
   )
     return false;
   const items = [],
-    eq = {};
+    eq = {}, used = new Set();
   for (const x of t)
     for (const [i, m] of (x.g || []).entries()) {
+      const physical=m.stockId??m.uid;
+      if(physical!=null){const key=String(physical);if(used.has(key))return false;used.add(key)}
       const uid = items.length + 1;
       items.push({ ...m, uid });
       if (G.gearPlace(items, eq, x.id, i, uid, x.slots)) return false;
@@ -287,7 +289,7 @@ function* rank(G, s, opt) {
         ? catalog
         : [];
   // Index the same links as the engine for each trio. Restrict only in PvE.
-  const equipped=opt.gear==='equipped'?new Map(inventory.map(x=>[x.uid,x])):null;
+  const equipped=opt.gear==='equipped'?new Map(inventory.map(x=>[String(x.uid),x])):null;
   const original = G.LINKS.slice(),
     byId = new Map();
   for (const l of original)
@@ -394,17 +396,26 @@ function* rank(G, s, opt) {
         const rounds=opt.mode==='tower'?1:12;
         let pick=t;
         if(equipped){
-          const fixed=t.map(c=>({...c,g:(s.gear.eq?.[c.id]||[]).map(uid=>equipped.get(uid)).filter(Boolean).map(m=>({...m,name:G.GEAR.find(g=>g.id===m.id)?.name,grade:G.GEAR_RAR_NAME[m.r]}))}));
-          if(valid(G,fixed,cap,pvp))pick=fixed;
+          for(let k=0;k<3;k++){
+            const mods=(s.gear.eq?.[t[k].id]||[]).map(uid=>equipped.get(String(uid))).filter(Boolean);
+            for(const m of mods){
+              if(pick[k].g.length>=pick[k].slots)break;
+              const item={...m,name:G.GEAR.find(g=>g.id===m.id)?.name,grade:G.GEAR_RAR_NAME[m.r]};
+              const candidate=pick.map((c,i)=>i===k?{...c,g:[...c.g,item]}:c);
+              if(valid(G,candidate,cap,pvp))pick=candidate;
+            }
+          }
         }
         let tested=grade(pick,rounds,1);
         if(available.length){
           let draft=t;
-          for(let k=0;k<3;k++){
-            const item=available[(count*5+k)%available.length];
-            if(item.stockId!=null&&draft.some(c=>c.g.some(m=>m.stockId===item.stockId)))continue;
-            const candidate=draft.map((c,i)=>k===i?{...c,g:[item]}:c);
-            if(valid(G,candidate,cap,pvp))draft=candidate;
+          for(let k=0;k<3;k++)for(let slot=0;slot<draft[k].slots;slot++){
+            if(draft[k].g.length!==slot)break;
+            for(let offset=0;offset<Math.min(available.length,12);offset++){
+              const item=available[(count*5+k+slot*7+offset)%available.length];
+              const candidate=draft.map((c,i)=>k===i?{...c,g:[...c.g,item]}:c);
+              if(valid(G,candidate,cap,pvp)){draft=candidate;break}
+            }
           }
           if(draft!==t){
             const trial=grade(draft,rounds,1);
@@ -438,11 +449,7 @@ function* rank(G, s, opt) {
             if (current[k].slots <= slot || current[k].g.length < slot)
               continue;
             for (const m of available) {
-              if (
-                m.stockId != null &&
-                current.some((c) => c.g.some((g) => g.stockId === m.stockId))
-              )
-                continue;
+              if(current[k].g[slot]===m)continue;
               const t = current.map((c, index) =>
                 index === k ? { ...c, g: [...c.g.slice(0,slot), m,...c.g.slice(slot+1)] } : c,
               );
@@ -534,7 +541,7 @@ function* rank(G, s, opt) {
     }
     return {
       counters,
-      policy:'auto-6.9.0',
+      policy:'auto-6.9.5',
       podium,
       total,
       count,
