@@ -24,6 +24,11 @@ test('Décision décisive au 6e tour, validation et restauration',()=>{
  assert.deepEqual(restored.policy,first.policy);assert.equal(restored.generation,2);
  assert.deepEqual(restored.paths,first.paths);assert.throws(()=>restoreModel(second,2));
 });
+test('Historique compatible conservé entre versions du conseiller',()=>{
+ const old={advisor:'6.9.5',engine:['v'],collection:'c',modules:'m',settings:'s'};
+ const next={...old,advisor:'6.9.6'};
+ assert.ok(compatible(old,next));
+});
 test('Transfert entre duels • ignorer les votes contradictoires',()=>{
  const a={policy:{k:{kind:'basic'}}},b={policy:{k:{kind:'rest'}}};
  assert.deepEqual(transfer([a,b]),{});
