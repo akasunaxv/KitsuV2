@@ -926,10 +926,8 @@
       </div>
     </div>
     <div class="sp"></div>
-    <div id="gdBox" hidden></div>
-    <div class="sp"></div>
     <div class="card"><h2>Catalogue global — MR, LR-X et LR <span class="r" id="colN"></span></h2>
-      <p class="muted">Toutes les cartes de ces trois raretés présentes dans les données du jeu, que tu les possèdes ou non. Clique sur une carte pour ouvrir sa fiche.</p>
+      <p class="muted">Toutes les cartes de ces trois raretés présentes dans les données du jeu, que tu les possèdes ou non.</p>
       <div class="row" style="gap:10px;flex-wrap:wrap;margin:12px 0">
         <input id="colQ" type="search" placeholder="Rechercher une carte ou une série…" oninput="colSet('q',this.value)" style="flex:1;min-width:220px;background:var(--panel);border:1px solid var(--line);color:var(--txt);padding:9px 12px;border-radius:10px;font:inherit">
         <select id="colRarity" onchange="colSet('rarity',this.value)" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);padding:9px 12px;border-radius:10px;font:inherit">
@@ -939,6 +937,8 @@
       <div class="muted" id="colStats" style="font-size:12px;margin-bottom:12px">Chargement du catalogue du jeu…</div>
       <div class="coll" id="coll"><div class="skel" style="grid-column:1/-1"></div></div>
     </div>
+    <div class="sp"></div>
+    <div id="gdBox" hidden></div>
   </section>
 
   <!-- ===================== NOUVEAUTES ===================== -->
