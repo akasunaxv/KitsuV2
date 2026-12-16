@@ -33,7 +33,8 @@ test('Les recommandations, graphiques et exports utilisent les validations équi
  assert.ok(source.includes('data.globalValidated'));
  assert.ok(source.includes('function specialistsPanel(data)'));
  assert.ok(source.includes('function specialistKey(cards)'));
- assert.doesNotMatch(source,/function planRows|planRows\\(w,data\\)/);
+ assert.ok(!source.includes('planRows(w,data)'));
+ assert.doesNotMatch(source,/function planRows/);
  assert.doesNotMatch(source,/function validatedTeams/);
  assert.ok(source.includes('function exportUnified(data,world)'));
  assert.ok(source.includes('function strategyReport(data)'));
