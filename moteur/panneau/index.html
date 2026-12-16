@@ -1207,7 +1207,12 @@ async function refresh() {
 }
 let consTab = 'collectifs';
 function renderCons() {
-  const C = E?.conseils; if (!C) return;
+  const C = E?.conseils;
+  if (!C || !PX.j?.collection || C.collection !== PX.j.collection) {
+    setH('tabsCons', '');
+    setH('cons', '<div class="muted">Aucun conseil à jour pour cette sauvegarde. Lance « Conseils de cartes » après avoir synchronisé ta collection et recalculé la Campagne.</div>');
+    return;
+  }
   const T = { collectifs: 'Collectifs', duos: 'Duos', marche: 'Marché' } /* XP et tirage : dans le plan d'XP et de banniere (5.21) */, ks = Object.keys(T).filter(k => C[k]); if (!ks.includes(consTab)) consTab = ks[0]; if (!consTab) return;
   setH('tabsCons', ks.map(k => `<a class="${k === consTab ? 'on' : ''}" onclick="consTab='${k}';renderCons()">${ic(k)}${T[k]}</a>`).join(''));
   const pc = (a, b) => `${a} %${b != null ? ` <span class="muted">→</span> <b style="color:${b > a ? 'var(--ok,#22c55e)' : 'inherit'}">${b} %</b>` : ''}`; let h = `<h2>${ic(consTab)}${T[consTab]} <span class="r">${quand(C.date)} · ${C.combats} combats Cauchemar Extrême</span></h2>`;
@@ -1243,7 +1248,7 @@ function renderCons() {
 function renderRes() { renderCons(); }
 // ---------- plan d'XP et de banniere (5.21) : /api/plan, tous les modes, sans simulation ----------
 const PX = { j: null, t: 0 };
-async function planCharger(force) { if (!force && Date.now() - PX.t < 60000) return; PX.t = Date.now(); try { PX.j = await api('/api/plan'); } catch (e) { PX.j = { err: e.message }; } planRender(); }
+async function planCharger(force) { if (!force && Date.now() - PX.t < 60000) return; PX.t = Date.now(); try { PX.j = await api('/api/plan'); } catch (e) { PX.j = { err: e.message }; } planRender(); renderCons(); }
 const nbFr = x => String(x).replace('.', ',');
 function planRender() {
   const j = PX.j; if (!j) return;
