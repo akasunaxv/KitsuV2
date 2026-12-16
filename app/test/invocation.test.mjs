@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { collectionSignature, planInvocation, plan } from "../../moteur/lib/plan.mjs";
-import { isOwnedCard, nativeCampaignTeams } from "../../moteur/lib/invocation.mjs";
+import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan } from "../../moteur/lib/invocation.mjs";
 
 const save = () => ({
   owned: { 1: 1, 2: 1 },
@@ -202,4 +202,33 @@ test("La priorité d'invocation conserve plusieurs cartes par bannière et leurs
   assert.equal(result.bannieres[0].cartes[1].pvpLabel,'Top 2 PVP global');
   assert.equal(result.choix.carte.pveRank,1);
   assert.equal(result.choix.carte.pvpRank,1);
+});
+
+test("Les rangs PVE/PVP reconnaissent une carte LR-X par son identifiant de base", () => {
+  const G = { baseCardId: id => ({ 101: 1, 103: 3 })[id] ?? id };
+  const ranks = globalCardRanks([{ ids: [101, 2, 103] }, { ids: [1, 4, 5] }], G);
+  assert.equal(ranks.get(1), 1);
+  assert.equal(ranks.get(3), 1);
+  assert.equal(ranks.get(4), 2);
+});
+
+test("Le calcul des doublons distingue progression d'étoiles et éveil LR-X", () => {
+  assert.deepEqual(nextDuplicatePlan(5, "LR"), {
+    currentStars: 5, nextStars: 6, starGain: 1, awakeningPossible: false, alreadyAwakened: false,
+  });
+  assert.equal(nextDuplicatePlan(6, "LR").awakeningPossible, true);
+  assert.equal(nextDuplicatePlan(7, "LR").starGain, 0);
+  assert.equal(nextDuplicatePlan(7, "LR").awakeningPossible, true);
+  assert.equal(nextDuplicatePlan(7, "LR-X").alreadyAwakened, true);
+  assert.equal(nextDuplicatePlan(7, "LR-X").awakeningPossible, false);
+});
+
+test("Le moteur d'invocation n'impose plus un catalogue partenaire de 18 cartes et conserve les doublons", () => {
+  const source = readFileSync(new URL("../../moteur/conseils.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /filter\(possede\)\.slice\(0,\s*18\)/);
+  assert.match(source, /const strategicMine = mine\.filter/);
+  assert.match(source, /if \(possede\(id\)\)/);
+  assert.match(source, /nextDuplicatePlan/);
+  assert.match(source, /globalCardRanks/);
+  assert.match(source, /const verdict =/);
 });
