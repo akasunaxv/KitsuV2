@@ -274,7 +274,8 @@ async function restoreGeneration(request){
   if(request.mode==='campaign'){
    lastCampaign=null;await campCharger();refreshCampaign();
   }else{
-   const result=await api('/api/resultat?f=optimisation-'+request.mode+'.json');
+   const suffix=request.roster==='global'?'-global':'';
+   const result=await api('/api/resultat?f=optimisation-'+request.mode+suffix+'.json');
    projectModel(result);send({type:'native-result',result});
   }
   renderLab();toast('Génération '+request.generation+' restaurée · scores auto conservés');
@@ -292,15 +293,20 @@ setInterval(async()=>{
  if(active){nativeLabel.textContent=job.nom;nativeLine.textContent=job.lignes?.at(-1)||'Préparation…';}
  if(!E?.sauvegarde?.optimisationProfil||active||nativeReading)return;
  const preferred=current();
- const marker=[E.sauvegarde.optimisationProfil,E.moteur,job?.id,job?.fin].join('|');
- const m=[preferred,'tower','arena','raid'].find(x=>['arena','tower','raid'].includes(x)&&nativeSeen.get(x)!==marker);if(!m)return;
+ const modes=[preferred,'tower','arena','raid'].filter(x=>['arena','tower','raid'].includes(x));
+ const m=modes.find(x=>{
+  const scope=rosters.get(x)?.value||'owned',marker=[E.sauvegarde.optimisationProfil,E.moteur,job?.id,job?.fin,scope].join('|');
+  return nativeSeen.get(x+'|'+scope)!==marker;
+ });if(!m)return;
+ const scope=rosters.get(m)?.value||'owned',marker=[E.sauvegarde.optimisationProfil,E.moteur,job?.id,job?.fin,scope].join('|');
  nativeReading=true;
  try{
-  const result=await api('/api/resultat?f=optimisation-'+m+'.json');
-  if(result.fingerprint!==E.sauvegarde.optimisationProfil||result.version!==E.moteur)return;
+  const suffix=scope==='global'?'-global':'';
+  const result=await api('/api/resultat?f=optimisation-'+m+suffix+'.json');
+  if(result.fingerprint!==E.sauvegarde.optimisationProfil||result.version!==E.moteur||(result.rosterMode||'owned')!==scope)return;
   projectModel(result);send({type:'native-result',result});
- }catch{/* No completed native report for this mode yet. */}
- finally{nativeSeen.set(m,marker);nativeReading=false;}
+ }catch{/* No completed native report for this mode and collection yet. */}
+ finally{nativeSeen.set(m+'|'+scope,marker);nativeReading=false;}
 },1200);
 window.addEventListener('message',async e=>{
  if(e.source!==parent||!e.data?.nativeRun||nativePending)return;
@@ -687,7 +693,7 @@ function refreshCampaign(){
     block.append(button('Restaurer G'+h.generation,()=>{
      const pal=CHX.c3.pal,real=E?.sauvegarde?.rb?.n??CP.prev?.puissance?.palier;
      const tier=pal!=null&&pal!==''&&Number(pal)!==Number(real)?Number(pal):null;
-     restoreGeneration({mode:'campaign',world:w.id,k:x.k,stamp:x.stamp,date:CP.j.date,tier,generation:h.generation});
+     restoreGeneration({mode:'campaign',roster:campaignRoster.value,world:w.id,k:x.k,stamp:x.stamp,date:CP.j.date,tier,generation:h.generation});
     },'ghost'));
    }
    for(const h of x.history)block.append(el('small','muted','G'+h.generation+' · '+pct(h.candidate,1)+' / '+h.n+' essais · '+(h.accepted?'adoptée':'écartée')+'  '));
@@ -768,7 +774,7 @@ function renderLab(){
    if(h.accepted&&available)row.append(button('Restaurer G'+h.generation,()=>{
     const pal=CHX.c3.pal,real=E?.sauvegarde?.rb?.n??CP.prev?.puissance?.palier;
     const tier=pal!=null&&pal!==''&&Number(pal)!==Number(real)?Number(pal):null;
-    restoreGeneration({mode:x.mode,generation:h.generation,date:x.date,key:x.key,world:x.world,k:a.k,stamp:a.stamp,tier});
+    restoreGeneration({mode:x.mode,roster:rosters.get(x.mode)?.value||'owned',generation:h.generation,date:x.date,key:x.key,world:x.world,k:a.k,stamp:a.stamp,tier});
    },'ghost'));
    body.append(row);
   }
