@@ -216,7 +216,8 @@ function field(label,id,values){
  for(const [v,l] of values)s.add(new Option(l,v));
  const node=el('label','',label+' ');node.append(s);fields.append(node);return s;
 }
-const gear=field('Modules','v2gear',[['equipped','Équipés'],['stock','Optimiser · possédés'],['farm','Optimiser · à farmer'],['off','Sans module']]);
+const gear=field('Modules','v2gear',[['stock','Optimiser · possédés'],['equipped','Déjà équipés uniquement'],['farm','Optimiser · à farmer'],['off','Sans module']]);
+ gear.value=localStorage.getItem('kv2-campaign-modules-695')||'stock';
 const trials=field('Essais par combat en finale','v2trials',[64,128,256].map(n=>[n,n]));
 const scope67=field('Périmètre','v2scope',[['remaining','Combats restants'],['all','Tous · inclure les 3★']]);
 const profileMode=field('Recherche','v2profile',[['quick','Rapide'],['wide','Tous les trios · auto'],['deep','Approfondie'],['night','Nocturne'],['custom','Personnalisée']]);
@@ -229,7 +230,7 @@ function hintText(){
  const n=CP.prev?.gearCount;
  hint.textContent=(n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(gear.value==='stock'||gear.value==='farm'?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+({wide:'Chaque trio autorisé passe un test auto court. Seuls les meilleurs et une sélection diversifiée passent en finale. Le temps peut être long.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course historique sans plafond de présélection.',custom:'Course historique sans plafond de présélection.'})[profileMode.value]+' Recherche approchée. Les alternatives peuvent prolonger la durée.';
 }
-gear.onchange=hintText;hintText();
+gear.onchange=()=>{localStorage.setItem('kv2-campaign-modules-695',gear.value);hintText()};hintText();
 for(const field of [profileMode,trials,scope67])field.addEventListener('change',()=>campPrev(true));
 window.v2Check=()=>{
  const n=CP.prev?.gearCount;
@@ -261,6 +262,10 @@ queuePanel.append(el('h2','','File de calculs'),buttons,queueState,queueRows);
 document.querySelector('#p-calculs .lead').after(queuePanel);
 setInterval(()=>renderQueue(E?.attente),1200);
 const result=el('div','card');result.id='v2campaign';campBox.after(result);
+ const historical=document.getElementById('c3Det');
+ if(historical){historical.open=false;historical.querySelector('summary').textContent='Analyses historiques · politique de combat différente (non comparables directement)';}
+ const historicalNote=el('p','muted','Les classements historiques utilisent une autre politique de combat et n’affichent pas les modules détaillés. Pour les compositions équipées en auto, utilise les résultats par monde ci-dessus.');
+ historical?.querySelector('summary')?.after(historicalNote);
 const empty=()=>{const row=el('div','v2empty');for(let i=0;i<3;i++)row.append(el('i',''));return row};
 let selectedWorld=null,lastCampaign='';
 function worldTeam(w){return {m:'campaign',personal:true,cards:w.cards,metric:w.safe+' / '+w.total,label:w.name+' · 3★',ratio:w.safe/w.total}}
@@ -273,7 +278,8 @@ function lineup(cards){
   const btn=button('',()=>fiche(c.id),'ghost');
   btn.append(img(c.img,c.name),el('b','',c.name.split(' ')[0]));
   btn.title=c.name;
-  for(const g of c.gear)btn.append(el('small','',g.name+' · '+g.grade+' +'+g.lv));
+  for(const [i,g] of (c.gear||[]).entries())btn.append(el('small','','Module '+(i+1)+' · '+g.name+' · '+g.grade+' +'+g.lv));
+ if(!c.gear?.length)btn.append(el('small','muted','Aucun module retenu'));
   row.append(btn);
  }
  return row;
@@ -284,6 +290,21 @@ function ranks(rows,title){
   const line=el('div','kvRank');
   line.append(el('strong','',String(i+1)),lineup(r.cards),el('b','',pct(r.points,r.attempts)+' 3★ · '+r.attempts+' essais'));
   box.append(line);
+ });
+ return box;
+}
+function validatedTeams(w){
+ const box=el('div','kvStats');
+ const rows=w.validatedPodium||[];
+ if(!rows.length){
+   box.append(el('p','muted','Ancien résultat : un seul trio validé sur tous les combats. Un nouveau calcul permet de comparer jusqu’à trois compositions distinctes.'));
+   return box;
+ }
+ box.append(el('h3','','Compositions comparées · '+rows.length+' trios distincts'),el('p','muted','Mêmes combats et mêmes tirages pour chaque proposition. La première est celle sélectionnée avant la validation.'));
+ rows.forEach((r,i)=>{
+   const line=el('div','kvRank');
+   line.append(el('strong','',i===0?'Principal':'Alternative '+i),lineup(r.cards),el('b','',r.safe+' / '+r.total+' au seuil · '+pct(r.points,r.attempts)+' de 3★'));
+   box.append(line);
  });
  return box;
 }
@@ -303,7 +324,7 @@ function diagnostics(w,data){
  for(const c of w.cards){
    load.append(el('h3','',c.name));
    for(const [k,a] of [['Sélection',c.lk],['À ajouter',c.activate],['À retirer',c.remove]])if(a?.length)load.append(el('p','',k+' · '+a.map(x=>String(x).split('|').pop()).join(' · ')));
-   if(c.excluded?.length)load.append(el('strong','','Écarté · '+c.excluded.join(', ')+' · conflit, emplacement ou plafond. Un même module ne peut pas équiper deux cartes.'));
+   if(c.excluded?.length)load.append(el('strong','','Écarté · '+c.excluded.join(', ')+' · conflit, emplacement ou plafond. Un même exemplaire physique ne peut pas équiper deux cartes.'));
    for(const g of c.gear)load.append(el('p','',g.name+' · '+g.grade+' +'+g.lv+' · depuis +0 hors achat · '+g.shards+' éclats et '+g.frags+' fragments'));
  }
  if(w.upgrades?.length){
@@ -365,7 +386,7 @@ function refreshCampaign(){
   result.append(empty(),el('p','muted',data&&data.fingerprint===profile?'Aucun combat restant avec un trio classé.':'Lance le calcul pour obtenir les résultats de ta collection.'));draw();return;
  }
  const list=el('div','v2worlds'),view=el('div','worldResult');
- result.append(el('small','muted',({farm:'À farmer',stock:'Possédés',equipped:'Équipés',off:'Sans module'})[data.kind]+' · '+data.n+' essais par combat · '+(CP.j.niveaux==='99'?'Potentiel':'Niveaux actuels')),list,view);
+ result.append(el('small','muted',({farm:'Optimisation · à farmer',stock:'Optimisation · possédés',equipped:'Déjà équipés uniquement (pas de recherche de nouveaux modules)',off:'Sans module'})[data.kind]+' · '+data.n+' essais par combat · '+(CP.j.niveaux==='99'?'Potentiel':'Niveaux actuels')),list,view);
  if(data.scan?.tested)result.append(el('p','muted',data.scan.tested.toLocaleString('fr-FR')+' trios comparés sur '+data.scan.fights.length+' combats communs · '+data.scan.leaders.length+' retenus par le balayage · '+(data.scan.elapsedMs/1000).toFixed(1)+' s'));
  const saved=data.worlds.flatMap(w=>w.details.filter(r=>r.alternative?.rescue).map(r=>({w,r})));
  if(saved.length){
@@ -403,15 +424,16 @@ function refreshCampaign(){
  for(const c of w.cards){
  const u=el('div',''),pic=button(c.name[0],()=>{if(typeof fiche==='function')fiche(c.id)},'v2pic '+c.rarity);
  pic.title=c.name;pic.append(img(c.img,c.name),el('b','',c.rarity));u.append(pic,el('small','',c.name.split(' ')[0]));
- for(const g of c.gear){
- const b=button('+'+g.lv,()=>explain(c,g),'v2gear');b.title=g.name+' · '+g.grade;b.style.border='1px solid '+['','#558ded','#b879ff','#ffc958'][g.r];b.prepend(img('/img/sanct/relics/'+g.id+'.webp',g.name));u.append(b);
+ for(const [i,g] of (c.gear||[]).entries()){
+ const b=button((i+1)+' · +'+g.lv,()=>explain(c,g),'v2gear');b.title=g.name+' · '+g.grade;b.style.border='1px solid '+['','#558ded','#b879ff','#ffc958'][g.r];b.prepend(img('/img/sanct/relics/'+g.id+'.webp',g.name));u.append(b);
  }
- if(!c.gear.length)u.append(el('div','muted','—'));units.append(u);
+ if(!c.gear?.length)u.append(el('small','muted','Aucun module retenu'));
+ if(c.slots!=null)u.append(el('small','muted',(c.gear?.length||0)+' / '+c.slots+' emplacements'));units.append(u);
  }
  const bar=el('progress','');bar.max=w.total;bar.value=w.safe;
  summary.append(el('strong','',w.safe+' / '+w.total+' combats'),bar,el('p','muted','Au moins 90 % de 3★ en auto, sans K.O. en 8 tours maximum. Les combats déjà validés sont exclus.'));
  for(const d of w.byDifficulty)summary.append(el('div','',['Cauchemar normal','Cauchemar difficile','Cauchemar extrême','Normal','Difficile','Extrême'][d.k]+' · '+d.safe+' / '+d.total));
- view.replaceChildren(units,summary);extra.replaceChildren(diagnostics(w,data));
+ view.replaceChildren(units,summary);extra.replaceChildren(validatedTeams(w),diagnostics(w,data));
  }
  for(const w of data.worlds)list.append(button(w.name,()=>choose(w)));
  choose(data.worlds[0]);

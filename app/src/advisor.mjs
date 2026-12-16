@@ -14,14 +14,14 @@ export function replaceSlot(t,a){
  return t.map((c,i)=>i===a.i?{...c,g:[...c.g.slice(0,a.slot),a.item,...c.g.slice(a.slot+1)]}:c);
 }
 export function* choices(G,t,stock,valid,eq={}){
- const equipped=new Set(Object.values(eq).flat());
+ const equipped=new Set(Object.values(eq).flat().map(String));
  for(const [i,c] of t.entries())for(let slot=0;slot<c.slots&&slot<=c.g.length;slot++){
   for(const def of G.GEAR.filter(m=>m.on))for(const r of [1,2,3]){
    const owned=stock.filter(m=>m.id===def.id&&m.r===r).sort((a,b)=>b.lv-a.lv);
    for(let lv=0;lv<=G.gearLvMax(r);lv++){
-    const eligible=owned.filter(m=>m.lv<=lv);
-    const source=eligible.find(m=>m.uid===c.g[slot]?.uid)||eligible.find(m=>!equipped.has(m.uid))||eligible[0];
-    if(!source&&owned.length)continue;
+    const used=new Set(t.flatMap((card,k)=>card.g.filter((_,j)=>k!==i||j!==slot).map(m=>m.stockId??m.uid)).filter(x=>x!=null).map(String));
+    const eligible=owned.filter(m=>m.lv<=lv&&!used.has(String(m.uid)));
+    const source=eligible.find(m=>String(m.uid)===String(c.g[slot]?.uid))||eligible.find(m=>!equipped.has(String(m.uid)))||eligible[0];
     const before=c.g[slot];
     if(before?.id===def.id&&before.r===r&&before.lv===lv)continue;
     const item={id:def.id,r,lv,name:def.name,grade:G.GEAR_RAR_NAME[r],uid:source?.uid};
@@ -74,7 +74,7 @@ export function* advise(G,team,stock,balance,valid,measure,mode,guard=null){
  let plans=[{team,actions:[],shards:0,frags:0,estimate:0,crafted:0}];
  for(const a of selected){
   for(const p of plans.slice()){
-   if(p.actions.length>=3||p.actions.some(x=>x.i===a.i&&x.slot===a.slot||x.item.id===a.item.id))continue;
+   if(p.actions.length>=3||p.actions.some(x=>x.i===a.i&&x.slot===a.slot||(x.item.uid!=null&&a.item.uid!=null&&String(x.item.uid)===String(a.item.uid))))continue;
    const next={team:replaceSlot(p.team,a),actions:[...p.actions,a],shards:p.shards+a.shards,frags:p.frags+a.frags,
     estimate:p.estimate+a.effect.delta,crafted:p.crafted+Number(!!a.craft)};
    if(fits(next,balance)&&stock.length+next.crafted<=G.GEAR_RULES.BAG&&valid(next.team))plans.push(next);

@@ -137,7 +137,7 @@ worker.onmessage = ({ data: d }) => {
     if (last.save) {
       save = last.save;
       historyList = last.historyList || [];
-      if(last.advice?.signature?.advisor==='6.9.0')advice=last.advice;
+      if(last.advice?.signature?.advisor==='6.9.5')advice=last.advice;
 
       worker.postMessage({ save, restore: true });
     } else worker.postMessage({ save: { owned: {} } });
@@ -522,7 +522,7 @@ function mode(m) {
         "</select></label>"
       : "") +
     ('<label>Modules<select id="gear">' +
-      (info?.inventory ? opt("equipped","Équipés")+opt("stock", "Possédés") : "") +
+      (info?.inventory ? opt("stock", "Optimiser · possédés")+opt("equipped","Déjà équipés uniquement") : "") +
       opt("farm", "À farmer") +
       opt("off", "Sans module") +
       "</select></label>") +
@@ -568,7 +568,7 @@ function mode(m) {
   );
 }
 function historyPanel(m) {
-  const list = historyList.filter((r) => r.opt.mode === m && r.signature?.advisor==='6.9.0');
+  const list = historyList.filter((r) => r.opt.mode === m && r.signature?.advisor==='6.9.5');
   if (!list.length) return "";
   return (
     '<details class="archive"><summary>Historique · ' +
