@@ -56,6 +56,7 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
   }
   const compatible = (ids, bonus) => ids.every(id => off.has(+id) || lr.has(+id) || (+id === bonus));
   const frequencies = new Map(), bonusSet = new Set(bonusPool);
+  for (const id of bonusPool) if (metaPresence.has(id)) frequencies.set(id,metaPresence.get(id));
   for (const t of tTous) for (const id of T[t]) if (bonusSet.has(+id)) frequencies.set(+id,(frequencies.get(+id)||0)+1);
   for (const x of [...allTours, ...modeTeams]) for (const id of x.ids) if (bonusSet.has(+id)) frequencies.set(+id,(frequencies.get(+id)||0)+1);
   const bonusCandidates = bonusPool.sort((a, b) =>
