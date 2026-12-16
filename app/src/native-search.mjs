@@ -47,7 +47,7 @@ const memo={get:k=>{const x=J.get(hash([key,k]))??(oldKey?J.get(hash([oldKey,k])
 // Native search already evaluates every admissible trio; a currently equipped team is only a candidate.
 const seeds=[SAVE.team].filter(t=>Array.isArray(t)&&t.length===3&&new Set(t).size===3&&t.every(id=>SAVE.owned[id]>0));
 let previous;
-const file=D('resultats','optimisation-'+opt.mode+'.json');
+const file=D('resultats','optimisation-'+opt.mode+(opt.roster==='global'?'-global':'')+'.json');
 {
  try{
   const old=JSON.parse(readFileSync(file,'utf8'));
