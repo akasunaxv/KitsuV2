@@ -169,51 +169,43 @@ if (PARTS.includes('marche') && SAVE.market && TEAMS.length) {
   out.marche = { doublons, budget, reference: { ids: baseTeam || null, equipe: baseTeam ? noms(baseTeam) : null, s2: pct(base.s2) }, lots: lots.map(l => ({ ...l, proposer: aDonner(CH[l.id].r) })), offres, total: (M.lots || []).length, pity: { ki: 2500, note: 'LR de la banniere garantie par le pity (50 tirages x10 a 50 Ki)' } };
   log(`marche : ${(M.lots || []).length} lots, ${lots.length} cartes evaluees, meilleure ${lots[0]?.carte} (${lots[0]?.gain > 0 ? "+" : ""}${lots[0]?.gain}), ${offres.length} offre(s) recue(s)`);
 }
-// ---------- 4. Equipes completes PVE / PVP : trios de 3, collection et catalogue global ----------
+// ---------- 4. Equipes completes PVE / PVP : rapports natifs globaux + analyse Arène ----------
 if (PARTS.includes('equipes')) {
-  const force = id => (CH[id]?.atk || 0) + (CH[id]?.def || 0) + (CH[id]?.hp || 0) / 10;
   const globalIds = catalogueArene(G);
-  const ownStrategic = own.filter(id => ['MR','LR-X','LR'].includes(classeRarete(CH[id])));
-  const ownPick = [...new Set([...NATIVE_TEAMS.flat(), ...ownStrategic.slice().sort((a,b)=>force(b)-force(a)).slice(0,22)])]
-    .filter(possede).slice(0,28);
-  const globalPick = [...new Set(['MR','LR-X','LR'].flatMap(r => globalIds
-    .filter(id => classeRarete(CH[id]) === r).sort((a,b)=>force(b)-force(a)).slice(0,9)))];
-  const trios = ids => {
-    const out=[];
-    for(let a=0;a<ids.length;a++)for(let b=a+1;b<ids.length;b++)for(let c=b+1;c<ids.length;c++){
-      const t=[ids[a],ids[b],ids[c]];
-      if(new Set(t.map(id=>G.baseCardId?.(id)??id)).size===3&&okT(t))out.push(t);
+  const reportTeams = report => {
+    const rows=Object.values(report?.meilleurs||{}).flat().filter(x=>Array.isArray(x.ids)&&x.ids.length===3);
+    const unique=new Map();
+    for(const row of rows){
+      const ids=row.ids.map(Number),key=ids.map(id=>G.baseCardId?.(id)??id).sort((a,b)=>a-b).join(',');
+      const diffs=Array.isArray(row.parDifficulte)?row.parDifficulte:[];
+      const s3=diffs.length?diffs.reduce((n,x)=>n+(Number(x.troisEtoiles)||0),0)/diffs.length:Number(row.troisEtoiles)||0;
+      const s2=diffs.length?diffs.reduce((n,x)=>n+(Number(x.deuxEtoiles)||0),0)/diffs.length:0;
+      const item={ids,noms:noms(ids),s2:+s2.toFixed(1),s3:+s3.toFixed(1),score:+s3.toFixed(2)};
+      if(!unique.has(key)||item.s3>unique.get(key).s3)unique.set(key,item);
     }
-    return out;
+    return [...unique.values()].sort((a,b)=>b.s3-a.s3).slice(0,5);
   };
-  const mkGlobal = ids => ids.map(id => {
-    const x=classeRarete(CH[id])==='LR-X';
-    return {id,lv:x?100:99,stars:0,...EV.champs(id),...(x?{awakened:true}:{})};
-  });
-  const rankPve = async (ids, globalMode) => {
-    const teams=trios(ids); if(!teams.length)return [];
-    const make=globalMode?mkGlobal:mk;
-    const quick=await evalTeams(teams.map(t=>make(t)),QUICK,[1]);
-    const picks=quick.map((r,i)=>({i,v:r.v})).sort((a,b)=>b.v-a.v).slice(0,8).map(x=>teams[x.i]);
-    const final=await evalTeams(picks.map(t=>make(t)),BENCH,[1,2]);
-    return final.map((r,i)=>({ids:picks[i],noms:noms(picks[i]),s2:pct(r.s2),s3:pct(r.s3),score:+(100*r.v).toFixed(2)}))
-      .sort((a,b)=>b.score-a.score).slice(0,5);
-  };
-  const pveCollection=await rankPve(ownPick,false);
-  const pveGlobal=await rankPve(globalPick,true);
+  const reportOwned=readJ(D('resultats','cauchemar3.json'));
+  const reportGlobal=readJ(D('resultats','cauchemar3-global.json'));
+  const reportValid=(r,globalMode)=>!!r&&r.collection===out.collection&&r.version===version&&
+    (globalMode?(r.niveaux==='mixte'&&['MR','LR-X','LR'].every(x=>(r.raretes||[]).includes(x))):r.niveaux==='99');
+  const pveCollection=reportValid(reportOwned,false)?reportTeams(reportOwned):[];
+  const pveGlobal=reportValid(reportGlobal,true)?reportTeams(reportGlobal):[];
   const pvpCollection=analyserArene({G,B},SAVE,[],{rosterMode:'owned'});
   const pvpGlobal=analyserArene({G,B},SAVE,[],{rosterMode:'global'});
   const arenaResult={...pvpCollection,collection:out.collection,version,global:pvpGlobal};
   ecrire('arene.json',arenaResult);
   out.equipes={
     pveCollection,pveGlobal,
+    pveCollectionStatus:pveCollection.length?'Rapport natif à jour':'Lance la Campagne au niveau 99 avec ta collection.',
+    pveGlobalStatus:pveGlobal.length?'Rapport natif global à jour':'Lance la Campagne avec le périmètre global MR / LR-X / LR.',
     pvpCollection:pvpCollection.ranking.slice(0,5),
     pvpGlobal:pvpGlobal.ranking.slice(0,5),
     pvpNote:'Score comparatif basé sur les previews du moteur et les rôles. Ce n’est pas un taux de victoire ni une simulation complète 3 contre 3.',
-    catalogue:{total:globalIds.length,raretes:['MR','LR-X','LR'],selection:globalPick.length},
+    catalogue:{total:globalIds.length,raretes:['MR','LR-X','LR'],source:'moteur natif'},
     datePvp:arenaResult.t
   };
-  log(`equipes PVE : ${pveCollection.length} trios personnels, ${pveGlobal.length} trios globaux ; PVP : ${pvpCollection.ranking.length} personnels, ${pvpGlobal.ranking.length} globaux (${globalIds.length} cartes MR/LR-X/LR)`);
+  log(`equipes PVE : ${pveCollection.length} trios personnels, ${pveGlobal.length} trios globaux issus des rapports natifs ; PVP : ${pvpCollection.ranking.length} personnels, ${pvpGlobal.ranking.length} globaux (${globalIds.length} cartes MR/LR-X/LR)`);
 }
 // ---------- 5. Souvenirs (5.63) ----------
 // Apres une Transcendance, 7 jours de bannieres Souvenirs (G.MEMORY_BANNERS). Regle du jeu : la MR sort a 0,01 % par carte
