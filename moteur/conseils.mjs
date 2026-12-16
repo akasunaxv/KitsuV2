@@ -280,7 +280,7 @@ if (PARTS.includes('invocation')) {
   const strategicMine = mine.filter(id=>['MR','LR-X','LR'].includes(classeRarete(CH[id])));
   const supportMine = mine.filter(id=>!['MR','LR-X','LR'].includes(classeRarete(CH[id]))).sort((a,b)=>force(b)-force(a)).slice(0,12);
   // Toutes les MR/LR-X/LR possedees restent candidates comme partenaires : pas de plafond arbitraire a 18 cartes.
-  const ref = [...new Set([...strategicMine, ...NATIVE_TEAMS.flat(), ...supportMine])].filter(possede).sort((a,b)=>Number(isAwakened(b)||classeRarete(CH[b])==='LR-X')-Number(isAwakened(a)||classeRarete(CH[a])==='LR-X')).filter((id,i,a)=>a.findIndex(x=>baseCard(x)===baseCard(id))===i);
+  const ref = [...new Set([...strategicMine, ...NATIVE_TEAMS.flat(), ...supportMine])].filter(id=>mine.includes(id)||Number(SAVE.owned?.[id])>0).sort((a,b)=>Number(isAwakened(b)||classeRarete(CH[b])==='LR-X')-Number(isAwakened(a)||classeRarete(CH[a])==='LR-X')).filter((id,i,a)=>a.findIndex(x=>baseCard(x)===baseCard(id))===i);
   const lv99 = id => classeRarete(CH[id]) === 'LR-X' || isAwakened(id) ? 100 : EV.niveauMax(id), mk99 = (ids, o = {}) => ids.map(id => ({ ...mk([id], { ...o, lv: { ...(o.lv||{}), [id]: o.lv?.[id] ?? lv99(id) } })[0], ...(classeRarete(CH[id]) === 'LR-X' ? { awakened: true, lv: 100 } : {}) }));
   const {valid,scenes}=await import('./lib/v2search/search.mjs');
   const {optimizeEquipment}=await import('./lib/campaign.mjs');
@@ -378,8 +378,12 @@ if (PARTS.includes('invocation')) {
     const finals=[];
     for(const row of ranked){
       adaptStats.tuned++;
-      const tuned=await optimizeEquipment(row.t,stock,{slots:c=>c.slots,valid:t=>legal(t,pvp),evaluate:ts=>measure(ts,mode,'tune'),compare:(a,b)=>b.v-a.v});
-      finals.push(row.t,tuned.team);
+      const options={slots:c=>c.slots,valid:t=>legal(t,pvp),evaluate:ts=>measure(ts,mode,'tune'),compare:(a,b)=>b.v-a.v};
+      const tuned=await optimizeEquipment(row.t,stock,options);
+      // A second pass starts from the first legal assignment; swapped module configurations
+      // still compete on selection draws before the independent holdout.
+      const refinedGear=await optimizeEquipment(tuned.team,stock,options);
+      finals.push(row.t,tuned.team,refinedGear.team);
     }
     const unique=[...new Map(finals.map(t=>[JSON.stringify(t),t])).values()];
     adaptStats.selected+=unique.length;
@@ -406,7 +410,7 @@ if (PARTS.includes('invocation')) {
     const baseId = baseCard(id), rankPve = pveRanks.get(baseId) ?? null, rankPvp = pvpRanks.get(baseId) ?? null;
     const cand = () => legalInvocationTrios(ref,baseCard,okT,id);
     let r, immediate=null, evolved=null;
-    if(classeRarete(CH[id])==='LR-X'&&!isAwakened(id)){
+    if(classeRarete(CH[id])==='LR-X'&&!isAwakened(id)&&!(Number(SAVE.owned?.[id])>0)){
       // A projected awakened form is not an acquisition or a free upgrade.
       const x=await meilleur(cand,{stars:{[id]:7},awakened:{[id]:true},lv:{[id]:100}});
       const g=invocationGains(base,x);
@@ -414,7 +418,7 @@ if (PARTS.includes('invocation')) {
       vu.set(id,r);checkpoints.set(checkpointKey,JSON.stringify({id,result:r}));checkpoints.flush();return r;
     }
     if (possede(id)) {
-      const rarete = classeRarete(CH[id]), currentStars = stOf(id), planDup = nextDuplicatePlan(currentStars, rarete, isAwakened(id));
+      const rarete = classeRarete(CH[id]), currentStars = Math.max(0,...mine.filter(x=>baseCard(x)===baseCard(id)).map(stOf)), planDup = nextDuplicatePlan(currentStars, rarete, isAwakened(id));
       const possibles = cand;
       let star = null, awake = null;
       if (planDup.starGain > 0) star = await meilleur(possibles, { stars: { [id]: planDup.nextStars } });
