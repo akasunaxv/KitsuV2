@@ -4,7 +4,7 @@ import {farmDays,protect,choices} from '../src/advisor.mjs';
 import {observed} from '../src/roster.mjs';
 import {campaignIndex} from '../src/sweep.mjs';
 import {trainDuel,restoreModel,transfer} from '../src/learner.mjs';
-import {compatible,fingerprint} from '../src/signature.mjs';
+import {compatible,fingerprint,sameCollection} from '../src/signature.mjs';
 import {guideChoices} from '../src/report.mjs';
 
 test('Décision décisive au 6e tour, validation et restauration',()=>{
