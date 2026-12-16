@@ -2,7 +2,7 @@
 
 - Les requêtes locales de classement des équipes et de confirmation Cauchemar utilisent désormais la fonction auto partagée. Les modules équipés du stock synchronisé sont intégrés aux trios admissibles ; absence d'inventaire signalée.
 - Les suites d'actions du conseil PC utilisent la même politique, avec graines appariées et prise en compte des K.O. observables. Le classement Arène du Coach utilise des duels natifs sur une présélection bornée (10 cartes, 4 tirages de sélection, 32 de confirmation), adversaire complet estimé au niveau 99 sans modules.
-- Les calculs hors ligne dans le navigateur, les anciennes tâches d'entraînement et les conseils spécialisés restent disponibles mais ne sont pas déclarés unifiés. L'Arène en direct dans le navigateur n'est pas encore migrée. Aucun résultat de stock réel ni de performance en jeu n'est déclaré.
+- Le classement et les confirmations du Coach hors ligne, le conseil en direct (y compris Arène) et le worker navigateur embarquent maintenant la même fonction auto. Les anciennes tâches d'entraînement et les analyses spécialisées restent séparées : leurs scores ne sont pas assimilés aux scores auto. Aucun résultat de stock réel ni de performance en jeu n'est déclaré.
 
 ---
 
