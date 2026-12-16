@@ -52,7 +52,7 @@ export function* advise(G,team,stock,balance,valid,measure,mode,guard=null){
  for(const a of candidates){
   const values=measure(replaceSlot(team,a),screen,701);
   const effect=paired(base,values);
-  const owner=Object.entries(balance?.eq||{}).find(([,arr])=>a.item.uid&&arr.includes(a.item.uid))?.[0];
+  const owner=a.owner??Object.entries(balance?.eq||{}).find(([,arr])=>a.item.uid!=null&&arr.some(uid=>String(uid)===String(a.item.uid)))?.[0];
   rows.push({...a,owner,screen:effect.delta,affordable:fits(a,balance),room:!a.craft||stock.length<G.GEAR_RULES.BAG});
   if(rows.length%4===0)yield {step:'Sanctuaire · comparaison',i:rows.length,max:candidates.length};
  }
@@ -140,7 +140,7 @@ export function* adviseGlobal(G,contexts,stock,balance,eq={}){
    const e=paired(baselines[i],ctx.measure(team,n,seed)),mean=baselines[i].reduce((a,b)=>a+b,0)/baselines[i].length;
    if(e.delta < -e.margin && e.worse>e.better)blocked=true;
    if(e.positive)positive=true;
-   effects.push({mode:ctx.mode,label:ctx.label,delta:e.delta,normalized:e.delta/Math.max(ctx.mode==="tower"?1:0.05,Math.abs(mean)),n:e.n,better:e.better,worse:e.worse,margin:e.margin,positive:e.positive});
+   effects.push({mode:ctx.mode,label:ctx.label,delta:e.delta,normalized:e.delta/Math.max(1,Math.abs(mean)),n:e.n,better:e.better,worse:e.worse,margin:e.margin,positive:e.positive});
   }
   const groups=new Map();
   for(const e of effects){
