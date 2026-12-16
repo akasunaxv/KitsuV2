@@ -102,6 +102,7 @@ test("Progresser ne présente plus les classements historiques ni l'équipe idé
   assert.match(panel, /Priorité XP/);
   assert.match(panel, /Gain moyen du pity/);
   assert.match(panel, /Remesurer les bannières/);
+  assert.doesNotMatch(panel, /o_cequipes|Équipes PVE\/PVP|Meilleur trio avec elle|equipePve|equipePvp/);
 });
 
 test("Le plan XP ignore les rapports Campagne, Tour et Raid d'une ancienne collection", () => {
