@@ -28,5 +28,5 @@ test('La Transcendance recommande cinq LR éligibles et une UR/SSR bonus',()=>{
  assert.equal(r.bonus,8);
  assert.equal(r.cartes.at(-1).id,8);
  assert.deepEqual(r.office.map(c=>c.id),[10]);
- assert.ok(r.campagne.gardes>0);
+ assert.ok(r.campagne.gardes>0);assert.ok(r.modesAnalyses.includes('raid'));assert.ok(r.cartes.find(c=>c.id===1).globalPresence>=3);
 });
