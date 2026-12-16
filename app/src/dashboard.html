@@ -153,7 +153,7 @@ function selector(section,mode,mount){
   roster.add(new Option('Ma collection','owned'));
   roster.add(new Option('Tout le jeu · MR / LR-X / LR','global'));
   roster.value=localStorage.getItem('kv2-roster-'+mode)||'owned';
-  roster.onchange=()=>localStorage.setItem('kv2-roster-'+mode,roster.value);
+  roster.onchange=()=>{localStorage.setItem('kv2-roster-'+mode,roster.value);sel.disabled=roster.value==='global'};
   line.append(el('strong','','Collection'),roster);
   rosters.set(mode,roster);
  }
@@ -162,6 +162,7 @@ function selector(section,mode,mount){
  if(mode!=='all')sel.add(new Option('Trio conseillé','podium'));
  sel.add(new Option('Sans module','off'));
  sel.value=localStorage.getItem('kv2-'+mode)||'equipped';
+ sel.disabled=rosters.get(mode)?.value==='global';
  sel.onchange=()=>localStorage.setItem('kv2-'+mode,sel.value);
  controls.set(mode,sel);
  if(mount)mount.prepend(line);else section.querySelector('.lead').after(line);
@@ -342,9 +343,10 @@ function field(label,id,values){
 }
 const campaignRoster=field('Collection','v2collection',[['owned','Ma collection'],['global','Tout le jeu · MR / LR-X / LR']]);
  campaignRoster.value=localStorage.getItem('kv2-roster-campaign')||'owned';
- campaignRoster.onchange=()=>{localStorage.setItem('kv2-roster-campaign',campaignRoster.value);hintText();lastCampaign=null;campCharger();refreshCampaign()};
+ campaignRoster.onchange=()=>{localStorage.setItem('kv2-roster-campaign',campaignRoster.value);gear.disabled=campaignRoster.value==='global';hintText();lastCampaign=null;campCharger();refreshCampaign()};
  const gear=field('Modules','v2gear',[['stock','Optimiser · possédés'],['equipped','Déjà équipés uniquement'],['farm','Optimiser · à farmer'],['off','Sans module']]);
  gear.value=localStorage.getItem('kv2-campaign-modules-695')||'stock';
+ gear.disabled=campaignRoster.value==='global';
 const trials=field('Essais par combat en finale','v2trials',[64,128,256].map(n=>[n,n]));
 const practice=field('Tactiques manuelles','v2practice',[['reuse','Conserver le modèle'],['train','Entraîner sous 90 %']]);
 const scope67=field('Périmètre','v2scope',[['remaining','Combats restants'],['all','Tous · inclure les 3★']]);
