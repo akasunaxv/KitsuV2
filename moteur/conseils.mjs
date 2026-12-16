@@ -198,7 +198,7 @@ if (PARTS.includes('equipes')) {
   const pvpRows=report=>(report?.podium||[]).slice(0,5).map((row,i)=>{
     const cards=Array.isArray(row.t)?row.t:[];
     const ids=cards.map(x=>Number(x.id)).filter(id=>CH[id]);
-    return {ids,noms:noms(ids),score:Number(row.score??row.points??row.value)||0,modules:cards.reduce((n,x)=>n+(x.g?.length||0),0)};
+    return {ids,noms:noms(ids),score:Number(row.score??row.points??row.value)||0,modules:cards.reduce((n,x)=>n+(x.g?.length||0),0),gear:cards.map(x=>({id:Number(x.id),items:(x.g||[]).map(m=>m.name||String(m.id))}))};
   }).filter(x=>x.ids.length===3);
   const pvpCollection=arenaValid(arenaOwned,'owned')?pvpRows(arenaOwned):[];
   const pvpGlobal=arenaValid(arenaGlobal,'global')?pvpRows(arenaGlobal):[];
