@@ -83,7 +83,7 @@ const LIM = limitePuissance(G, SAVE), NTOT = debutA[NI];
 const BASES=IDS.map(id=>G.baseCardId(id)),powerPosition=LIM.actif?LIM.okPositions(IDS):()=>true;
 const legalPosition=(a,b,c)=>BASES[a]!==BASES[b]&&BASES[a]!==BASES[c]&&BASES[b]!==BASES[c]&&powerPosition(a,b,c);
 // 5.63 : un autre palier que le tien (--transcendance N) a son propre fichier de resultats (cauchemar3-pN.json).
-const F3 = nomResultat('cauchemar3', LIM);
+const F3 = nomResultat(ROSTER_MODE==='global'?'cauchemar3-global':'cauchemar3', LIM);
 let rangVers = null, rangs = null;
 if (LIM.actif || new Set(BASES).size !== BASES.length) {
   const okP = legalPosition; let n = 0; const okR = new Uint8Array(NTOT); for (let r = 0; r < NTOT; r++) if (okP(TRI[3 * r], TRI[3 * r + 1], TRI[3 * r + 2])) { okR[r] = 1; n++; }
