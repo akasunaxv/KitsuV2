@@ -165,3 +165,39 @@ export function collectiveUnlocks(G, S, teams, allowed, limit=80) {
   }
   return [...found.values()].sort((a,b)=>a.missing.length-b.missing.length||b.bonus-a.bonus||a.key.localeCompare(b.key)).slice(0,limit);
 }
+
+// Bounded shortlist. Scores are used only for selection, not as final estimates.
+export function retainCandidates(previous, incoming, limit) {
+  if(!Number.isSafeInteger(limit)||limit<1)throw Error('Invalid candidate limit');
+  const unique=new Map();
+  for(const row of [...previous,...incoming]){
+    if(!Number.isFinite(row?.v)||!Array.isArray(row.t))continue;
+    const key=JSON.stringify(row.t);
+    const old=unique.get(key);
+    if(!old||row.v>old.v)unique.set(key,row);
+  }
+  return [...unique.values()].sort((a,b)=>b.v-a.v||JSON.stringify(a.t).localeCompare(JSON.stringify(b.t))).slice(0,limit);
+}
+// Fixed holdout seeds are shared across before/after runs, independent of selection.
+export function invocationStage(stage) {
+  const stages={screen:{count:1,seed:51000},refine:{count:3,seed:61000},tune:{count:2,seed:71000},select:{count:4,seed:81000},holdout:{count:8,seed:91000}};
+  if(!Object.hasOwn(stages,stage))throw Error('Invalid invocation stage');
+  return stages[stage];
+}
+// The catalogue is a coverage report, not a fictional ranking of untested cards.
+export function invocationCatalogue(cards, measure, rarity, owned, baseId) {
+  const modes=['gainPve','gainPvp','gainTour','gainRaid'];
+  const rows=cards.filter(c=>!c.prototype&&['MR','LR','LR-X'].includes(rarity(c))).map(c=>{
+    const r=measure.get(c.id);
+    // Never apply a base LR's immediate acquisition score to an awakened variant.
+    const parent=rarity(c)==='LR-X'?measure.get(baseId(c.id)):null;
+    const values=Object.fromEntries(modes.map(k=>[k,Number.isFinite(r?.[k])?r[k]:null]));
+    const projection=parent&&Number.isFinite(parent.gainEveil)?{gainPve:parent.gainEveil,gainPvp:parent.gainEveilPvp??null,gainTour:parent.gainEveilTour??null,gainRaid:parent.gainEveilRaid??null}:null;
+    return {id:c.id,carte:c.n,rarete:rarity(c),possedee:owned(c.id),duplicate:!!r?.duplicate,...values,projection,mesuree:modes.some(k=>values[k]!=null),rangs:{}};
+  });
+  for(const mode of modes){
+    const ranked=rows.filter(r=>Number.isFinite(r[mode])&&!r.duplicate).sort((a,b)=>b[mode]-a[mode]||a.id-b.id);
+    ranked.forEach((r,i)=>r.rangs[mode]=i+1);
+  }
+  return {total:rows.length,mesurees:rows.filter(r=>r.mesuree).length,cartes:rows.sort((a,b)=>a.rarete.localeCompare(b.rarete)||String(a.carte).localeCompare(String(b.carte)))};
+}
