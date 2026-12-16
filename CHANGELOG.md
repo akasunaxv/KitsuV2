@@ -1,3 +1,8 @@
+## 6.10.5
+
+- Synchronisation Coach : le serveur conserve les versions actives vues sur les 150 dernières secondes et privilégie la plus récente. Une ancienne copie ouverte ne peut plus écraser la détection du Coach à jour.
+- Ajout de tests de régression pour les installations multiples, l'expiration des signaux et les versions invalides.
+
 ## 6.10.4
 
 - Campagne et Cauchemar : présélection et validation avec la politique auto KitsuV2, sans relancer la course historique. Les anciens journaux sont conservés.
