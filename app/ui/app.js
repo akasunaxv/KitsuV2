@@ -1,4 +1,4 @@
-import {compatible} from '../src/signature.mjs';
+import {compatible,sameCollection} from '../src/signature.mjs';
 import {restoreModel} from '../src/learner.mjs';
 import { images } from "./showcase.js";
 const $ = (id) => document.getElementById(id),
@@ -148,7 +148,7 @@ worker.onmessage = ({ data: d }) => {
     error("");
     if (save) {
       if(!compatible(advice?.signature,d.profile)||advice?.signature?.advisor!=='6.9.6')advice=null;
-      historyList = historyList.filter(r=>compatible(r.signature,d.profile));
+      historyList = historyList.filter(r=>sameCollection(r.signature,d.profile));
       cache();
       if (!d.restore && api.seed)
         api
@@ -400,7 +400,7 @@ function advisorContexts(){
  for(const [index,r] of historyList.entries()){
   const o=r?.opt,team=r?.podium?.[0]?.t;
   if(!o||!['campaign','tower','raid','arena'].includes(o.mode)||!Array.isArray(team)||team.length!==3)continue;
-  if(profile&&!compatible(r.signature,profile))continue;
+  if(profile&&!sameCollection(r.signature,profile))continue;
   const key=o.mode==='campaign'?'campaign|'+o.world:o.mode==='raid'?'raid|'+o.world+'|'+(o.players||3):o.mode;
   const rank=o.mode==='campaign'?(o.nightmare?3:0)+Number(o.difficulty||0):index,old=selected.get(key);
   if(!old||rank>old.rank||rank===old.rank&&index>old.index)selected.set(key,{r,rank,index});
