@@ -250,7 +250,7 @@ if (PARTS.includes('invocation')) {
     let r;
     if (possede(id)) {
       const rarete = classeRarete(CH[id]), currentStars = stOf(id), planDup = nextDuplicatePlan(currentStars, rarete, EV.eveillee(id));
-      const possibles = tri.filter(t => t.some(x=>(G.baseCardId?.(x)??x)===baseId));
+      const possibles = cand;
       let star = null, awake = null;
       if (planDup.starGain > 0) star = await meilleur(possibles, { stars: { [id]: planDup.nextStars } });
       if (planDup.awakeningPossible) awake = await meilleur(possibles, { stars: { [id]: planDup.nextStars }, awakened: { [id]: true }, lv: { [id]: 100 } });
