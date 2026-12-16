@@ -25,11 +25,17 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
   if (!E?.combats?.length || !E.trios) return { err: 'calcul Campagne par combat absent' };
   const own = new Set(owned.map(Number)), off = new Set([...own].filter(office));
   const T = E.trios, seuil = E.seuil ?? 60, noms = (E.resume || []).map(r => r.difficulte);
+  // Presence in safe reference teams also values an owned card when its best global teammates are not owned yet.
+  const metaPresence = new Map();
+  for (const combat of E.combats) {
+    const refs=[...new Set([...(combat[9]||[]).filter(x=>x[1]>=seuil).map(x=>x[0]),...(combat[3]>=seuil&&combat[2]>=0?[combat[2]]:[])])];
+    for (const t of refs) if (Array.isArray(T[t])) for (const id of T[t]) if (own.has(+id)) metaPresence.set(+id,(metaPresence.get(+id)||0)+1);
+  }
   const lrByBase = new Map();
   for (const id of own) {
     if (off.has(id) || classeDe(id) !== 'LR' || !lrx(id)) continue;
     const key = base(id), previous = lrByBase.get(key);
-    if (previous == null || (Number(force(id)) || 0) > (Number(force(previous)) || 0)) lrByBase.set(key, id);
+    if (previous == null || (metaPresence.get(id)||0)>(metaPresence.get(previous)||0) || ((metaPresence.get(id)||0)===(metaPresence.get(previous)||0) && (Number(force(id)) || 0) > (Number(force(previous)) || 0))) lrByBase.set(key, id);
   }
   const lr = new Set(lrByBase.values());
   if (!lr.size) return { err: 'aucune LR pouvant devenir LR-X dans ta collection', office: [...off] };
@@ -40,24 +46,18 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
       .filter(t => t >= 0 && Array.isArray(T[t]) && T[t].every(id => own.has(+id))),
   }));
   const tTous = [...new Set(combats.flatMap(c => c.surs))];
-  const tours = (tw?.trios || []).filter(x => x.ids?.length === 3 && x.ids.every(id => own.has(+id)))
-    .sort((a, b) => (b.etageMoyen || 0) - (a.etageMoyen || 0));
-  const modeTeams = modes.filter(x => ['tower', 'raid', 'arena'].includes(x.mode) && x.ids?.length === 3 && x.ids.every(id => own.has(+id)));
+  const allTours = (tw?.trios || []).filter(x => x.ids?.length === 3);
+  const tours = allTours.filter(x => x.ids.every(id => own.has(+id))).sort((a, b) => (b.etageMoyen || 0) - (a.etageMoyen || 0));
+  const modeTeams = modes.filter(x => ['tower', 'raid', 'arena'].includes(x.mode) && x.ids?.length === 3);
   const trioCombats = new Map();
   for (let i = 0; i < combats.length; i++) for (const t of combats[i].surs) {
     if (!trioCombats.has(t)) trioCombats.set(t, []);
     trioCombats.get(t).push(i);
   }
   const compatible = (ids, bonus) => ids.every(id => off.has(+id) || lr.has(+id) || (+id === bonus));
-  const frequencies = new Map();
-  for (const t of tTous) {
-    const outside = T[t].filter(id => !off.has(+id) && !lr.has(+id));
-    if (outside.length === 1 && BONUS.has(classeDe(outside[0]))) frequencies.set(outside[0], (frequencies.get(outside[0]) || 0) + 1);
-  }
-  for (const x of [...tours, ...modeTeams]) {
-    const outside = x.ids.filter(id => !off.has(+id) && !lr.has(+id));
-    if (outside.length === 1 && BONUS.has(classeDe(outside[0]))) frequencies.set(outside[0], (frequencies.get(outside[0]) || 0) + 1);
-  }
+  const frequencies = new Map(), bonusSet = new Set(bonusPool);
+  for (const t of tTous) for (const id of T[t]) if (bonusSet.has(+id)) frequencies.set(+id,(frequencies.get(+id)||0)+1);
+  for (const x of [...allTours, ...modeTeams]) for (const id of x.ids) if (bonusSet.has(+id)) frequencies.set(+id,(frequencies.get(+id)||0)+1);
   const bonusCandidates = bonusPool.sort((a, b) =>
     (frequencies.get(b) || 0) - (frequencies.get(a) || 0) ||
     (Number(force(b)) || 0) - (Number(force(a)) || 0) || a - b).slice(0, 8);
@@ -76,7 +76,7 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
   const towerFloor = (set, validTours) => validTours.find(x => x.ids.every(id => set.has(+id)))?.etageMoyen ?? 0;
   const build = bonus => {
     const validTrio = new Set(tTous.filter(t => compatible(T[t], bonus)));
-    const validTours = tours.filter(x => compatible(x.ids, bonus));
+    const validTours = allTours.filter(x => compatible(x.ids, bonus));
     const validModes = modeTeams.filter(x => compatible(x.ids, bonus));
     const byCard = new Map();
     for (const t of validTrio) for (const id of T[t]) {
@@ -101,7 +101,7 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
       }
       const nextModes = modeScore(next, validModes), nextFloor = towerFloor(next, validTours);
       const gain = newFights.size, modeGain = nextModes - modesKept, floorGain = nextFloor - floor;
-      const strength = missing.reduce((n, id) => n + (Number(force(id)) || 0), 0);
+      const strength = missing.reduce((n, id) => n + (Number(force(id)) || 0) + (metaPresence.get(id)||0)*1000, 0);
       return { next, gain, nextModes, nextFloor, score: gain / missing.length + modeGain * 0.15 + floorGain / 100000 + strength / 1e9 };
     };
     while (selected.length < places) {
@@ -154,7 +154,7 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
     const tour = best.validTours.some(x => x.ids.map(Number).includes(id) && x.ids.every(y => final.has(+y))) || best.validModes.some(x => x.mode === 'tower' && x.ids.includes(id) && x.ids.every(y => final.has(+y)));
     const raid = best.validModes.some(x => x.mode === 'raid' && x.ids.includes(id) && x.ids.every(y => final.has(+y)));
     const arena = best.validModes.some(x => x.mode === 'arena' && x.ids.includes(id) && x.ids.every(y => final.has(+y)));
-    return { id, nom: nom(id), classe: classeDe(id), combats: perte, campagne: perte > 0, tour, raid, arena, devientLRX: true, bonus: false };
+    return { id, nom: nom(id), classe: classeDe(id), combats: perte, globalPresence:metaPresence.get(id)||0, campagne: perte > 0, tour, raid, arena, devientLRX: true, bonus: false };
   }).sort((a, b) => b.combats - a.combats || (Number(force(b.id)) || 0) - (Number(force(a.id)) || 0));
   if (best.bonus != null) {
     const sans = new Set(final); sans.delete(best.bonus);
@@ -162,7 +162,7 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
     const tour = best.validTours.some(x => x.ids.map(Number).includes(best.bonus) && x.ids.every(y => final.has(+y))) || best.validModes.some(x => x.mode === 'tower' && x.ids.includes(best.bonus) && x.ids.every(y => final.has(+y)));
     const raid = best.validModes.some(x => x.mode === 'raid' && x.ids.includes(best.bonus) && x.ids.every(y => final.has(+y)));
     const arena = best.validModes.some(x => x.mode === 'arena' && x.ids.includes(best.bonus) && x.ids.every(y => final.has(+y)));
-    cards.push({ id: best.bonus, nom: nom(best.bonus), classe: classeDe(best.bonus), combats: perte, campagne: perte > 0, tour, raid, arena, devientLRX: false, bonus: true });
+    cards.push({ id: best.bonus, nom: nom(best.bonus), classe: classeDe(best.bonus), combats: perte, globalPresence:metaPresence.get(best.bonus)||0, campagne: perte > 0, tour, raid, arena, devientLRX: false, bonus: true });
   }
   return {
     seuil, places, office: [...off].map(id => ({ id, nom: nom(id), classe: classeDe(id) })),
