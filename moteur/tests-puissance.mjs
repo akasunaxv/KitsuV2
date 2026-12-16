@@ -124,20 +124,24 @@ t('--raretes : noms V2, ancien LR,UR,SSR et vide', raretesChoisies('SSR,MR').joi
   t('garder : office d\'apres rebirthKeeps du jeu, sinon editions et LR-X', estOffice({ rebirthKeeps: () => true }, {}, { id: 1 }) && estOffice({}, {}, { id: 2, edition: 1 }) && estOffice({}, { lrx: [3] }, { id: 3 }) && !estOffice({}, {}, { id: 4, r: 'M' }));
   t('garder : seule une LR simple peut devenir LR-X', peutLRX({ r: 'M' }) && !peutLRX({ r: 'M', edition: 1 }) && !peutLRX({ r: 'M', appearanceRarity: 'MR' }) && !peutLRX({ r: 'L' })); }
 // 5.70 : plan d'invocation (lib/plan.mjs planInvocation) : banniere conseillee, ordre de paiement, verdict gemmes.
-{ const { planInvocation } = await import('./lib/plan.mjs');
+{ const { planInvocation, collectionSignature } = await import('./lib/plan.mjs');
+  const S = { owned: {}, lv: {}, stars: {}, lk: {}, rb: { n: 1 }, eveil: {}, gear: {}, lrx: {}, cardAwakenings: {}, puissance: {}, pve: { stars: {} } };
   const lr = (id, gain) => ({ id, carte: 'c' + id, rarete: 'LR', gain, chanceX10: 0.6 });
-  const inv = { date: '2026-11-29', palier: 1, plafond: 36, combats: 120, reference: { equipe: 'x', s3: 37.5 }, ticketLR: { lr: 110, moyenne: 0.4, utiles: [{ id: 9, carte: 'T', gain: 13.9 }] },
+  const inv = { date: '2026-11-29', palier: 1, collection: collectionSignature(S), plafond: 36, combats: 120, reference: { equipe: 'x', s3: 37.5, source: 'kitsuv2-auto' }, ticketLR: { lr: 110, moyenne: 0.4, utiles: [{ id: 9, carte: 'T', gain: 13.9 }] },
     bannieres: [{ serie: 'Naruto', index: 3, souvenir: true, garantie: 0, parX10: 0.11, meilleure: { id: 1, carte: 'Kyubi', rarete: 'UR', gain: 8.6 } }, { serie: 'Kingdom', index: 7, souvenir: true, garantie: 1.1, parX10: 0.05, meilleure: lr(2, 3.3) }] };
   const jeu = { invoc: { tickets: 31, cap: 10, multis: 1, ki: 7099, ticketsLR: 1, pity: {}, ouvertes: [{ serie: 'Naruto', souvenir: true }, { serie: 'Kingdom', souvenir: true }] } };
-  const P = planInvocation({ S: { rb: { n: 1 } }, conseils: { invocation: inv }, jeu });
+  const P = planInvocation({ S, conseils: { invocation: inv }, jeu });
   t('invocation : banniere la mieux mesuree, pas la premiere de la liste', P.choix?.serie === 'Naruto' && P.choix.souvenir && P.choix.utile);
   t('invocation : offerte puis tickets x10 (31 -> 3 fois)', P.etapes.map(e => e.quoi).join() === 'offerte,tickets' && P.etapes[1].fois === 3);
   t('invocation : gemmes gardees si la LR garantie ne bat pas le bruit', P.gemmes.verdict === 'garder');
   const inv2 = { ...inv, bannieres: [{ ...inv.bannieres[1], garantie: 6 }] };
-  const P2 = planInvocation({ S: { rb: { n: 1 } }, conseils: { invocation: inv2 }, jeu: { invoc: { ...jeu.invoc, multis: 0, tickets: 4, pity: { Kingdom: 10 } } } });
+  const P2 = planInvocation({ S, conseils: { invocation: inv2 }, jeu: { invoc: { ...jeu.invoc, multis: 0, tickets: 4, pity: { Kingdom: 10 } } } });
   t('invocation : gemmes jusqu a la pity si la LR garantie vaut le coup', P2.gemmes.verdict === 'tirer' && P2.gemmes.fois === 40 && P2.gemmes.prix === 2000);
-  const P3 = planInvocation({ S: { rb: { n: 1 } }, conseils: { invocation: inv2 }, jeu: { invoc: { ...jeu.invoc, multis: 0, tickets: 4, ki: 500 } } });
+  const P3 = planInvocation({ S, conseils: { invocation: inv2 }, jeu: { invoc: { ...jeu.invoc, multis: 0, tickets: 4, ki: 500 } } });
   t('invocation : pas assez de gemmes pour la pity = garder', P3.gemmes.verdict === 'garder');
-  t('invocation : banniere fermee ignoree, mesure d un autre palier signalee', planInvocation({ S: { rb: { n: 2 } }, conseils: { invocation: inv }, jeu: { invoc: { ...jeu.invoc, ouvertes: [{ serie: 'Kingdom', souvenir: true }] } } }).choix.serie === 'Kingdom' && planInvocation({ S: { rb: { n: 2 } }, conseils: { invocation: inv }, jeu }).aRefaire);
+  const fermee = planInvocation({ S, conseils: { invocation: inv }, jeu: { invoc: { ...jeu.invoc, ouvertes: [{ serie: 'Kingdom', souvenir: true }] } } });
+  const autrePalier = planInvocation({ S: { ...S, rb: { n: 2 } }, conseils: { invocation: inv }, jeu });
+  t('invocation : banniere fermee ignoree', fermee.choix?.serie === 'Kingdom');
+  t('invocation : mesure d un autre palier signalee et depense bloquee', autrePalier.aRefaire && autrePalier.choix === null && autrePalier.gemmes.verdict === 'garder');
   t('invocation : sans mesure', planInvocation({ S: {}, conseils: {}, jeu }).mesure === false); }
 console.log(`\n${ok} reussi(s), ${ko} echec(s)`); process.exit(ko ? 1 : 0);
