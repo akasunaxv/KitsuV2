@@ -438,7 +438,7 @@ function home() {
 }
 const opt = (v, l) => '<option value="' + esc(v) + '">' + esc(l) + "</option>";
 const select67=(label,id,options)=>'<label>'+esc(label)+'<select id="'+id+'">'+options+'</select></label>';
-function attributes(function attributes(prefix,i,arena){
+function attributes(prefix,i,arena){
  const id=prefix+i;
  const range=(n,start=0)=>Array.from({length:n},(_,k)=>opt(k+start,k+start)).join('');
  const items=opt('', 'Aucun')+info.catalog.flatMap(g=>Array.from({length:g.lv+1},(_,lv)=>opt([g.id,g.r,lv].join('/'),g.name+' · '+g.grade+' +'+lv))).join('');
@@ -525,7 +525,7 @@ function moduleInventory(){
   (rows?'<div class="module-stock-list">'+rows+'</div>':'<p>Aucun module dans le stock synchronisé.</p>')+
   '<p class="dim">Les coûts indiquent la prochaine amélioration et le total restant jusqu’au niveau maximum. KitsuV2 lit ton inventaire et calcule les coûts ; l’amélioration reste à effectuer dans le jeu, puis synchronise à nouveau.</p></section>';
 }
-function tacticsView(function tacticsView(t,native){
+function tacticsView(t,native){
  if(!t)return '';
  const tower=t.mode==='tower',value=n=>tower?n.toFixed(2)+' étages':pct(n),r=t.record;
  return '<section><h2>Modèle · '+esc(tacticsLabels[t.active])+'</h2><p>Conseil manuel · génération '+t.generation+' · '+fmt(r.total)+' simulations · '+r.n+' essais de validation. Les résultats du podium restent inchangés.</p>'+
