@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KitsuV2 · Guide (retiré)
 // @namespace    https://github.com/akasunaxv/KitsuV2
-// @version      6.9.2
+// @version      6.9.3
 // @description  Ancien guide retiré. Le Coach KitsuV2 est désormais le seul script maintenu.
 // @match        https://kitsu.games/*
 // @grant        none
@@ -11,6 +11,6 @@
 // ==/UserScript==
 (() => {
   "use strict";
-  const version = "6.9.2";
+  const version = "6.9.3";
   console.info("KitsuV2 " + version + " : ancien Guide retiré ; utilise le Coach proposé par l'application.");
 })();
