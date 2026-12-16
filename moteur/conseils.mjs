@@ -12,7 +12,7 @@ import { limitePuissance, decrireLimite, eveilDe, classeRarete } from './lib/pui
 import { collectionSignature } from './lib/plan.mjs';
 import { isOwnedCard, nativeCampaignTeams } from './lib/invocation.mjs';
 import { catalogueArene } from './lib/arene.mjs';
-import { optimizationProfile } from './lib/campaign.mjs';
+import { optimizationProfile, profile as campaignProfile } from './lib/campaign.mjs';
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, R = { M: 'LR', L: 'UR', E: 'SSR' };
 const pool = await makePool(arg('fils') ? +arg('fils') : undefined);
 const PARTS = String(arg('parties', 'collectifs,xp,equipes,marche')).split(',');
@@ -188,7 +188,7 @@ if (PARTS.includes('equipes')) {
   };
   const reportOwned=readJ(D('resultats','cauchemar3.json'));
   const reportGlobal=readJ(D('resultats','cauchemar3-global.json'));
-  const reportValid=(r,globalMode)=>!!r&&r.collection===out.collection&&r.version===version&&
+  const reportValid=(r,globalMode)=>!!r&&r.collection===out.collection&&r.version===version&&r.modulesV2?.fingerprint===campaignProfile(SAVE)&&
     (globalMode?(r.niveaux==='mixte'&&['MR','LR-X','LR'].every(x=>(r.raretes||[]).includes(x))):['99','actuel'].includes(r.niveaux));
   const pveCollection=reportValid(reportOwned,false)?reportTeams(reportOwned):[];
   const pveGlobal=reportValid(reportGlobal,true)?reportTeams(reportGlobal):[];
@@ -204,8 +204,8 @@ if (PARTS.includes('equipes')) {
   const pvpGlobal=arenaValid(arenaGlobal,'global')?pvpRows(arenaGlobal):[];
   out.equipes={
     pveCollection,pveGlobal,
-    pveCollectionStatus:pveCollection.length?'Rapport natif Campagne à jour':'Lance la Campagne au niveau 99 avec ta collection.',
-    pveGlobalStatus:pveGlobal.length?'Rapport natif global à jour':'Lance la Campagne avec le périmètre global MR / LR-X / LR.',
+    pveCollectionStatus:pveCollection.length?'Rapport natif Campagne à jour · modules synchronisés':'Lance la Campagne avec ta collection et active les modules dans le calcul.',
+    pveGlobalStatus:pveGlobal.length?'Rapport natif global à jour · modules du catalogue optimisés':'Lance la Campagne en global MR / LR-X / LR avec les modules du catalogue à farmer.',
     pvpCollection,pvpGlobal,
     pvpCollectionStatus:pvpCollection.length?'Optimisation Arène native à jour':'Lance l’optimisation Arène avec ta collection et les modules équipés.',
     pvpGlobalStatus:pvpGlobal.length?'Optimisation Arène globale à jour':'Lance l’optimisation Arène en global MR / LR-X / LR (modules du catalogue).',
