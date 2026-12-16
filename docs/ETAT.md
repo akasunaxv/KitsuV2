@@ -1,9 +1,9 @@
-# Chantier suivant la 6.9.7 — branche de travail (non publiée)
+# État de KitsuV2 — 6.9.8 (candidat à publication)
 
 ## Rapport Campagne et mises à jour
 - Les archives et les anciens classements ne sont plus visibles dans le panneau intégré ; données et journaux historiques conservés. Les 3★ acquises en jeu restent séparées des simulations.
 - La carte conserve les cases colorées, les filtres par difficulté et la progression au seuil de 90 %. Le plan combat par combat affiche les difficultés côte à côte et les équipements des spécialistes confirmés. Un rapport qui ne contient pas la validation commune demande un nouveau calcul.
-- Le bouton de secours ouvre les releases GitHub dans le navigateur ; l'état natif conserve la version disponible pendant un échec. Il reste à vérifier le téléchargement et la mise à jour automatique sous Windows. Aucun changement de version ni publication de binaire sur cette branche.
+- Le bouton de secours ouvre l’installateur connu dans le navigateur ou la page des releases GitHub ; l’état natif conserve la version disponible pendant un échec. Le Coach est aligné sur la version de l’application. La CI Windows doit valider et empaqueter la 6.9.8 avant publication. La signature de calcul reste 6.9.7 pour préserver le journal compatible.
 - Contrôles effectués hors Windows : syntaxe du script de tableau de bord et transitions simulées de l'updater. Tests statiques ajoutés ; CI et contrôle de l'interface réelle requis.
 
 ## Travail restant (ne pas considérer comme livré)
