@@ -7,6 +7,9 @@ export async function fingerprint(s,engine,settings,hash){
 export function lookup(history,signature){
  return history?.find(r=>r&&JSON.stringify(r.signature)===JSON.stringify(signature));
 }
+export function sameCollection(a,b){
+ return !!a&&!!b&&a.collection===b.collection&&JSON.stringify(a.engine)===JSON.stringify(b.engine);
+}
 export function compatible(a,b){
- return !!a&&!!b&&a.collection===b.collection&&a.modules===b.modules&&JSON.stringify(a.engine)===JSON.stringify(b.engine);
+ return sameCollection(a,b)&&a.modules===b.modules;
 }
