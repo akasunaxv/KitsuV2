@@ -288,7 +288,7 @@ patch('panneau/index.html',"const T = chxTriosOk('c3', P), D = P.dernier;",`cons
 patch('panneau/index.html',"const total = direct ? sDirect : s1 + sSuite + sFinale + mCand + sCamp + b * 60, R = chxRender('c3', P, total)",`const validation=(selectedMode==="wide"?allowedV2*nd*2/vit:0)+parTrio*(+$('v2trials')?.value||64)/vit;
   const total = validation+(direct ? sDirect : s1 + sSuite + sFinale + mCand + sCamp + b * 60), R = chxRender('c3', P, total)`);
 patch('panneau/index.html',"tile('Trios à tester', n(T), chxTriosSous('c3', P))","tile('Trios présélectionnés', n(T), n(allowedV2)+' admissibles · élimination progressive')");
-patch('panneau/index.html',"['c4', 'Spécialistes auto', b * 60, 'aucun']","['c4', 'Spécialistes Cauchemar', b * 60, 'aucun'],['c2','Validation auto hors alternatives',validation]");
+patch('panneau/index.html',"['c4', 'Spécialistes Cauchemar', b * 60, 'aucun']","['c4', 'Spécialistes auto', b * 60, 'aucun'],['c2','Validation auto hors alternatives',validation]");
 patch('panneau/index.html','Le calcul va jusqu’au bout, même long. Rien n’est manqué.','Pas de pause programmée. La sélection dépend du mode choisi.');
 patch('panneau/index.html','il ira au bout, rien n’est manqué.','fin estimée avant la pause.');
 patch('panneau/index.html','Toutes tes raretés sont essayées : rien n’est écarté d’avance.','Toutes les raretés disponibles sont admissibles.');
