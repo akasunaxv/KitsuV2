@@ -5,7 +5,7 @@
 //   invocation (5.70) : banniere a ouvrir (normales et Souvenirs) et valeur d'un ticket LR, avec tes cartes possedees.
 //   node conseils.mjs [--parties collectifs,xp,marche,invocation] [--fils 10]
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { ouvrirJournal, h53 } from './lib/journal.mjs';
 import { loadEngine } from './lib/charger.mjs';
 import { makePool } from './lib/pool.mjs';
@@ -13,7 +13,7 @@ import { dir as D } from './lib/chemins.mjs';
 import { readJ, arg, log, SAVE, POIDS, W0, WA, lvOf, stOf, fightSets, shuffle, ecrire } from './lib/commun.mjs';
 import { limitePuissance, decrireLimite, eveilDe, classeRarete, nomResultat } from './lib/puissance.mjs';
 import { collectionSignature } from './lib/plan.mjs';
-import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, legalInvocationTrios, invocationGains, invocationUtility, bannerValue, collectiveUnlocks, retainCandidates, invocationStage, invocationCatalogue } from './lib/invocation.mjs';
+import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, legalInvocationTrios, invocationGains, invocationUtility, bannerValue, collectiveUnlocks, retainCandidates, invocationStage, invocationCatalogue, memoryShortlist, catalogueProgress, catalogueChanges } from './lib/invocation.mjs';
 import { optimizationProfile, profile as campaignProfile } from './lib/campaign.mjs';
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, R = { M: 'LR', L: 'UR', E: 'SSR' };
 const pool = await makePool(arg('fils') ? +arg('fils') : Math.min(6,Math.max(1,(await import('node:os')).availableParallelism()-1)),version);
@@ -260,7 +260,7 @@ if (PARTS.includes('souvenirs') && TEAMS.length) {
 if (PARTS.includes('invocation')) {
   const now = Date.now(), up = typeof G.BANNER_UP === 'number' ? G.BANNER_UP : 0.5, tauxMR = (G.MEMORY_MR_RATE ?? 0.01) / 100;
   const force = id => (CH[id].atk || 0) + (CH[id].def || 0) + (CH[id].hp || 0) / 10;
-  const mine = [...new Set([...Object.keys(SAVE.owned || {}).map(Number), ...(SAVE.eveil?.cartes || []).map(Number)])].filter(id => CH[id] && ['M', 'L', 'E'].includes(CH[id].r));
+  const mine = [...new Set([...Object.keys(SAVE.owned || {}).filter(id=>Number(SAVE.owned[id])>0).map(Number), ...(SAVE.eveil?.cartes || []).map(Number)])].filter(id => CH[id] && ['M', 'L', 'E'].includes(CH[id].r));
   // Cartes de reference : trios du rapport Campagne natif, completes par tes cartes possedees les plus fortes.
   // La reference est ensuite entierement re-simulee avec le moteur actuel ; aucun score historique n'est reutilise.
   const pveGlobalReport=readJ(D('resultats',nomResultat('cauchemar3-global',LIM)));
@@ -280,7 +280,7 @@ if (PARTS.includes('invocation')) {
   const strategicMine = mine.filter(id=>['MR','LR-X','LR'].includes(classeRarete(CH[id])));
   const supportMine = mine.filter(id=>!['MR','LR-X','LR'].includes(classeRarete(CH[id]))).sort((a,b)=>force(b)-force(a)).slice(0,12);
   // Toutes les MR/LR-X/LR possedees restent candidates comme partenaires : pas de plafond arbitraire a 18 cartes.
-  const ref = [...new Set([...strategicMine, ...NATIVE_TEAMS.flat(), ...supportMine])].filter(possede).filter((id,i,a)=>a.findIndex(x=>(baseCard(x))===(baseCard(id)))===i);
+  const ref = [...new Set([...strategicMine, ...NATIVE_TEAMS.flat(), ...supportMine])].filter(possede).sort((a,b)=>Number(isAwakened(b)||classeRarete(CH[b])==='LR-X')-Number(isAwakened(a)||classeRarete(CH[a])==='LR-X')).filter((id,i,a)=>a.findIndex(x=>baseCard(x)===baseCard(id))===i);
   const lv99 = id => classeRarete(CH[id]) === 'LR-X' || isAwakened(id) ? 100 : EV.niveauMax(id), mk99 = (ids, o = {}) => ids.map(id => ({ ...mk([id], { ...o, lv: { ...(o.lv||{}), [id]: o.lv?.[id] ?? lv99(id) } })[0], ...(classeRarete(CH[id]) === 'LR-X' ? { awakened: true, lv: 100 } : {}) }));
   const {valid,scenes}=await import('./lib/v2search/search.mjs');
   const {optimizeEquipment}=await import('./lib/campaign.mjs');
@@ -298,6 +298,15 @@ if (PARTS.includes('invocation')) {
   const journal=ouvrirJournal(D('data','journal-invocation-native.jsonl'));
   const hash=createHash('sha256');for(const file of ['auto.mjs','worker.mjs','v2search/search.mjs','v2search/tower.mjs','v2search/raid.mjs','v2search/raid-strategy.mjs'])hash.update(readFileSync(new URL('./lib/'+file,import.meta.url)));
   const stamp=hash.update(JSON.stringify([version,optimizationProfile(SAVE),LIM.plafond])).digest('hex');
+  // Full card checkpoints include the selection algorithm, exact partner roster and scenarios.
+  const resultStamp=createHash('sha256').update(stamp).update(readFileSync(new URL(import.meta.url))).update(readFileSync(new URL('./lib/invocation.mjs',import.meta.url))).update(JSON.stringify([ref,BENCH,enemies,raidIds,raidPartners])).digest('hex');
+  const checkpoints=ouvrirJournal(D('data','journal-invocation-cartes.jsonl'));
+  const {fitTeams,predictTeam,remember}=await import('./lib/team-memory.mjs');
+  const {readMemory,writeMemory}=await import('./lib/team-memory-store.mjs');
+  const memoryPath=D('data','invocation-memory-'+resultStamp+'.json');
+  let memories=readMemory(memoryPath,stamp,resultStamp);
+  const knownModels=new Map();
+  let resumedCards=0;
   let reused=0,simulated=0;
   const runCached=async jobs=>{
     const rows=[],pending=[],positions=[],keys=[];
@@ -339,19 +348,33 @@ if (PARTS.includes('invocation')) {
     return rows;
   };
   // Multi-stage evaluation; all legal candidates enter screening, a bounded shortlist is refined.
-  const adaptStats={screened:0,refined:0,tuned:0,selected:0,validated:0};
+  const adaptStats={screened:0,refined:0,tuned:0,selected:0,validated:0,learned:0};
   const meilleurMode=async(trios,o,mode)=>{
-    const pvp=mode==='pvp';let ranked=[],batch=[];
+    const pvp=mode==='pvp',memoryMode=mode==='pve'?'campaign':pvp?'arena':mode;let ranked=[],proposed=[],batch=[];
+    if(!knownModels.has(memoryMode))knownModels.set(memoryMode,fitTeams(memories,memoryMode));
+    const model=knownModels.get(memoryMode);
     if(pvp&&!enemies.length||mode==='raid'&&!raidReady)return null;
-    const flush=async()=>{if(!batch.length)return;adaptStats.screened+=batch.length;ranked=retainCandidates(ranked,await measure(batch,mode,'screen'),16);batch=[];};
+    const flush=async()=>{
+      if(!batch.length)return;
+      adaptStats.screened+=batch.length;
+      const rows=await measure(batch,mode,'screen');
+      ranked=retainCandidates(ranked,rows,16);
+      if(model.size)proposed=[...proposed,...rows.map(r=>({...r,prior:predictTeam(model,r.t)}))].sort((a,b)=>b.prior-a.prior||b.v-a.v).slice(0,12);
+      batch=[];
+    };
     for(const ids of trios()){
       if(mode==='raid'&&ids.some(id=>partnerBases.has(baseCard(id))))continue;
       const t=build(ids,o);if(!legal(t,pvp))continue;
       batch.push(t);if(batch.length>=24)await flush();
     }
     await flush();if(!ranked.length)return null;
-    adaptStats.refined+=ranked.length;
-    ranked=retainCandidates([],await measure(ranked.map(r=>r.t),mode,'refine'),3);
+    const shortlist=memoryShortlist(ranked,proposed);
+    adaptStats.learned+=shortlist.filter(r=>!ranked.some(x=>JSON.stringify(x.t)===JSON.stringify(r.t))).length;
+    adaptStats.refined+=shortlist.length;
+    const refined=await measure(shortlist.map(r=>r.t),mode,'refine');
+    ranked=retainCandidates([],refined,3);
+    const record={mode:memoryMode,context:createHash('sha256').update(JSON.stringify(refined.map(r=>r.t))).digest('hex'),date:Date.now(),rows:refined.map(r=>({score:r.v,team:r.t}))};
+    if(refined.length>=2){memories=remember(memories,record);writeMemory(memoryPath,stamp,resultStamp,record);knownModels.delete(memoryMode);}
     const finals=[];
     for(const row of ranked){
       adaptStats.tuned++;
@@ -378,9 +401,18 @@ if (PARTS.includes('invocation')) {
   const vu = new Map();
   const valeur = async id => {
     if (vu.has(id)) return vu.get(id);
+    const checkpointKey=h53(resultStamp+':card:'+id);
+    try{const saved=JSON.parse(checkpoints.get(checkpointKey));if(saved?.id===id&&saved.result&&typeof saved.result.possedee==='boolean'){resumedCards++;vu.set(id,saved.result);return saved.result;}}catch{}
     const baseId = baseCard(id), rankPve = pveRanks.get(baseId) ?? null, rankPvp = pvpRanks.get(baseId) ?? null;
     const cand = () => legalInvocationTrios(ref,baseCard,okT,id);
     let r, immediate=null, evolved=null;
+    if(classeRarete(CH[id])==='LR-X'&&!isAwakened(id)){
+      // A projected awakened form is not an acquisition or a free upgrade.
+      const x=await meilleur(cand,{stars:{[id]:7},awakened:{[id]:true},lv:{[id]:100}});
+      const g=invocationGains(base,x);
+      r={possedee:possede(id),duplicate:false,projectionOnly:true,projection:g,eveilPossible:false,gain:null,gainPve:null,gainPvp:null,gainTour:null,gainRaid:null};
+      vu.set(id,r);checkpoints.set(checkpointKey,JSON.stringify({id,result:r}));checkpoints.flush();return r;
+    }
     if (possede(id)) {
       const rarete = classeRarete(CH[id]), currentStars = stOf(id), planDup = nextDuplicatePlan(currentStars, rarete, isAwakened(id));
       const possibles = cand;
@@ -406,9 +438,9 @@ if (PARTS.includes('invocation')) {
     }
     Object.assign(r,invocationGains(base,immediate));
     if(evolved){const g=invocationGains(base,evolved);r.gainEveil=g.gainPve;r.gainEveilPvp=g.gainPvp;r.gainEveilTour=g.gainTour;r.gainEveilRaid=g.gainRaid;}
-    if(r.possedee&&r.currentStars===7)Object.assign(r,{gainPve:0,gainPvp:0,gainTour:0,gainRaid:0});
+    if(r.possedee&&r.currentStars===7)Object.assign(r,invocationGains(base,base));
     r.gain=invocationUtility(r);
-    vu.set(id,r); return r;
+    vu.set(id,r);checkpoints.set(checkpointKey,JSON.stringify({id,result:r}));checkpoints.flush();return r;
   };  const S1 = { ...SAVE, rb: { ...(SAVE.rb || {}) } }, ouvSouv = b => { try { return !!SAVE.rb?.at && typeof G.memoryBannerOpen === 'function' && G.memoryBannerOpen(S1, now, b); } catch { return false; } };
   const ouvNorm = b => { try { return typeof G.bannersOpen === 'function' ? !!G.bannersOpen(now, b) : b.until > now && (b.opens || b.from || 0) <= now; } catch { return false; } };
   const memeSerie = (c, b) => c.s === b.s?.id || c.s === b.from || c.special?.banner === b.series;
@@ -437,9 +469,22 @@ if (PARTS.includes('invocation')) {
   const utiles = tl.filter(x => (x.gain ?? 0) > 3 || (x.gainEveil ?? 0) > 3).sort((a, b) => Math.max(b.gain ?? 0, b.gainEveil ?? 0) - Math.max(a.gain ?? 0, a.gainEveil ?? 0));
   const ticketLR = { lr: tl.length, moyenne: +(tl.reduce((a, x) => a + Math.max(0, x.gain ?? 0), 0) / Math.max(1, tl.length)).toFixed(2), utiles: utiles.map(({ id, carte, gain, possedee, evolution, copiesToSeven, gainEveil }) => ({ id, carte, gain, possedee, evolution, copiesToSeven, gainEveil })) };
   log(`invocation : ticket LR, ${tl.length} LR, gain moyen ${ticketLR.moyenne}, ${utiles.length} utiles`);
+  // Catalogue outside the currently available banners, including non-summonable variants.
+  const remaining=catalogueProgress(Object.values(CH),vu,classeRarete).pending;
+  const budget=Math.max(1,Math.min(5000,Number(arg('catalogue-lot',5000))||5000));
+  for(const [i,id] of remaining.slice(0,budget).entries()){
+    await valeur(id);if(i%10===0)log('Catalogue MR/LR-X/LR : '+(i+1)+'/'+remaining.length+' cartes complémentaires');
+  }
   const catalogue=invocationCatalogue(Object.values(CH),vu,classeRarete,possede,baseCard);
+  const coverage=catalogueProgress(Object.values(CH),vu,classeRarete);
+  const snapshotFile=D('data','invocation-catalogue-'+optimizationProfile(SAVE)+'.json');
+  const oldSnapshot=readJ(snapshotFile);
+  const snapshot={profile:optimizationProfile(SAVE),version,catalogue};
+  const metaChanges=catalogueChanges(oldSnapshot,snapshot)||oldSnapshot?.metaChanges||null;
+  mkdirSync(D('data'),{recursive:true});writeFileSync(snapshotFile+'.new',JSON.stringify({...snapshot,metaChanges}));renameSync(snapshotFile+'.new',snapshotFile);
+  checkpoints.flush();
   journal.flush();
-  out.invocation = { catalogue, adaptStats, date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, inventoryKnown, nativePaired:true, profile:optimizationProfile(SAVE), bruit: 3, partenaires: ref.length, compositionsTestees: triCount, simulationsReutilisees:reused, simulationsNouvelles:simulated, raidScenario:raidReady?'partenaires simulés fixes':'indisponible', modes:{campagne:base.v,arene:base.pvp,tour:base.tower,raid:base.raid}, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
+  out.invocation = { catalogue, coverage, metaChanges, resumedCards, adaptStats, date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, inventoryKnown, nativePaired:true, profile:optimizationProfile(SAVE), bruit: 3, partenaires: ref.length, compositionsTestees: triCount, simulationsReutilisees:reused, simulationsNouvelles:simulated, raidScenario:raidReady?'partenaires simulés fixes':'indisponible', modes:{campagne:base.v,arene:base.pvp,tour:base.tower,raid:base.raid}, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
     reference: base.t ? { s3: pct(base.s3), s2: pct(base.s2), source: 'kitsuv2-auto', origine: NATIVE_TEAMS.length ? 'campagne' : 'simulation-collection' } : { source: 'indisponible' }, collection: collectionSignature(SAVE), bannieres, ticketLR };
 }
 // Ne jamais fusionner des recommandations calculées sur une ancienne collection.
