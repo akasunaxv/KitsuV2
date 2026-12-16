@@ -41,7 +41,7 @@ test('La collection globale contient uniquement MR, LR-X et LR',()=>{
   assert.equal(card.lv,99);
   assert.equal(card.level,99);
   assert.equal(card.stars,0);
-  assert.equal(card.awakened,false);
+  assert.equal(card.awakened,id===3);
  }
  assert.deepEqual(rosterCards(G,save,'owned').map(c=>c.id),[1]);
  assert.throws(()=>rosterCards(G,save,'invalid'),/Périmètre/);
