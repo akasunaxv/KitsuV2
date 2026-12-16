@@ -1705,7 +1705,7 @@ function planRender() {
       ? 'rapport Campagne + simulation native'
       : 'simulation native de ta collection';
     h += '<p class="muted">Référence : ' + origine +
-      ' · moteur ' + esc(iv.version || '-') + ' · ' + (iv.combats || 0) + ' combats de référence. Collection et palier vérifiés.</p>';
+      ' · moteur ' + esc(iv.version || '-') + ' · ' + (iv.combats || 0) + ' combats · ' + (iv.compositionsTestees ?? '—') + ' compositions testées avec ' + (iv.partenaires ?? '—') + ' cartes partenaires. Collection et palier vérifiés.</p>';
     if (ch && ch.utile && c) {
       h += '<div class="grid g2" style="margin-top:12px">' +
         '<div class="tile"><div class="k">' + (ch.verdict === 'Prioritaire' ? 'Bannière prioritaire' : 'Bannière à considérer') + '</div><div class="v" style="font-size:17px">' +
