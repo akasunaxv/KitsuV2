@@ -59,7 +59,7 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
     trioCombats.get(t).push(i);
   }
   const compatible = (ids, bonus) => ids.every(id => off.has(+id) || lr.has(+id) || (+id === bonus));
-  const frequencies = new Map(), bonusSet = new Set(bonusPool);
+  const frequencies = new Map();
   for (const id of bonusPool) if (metaPresence.has(id)) frequencies.set(id,metaPresence.get(id));
   const bonusCandidates = bonusPool.sort((a, b) =>
     (frequencies.get(b) || 0) - (frequencies.get(a) || 0) ||
