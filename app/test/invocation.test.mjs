@@ -219,9 +219,11 @@ test("Les rangs PVE/PVP reconnaissent une carte LR-X par son identifiant de base
 
 test("Le calcul des doublons distingue progression d'étoiles et éveil LR-X", () => {
   assert.deepEqual(nextDuplicatePlan(5, "LR"), {
-    currentStars: 5, nextStars: 6, starGain: 1, awakeningPossible: false, alreadyAwakened: false,
+    currentStars: 5, nextStars: 6, starGain: 1, copiesToSeven: 2, awakeningPathPossible: true, awakeningPossible: false, alreadyAwakened: false,
   });
   assert.equal(nextDuplicatePlan(6, "LR").awakeningPossible, true);
+  assert.equal(nextDuplicatePlan(5, "LR").copiesToSeven, 2);
+  assert.equal(nextDuplicatePlan(5, "LR").awakeningPathPossible, true);
   assert.equal(nextDuplicatePlan(7, "LR").starGain, 0);
   assert.equal(nextDuplicatePlan(7, "LR").awakeningPossible, true);
   assert.equal(nextDuplicatePlan(7, "LR-X").alreadyAwakened, true);
