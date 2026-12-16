@@ -38,3 +38,34 @@ export async function sweep({teams,fights,carte,pool,WA,log,total,J,key,check}){
  for(let i=0;i<48;i++)for(const lane of lanes)if(lane[i])leaders.set(lane[i].rank,lane[i].ids);
  return {tested,tests,reused,leaders:[...leaders.values()],fights,elapsedMs:Date.now()-started};
 }
+
+// One index per worker. Preserve native ordering and restore the full catalog
+// before any job whose complete roster is unknown.
+export function campaignIndex(G){
+ const all=G.LINKS.slice(),byId=new Map(),fights=new Map();
+ for(const [i,l] of all.entries())for(const id of l.ids){
+  if(!byId.has(id))byId.set(id,[]);
+  byId.get(id).push(i);
+ }
+ let last=null;
+ function focus(team){
+  const key=team?team.map(c=>c.id).join(','):null;
+  if(last===key)return;
+  if(!team)G.LINKS.splice(0,G.LINKS.length,...all);
+  else{
+   const set=new Set();
+   for(const c of team)for(const id of [c.id,G.baseCardId(c.id)])for(const i of byId.get(id)||[])set.add(i);
+   G.LINKS.length=0;
+   for(const i of [...set].sort((a,b)=>a-b))G.LINKS.push(all[i]);
+  }
+  last=key;
+ }
+ function fight(id){
+  if(!fights.has(id)){
+   if(fights.size>=512)fights.clear();
+   fights.set(id,G.findFight(id));
+  }
+  return fights.get(id);
+ }
+ return {focus,fight};
+}

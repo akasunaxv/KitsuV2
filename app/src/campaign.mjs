@@ -62,7 +62,7 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
  const catalog=G.GEAR.filter(m=>m.on).flatMap(m=>[1,2,3].map(r=>({id:m.id,r,lv:G.gearLvMax(r)})));
  const options=kind==='stock'?stock:kind==='farm'?catalog:[];
  const worlds=[],fingerprint=profile(SAVE);
- const manifest={algorithm:'6.8.0',pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000};
+ const manifest={algorithm:'6.9.0',pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000};
  const base=JSON.stringify(['auto-6.4.1',sigG,version,kind,cap,manifest.gear]);
  const index=new Map(),groups=new Map();
  for(const w of G.ALL_WORLDS)w.fights.forEach((f,i)=>index.set(f.id,{index:i,boss:!!f.boss,title:f.t||f.id}));

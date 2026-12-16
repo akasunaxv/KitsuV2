@@ -1,5 +1,6 @@
+import {observed} from './roster.mjs';
 import {trainDuel} from './learner.mjs';
-import {advise} from './advisor.mjs';
+import {advise,protect,paired} from './advisor.mjs';
 import {recommend} from './opening.mjs';
 import { climb } from "./tower.mjs";
 import { playRaid } from "./raid.mjs";
@@ -149,7 +150,7 @@ export function duel(G, t, opponents, seed) {
       u.team = Number(side === "enemy");
       u.maxHp *= 3;
       u.hp = u.maxHp;
-      u.lk = c.lk || [];
+      G.withLk(u,c.lk||[],c.aw,c.awakened);
       return u;
     });
   }
@@ -178,13 +179,11 @@ export function scenes(G, opt) {
       id: x.id,
     }));
   if (opt.mode === "arena") {
-    if(opt.enemyGear?.some(Boolean)&&!opt.enemy?.some(Boolean))throw Error('Choisis trois adversaires pour appliquer les modules.');
+    if((opt.enemyGear?.some(Boolean)||opt.enemyStats?.some(x=>x.second))&&!opt.enemy?.some(Boolean))throw Error('Choisis trois adversaires pour appliquer les modules.');
     if(opt.enemy?.some(Boolean)){
       const team=opt.enemy.map((id,i)=>{
        if(!G.CHAR_BY_ID[id]||G.CHAR_BY_ID[id].r!=='M')throw Error('Sélectionne les trois adversaires.');
-       const [gear,r,lv]=String(opt.enemyGear?.[i]||'').split('/');
-       const m=G.GEAR.find(g=>g.id===gear&&g.on);
-       return {id,lv:99,stars:0,slots:1,base:G.baseCardId(id),g:m?[{id:m.id,name:m.name,r:+r,lv:+lv,grade:G.GEAR_RAR_NAME[r]}]:[]};
+       return observed(G,id,opt.enemyStats?.[i],[opt.enemyGear?.[i],opt.enemyStats?.[i]?.second]);
       });
       if(team.length!==3||!valid(G,team,opt.cap,true))throw Error('Adversaire invalide, vérifie les rôles, les doublons et le plafond.');
       const links=G.linkPlan(opt.enemy,{}).kept;
@@ -231,21 +230,21 @@ export function scopeLinks(G,ids){
  return ()=>{G.LINKS.splice(0,G.LINKS.length,...original)};
 }
 
-export function* search(G,s,opt,previous){
+export function* search(G,s,opt,previous,peers=[]){
  // Only restrict when both rosters are known. Keep engine ordering.
  const fixed=opt.mode==='arena'&&opt.enemy?.length===3&&opt.enemy.every(Boolean);
- if(!fixed&&opt.mode!=='tower')return yield* fullSearch(G,s,opt,previous);
+ if(!fixed&&opt.mode!=='tower')return yield* fullSearch(G,s,opt,previous,peers);
  const ids=inspect(G,s).cards.map(c=>c.id);
  const restore=scopeLinks(G,fixed?ids.concat(opt.enemy):ids);
- try{return yield* fullSearch(G,s,opt,previous)}finally{restore()}
+ try{return yield* fullSearch(G,s,opt,previous,peers)}finally{restore()}
 }
 
-function* fullSearch(G,s,opt,previous){
+function* fullSearch(G,s,opt,previous,peers){
  const retrain=opt.mode==='arena'&&opt.enemy?.every(Boolean)&&opt.enemy.length===3;
  const r=previous|| (yield* rank(G,s,opt));
  if(retrain){
   const c=r.counters[0],opponent=scenes(G,{...opt,cap:G.powerCap(s)})[0];
-  const iter=trainDuel(seed=>duel(G,c.t,opponent.team,seed),st=>auto(G,st,true),G.BC,r.learned);
+  const iter=trainDuel(seed=>duel(G,c.t,opponent.team,seed),st=>auto(G,st,true),G.BC,r.learned,peers);
   for(let a=iter.next();;a=iter.next()){
    if(a.done)return {...r,learned:a.value,reusedSearch:!!previous};
    yield a.value;
@@ -267,7 +266,10 @@ function* rank(G, s, opt) {
   const { cards, cap, catalog, inventory } = inspect(G, s),
     list = scenes(G, {...opt,cap}),
     pvp = opt.mode === "arena";
-  const partners=opt.mode==='raid'?partnerRoster(G,opt.partners,opt.players):[];
+  const partners=opt.mode==='raid'?partnerRoster(G,opt.partners,opt.players).map(({id},i)=>{
+    const stats=opt.partnerStats?.[i];return observed(G,id,stats,[stats?.first,stats?.second]);
+  }):[];
+  for(let i=0;i<partners.length;i+=3)if(!valid(G,partners.slice(i,i+3),Infinity))throw Error('Modules incompatibles dans le trio partenaire.');
   const banned=new Set(partners.map(c=>G.baseCardId(c.id)));
   if (!list.length) throw Error("Aucun combat ouvert.");
   if (["stock","equipped"].includes(opt.gear) && !inventory)
@@ -346,15 +348,15 @@ function* rank(G, s, opt) {
         if (final) {
           rows[j] ??= { title: a.title, id: a.x?.id, points: 0 };
           rows[j].points += value;
-          if(pvp)rows[j].enemies=a.team.map(c=>({id:c.id,name:G.CHAR_BY_ID[c.id]?.n,img:G.CHAR_BY_ID[c.id]?.img,gear:c.g,links:c.lk}));
+          if(pvp)rows[j].enemies=a.team.map(c=>({lv:c.lv,stars:c.stars,awakened:c.awakened,id:c.id,name:G.CHAR_BY_ID[c.id]?.n,img:G.CHAR_BY_ID[c.id]?.img,gear:c.g,links:c.lk}));
           if(opt.mode==='tower')(rows[j].floors??=[]).push(value);
           if(raidResult){
-            const r=rows[j].raid??={units:t.map(c=>({id:c.id,name:c.name,damage:0,breaks:0,guards:0})),profiles:{},damage:0,turns:0,breaks:0,guards:0,revives:0,hpGain:0,failures:{}};
+            const r=rows[j].raid??={units:[...t,...partners].map((c,i)=>({id:c.id,name:c.name||G.CHAR_BY_ID[c.id].n,owner:Math.floor(i/3),lv:c.lv,stars:c.stars,awakened:c.awakened,g:c.g,damage:0,breaks:0,guards:0})),profiles:{},damage:0,turns:0,breaks:0,guards:0,revives:0,hpGain:0,failures:{}};
             const p=r.profiles[raidResult.profile]??={wins:0,n:0};
             r.revives+=raidResult.revives;r.hpGain+=raidResult.hpGain;
             p.wins+=value;p.n++;r.damage+=raidResult.degats[0]||0;r.turns+=raidResult.tour||0;
             for(const [slot,unit] of r.units.entries()){
-              const x=raidResult.parCarte['p0-'+slot];
+              const x=raidResult.parCarte['p'+unit.owner+'-'+slot];
               if(x){unit.damage+=x.degats;unit.breaks+=x.ruptures;unit.guards+=x.gardes}
             }
             for(const a of Object.values(raidResult.parCarte)){r.breaks+=a.ruptures;r.guards+=a.gardes}
@@ -522,7 +524,7 @@ function* rank(G, s, opt) {
       for(const {a,j,picks} of difficult){
         const score=(t,offset,num)=>grade(t,num,offset,false,a).score;
         const chosen=picks.map(t=>({t,p:score(t,4000+j,32)})).sort((a,b)=>b.p-a.p)[0].t;
-        const n=Math.max(128,opt.trials),p=score(chosen,6000+j,n),baseline=score(leader.t,6000+j,n);
+        const n=Math.max(128,opt.trials),p=score(chosen,6000+j,n),baseline=chosen===leader.t?p:score(leader.t,6000+j,n);
         const t=p>baseline?chosen:leader.t;
         const opening=recommend(seed=>duel(G,t,a.team,seed),st=>auto(G,st,true),G.BC,list.length===1?128:48);
         total+=opening.trials;
@@ -532,7 +534,7 @@ function* rank(G, s, opt) {
     }
     return {
       counters,
-      policy:'auto-6.8.0',
+      policy:'auto-6.9.0',
       podium,
       total,
       count,
@@ -547,30 +549,54 @@ function* rank(G, s, opt) {
 export function* sanctuary(G,s,opt){
  const info=inspect(G,s),stock=info.inventory;
  if(!stock)throw Error('Importe la sauvegarde avec le stock du Sanctuaire.');
- const ids=opt.ids,plan=G.linkPlan(ids,s.lk||{}).kept;
- const team=ids.map(id=>{
+ const current=ids=>{
+ const plan=G.linkPlan(ids,s.lk||{}).kept;
+ return ids.map(id=>{
   const c=info.cards.find(c=>c.id===id);
   if(!c)throw Error('Carte absente de la collection.');
   return {...c,lk:plan[id].map(G.linkKey),g:(s.gear.eq?.[id]||[]).map(uid=>stock.find(x=>x.uid===uid)).filter(Boolean).map(m=>({...m,name:G.GEAR_BY_ID[m.id].name,grade:G.GEAR_RAR_NAME[m.r]}))};
  });
- const check=t=>valid(G,t,info.cap,opt.mode==='arena');
- if(!check(team))throw Error('Trio ou équipement invalide. Vérifie les doublons, rôles et plafond.');
- const pool=scenes(G,{...opt,cap:info.cap});
- if(!pool.length)throw Error('Aucun combat disponible.');
+ };
  let total=0;
- function measure(t,n,offset){
-  const values=[];
-  for(let i=0;i<n;i++){
-   const a=pool[(Math.floor((i+.5)*pool.length/n)+offset*19)%pool.length],seed=(offset*100000+i*7919)>>>0;
-   const val=opt.mode==='arena'?versus(G,t,a.team,seed):opt.mode==='tower'?climb(G,G.BC,t,seed):
-    opt.mode==='raid'?Number(playRaid(G,t,a.id,seed,false,opt.players)):Number(auto(G,G.setupBattle(a.x,t,seed).st).perfect);
-   values.push(val);total++;
+ function scenario(o){
+  const check=t=>valid(G,t,info.cap,o.mode==='arena');
+  const team=current(o.ids);
+  if(!check(team))throw Error('Trio ou équipement invalide. Vérifie les doublons, rôles et plafond.');
+  const pool=scenes(G,{...o,cap:info.cap});
+  if(!pool.length)throw Error('Aucun combat disponible.');
+  function measure(t,n,offset){
+   const values=[];
+   const restore=['tower','campaign'].includes(o.mode)?scopeLinks(G,t.map(c=>c.id)):null;
+   try{
+    for(let i=0;i<n;i++){
+     const a=pool[(Math.floor((i+.5)*pool.length/n)+offset*19)%pool.length],seed=(offset*100000+i*7919)>>>0;
+     const val=o.mode==='arena'?versus(G,t,a.team,seed):o.mode==='tower'?climb(G,G.BC,t,seed):
+      o.mode==='raid'?Number(playRaid(G,t,a.id,seed,false,o.players)):Number(auto(G,G.setupBattle(a.x,t,seed).st).perfect);
+     values.push(val);total++;
+    }
+   }finally{restore?.()}
+   return values;
   }
-  return values;
+  return {team,check,measure};
  }
- const iter=advise(G,team,stock,s.gear,check,measure,opt.mode);
+ const {team,check,measure}=scenario(opt);
+ const second=opt.secondary?scenario(opt.secondary):null;
+ const cache=new Map();
+ function guard(next,actions,offset){
+  const mode=opt.secondary?.mode;
+  return protect(next,second?.team||[],actions,second?.check,changed=>{
+   const n=(mode==='tower'?16:128)*(offset===702?1:2);
+   const get=t=>{
+    const key=JSON.stringify([offset,t.map(c=>c.g)]);
+    if(!cache.has(key))cache.set(key,second.measure(t,n,offset));
+    return cache.get(key);
+   };
+   return paired(get(second.team),get(changed));
+  },mode);
+ }
+ const iter=advise(G,team,stock,s.gear,check,measure,opt.mode,guard);
  for(let a=iter.next();;a=iter.next()){
-  if(a.done)return {...a.value,total,opt};
+  if(a.done)return {...a.value,total,opt,secondary:second?.team};
   yield {...a.value,total};
  }
 }

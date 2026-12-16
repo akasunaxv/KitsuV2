@@ -1,3 +1,29 @@
+# État de KitsuV2 — 6.9.0
+
+## Reprise du 16 décembre 2026 après la 6.8.0
+
+Les cases cochées portent sur les contrôles décrits, jamais sur une rubrique entière.
+
+- [x] Arène manuelle. Deux passes de 32 trajectoires, branches à chaque décision alliée jusqu’à la fin. Abandon en cas de boucle. Les modules restent automatiques. Le modèle tabulaire réutilise des propositions de douze duels compatibles au plus sur les situations dont la clé correspond. Validation sur 256 nouvelles graines contre la stratégie active et l’automatique, puis 64 trajectoires pour le guide. Dix entrées d’historique, cinq stratégies acceptées restaurables. Un import compatible conserve le calcul et ses générations. Les anciens résultats ne servent pas à entraîner cette version si la signature diffère.
+- [x] Arène et Raids. Les valeurs observées se saisissent manuellement. Étoiles, niveaux, éveil de carte et deux modules selon les emplacements. Application de l’éveil en duel via withLk. Le moteur de raid ignore les collectifs et l’éveil de compte. Les partenaires saisis ont un bilan par unité. Les profils aléatoires servent uniquement aux groupes laissés vides.
+- [x] Sanctuaire. Objectif principal et contrainte sur une deuxième équipe ou un autre mode. Vérifier les changements sur les cartes partagées et le retrait sur le donneur. Rejeter une perte moyenne observée ou un donneur non renseigné. Le second scénario utilise des essais appariés et un cache propre. Une moyenne non négative ne garantit pas l’absence de perte. Durée de farm calculée sur les deux flux simultanés fournis, inconnue si un rendement nécessaire manque.
+- [x] Campagne. Les fils réutilisent un index limité aux cartes concernées et 512 combats maximum. Retour au catalogue complet avant les autres tâches. Le Coach priorise les alternatives avec avantage confirmé atteignant 90 % et indique leur équipement simulé. Le guide PvP affiche la séquence majoritaire par décision et les modules du contre.
+
+## Mesures reproductibles et limites
+
+- 52 tests applicatifs, 61 contrôles de puissance, lint et préparation idempotente. Chromium sur données de contrôle avec moteur validé et pont Electron simulé. Vérification des pages Arène, Tour, Raids et Sanctuaire, du cache, du deuxième objectif et de la sortie du guide. Restauration contrôlée par test automatisé du modèle. La CI Windows contrôle le paquet, le manifeste et une migration depuis la 6.4.0.
+- Moteur D8kWxcsn. Deux variantes du même affrontement synthétique ont donné 254 contre 221 et 232 contre 194 victoires sur 256. La génération suivante du premier duel a égalé la précédente à 255 et a été écartée. Sur quatre autres scénarios, le mode automatique gagnait déjà 256 fois sur 256 et aucune stratégie n’a été promue. L’éveil a changé la référence. Ni taux classé, ni mesure d’un progrès général entre versions.
+- Commande du banc depuis la racine avec les ressources validées, node tools/bench.mjs CHEMIN 12 wide. Trois fils, 455 trios, 72 combats. Avant et après l’index, même empreinte des résultats mondiaux, 43 217 simulations nouvelles, 69 combats au seuil, 4 541 réussites sur 4 608. Premier passage 30,308 puis 30,240 s, reprise 2,626 puis 2,274 s sans recalcul. Pic à froid déclaré 1 420 748 puis 1 357 804 Kio. Une paire de mesures avec charge variable, aucune accélération générale démontrée.
+- Contrôle complémentaire borné de substitutions sur une position par monde et difficulté, avec équipement reconstitué et présélection par puissance. Les données de compte et les résultats individuels restent hors dépôt. Ce protocole ne valide ni la totalité des combats faibles ni le classement complet de l’application.
+
+## Checklist active à poursuivre avec les tableaux historiques
+
+- [ ] Campagne intégrale, comparaison des bilans HTML à périmètre égal, cache du premier passage et coûts CPU. Réutiliser uniquement les journaux compatibles.
+- [ ] Modèles par mode hors duel, transfert entre contextes différents, attribution des gains aux passifs et modules, validations sur adversaires réels. Contrôler les sauvegardes volumineuses et l’interface de restauration Windows.
+- [ ] Sanctuaire avec export réel contenant gear, arbitrage conjoint sur plusieurs objectifs, rentabilité par devise et ressources constatées. Les taux quotidiens sont déclaratifs.
+- [ ] Tour et Raids avec contrôle des bonus en jeu, plans par boss et optimisation d’équipes partenaires. Vérifier le Coach et AutoPilot en situation. Aucun pilotage supplémentaire sans validation.
+- [ ] Rubriques des PDF, progression, albums, événements, guides, statistiques et unification des historiques. Différences sémantiques des patchs et restauration automatique de la version stable à terminer.
+
 # État de KitsuV2 — 6.8.0
 
 ## Reprise du 16 décembre 2026

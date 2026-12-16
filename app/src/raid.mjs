@@ -5,6 +5,7 @@ export function playRaid(G, team, raid, seed, detail=false, players=3,fixed=[]) 
   if(!G.RAIDS.some(r=>r.id===raid))throw Error('Raid indisponible sur ce moteur');
   const partners=[...fixed],needed=players===2?3:6;
   const profile=GROUPES[seed%GROUPES.length];
+  if(!fixed.length){
   if(!byEngine.has(G))byEngine.set(G,new Map());
   const cache=byEngine.get(G);
   if(!cache.has(seed)){
@@ -12,11 +13,12 @@ export function playRaid(G, team, raid, seed, detail=false, players=3,fixed=[]) 
     cache.set(seed,tirages(G,profile,12,2,seed).flat());
   }
   const draws=cache.get(seed);
-  if(!fixed.length)for(const card of draws){
+  for(const card of draws){
     const base=G.baseCardId(card.id);
     if(excluded.has(base))continue;
     excluded.add(base);partners.push(card);
     if(partners.length===needed)break;
+  }
   }
   if (partners.length !== needed)
     throw Error("Pas assez de cartes pour le scénario coopératif.");

@@ -172,7 +172,7 @@ if(!auto.includes("perfect:"))throw Error("Politique auto manquante");
 fs.writeFileSync(path.join(filesRoot,"lib/auto.mjs"),auto);
 patch("lib/worker.mjs","import { parentPort,", "import {auto as autoV2} from './auto.mjs';\nimport { parentPort,");
 patch("lib/worker.mjs","if (j.type === 'tower')",`if(j.type==='v2auto'){
-        const result={points:0,wins:0,ko:0,late:0,cycles:0}, f=G.findFight(j.f);
+        const result={points:0,wins:0,ko:0,late:0,cycles:0}, f=idxV2.fight(j.f);
         for(let i=0;i<j.count;i++){
           const r=autoV2(G,G.setupBattle(f,j.team,j.seed+i).st);
           result.points+=Number(r.perfect);result.wins+=Number(r.win);
@@ -295,9 +295,9 @@ patch('panneau/index.html','function campProgres(L) {',`function campProgres(L) 
   if(phase)return {pct:Math.floor(100*phase[1]/Math.max(1,+phase[2])),txt:'Finale auto · '+phase[1]+' / '+phase[2]+phase[3]};`);
 patch('panneau/index.html',"pct: 98, txt: 'Plan, liens actifs et diagnostic : presque fini.'","pct: 98, txt: 'Plan historique · préparation de la validation auto.'");
 patch('serveur.mjs','const okT = t => !L || L.ok(t);',`const okT = t => !L || L.ok(t);
-        const {fightGuide}=await import('./lib/report.mjs');
+        const {fightGuide,guideChoices}=await import('./lib/report.mjs');
         const autoPlan=fightGuide(c3,String(q.fid),profileV2(readJ(D('data','sauvegarde.json'))),VER);
-        const autoTeams=[autoPlan?.main,autoPlan?.alternative].filter(Boolean).map(p=>p.team.map(c=>c.id)).filter(okT);`);
+        const autoTeams=guideChoices(autoPlan).map(p=>p.team.map(c=>c.id)).filter(okT);`);
 patch('serveur.mjs','{ trios: row ? [...new Set([row[2], row[4]])].filter(i => i >= 0).map(i => e.trios[i]).filter(t => Array.isArray(t) && okT(t)) : [], niveaux:',`{ autoPlan, trios: [...autoTeams,...(row && autoPlan ? [...new Set([row[2], row[4]])].filter(i => i >= 0).map(i => e.trios[i]).filter(t => Array.isArray(t) && okT(t)) : [])], niveaux:`);
 const enhancedCoach=coach.replace('const ex = c.exact, exIds',`this._autoV2={fid,plan:c.autoPlan};
             const ex = c.exact, exIds`);
@@ -308,7 +308,9 @@ const scriptV2=enhancedCoach.slice(0,at)+`
                 const record=this._autoV2;
                 if(record?.fid===W.f.id&&record.plan){
                   const plan=record.plan;
-                  for(const [label,p] of [['Auto KitsuV2',plan.main],[plan.strong?'Alternative · avantage net':'Alternative à vérifier',plan.alternative]]){
+                  const pairs=[['Auto KitsuV2',plan.main],[plan.strong?'Alternative · avantage net':'Alternative à vérifier',plan.alternative]];
+                  if(plan.strong&&plan.alternative?.points>plan.control&&plan.alternative.points*10>=9*plan.n)pairs.reverse();
+                  for(const [label,p] of pairs){
                     if(!p||!p.team.every(c=>S.owned?.[c.id]))continue;
                     const box=document.createElement('details'),head=document.createElement('summary');
                     head.textContent=(plan.rescue&&p===plan.alternative?'Spécialiste confirmé':label)+' · '+p.points+'/'+plan.n+' à 3★ · équipement simulé';
@@ -328,7 +330,7 @@ fs.copyFileSync(path.join(__dirname,'sweep.mjs'),path.join(filesRoot,'lib/sweep.
 patch('lib/worker.mjs',"if(j.type==='v2auto'){",`if(j.type==='survey'){
         let perfect=0,hard=0,wins=0,cycles=0;
         for(const [i,id] of j.fights.entries()){
-          const r=autoV2(G,G.setupBattle(G.findFight(id),j.team,3000+i).st);
+          const r=autoV2(G,G.setupBattle(idxV2.fight(id),j.team,3000+i).st);
           perfect+=+r.perfect;wins+=+r.win;cycles+=Math.min(50,r.turns);
           if(id.endsWith('@xn'))hard+=+r.perfect;
         }
@@ -355,3 +357,9 @@ patch('panneau/index.html',"try { await api('/api/lancer', { method: 'POST', bod
 
 patch('serveur.mjs', "cmd: ['cauchemar3.mjs'], opts: o => ['--niveaux'", "cmd: ['cauchemar3.mjs'], opts: o => [...(o.v2?.replay===true?['--rejouer-valides']:[]),'--niveaux'");
 patch('panneau/index.html','const V = P.valides || {}, nV =', "const V = $('v2scope')?.value==='all'?{}:P.valides||{}, nV =");
+
+patch('lib/worker.mjs','const S = makeSim(G, B);',`import {campaignIndex} from './sweep.mjs';
+const idxV2=campaignIndex(G);
+const S = makeSim(G, B);`);
+patch('lib/worker.mjs','const out = jobs.map(j => {',`const out = jobs.map(j => {
+      idxV2.focus(j.type==='survey'||j.type==='v2auto'?j.team:null);`);

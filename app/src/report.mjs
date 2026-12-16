@@ -54,3 +54,9 @@ export function fightGuide(report,fid,profile,version){
  }
  return null;
 }
+
+export function guideChoices(plan){
+ if(!plan)return [];
+ const main=plan.main,alt=plan.alternative;
+ return (plan.strong&&alt&&alt.points>plan.control&&alt.points*10>=9*plan.n?[alt,main]:[main,alt]).filter(Boolean);
+}

@@ -1,3 +1,6 @@
+import {compatible} from '../src/signature.mjs';
+import {farmDays} from '../src/advisor.mjs';
+import {restoreModel} from '../src/learner.mjs';
 import { images } from "./showcase.js";
 const $ = (id) => document.getElementById(id),
   api = window.kitsu;
@@ -134,8 +137,8 @@ worker.onmessage = ({ data: d }) => {
     if (last.save) {
       save = last.save;
       historyList = last.historyList || [];
-      if(last.advice?.signature?.advisor==='6.8.0')advice=last.advice;
-      for (const r of historyList) if(r.opt.mode!=="campaign") results[r.opt.mode] = r;
+      if(last.advice?.signature?.advisor==='6.9.0')advice=last.advice;
+
       worker.postMessage({ save, restore: true });
     } else worker.postMessage({ save: { owned: {} } });
   }
@@ -143,17 +146,18 @@ worker.onmessage = ({ data: d }) => {
     info = d.info;
     error("");
     if (save) {
-      if(!d.restore)advice=null;
+      if(!compatible(advice?.signature,d.profile))advice=null;
       if (!d.restore) {
-        results = {};
-        historyList = [];
+        historyList = historyList.filter(r=>compatible(r.signature,d.profile));
       }
       cache();
       if (!d.restore && api.seed)
         api
           .seed(save)
           .catch(() => error("Copie initiale vers le panneau impossible."));
-      share(historyList.at(-1));
+      const recent=historyList.filter(r=>compatible(r.signature,d.profile));
+      results={};for(const r of recent)results[r.opt.mode]=r;
+      share(recent.at(-1));
     }
     render();
   }
@@ -380,12 +384,28 @@ const opt = (v, l) => '<option value="' + esc(v) + '">' + esc(l) + "</option>";
 let advice=null;
 const select67=(label,id,options)=>'<label>'+esc(label)+'<select id="'+id+'">'+options+'</select></label>';
 const triple67=(id,values)=>[0,1,2].map(i=>select67('Carte '+(i+1),id+i,opt('', 'Choisir')+values)).join('');
+function attributes(prefix,i,arena){
+ const id=prefix+i;
+ const range=(n,start=0)=>Array.from({length:n},(_,k)=>opt(k+start,k+start)).join('');
+ const items=opt('', 'Aucun')+info.catalog.flatMap(g=>Array.from({length:g.lv+1},(_,lv)=>opt([g.id,g.r,lv].join('/'),g.name+' · '+g.grade+' +'+lv))).join('');
+ return '<div class="flex">'+select67('Niveau',id+'lv',opt(99,99)+opt(100,100)+range(98,1))+
+ select67('Étoiles',id+'stars',range(8))+select67('Carte éveillée',id+'awakened',opt(0,'Non')+opt(1,'Oui'))+
+ (arena?select67('Éveil du compte',id+'aw',range(6)):'')+select67('Module 1',arena?'eg'+i:id+'first',items)+select67('Module 2',id+'second',items)+'</div>';
+}
+function readStats(prefix,i){
+ const id=prefix+i,v=k=>$(id+k)?.value;
+ return {lv:+v('lv'),stars:+v('stars'),awakened:!!+v('awakened'),aw:+v('aw')||0,first:v('first')||'',second:v('second')};
+}
+function writeStats(prefix,data){
+ data?.forEach((row,i)=>Object.entries(row).forEach(([k,x])=>{
+  const field=$(prefix+i+k);if(field)field.value=typeof x==='boolean'?+x:x;
+ }));
+}
 function opposition(){
  if(!info)return '';
  const cards=info.opponents.map(c=>opt(c.id,c.name)).join('');
- const items=opt('', 'Aucun')+info.catalog.flatMap(g=>Array.from({length:g.lv+1},(_,lv)=>opt([g.id,g.r,lv].join('/'),g.name+' · '+g.grade+' +'+lv))).join('');
- return '<details><summary>Tester un adversaire précis</summary><p>Le choix de trois adversaires active l’apprentissage des trois premières décisions alliées. Trois cartes niveau 99, sans étoiles. Un module par carte, collectifs proposés par le moteur. Laisse les trois cartes vides pour le panel simulé.</p>'+
- [0,1,2].map(i=>'<div class="flex">'+select67('Adversaire '+(i+1),'enemy'+i,opt('','Panel automatique')+cards)+select67('Module','eg'+i,items)+'</div>').join('')+'</details>';
+ return '<details><summary>Tester un adversaire précis</summary><p>Saisis les valeurs observées. Les collectifs sont proposés par le moteur. Trois cartes activent l’apprentissage sur toute la durée du duel. Laisse les cartes vides pour le panel simulé.</p>'+
+ [0,1,2].map(i=>select67('Adversaire '+(i+1),'enemy'+i,opt('','Panel automatique')+cards)+attributes('foe',i,true)).join('')+'</details>';
 }
 function mini67(t){
  return '<div class="flex">'+t.map(c=>'<div style="width:92px"><button data-card="'+c.id+'" class="card '+esc(c.rarity)+'">'+image(c)+'</button><div>'+c.g.map(m=>'<span class="item r'+m.r+'" title="'+esc(m.name+' · '+m.grade+' +'+m.lv)+'">'+icon(m)+'</span>').join('')+'</div></div>').join('')+'</div>';
@@ -393,8 +413,8 @@ function mini67(t){
 function partnerControls(){
  if(!info)return '';
  const options=info.opponents.map(c=>opt(c.id,c.name)).join('');
- return '<details style="width:100%"><summary>Composer le groupe de raid</summary><p>Un trio par partenaire. Niveau 99, sans étoiles ni modules. Pour des partenaires simulés, laisse tout vide.</p>'+
- [1,2].map(n=>'<h3>Partenaire '+n+(n===2?' · groupe de trois seulement':'')+'</h3><div class="flex">'+triple67('partner'+n+'_',options)+'</div>').join('')+'</details>';
+ return '<details style="width:100%"><summary>Composer le groupe de raid</summary><p>Saisis les statistiques et modules observés. Les valeurs par défaut sont des hypothèses. Laisse les trios vides pour simuler les partenaires.</p>'+
+ [1,2].map(n=>'<details><summary>Partenaire '+n+(n===2?' · groupe de trois seulement':'')+'</summary>'+[0,1,2].map(i=>select67('Carte '+(i+1),'partner'+n+'_'+i,opt('', 'Choisir')+options)+attributes('mate',(n-1)*3+i,false)).join('')+'</details>').join('')+'</details>';
 }
 function learnedView(r,labels){
  const a=r.learned;
@@ -403,10 +423,12 @@ function learnedView(r,labels){
  const name=(cards,id)=>esc(cards.find(c=>c.id===id)?.name||id);
  const paths=a.paths.map(x=>'<div class="row"><b>'+ (x.d+1)+'</b><strong>'+name(team,x.actor)+'</strong><span>'+labels[x.kind]+(x.target?' → '+name(enemies,x.target):'')+'</span><small>'+x.n+' / 64</small></div>').join('');
  const score=(n,label)=>'<div class="row"><strong>'+label+'</strong><progress style="max-width:45%" value="'+n+'" max="'+a.n+'"></progress><b>'+n+' / '+a.n+'</b></div>';
- return '<section><h2>Arène · apprentissage du duel</h2>'+mini67(team)+'<p>Génération '+a.generation+' · '+fmt(a.examples)+' exemples · '+fmt(a.trials)+' simulations. '+(a.accepted?'Nouvelle stratégie retenue.':'Gain insuffisant pour remplacer la stratégie précédente.')+'</p>'+
+ return '<section><h2>Arène · apprentissage du duel</h2>'+mini67(team)+'<p>Génération '+a.generation+' · '+fmt(a.examples)+' exemples · '+fmt(a.trials)+' simulations. '+(a.accepted?'Candidate validée lors de cet essai.':'Gain insuffisant pour remplacer la stratégie précédente.')+'</p>'+
+ (a.depth?'<p>Jusqu’à '+a.depth+' décisions alliées · '+a.states+' situations · '+a.peers+(a.peers===1?' modèle compatible consulté':' modèles compatibles consultés')+'</p><h3>Stratégie active · '+(a.active?'G'+a.active:'Auto')+'</h3>'+
+ (a.snapshots||[]).map(x=>'<button data-restore="'+x.generation+'" '+(busy||a.active===x.generation?'disabled':'')+'>Restaurer G'+x.generation+'</button>').join(''):'')+
  score(a.baseline,'Auto du jeu')+score(a.incumbent,'Stratégie précédente')+score(a.wins,'Candidate')+
- '<p>La comparaison utilise les mêmes tirages, distincts de l’entraînement. Relance ce duel sans changer les réglages pour entraîner la génération suivante.</p><h3>Décisions retenues</h3><p>Fréquence sur 64 simulations supplémentaires. Les acteurs et les cibles peuvent varier.</p>'+paths+
- '<details><summary>Historique local · '+a.history.length+' générations</summary>'+a.history.map(g=>'<p>G'+g.generation+' · '+g.wins+' / '+g.n+' contre '+g.incumbent+' · '+(g.accepted?'retenue':'écartée')+'</p>').join('')+'</details></section>';
+ '<p>Les barres décrivent la dernière validation, y compris après restauration. Les tirages sont distincts de l’entraînement. Relance ce duel sans changer les réglages pour entraîner la génération suivante.</p><h3>Décisions retenues</h3><p>Fréquence sur 64 simulations supplémentaires. Les acteurs et les cibles peuvent varier.</p>'+paths+
+ '<details><summary>Historique local · '+a.history.length+' générations</summary>'+a.history.map(g=>'<progress max="'+g.n+'" value="'+g.wins+'"></progress><p>G'+g.generation+' · '+g.wins+' / '+g.n+' contre '+g.incumbent+' · '+(g.accepted?'retenue':'écartée')+'</p>').join('')+'</details></section>';
 }
 
 function counterView(r){
@@ -428,21 +450,29 @@ function workshop(){
  opt('arena/','Arène · panel simulé')+opt('tower/','Tour · étages')+info.raids.flatMap(r=>[2,3].map(n=>opt('raid/'+r.id+'/'+n,r.name+' · '+n+' joueurs'))).join('');
  const balance=save.gear;
  let html='<section><h2>Plan du Sanctuaire</h2><p>'+esc(balance.shards??'Solde inconnu')+' éclats · '+esc(balance.frags??'Solde inconnu')+' fragments</p><div class="flex">'+triple67('ally',cards)+select67('Objectif','objective',sets)+'<button class="hot" id="run" '+(busy?'disabled':'')+'>Comparer</button></div><p>Potentiel 99/100. Compare tes équipements actuels avec les transferts, fabrications et améliorations possibles. Vérifie le déblocage du Sanctuaire en jeu.</p></section>';
+ const rates=opt(0,'Inconnu')+[1,2,3,5,10,15,20,25,30,40,50,75,100,150,200,250,300,400,500,750,1000,1500,2000,3000,5000].map(v=>opt(v,v)).join('');
+ html+='<details><summary>Protéger un deuxième trio et estimer le farm</summary><p>Un transfert depuis un donneur inconnu est exclu du plan. Si tu indiques son trio, les plans qui dégradent son résultat simulé sont écartés.</p><div class="flex">'+triple67('safe',cards)+select67('Objectif secondaire','secondMode',sets)+'</div><p>Rendements quotidiens observés, en cumulant les deux ressources le même jour.</p><div class="flex">'+select67('Éclats / jour','rateS',rates)+select67('Fragments / jour','rateF',rates)+'</div></details>';
  if(!advice)return html;
  const {plan,team,rows,screen,confirm,mode,total,opt:o}=advice;
  const delta=x=>(x>0?'+':'')+(mode==='tower'?x.toFixed(2)+' étages':(100*x).toFixed(2)+' pts');
+ function protection(p){
+  if(!p)return '';
+  const effect=p.effect;
+  return (effect?' · Second trio '+(p.mode==='tower'?effect.delta.toFixed(2)+' étages':(100*effect.delta).toFixed(2)+' pts')+' / '+effect.n:'')+(p.blocked?' · Exclu · '+esc(p.reason):'');
+ }
  function action(a){
   const m=a.item;
   return '<div class="row"><span class="item r'+m.r+'">'+icon(m)+'</span><strong>'+esc(team[a.i].name)+' · '+(a.slot+1)+'<br>'+esc(m.name)+' · '+esc(m.grade)+' +'+m.lv+'</strong><small>'+
    (a.craft?'Fabriquer':(a.owner&&+a.owner!==team[a.i].id?'Transférer depuis '+esc(info.cards.find(c=>c.id===+a.owner)?.name||a.owner)+' · ':'')+'Stock +'+a.from)+
-   ' · '+a.shards+' éclats · '+a.frags+' fragments'+(!a.room?' · sac plein':!a.affordable?' · budget insuffisant ou inconnu':'')+'</small><b>'+
+   ' · '+a.shards+' éclats · '+a.frags+' fragments'+(!a.room?' · sac plein':!a.affordable?' · budget insuffisant ou inconnu':'')+protection(a.protection)+'</small><b>'+
    (a.effect?delta(a.effect.delta)+' / '+a.effect.n:delta(a.screen)+' / '+screen+' · préfiltre')+'</b></div>';
  }
  html+='<section><h2>'+esc(o.name)+'</h2><p>'+(advice.reusedSearch?'Résultat repris du cache · ':'')+fmt(total)+' simulations · '+rows.length+' variantes · '+confirm+' essais de confirmation par finaliste</p>'+mini67(team);
- const farm=rows.filter(a=>a.room&&!a.affordable&&a.effect?.positive).slice(0,3);
+ if(advice.secondary)html+='<h3>Trio protégé · '+esc(o.secondary.name)+'</h3>'+mini67(advice.secondary);
+ const farm=rows.filter(a=>a.room&&!a.affordable&&a.effect?.positive&&!a.protection?.blocked).slice(0,3);
  const gap=(cost,stock)=>Number.isFinite(stock)?Math.max(0,cost-stock):'inconnu';
- if(farm.length)html+='<details><summary>Objectifs de farm · gains individuels confirmés</summary>'+farm.map(a=>action(a)+'<p>Manque estimé · '+gap(a.shards,balance.shards)+' éclats · '+gap(a.frags,balance.frags)+' fragments</p>').join('')+'</details>';
- if(plan)html+='<h2>Plan mesuré ensemble</h2>'+mini67(plan.team)+'<p>'+plan.shards+' éclats · '+plan.frags+' fragments · '+delta(plan.effect.delta)+' sur '+plan.effect.n+' essais indépendants · '+plan.effect.better+' meilleurs et '+plan.effect.worse+' moins bons</p>'+plan.actions.map(action).join('');
+ if(farm.length)html+='<details><summary>Objectifs de farm · gains individuels confirmés</summary>'+farm.map(a=>action(a)+'<p>Manque estimé · '+gap(a.shards,balance.shards)+' éclats · '+gap(a.frags,balance.frags)+' fragments · '+(farmDays(a,balance,o.rates)===null?'durée inconnue':farmDays(a,balance,o.rates)+' jours estimés')+'</p>').join('')+'</details>';
+ if(plan)html+='<h2>Plan mesuré ensemble</h2>'+mini67(plan.team)+'<p>'+plan.shards+' éclats · '+plan.frags+' fragments · '+delta(plan.effect.delta)+' sur '+plan.effect.n+' essais indépendants · '+plan.effect.better+' meilleurs et '+plan.effect.worse+' moins bons'+protection(plan.protection)+'</p>'+plan.actions.map(action).join('');
  else html+='<h3>Conserve tes ressources</h3><p>Aucun plan abordable avec un gain suffisamment net sur les essais indépendants.</p>';
  return html+'<details><summary>Coûts et gains individuels · '+rows.length+'</summary><p>Les gains individuels ne s’additionnent pas. Les variantes du préfiltre restent incertaines.</p>'+rows.map(action).join('')+'</details></section>';
 }
@@ -494,9 +524,9 @@ function mode(m) {
         "3★ en 8 cycles maximum sans K.O. Classement par proportion de combats à 90 % de 3★ ou plus.",
       tower:
         "PV conservés entre les étages. Plafond de simulation de 400 étages.",
-      raid: "Partenaires simulés, profils moyens, bons et forts selon le tirage. Stratégie coordonnée du calcul historique. Modules sur tes trois cartes uniquement.",
+      raid: "Partenaires et modules saisis ou profils simulés si le groupe est vide. Seuls tes modules sont optimisés.",
       arena:
-        "Gardiens et trios du catalogue au niveau 99, sans étoiles, avec et sans modules légendaires simulés selon le plafond. Estimation hors classé.",
+        "Adversaires saisis ou panel automatique au niveau 99 sans étoiles. Résultats simulés hors classé.",
     }[m] +
     "</p><small>MR · LR-X · LR &nbsp; / &nbsp; niveaux 99 et 100 &nbsp; / &nbsp; " + (raid?'collectifs non appliqués par le moteur de raid':'collectifs de la sauvegarde et variante automatique')+" &nbsp; / &nbsp; modules optimisés sur les trios présélectionnés</small></section>" +
     (!r
@@ -525,7 +555,7 @@ function mode(m) {
   );
 }
 function historyPanel(m) {
-  const list = historyList.filter((r) => r.opt.mode === m);
+  const list = historyList.filter((r) => r.opt.mode === m && r.signature?.advisor==='6.9.0');
   if (!list.length) return "";
   return (
     '<details class="archive"><summary>Historique · ' +
@@ -599,11 +629,11 @@ function report(r){
   if(row?.raid){
    const d=row.raid;
    html+='<section><h2>Groupe de raid</h2>';
-   if(r.opt.partners?.some(Boolean))html+='<p>'+r.opt.partners.map(id=>esc(info.opponents.find(c=>c.id===id)?.name||id)).join(' · ')+'</p>';
+
    for(const [k,v] of Object.entries(d.profiles))html+='<div class="row">'+esc(k)+'<b>'+v.wins+' / '+v.n+'</b></div>';
    html+='<p>Dégâts moyens de ton trio '+fmt(Math.round(d.damage/n))+' · '+(d.turns/n).toFixed(1)+' tours</p><p>Sur tous les essais du groupe · '+d.breaks+' ruptures · '+d.guards+' gardes</p>';
    if(d.revives!=null)html+='<p>'+r.opt.players+' joueurs · '+d.revives+' réanimations · '+fmt(d.hpGain)+' PV nets récupérés sur les tours en hausse, hors réanimations</p>';
-   for(const u of d.units||[])html+='<div class="row"><strong>'+esc(u.name)+'</strong><span>'+fmt(Math.round(u.damage/n))+' dégâts moyens</span><small>'+u.breaks+' ruptures · '+u.guards+' gardes au total</small></div>';
+   for(const u of d.units||[])html+='<div class="row"><strong>'+(u.owner?'P'+u.owner+' · ':'')+esc(u.name)+'<br><small>Niv. '+u.lv+' · '+u.stars+'★'+(u.awakened?' · éveil':'')+' · '+(u.g||[]).map(m=>esc(m.name)+' +'+m.lv).join(' / ')+'</small></strong><span>'+fmt(Math.round(u.damage/n))+' dégâts moyens</span><small>'+u.breaks+' ruptures · '+u.guards+' gardes au total</small></div>';
    for(const [k,v] of Object.entries(d.failures))html+='<p>Échecs en phase '+esc(k)+' · '+v+'</p>';
    html+='</section>';
   }
@@ -713,7 +743,9 @@ function share(r) {
   if(r.learned){
    const ally=r.counters[0].t,enemy=x.rows[0].enemies;
    lines.push('Contre simulé · '+ally.map(c=>c.name).join(' / '));
-   for(const a of r.learned.paths.slice(0,8))lines.push('Décision '+(a.d+1)+' · '+ally.find(c=>c.id===a.actor)?.name+' · '+({basic:'Attaque',skill:'Technique',ult:'Ultime',rest:'Repos',auto:'Auto'})[a.kind]+(a.target?' → '+enemy.find(c=>c.id===a.target)?.name:'')+' · '+a.n+'/64');
+   for(const c of ally)lines.push(c.name+' · '+(c.g.map(m=>m.name+' '+m.grade+' +'+m.lv).join(', ')||'sans module')+' · '+(c.lk||[]).map(l=>l.split('|').pop()).join(', '));
+   lines.push('Décisions les plus fréquentes sur 64 duels simulés. Vérifie la cible et la situation.');
+   for(const a of r.learned.paths.filter((x,i,all)=>!i||all[i-1].d!==x.d))lines.push('Décision '+(a.d+1)+' · '+ally.find(c=>c.id===a.actor)?.name+' · '+({basic:'Attaque',skill:'Technique',ult:'Ultime',rest:'Repos',auto:'Auto'})[a.kind]+(a.target?' → '+enemy.find(c=>c.id===a.target)?.name:'')+' · '+a.n+'/64');
    lines.push('Trio du classement');
   }
   for (const c of x.t) {
@@ -724,7 +756,8 @@ function share(r) {
     );
     if (c.lk.length) lines.push(c.lk.map((l) => l.split("|").pop()).join(", "));
   }
-  api.guide(lines.join("\n").slice(0, 5000));
+  const guide=lines.join('\n');
+  api.guide(guide.length<=5000?guide:guide.slice(0,4920)+'\nSuite dans KitsuV2 · Arène');
 }
 function render() {
   $("crumb").innerHTML =
@@ -787,10 +820,14 @@ function render() {
   if(page==='gear'&&advice){
    advice.opt.ids.forEach((v,i)=>$('ally'+i).value=v);
    $('objective').value=advice.opt.set;
+   const o=advice.opt;
+   $('rateS').value=o.rates?.shards||0;$('rateF').value=o.rates?.frags||0;
+   if(o.secondary){o.secondary.ids.forEach((v,i)=>$('safe'+i).value=v);$('secondMode').value=o.secondary.set}
   }
   const prior = results[page]?.opt;
   if(page==='arena'&&prior?.enemy)prior.enemy.forEach((v,i)=>{$('enemy'+i).value=v||'';$('eg'+i).value=prior.enemyGear[i]});
   if (prior) {
+    writeStats('foe',prior.enemyStats);writeStats('mate',prior.partnerStats);
     if ($("world")) $("world").value = prior.world;
     if ($("gear")) $("gear").value = prior.gear;
     if ($("diff"))
@@ -806,6 +843,10 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
+  if(d.restore!==undefined&&!busy){
+    const r=results[page];if(!r?.learned)return;
+    r.learned=restoreModel(r.learned,+d.restore);cache();share(r);render();return;
+  }
   if (d.history !== undefined) {
     results[page] = historyList[+d.history];
     share(results[page]);
@@ -909,15 +950,20 @@ document.addEventListener("click", (e) => {
     if(page==='gear'){
       const ids=[0,1,2].map(i=>+$('ally'+i).value);
       if(ids.includes(0)||new Set(ids).size<3)return error('Sélectionne trois cartes différentes.');
-      const set=$('objective').value,[mode,world,n]=set.split('/');
-      queue=[];run({advice:true,ids,mode,world,players:mode==='raid'?+n:3,nightmare:+n<3,difficulty:2-(+n%3||0),set,name:$('objective').selectedOptions[0].textContent});
+      function goal(field,ids){
+       const set=$(field).value,[mode,world,n]=set.split('/');
+       return {ids,mode,world,players:mode==='raid'?+n:3,nightmare:+n<3,difficulty:2-(+n%3||0),set,name:$(field).selectedOptions[0].textContent};
+      }
+      const other=[0,1,2].map(i=>+$('safe'+i).value);
+      if(other.some(Boolean)&&(other.includes(0)||new Set(other).size<3))return error('Complète les trois cartes du second trio ou laisse les champs vides.');
+      queue=[];run({advice:true,...goal('objective',ids),secondary:other.some(Boolean)?goal('secondMode',other):null,rates:{shards:+$('rateS').value,frags:+$('rateF').value}});
       return;
     }
     const idx = +($("diff")?.value || 0);
     active = {
       mode: page,
-      ...(page==='raid'?{partners:Array.from({length:3*(+$('players').value-1)},(_,i)=>+$('partner'+(1+Math.floor(i/3))+'_'+i%3).value)}:{}),
-      ...(page==='arena'?{enemy:[0,1,2].map(i=>+$('enemy'+i).value),enemyGear:[0,1,2].map(i=>$('eg'+i).value)}:{}),
+      ...(page==='raid'?{partnerStats:Array.from({length:3*(+$('players').value-1)},(_,i)=>readStats('mate',i)),partners:Array.from({length:3*(+$('players').value-1)},(_,i)=>+$('partner'+(1+Math.floor(i/3))+'_'+i%3).value)}:{}),
+      ...(page==='arena'?{enemyStats:[0,1,2].map(i=>readStats('foe',i)),enemy:[0,1,2].map(i=>+$('enemy'+i).value),enemyGear:[0,1,2].map(i=>$('eg'+i).value)}:{}),
       world: $("world")?.value,
       difficulty: 2 - (idx % 3),
       nightmare: idx < 3,
@@ -926,7 +972,7 @@ document.addEventListener("click", (e) => {
       players:+($('players')?.value||3),target:+($('target')?.value||0),
       name:
         ["world", "diff", "gear","target","players",...(page==="arena"&&$("enemy0").value?["enemy0","enemy1","enemy2","eg0","eg1","eg2"]:[])]
-          .map((k) => $(k)?.selectedOptions[0].text)
+          .map((k) => $(k)?.selectedOptions[0]?.text)
           .filter(Boolean)
           .join(" · ") || names[page],
     };
@@ -954,7 +1000,8 @@ function run(opt) {
   $("progress").value = 0;
   $("eta").textContent = "";
   const previous=active.advice?[advice]:historyList.filter(x=>x.opt.mode===active.mode&&x.opt.name===active.name);
-  worker.postMessage({start:active,previous});
+  const peers=active.mode==='arena'&&active.enemy?.every(Boolean)?historyList.filter(x=>x.learned?.active).slice(-12).map(x=>({signature:x.signature,policy:x.learned.policy})):[];
+  worker.postMessage({start:active,previous,peers});
 }
 const panel = $("panel");
 const originPanel = "http://127.0.0.1:47124";

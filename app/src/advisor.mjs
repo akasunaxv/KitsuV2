@@ -13,12 +13,14 @@ export function fits(cost,balance){
 export function replaceSlot(t,a){
  return t.map((c,i)=>i===a.i?{...c,g:[...c.g.slice(0,a.slot),a.item,...c.g.slice(a.slot+1)]}:c);
 }
-export function* choices(G,t,stock,valid){
+export function* choices(G,t,stock,valid,eq={}){
+ const equipped=new Set(Object.values(eq).flat());
  for(const [i,c] of t.entries())for(let slot=0;slot<c.slots&&slot<=c.g.length;slot++){
   for(const def of G.GEAR.filter(m=>m.on))for(const r of [1,2,3]){
    const owned=stock.filter(m=>m.id===def.id&&m.r===r).sort((a,b)=>b.lv-a.lv);
    for(let lv=0;lv<=G.gearLvMax(r);lv++){
-    const source=owned.find(m=>m.lv<=lv);
+    const eligible=owned.filter(m=>m.lv<=lv);
+    const source=eligible.find(m=>m.uid===c.g[slot]?.uid)||eligible.find(m=>!equipped.has(m.uid))||eligible[0];
     if(!source&&owned.length)continue;
     const before=c.g[slot];
     if(before?.id===def.id&&before.r===r&&before.lv===lv)continue;
@@ -39,8 +41,8 @@ export function paired(a,b){
  const margin=n>1?1.96*Math.sqrt(Math.max(0,squares-sum*delta)/(n*(n-1))):Infinity;
  return {delta,n,better,worse,margin,positive:delta>margin&&better>=5};
 }
-export function* advise(G,team,stock,balance,valid,measure,mode){
- const candidates=[...choices(G,team,stock,valid)],tower=mode==='tower';
+export function* advise(G,team,stock,balance,valid,measure,mode,guard=null){
+ const candidates=[...choices(G,team,stock,valid,balance?.eq)],tower=mode==='tower';
  const screen=tower?2:24,confirm=tower?16:128;
  const base=measure(team,screen,701);
  const rows=[];
@@ -61,10 +63,12 @@ export function* advise(G,team,stock,balance,valid,measure,mode){
  const ctrl=measure(team,confirm,702);
  let k=0;
  for(const a of shortlist){
-  a.effect=paired(ctrl,measure(replaceSlot(team,a),confirm,702));
+  const next=replaceSlot(team,a);
+  a.effect=paired(ctrl,measure(next,confirm,702));
+  if(guard&&a.effect.positive)a.protection=guard(next,[a],702);
   yield {step:'Sanctuaire · confirmation',i:++k,max:shortlist.size};
  }
- const selected=[...shortlist].filter(a=>a.effect.positive&&a.affordable&&a.room)
+ const selected=[...shortlist].filter(a=>a.effect.positive&&!a.protection?.blocked&&a.affordable&&a.room)
   .sort((a,b)=>b.effect.delta-a.effect.delta||cost(a)-cost(b));
  // Evaluate affordable combinations of up to three independently confirmed changes.
  let plans=[{team,actions:[],shards:0,frags:0,estimate:0,crafted:0}];
@@ -81,13 +85,43 @@ export function* advise(G,team,stock,balance,valid,measure,mode){
  const tested=plans.filter(p=>p.actions.length).slice(0,5);
  for(const [i,p] of tested.entries()){
   p.effect=paired(control,measure(p.team,n,703));
+  if(guard&&p.effect.positive)p.protection=guard(p.team,p.actions,703);
   yield {step:'Sanctuaire · plan complet',i:i+1,max:tested.length};
  }
- const best=tested.filter(p=>p.effect.positive).sort((a,b)=>b.effect.delta-a.effect.delta||cost(a)-cost(b))[0];
+ const best=tested.filter(p=>p.effect.positive&&!p.protection?.blocked).sort((a,b)=>b.effect.delta-a.effect.delta||cost(a)-cost(b))[0];
  let plan=null;
  if(best){
   const effect=paired(measure(team,n,704),measure(best.team,n,704));
-  if(effect.positive)plan={...best,effect};
+  const protection=guard&&effect.positive?guard(best.team,best.actions,704):null;
+  if(effect.positive&&!protection?.blocked)plan={...best,effect,protection};
  }
  return {team,rows:rows.sort((a,b)=>(b.effect?.delta??-Infinity)-(a.effect?.delta??-Infinity)||b.screen-a.screen),plan,screen,confirm,mode};
+}
+
+export function farmDays(cost,balance,rates){
+ let days=0;
+ for(const k of ['shards','frags']){
+  if(!cost[k])continue;
+  if(!Number.isFinite(balance?.[k]))return null;
+  const missing=Math.max(0,cost[k]-balance[k]);
+  if(!missing)continue;
+  if(!(rates?.[k]>0&&Number.isFinite(rates[k])))return null;
+  days=Math.max(days,Math.ceil(missing/rates[k]));
+ }
+ return days;
+}
+
+// Rebuild equipment after the transfer. Shared cards keep the same loadout.
+export function protect(team,secondary,actions,check,measure,mode){
+ const ids=new Set([...team,...secondary].map(c=>c.id));
+ if(actions.some(a=>a.owner&&!ids.has(Number(a.owner))))return {blocked:true,reason:'Trio donneur inconnu'};
+ const used=new Set(team.flatMap(c=>c.g.map(m=>m.uid)).filter(x=>x!=null));
+ const changed=secondary.map(c=>{
+  const shared=team.find(x=>x.id===c.id);
+  return {...c,g:shared?shared.g:c.g.filter(m=>!used.has(m.uid))};
+ });
+ if(JSON.stringify(secondary)===JSON.stringify(changed))return {blocked:false};
+ if(!check(changed))return {blocked:true,reason:'Équipement incompatible'};
+ const effect=measure(changed);
+ return {blocked:effect.delta<0,effect,mode,reason:effect.delta<0?'Baisse sur le second trio':''};
 }

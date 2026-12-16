@@ -1,4 +1,4 @@
-import {fingerprint,lookup} from "../src/signature.mjs";
+import {fingerprint,lookup,compatible} from "../src/signature.mjs";
 import { inspect, search, sanctuary } from "../src/search.mjs";
 // Isolate the browser-only engine and supply an empty in-memory page.
 const el = () =>
@@ -95,14 +95,15 @@ self.onmessage = async ({ data }) => {
     }
     if (data.save) {
       s = data.save;
-      postMessage({ info: inspect(G, s), restore: data.restore });
+      postMessage({ info: inspect(G, s), restore: data.restore, profile:await fingerprint(s,engine,{},hash) });
     }
     if (data.pause) running = false;
     if (data.start) {
       signature=await fingerprint(s,engine,data.start,hash);
       const previous=lookup(data.previous,signature);
-      if(previous&&data.start.advice){postMessage({result:{...previous,reusedSearch:true}});return}
-      job = (data.start.advice?sanctuary:search)(G, s, data.start,previous);
+      if(previous&&data.start.advice){postMessage({result:{...previous,opt:data.start,reusedSearch:true}});return}
+      const peers=(data.peers||[]).filter(p=>compatible(p.signature,signature)&&p.signature.settings!==signature.settings);
+      job = (data.start.advice?sanctuary:search)(G, s, data.start,previous,peers);
     }
     if ((data.start || data.resume) && job && !running) {
       running = true;

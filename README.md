@@ -1,6 +1,14 @@
 # KitsuV2 · Guide Windows
 
-[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest/download/KitsuV2-Setup-6.8.0.exe) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
+[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest/download/KitsuV2-Setup-6.9.0.exe) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
+
+## 6.9.0
+
+- Arène. Sur un duel saisi, l’apprentissage couvre les décisions alliées jusqu’à la fin du combat. Les stratégies compatibles peuvent proposer des actions. Chaque candidate doit battre la stratégie active et le mode automatique sur des tirages indépendants avant adoption. Les cinq dernières générations acceptées sont restaurables.
+- Raids et Arène. Saisie du niveau, des étoiles, de l’éveil de carte et des deux emplacements selon disponibilité. Bilan du raid par personnage des partenaires saisis.
+- Sanctuaire. Choisis un second trio et son mode pour vérifier l’effet des transferts. Les pertes observées et les donneurs inconnus excluent le transfert du plan. Estimation en jours à partir de tes rendements.
+- Campagne et Coach. Les spécialistes confirmés au seuil passent en tête des propositions. Index des collectifs et cache des combats par fil.
+- Les simulations restent locales. Les statistiques des autres joueurs doivent être saisies. Les résultats ne constituent pas une garantie en jeu.
 
 ## 6.8.0
 

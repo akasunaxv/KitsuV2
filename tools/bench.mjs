@@ -44,6 +44,7 @@ try{
   for(const d of w.details)assert.ok(d.points<=d.wins&&d.wins<=64&&d.interval.length===2);
  }
  console.log({version,ms:Date.now()-start,peakKiB:m.peakKiB,tests:m.tests,reused:m.reused,safe:sum('safe'),points:sum('points')});
+ console.log('Empreinte',createHash('sha256').update(JSON.stringify(m.worlds)).digest('hex'));
  return m;
  }
  const a=run(),b=run();
