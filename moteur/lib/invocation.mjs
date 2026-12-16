@@ -201,3 +201,44 @@ export function invocationCatalogue(cards, measure, rarity, owned, baseId) {
   }
   return {total:rows.length,mesurees:rows.filter(r=>r.mesuree).length,cartes:rows.sort((a,b)=>a.rarete.localeCompare(b.rarete)||String(a.carte).localeCompare(String(b.carte)))};
 }
+
+// A learned score can propose an extra candidate, but cannot certify its result.
+export function memoryShortlist(scored, proposed, limit=16, reserve=4) {
+  const best=retainCandidates([],scored,Math.max(1,limit-reserve));
+  return retainCandidates(best,proposed.filter(r=>!best.some(b=>JSON.stringify(b.t)===JSON.stringify(r.t))).sort((a,b)=>(b.prior??0)-(a.prior??0)).slice(0,Math.max(0,limit-best.length)),limit);
+}
+export function catalogueProgress(cards, results, rarity) {
+  const wanted=cards.filter(c=>!c.prototype&&['MR','LR','LR-X'].includes(rarity(c)));
+  return {total:wanted.length,attempted:wanted.filter(c=>results.has(c.id)).length,pending:wanted.filter(c=>!results.has(c.id)).map(c=>c.id)};
+}
+// Compare only the same collection; patch comparisons are indicative, not a proof of causal change.
+export function catalogueChanges(previous,current) {
+  if(!previous||!current||previous.profile!==current.profile||previous.version===current.version)return null;
+  const old=new Map((previous.catalogue?.cartes||[]).map(c=>[c.id,c]));
+  const modes=['gainPve','gainPvp','gainTour','gainRaid'];
+  const added=[],changes=[];
+  for(const c of current.catalogue?.cartes||[]){
+    const p=old.get(c.id);if(!p){added.push({id:c.id,carte:c.carte,rarete:c.rarete});continue;}
+    if(p.possedee!==c.possedee||p.duplicate!==c.duplicate)continue;
+    for(const mode of modes)if(Number.isFinite(p[mode])&&Number.isFinite(c[mode])){
+      const delta=Math.round((c[mode]-p[mode])*10)/10;
+      if(Math.abs(delta)>=(mode==='gainTour'?12:3))changes.push({id:c.id,carte:c.carte,mode,avant:p[mode],apres:c[mode],delta});
+    }
+  }
+  return {from:previous.version,to:current.version,added,changes:changes.sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta)).slice(0,60),indicatif:true};
+}
+export function strategicRoadmap(inv,collectifs=[],resources={}) {
+  const actions=[];
+  const cat=inv?.catalogue?.cartes||[];
+  const modes=['gainPve','gainPvp','gainTour','gainRaid'];
+  const norm=(k,v)=>Number.isFinite(v)?(k==='gainTour'?v/4:v):0;
+  const strength=x=>Math.max(0,...modes.map(k=>norm(k,x?.[k])));
+  for(const c of cat){
+    if(!c.possedee&&c.mesuree&&strength(c)>3)actions.push({type:'carte',id:c.id,label:'Obtenir '+c.carte,score:strength(c),cost:null,condition:'Vérifier sa disponibilité et son coût'});
+    if(c.possedee&&c.duplicate&&strength(c)>3)actions.push({type:'doublon',id:c.id,label:'Améliorer '+c.carte,score:strength(c),cost:null,condition:'Vérifier les copies nécessaires'});
+    if(c.projection&&strength(c.projection)>3)actions.push({type:'eveil',id:c.id,label:'Préparer '+c.carte,score:strength(c.projection),cost:null,condition:'Projection : vérifier les conditions et ressources d’éveil'});
+  }
+  for(const c of collectifs)if(strength(c)>3)actions.push({type:'collectif',id:c.ajouter,label:'Collectif '+c.nom,score:strength(c),cost:null,condition:c.manquantes?.length?'Carte manquante':'Cartes déjà possédées'});
+  actions.sort((a,b)=>b.score-a.score||a.label.localeCompare(b.label));
+  return {actions:actions.slice(0,20),resources:{gemmes:Number.isFinite(resources.ki)?resources.ki:null,tickets:Number.isFinite(resources.tickets)?resources.tickets:null,ticketsLR:Number.isFinite(resources.ticketsLR)?resources.ticketsLR:null},gemmes:'garder',raison:'Aucune dépense automatique : coûts, taux et conditions à confirmer.',partial:!inv?.catalogue||inv.catalogue.mesurees<inv.catalogue.total};
+}
