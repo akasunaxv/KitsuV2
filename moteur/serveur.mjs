@@ -282,13 +282,18 @@ let GARDER = { cle: null, r: null };
 function garderCalcule() {
   const G = ENG?.G, S = readJc(D('data', 'sauvegarde.json')); if (!G) return { err: 'moteur du jeu absent' }; if (!S?.owned) return { err: 'aucune sauvegarde' };
   const reel = Number.isInteger(S?.rb?.n) && S.rb.n > 0 ? S.rb.n : 0, R = f => readJc(D('resultats', f));
-  const lire = n => { const c3 = R(fichierDuPalier('cauchemar3', n, reel)); return c3?.etages && (c3.puissance?.transcendances ?? reel) === n ? c3 : null; };
+  const lire = n => {
+    const global=R(fichierDuPalier('cauchemar3-global',n,reel));
+    if(global?.rosterMode==='global'&&global.etages&&(global.puissance?.transcendances??reel)===n)return global;
+    const owned=R(fichierDuPalier('cauchemar3',n,reel));
+    return owned?.etages&&(owned.puissance?.transcendances??reel)===n?owned:null;
+  };
   let palier = reel + 1, c3 = lire(palier); if (!c3) { palier = reel; c3 = lire(reel); }
   if (!c3) return { err: 'calcul Campagne absent', palierSuivant: reel + 1 };
   const tw = (x => x && (x.puissance?.transcendances ?? reel) === palier ? x : null)(R(fichierDuPalier('tour', palier, reel)));
   const cle = [c3.date, tw?.date, Object.keys(S.owned).length, S.t || '', palier].join('|'); if (GARDER.cle === cle) return GARDER.r;
   const CH = G.CHAR_BY_ID || {}, owned = Object.keys(S.owned).map(Number).filter(id => CH[id]);
-  const r = cartesAGarder({ c3, tw, owned, office: id => estOffice(G, S, CH[id]), classeDe: id => classeRarete(CH[id]) || CH[id]?.r, nom: id => CH[id]?.n || String(id), lrx: id => peutLRX(CH[id]), places: G.REBIRTH?.KEEP || 5 });
+  const r = cartesAGarder({ c3, tw, owned, office: id => estOffice(G, S, CH[id]), classeDe: id => classeRarete(CH[id]) || CH[id]?.r, nom: id => CH[id]?.n || String(id), lrx: id => peutLRX(CH[id]), force: id => G.cardPower?.(id) || 0, places: G.REBIRTH?.KEEP || 5 });
   const res = r.err ? r : { ...r, palier, palierReel: reel, suivant: palier === reel + 1, campagneDate: c3.date, tourDate: tw?.date || null };
   GARDER = { cle, r: res }; return res;
 }
