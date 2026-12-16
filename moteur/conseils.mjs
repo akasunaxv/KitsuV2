@@ -182,7 +182,7 @@ if (PARTS.includes('equipes')) {
     const out=[];
     for(let a=0;a<ids.length;a++)for(let b=a+1;b<ids.length;b++)for(let c=b+1;c<ids.length;c++){
       const t=[ids[a],ids[b],ids[c]];
-      if(okT(t))out.push(t);
+      if(new Set(t.map(id=>G.baseCardId?.(id)??id)).size===3&&okT(t))out.push(t);
     }
     return out;
   };
@@ -270,7 +270,7 @@ if (PARTS.includes('invocation')) {
     .filter(possede).slice(0,18);
   const lv99 = id => classeRarete(CH[id]) === 'LR-X' ? 100 : EV.niveauMax(id), mk99 = (ids, o = {}) => ids.map(id => ({ ...mk([id], { ...o, lv: { ...(o.lv||{}), [id]: o.lv?.[id] ?? lv99(id) } })[0], ...(classeRarete(CH[id]) === 'LR-X' ? { awakened: true, lv: 100 } : {}) }));
   const meilleur = async (trios, o) => { if (!trios.length) return null; const q = await evalTeams(trios.map(t => mk99(t, o)), QUICK, [1]); const ord = q.map((r, i) => [r.v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3); const fin = await evalTeams(ord.map(([, i]) => mk99(trios[i], o)), BENCH, [1,2]); const k = fin.map((r, j) => [r.v, j]).sort((a, b) => b[0] - a[0])[0][1]; return { t: trios[ord[k][1]], ...fin[k] }; };
-  const tri = []; for (let a = 0; a < ref.length; a++) for (let b = a + 1; b < ref.length; b++) for (let c = b + 1; c < ref.length; c++) { const t = [ref[a], ref[b], ref[c]]; if (okT(t)) tri.push(t); }
+  const tri = []; for (let a = 0; a < ref.length; a++) for (let b = a + 1; b < ref.length; b++) for (let c = b + 1; c < ref.length; c++) { const t = [ref[a], ref[b], ref[c]]; if (new Set(t.map(id=>G.baseCardId?.(id)??id)).size===3&&okT(t)) tri.push(t); }
   const pairs = []; for (let a = 0; a < ref.length; a++) for (let b = a + 1; b < ref.length; b++) pairs.push([ref[a], ref[b]]);
   const base = (await meilleur(tri)) || { t: null, v: 0, s2: 0, s3: 0 };
   const basePvpTeam = arenaOwnTeams[0] || base.t;
@@ -279,7 +279,7 @@ if (PARTS.includes('invocation')) {
   const vu = new Map();
   const valeur = async id => {
     if (vu.has(id)) return vu.get(id); let r;
-    const cand = pairs.filter(p => !p.includes(id)).map(p => [id, ...p]).filter(okT);
+    const cand = pairs.filter(p => !p.includes(id)).map(p => [id, ...p]).filter(t => new Set(t.map(x=>G.baseCardId?.(x)??x)).size===3&&okT(t));
     if (possede(id)) {
       const x = await meilleur(tri.filter(t => t.includes(id)), { stars: { [id]: Math.min(7, stOf(id) + 1) } });
       r = { possedee: true, ids: x?.t || null, equipe: x ? noms(x.t) : null, s3: x ? pct(x.s3) : null, gainPve: x ? +(100 * (x.v - base.v)).toFixed(1) : null, gainPvp: null, gain: x ? +(100 * (x.v - base.v)).toFixed(1) : null };
