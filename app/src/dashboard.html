@@ -33,17 +33,6 @@
 .kvWorldTile .kvMapBar{display:block;width:100%;height:4px;margin:12px 0 0;accent-color:#ffcb55}
 .kvMapTabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .kvMapTabs button{padding:7px 10px}
-.kvPlanScroll{overflow:auto;max-height:650px}
-.kvPlanTable{width:100%;border-collapse:collapse;min-width:650px}
-.kvPlanTable th{position:sticky;top:0;background:#171014;color:#e3b1ff;text-align:left;z-index:1}
-.kvPlanTable td,.kvPlanTable th{padding:10px;border-bottom:1px solid #39212a;vertical-align:top}
-.kvPlanTable td b{display:block;color:#ffcb55;font-size:17px}
-.kvPlanTable td.kvChange b{color:#ff863b}
-.kvPlanTable td.kvWeak b{color:#ff637d}
-.kvPlanTable td details summary{cursor:pointer}
-.kvPlanTable td .kvLineWide{grid-template-columns:1fr}
-.kvPlanTable td .kvUnit{grid-template-columns:36px minmax(0,1fr);padding:5px}
-.kvPlanTable td .kvUnitPortrait{width:36px!important;height:48px!important}
 @media(max-width:1120px){#dbModes{grid-template-columns:repeat(2,minmax(0,1fr))}.v2strip .v2pic{max-width:95px}}
 @media(max-width:580px){#dbModes{grid-template-columns:1fr}}
  :root{--bg:#060506;--bg2:#0b0809;--panel:#100d0f;--panel2:#1a1215;--line:#302126;--line2:#47232b;--acc:#ff2344;--acc2:#c8062b;--txt:#fff6f6;--mute:#b5a6ab}
@@ -392,7 +381,7 @@ function lineup(cards){
    modules.append(chip);
   }
   const missing=Math.max(0,(c.slots||0)-(c.gear||[]).length);
-  if(missing)modules.append(el('small','muted',missing+' emplacement(s) libre(s) · '+(c.gearNote||'Aucun module supplémentaire retenu.')));
+  if(missing)modules.append(el('small','muted',missing+' emplacement(s) libre(s) · '+(c.gearNote||'Motif non enregistré dans cet ancien rapport. Relance le calcul.')));
   info.append(modules);btn.append(portrait,info);row.append(btn);
  }
  return row;
@@ -481,16 +470,17 @@ function diagnostics(w,data){
  }
  z.append(el('p','muted','Les coûts, transferts et priorités de farm sont centralisés dans le Sanctuaire afin d’éviter les recommandations contradictoires entre modes.'));
  const details=el('details','kvMore kvDetails');
- const problemCount=w.details.filter(r=>r.points*10<data.n*9).length;
+ const unresolved=r=>r.points*10<data.n*9&&!r.alternative?.rescue;
+ const problemCount=w.details.filter(unresolved).length;
  details.append(el('summary','', 'Combats à corriger · '+problemCount+' sous 90 %'));
  const filters=el('div','kvLine'),mode=el('select',''),focus=el('select',''),list=el('div','kvRows');
  mode.add(new Option('Toutes les difficultés',''));
  for(const d of w.byDifficulty)mode.add(new Option(diffNames[d.k],d.k));
- [['Sous 90 %','0'],['Boss','1'],['Tous','2'],['Spécialistes confirmés','3']].forEach(([v,k])=>focus.add(new Option(v,k)));
+ [['Sans solution confirmée à 90 %','0'],['Boss sous 90 % sans solution','1']].forEach(([v,k])=>focus.add(new Option(v,k)));
  function refresh(){
   list.replaceChildren();
   const subset=w.details.filter(r=>(mode.value===''||+mode.value===r.k)&&
-   (focus.value==='2'||(focus.value==='1'?r.boss:focus.value==='3'?!!r.alternative?.rescue:r.points*10<data.n*9)))
+   unresolved(r)&&(focus.value!=='1'||r.boss))
    .sort((a,b)=>a.points-b.points||(a.index??999999)-(b.index??999999));
   list.append(el('p','muted',subset.length+' combats · triés du plus difficile au plus facile'));
   for(const r of subset){
@@ -642,7 +632,7 @@ function refreshCampaign(){
    }
    const missing=Math.max(0,(c.slots||0)-(c.gear||[]).length);
    if(c.slots!=null)u.append(el('small','muted',(c.gear?.length||0)+' / '+c.slots+' emplacements'));
-   if(missing)u.append(el('small','muted',missing+' libre(s) · '+(c.gearNote||'Aucun module supplémentaire retenu.')));units.append(u);
+   if(missing)u.append(el('small','muted',missing+' libre(s) · '+(c.gearNote||'Motif non enregistré dans cet ancien rapport. Relance le calcul.')));units.append(u);
   }
  if(w.studies?.length){
   const block=el('details','kvMore');block.open=true;
