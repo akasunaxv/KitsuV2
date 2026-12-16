@@ -43,7 +43,7 @@ export function modeTrios({ cle: k, nom, unite, source = 'public', trios, niveau
 
 // Campagne Cauchemar N/D/E : combat par combat (etages de cauchemar3.json).
 export function modeCampagne(c3, C) {
-  const e = c3?.etages; if (!e?.combats?.length) return null;
+  const e = c3?.etages; if (!e?.combats?.length || c3?.collection !== C.signature || c3?.niveaux !== '99') return null;
   const seuil = e.seuil ?? 60, tous99 = c3.niveaux !== '99';
   const diffs = (e.resume || []).map(r => r.difficulte);
   const viseDi = new Set(diffs.map((d, i) => CAUCHEMAR.includes(d) ? i : -1).filter(i => i >= 0));
@@ -78,6 +78,7 @@ export function contexte(G, S) {
   const need = k => { try { const x = G?.XP_NEED?.(k); if (Number.isFinite(x)) return x; } catch {} return Math.floor(30 * k ** 1.35); };
   const lv = id => S?.lv?.[id]?.l || 1;
   const C = {
+    signature: collectionSignature(S),
     possede: id => !!S?.owned?.[id], lv, au99: id => lv(id) >= 99,
     // 5.62 : trio accepte par la limite de puissance de la V2 (tes Transcendances) ; un calcul d'avant la V2 peut en proposer d'autres.
     accepte: (() => { try { const L = G ? limitePuissance(G, S, { transcendance: null }) : null; return L ? L.ok : () => true; } catch { return () => true; } })(),
@@ -94,9 +95,9 @@ export function contexte(G, S) {
 export function plan({ G, S, campagne, tour, raid, conseils, jeu, prive }) {
   const C = contexte(G, S), modes = {};
   const mc = modeCampagne(campagne, C); if (mc) modes.campagne = mc;
-  const mt = tour && modeTrios({ cle: 'tour', nom: 'Tour', unite: 'étages', niveaux: tour.niveaux, trios: (tour.classement?.length ? tour.classement : tour.trios || []).map(t => ({ ids: t.ids, v: t.etageMoyen })) }, C); if (mt) modes.tour = mt;
-  const mr = raid && modeTrios({ cle: 'raid', nom: 'Raid', unite: '%', niveaux: raid.niveaux, trios: [...(raid.classement || []), ...(raid.premierTour || [])].map(t => ({ ids: t.ids, v: t.note })) }, C); if (mr) modes.raid = mr;
-  for (const m of prive?.modes || []) { const x = m.gain ? m : modeTrios(m, C); if (x) modes[x.cle] = x; }
+  const mt = tour?.collection === C.signature && tour?.niveaux === '99' ? modeTrios({ cle: 'tour', nom: 'Tour', unite: 'étages', niveaux: tour.niveaux, trios: (tour.classement?.length ? tour.classement : tour.trios || []).map(t => ({ ids: t.ids, v: t.etageMoyen })) }, C) : null; if (mt) modes.tour = mt;
+  const mr = raid?.collection === C.signature && raid?.niveaux === '99' ? modeTrios({ cle: 'raid', nom: 'Raid', unite: '%', niveaux: raid.niveaux, trios: [...(raid.classement || []), ...(raid.premierTour || [])].map(t => ({ ids: t.ids, v: t.note })) }, C) : null; if (mr) modes.raid = mr;
+  for (const m of (prive?.collection === C.signature ? prive.modes || [] : [])) { const x = m.gain ? m : modeTrios(m, C); if (x) modes[x.cle] = x; }
   const L = Object.values(modes), W = L.reduce((a, m) => a + m.poids, 0) || 1;
   const score = r1(L.reduce((a, m) => a + m.poids * m.pct, 0) / W);
 
@@ -129,7 +130,7 @@ export function plan({ G, S, campagne, tour, raid, conseils, jeu, prive }) {
   const cible = n1 ? { id: idC, nom: C.nom(idC), niveau: C.lv(idC), xp: n1.xp, avec: n1.ids.filter(id => id !== idC).map(C.nom), raison: raison(n1) + ' au niveau 99' } : null;
 
   // Bannieres ouvertes (envoyees par le script) : valeur de leurs cartes pour tes modes.
-  const now = Date.now(), tir = new Map((conseils?.tirage || []).map(b => [b.banniere, b]));
+  const now = Date.now(), tir = new Map((conseils?.collection === C.signature ? conseils.tirage || [] : []).map(b => [b.banniere, b]));
   const bannieres = (jeu?.bannieres || []).filter(b => !b.fin || b.fin > now).map(b => {
     const t = tir.get(b.serie), pv = prive?.bannieres?.[b.serie] || [], ids = new Set([...(t?.cartes || []).map(c => c.id), ...pv.map(c => c.id)]);
     const cs = [...ids].filter(Boolean).map(id => { const c = t?.cartes?.find(x => x.id === id), p = pv.find(x => x.id === id);
