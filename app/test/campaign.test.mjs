@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {profile,optimizationProfile,completion,allowed,lineupKey,distinctRank,validationSummary} from '../src/campaign.mjs';
+import {profile,optimizationProfile,completion,allowed,lineupKey,distinctRank,validationSummary,optimizeEquipment} from '../src/campaign.mjs';
 test('Six difficultés, uniquement les combats existants à trois étoiles',()=>{
  const map=[{f:[['a',1,'A',0,63],['b',2,'B',1,32]]}];
  const stats=completion(map,{a:3,'a@h':2,'a@xn':3,'b@n':3,'b@x':3,event:3});
@@ -91,4 +91,39 @@ test('Les graphiques agrègent exactement les lignes de validation et leurs diff
  assert.equal(stats.safe,1);assert.equal(stats.attempts,128);assert.equal(stats.points,96);
  assert.equal(stats.bosses.points,32);assert.deepEqual(stats.byDifficulty.map(d=>d.k),[0,2]);
  assert.equal(stats.byDifficulty.reduce((n,d)=>n+d.points,0),stats.points);
+});
+
+test('L’optimisation de modules remplit les emplacements successifs sans créer de trous',async()=>{
+ const team=[{id:1,awakened:true,g:[]},{id:2,g:[]},{id:3,g:[]}];
+ const options=['a','b','c'].map(id=>({id,r:3,lv:5,uid:id}));
+ const result=await optimizeEquipment(team,options,{
+  slots:()=>3,
+  valid:t=>{const ids=t.flatMap(c=>(c.g||[]).map(g=>g.uid));return new Set(ids).size===ids.length&&t.every(c=>(c.g||[]).length<=3)},
+  evaluate:async variants=>variants.map(t=>({t,points:100,wins:100,safe:1,cycles:10})),
+  compare:(a,b)=>b.points-a.points||b.wins-a.wins||a.cycles-b.cycles
+ });
+ assert.equal(result.team[0].g.length,3);
+ assert.deepEqual(result.team[0].g.map(g=>g.id),['a','b','c']);
+ assert.ok(result.tested>=3);
+});
+test('L’optimisation ne dépasse pas le nombre de modules légaux ni le plafond',async()=>{
+ const team=[{id:1,g:[]},{id:2,g:[]},{id:3,g:[]}];
+ const options=['a','b','c'].map(id=>({id,r:3,lv:5,uid:id}));
+ const result=await optimizeEquipment(team,options,{
+  slots:()=>4,
+  valid:t=>t.reduce((n,c)=>n+(c.g||[]).length,0)<=2,
+  evaluate:async variants=>variants.map(t=>({t,points:100,wins:100,safe:1,cycles:10})),
+  compare:(a,b)=>b.points-a.points||b.wins-a.wins||a.cycles-b.cycles
+ });
+ assert.equal(result.team.reduce((n,c)=>n+c.g.length,0),2);
+ assert.ok(result.team.every(c=>c.g.length<=2));
+});
+test('L’optimisation ne conserve pas un module qui dégrade le résultat',async()=>{
+ const team=[{id:1,g:[]},{id:2,g:[]},{id:3,g:[]}];
+ const result=await optimizeEquipment(team,[{id:'bad',r:3,lv:5,uid:1}],{
+  slots:()=>2,valid:()=>true,
+  evaluate:async variants=>variants.map(t=>({t,points:t[0].g.length?90:100,wins:100,safe:1,cycles:10})),
+  compare:(a,b)=>b.points-a.points||b.wins-a.wins||a.cycles-b.cycles
+ });
+ assert.equal(result.team[0].g.length,0);
 });
