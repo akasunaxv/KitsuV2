@@ -22,6 +22,8 @@ export function* choices(G,t,stock,valid,eq={}){
     const used=new Set(t.flatMap((card,k)=>card.g.filter((_,j)=>k!==i||j!==slot).map(m=>m.stockId??m.uid)).filter(x=>x!=null).map(String));
     const eligible=owned.filter(m=>m.lv<=lv&&!used.has(String(m.uid)));
     const source=eligible.find(m=>String(m.uid)===String(c.g[slot]?.uid))||eligible.find(m=>!equipped.has(String(m.uid)))||eligible[0];
+    // Never propose crafting a lower-level copy while an unused copy already exists.
+    if(!source&&owned.some(m=>!used.has(String(m.uid))))continue;
     const before=c.g[slot];
     if(before?.id===def.id&&before.r===r&&before.lv===lv)continue;
     const item={id:def.id,r,lv,name:def.name,grade:G.GEAR_RAR_NAME[r],uid:source?.uid};
