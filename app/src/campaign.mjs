@@ -31,12 +31,16 @@ export async function optimizeEquipment(team,options,{slots,valid,evaluate,compa
   for(let slot=0;slot<maximum;slot++){
    const existing=current[k].g||[];
    if(slot>existing.length)break;
-   const candidates=[current],seen=new Set([signature(current)]);
+   const candidates=[current],seen=new Set([signature(current)]),equivalent=new Set();
+   // Only collapse copies after finding a legal UID for this position.
    for(const item of options){
+    const effect=JSON.stringify([item.id,item.r,item.lv]);
+    if(equivalent.has(effect))continue;
     const gear=[...existing];
     if(slot===gear.length)gear.push(item);else gear[slot]=item;
     const next=current.map((c,i)=>i===k?{...c,g:gear}:{...c,g:[...(c.g||[])]});
     if(!valid(next))continue;
+    equivalent.add(effect);
     const key=signature(next);
     if(seen.has(key))continue;
     seen.add(key);candidates.push(next);
@@ -51,16 +55,60 @@ export async function optimizeEquipment(team,options,{slots,valid,evaluate,compa
  }
  return {team:current,tested};
 }
-export function allowed(G,t,cap){
+export function rejection(G,t,cap){
  const ids=t.map(x=>x.id),items=[],eq={},used=new Set();
  for(const c of t)for(const [i,m] of (c.g||[]).entries()){
    const physical=m.stockId??m.uid;
-   if(physical!=null){const key=String(physical);if(used.has(key))return false;used.add(key)}
+   if(physical!=null){const key=String(physical);if(used.has(key))return "used";used.add(key)}
    const uid=items.length+1;
    items.push({...m,uid});
-   if(G.gearPlace(items,eq,c.id,i,uid,G.gearSlots(!!c.awakened)))return false;
+   if(G.gearPlace(items,eq,c.id,i,uid,G.gearSlots(!!c.awakened)))return "placement";
  }
- return !G.gearTeamClash({items,eq},ids)&&G.teamPowerSum(ids)+G.gearPower({items,eq},ids)<=cap;
+ if(G.gearTeamClash({items,eq},ids))return 'clash';
+ return G.teamPowerSum(ids)+G.gearPower({items,eq},ids)<=cap?null:'power';
+}
+export function allowed(G,t,cap){return rejection(G,t,cap)===null}
+
+export function vacancy(G,team,card,options,cap,kind,synced){
+ if(kind==='off')return 'Optimisation des modules désactivée';
+ if(kind!=='farm'&&!synced)return 'Inventaire absent de la synchronisation';
+ if(!options.length)return kind==='equipped'?'Aucun module équipé sur cette carte':kind==='farm'?'Catalogue vide':'Stock vide';
+ const reasons=new Set();
+ for(const m of options){
+  const next=team.map(c=>c===card?{...c,g:[...(c.g||[]),m]}:c);
+  const reason=rejection(G,next,cap);
+  if(!reason)return 'Ajout légal possible, non retenu par la recherche limitée';
+  reasons.add(reason);
+ }
+ const labels={used:'exemplaire déjà utilisé',placement:'placement refusé par le jeu',clash:'conflit dans le trio',power:'plafond de puissance dépassé'};
+ return 'Ajouts refusés · '+[...reasons].map(r=>labels[r]).join(' · ');
+}
+
+// Swap two occupied positions or transfer one item to a vacant position.
+// A one-slot edit cannot do this when only one physical copy exists.
+export function transfers(team,slots,valid){
+ const out=[];
+ for(const [i,c] of team.entries())for(const [a,item] of c.g.entries()){
+  for(const [j,d] of team.entries()){
+   if(i===j)continue;
+   for(let b=0;b<slots(d)&&b<=d.g.length;b++){
+    if(b<d.g.length&&j<i)continue;
+    const t=team.map(x=>({...x,g:[...x.g]}));
+    if(b===d.g.length)t[i].g.splice(a,1);
+    else t[i].g[a]=d.g[b];
+    t[j].g[b]=item;
+    if(valid(t))out.push(t);
+   }
+  }
+ }
+ return out;
+}
+
+export function equippedVariants(G,t,linked,cap){
+ const dressed=G.v2Dress?G.v2Dress(t.map(({g,...c})=>c)):t;
+ const fixed=dressed.map(c=>({...c,g:c.g||[]}));
+ if(!allowed(G,fixed,cap))return [];
+ return [fixed,fixed.map((c,i)=>({...c,lk:linked[i].lk}))];
 }
 // Canonical order, then stratification by boss and position in the story.
 export function sampleWorld(list, meta, limit) {
@@ -79,7 +127,8 @@ export function summarize(rows,n){
  }
  return {...s,losses:s.attempts-s.wins};
 }
-export const coverageOrder=(a,b)=>b.safe-a.safe||order(a,b);
+export const coverageOrder=(a,b)=>b.safe-a.safe||order(a,b)||countGear(b)-countGear(a);
+const countGear=row=>(row.t||row.cards||[]).reduce((n,c)=>n+(c.g||c.gear||[]).length,0);
 const order=(a,b)=>b.points-a.points||b.safe-a.safe||b.wins-a.wins||a.cycles-b.cycles;
 const keyOf=t=>JSON.stringify(t);
 export function lineupKey(team,baseCardId=id=>id){
@@ -121,7 +170,7 @@ export async function finishCampaign({priorStudies=[],G,SAVE,carte,idsAll,legal,
  const catalog=G.GEAR.filter(m=>m.on).flatMap(m=>[1,2,3].map(r=>({id:m.id,r,lv:G.gearLvMax(r)})));
  const options=kind==='stock'?stock:kind==='farm'?catalog:[];
  const worlds=[],fingerprint=profile(SAVE);
- const manifest={algorithm:'6.10.0-gear-search',pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000,specialistsMinutes:request?.specialistsMinutes??60};
+ const manifest={algorithm:'6.10.2-gear-audit-1',pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000,specialistsMinutes:request?.specialistsMinutes??60};
  const base=JSON.stringify(['auto-6.9.6',sigG,version,kind,cap,manifest.gear]);
  const index=new Map(),groups=new Map();
  for(const w of G.ALL_WORLDS)w.fights.forEach((f,i)=>index.set(f.id,{index:i,boss:!!f.boss,title:f.t||f.id}));
@@ -163,20 +212,24 @@ export async function finishCampaign({priorStudies=[],G,SAVE,carte,idsAll,legal,
     let gearNote=null;
     if(gear.length<slots){
      const available=kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>String(x.uid)===String(uid))).filter(Boolean):options;
-     if(kind==='off')gearNote='Optimisation des modules désactivée';
-     else if(!available.length)gearNote=kind==='equipped'?'Aucun autre module équipé':'Aucun module disponible dans le stock';
-     else if(!available.some(m=>allowed(G,dressed.map(y=>y===c?{...y,g:[...gear,m]}:y),cap)))gearNote='Aucun ajout compatible : stock, conflits ou plafond de puissance';
-     else gearNote='Des ajouts légaux existent, mais non retenus par la recherche ; optimisation non exhaustive';
+     gearNote=vacancy(G,dressed,c,available,cap,kind,Array.isArray(SAVE.gear?.items));
     }
     return {id:c.id,base:G.baseCardId?.(c.id)??c.id,name:x.n,img:x.img,rarity:G.cardRarityForOwner(x,SAVE).name,lv:c.lv,stars:c.stars,awakened:!!c.awakened,slots,gearNote,lk,
      activate:lk.filter(l=>!prev.includes(l)),remove:prev.filter(l=>!lk.includes(l)),
-     excluded:kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>x.uid===uid)).filter(m=>m&&!gear.some(x=>String(x.uid)===String(m.uid))).map(m=>G.GEAR_BY_ID[m.id]?.name||m.id):[],
+     excluded:kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>String(x.uid)===String(uid))).filter(m=>m&&!gear.some(x=>String(x.uid)===String(m.uid))).map(m=>G.GEAR_BY_ID[m.id]?.name||m.id):[],
      gear:gear.map(g=>{
       const def=G.GEAR.find(m=>m.id===g.id);let shards=0,frags=0;
       for(let lv=0;lv<g.lv;lv++){shards+=G.gearUpCost({r:g.r,lv});frags+=G.gearUpFrags({r:g.r,lv})}
-      return {id:g.id,name:def?.name||g.id,r:g.r,grade:G.GEAR_RAR_NAME[g.r],lv:g.lv,desc:def?.desc?.[g.r-1],shards,frags};
+      return {id:g.id,uid:g.stockId??g.uid,name:def?.name||g.id,r:g.r,grade:G.GEAR_RAR_NAME[g.r],lv:g.lv,desc:def?.desc?.[g.r-1],shards,frags};
      })};
   });
+}
+function* linkVariants(t){
+    const plan=G.linkPlan(t.map(c=>c.id),{});
+    for(const stat of ['atk','spd','def','hp','crit']){
+      const alt=t.map(c=>({...c,lk:plan.active.filter(l=>l.ids.includes(G.baseCardId(c.id))).sort((a,b)=>Number(b.stat===stat)-Number(a.stat===stat)).slice(0,G.LINK_CAP||6).map(G.linkKey)}));
+      yield alt;
+    }
 }
 function variants(ids,offset){
    if(ids?.length!==3||!ids.every(id=>SAVE.owned[id]>0))return [];
@@ -184,6 +237,7 @@ function variants(ids,offset){
    if(!allowed(G,t,cap))return [];
    const out=[t],plan=G.linkPlan(ids,{}).kept;
    const linked=t.map(c=>({...c,lk:(plan[c.id]||[]).map(G.linkKey)}));
+   if(kind==='equipped')return equippedVariants(G,t,linked,cap);
    out.push(linked);
    if(G.v2Dress&&kind!=='off'){
     const dressed=G.v2Dress(ids.map(id=>carte(id))).map(c=>({...c,g:c.g||[]}));
@@ -253,11 +307,7 @@ function variants(ids,offset){
   const expanded=[...shortlist];
   const tune=shortlist.slice(0,mode==='quick'?2:4);
   for(const t of tune){
-    const plan=G.linkPlan(t.map(c=>c.id),{});
-    for(const stat of ['atk','spd','def','hp','crit']){
-      const alt=t.map(c=>({...c,lk:plan.active.filter(l=>l.ids.includes(G.baseCardId(c.id))).sort((a,b)=>Number(b.stat===stat)-Number(a.stat===stat)).slice(0,G.LINK_CAP||6).map(G.linkKey)}));
-      expanded.push(alt);
-    }
+    expanded.push(...linkVariants(t));
     // Preserve the original single-slot search in addition to the sequential search.
     for(let k=0;k<3;k++)for(let slot=0;slot<G.gearSlots(!!t[k].awakened)&&slot<=t[k].g.length;slot++){
      const seen=new Set();
@@ -310,7 +360,41 @@ function variants(ids,offset){
   const refined=await judge(uniq(finalists),lists.flatMap(l=>sampleWorld(l,meta,width*2)),repeats*3,31000);
   const close=refined.filter(r=>r.points>=refined[0].points-.04*r.attempts).slice(0,3);
   const runoff=close.length>1?await judge(close.map(r=>r.t),lists.flatMap(l=>sampleWorld(l,meta,width*3)),repeats*4,41000):close;
-  const proposed=runoff[0].t,byDifficulty=[],details=[];
+  let proposed=runoff[0].t;
+  const byDifficulty=[],details=[];
+  // Preserve the original shortlist. Test cross-card swaps and link priorities
+  // separately so noisy two-draw scores cannot displace the reference.
+  if(options.length){
+   // Shortlisting may promote an isolated edit that never received a full pass.
+   // Keep its existing modules and try to fill only the remaining positions.
+   let completedTeam=proposed;
+   if(proposed.some(c=>c.g.length<G.gearSlots(!!c.awakened))){
+    const fill=await optimizeEquipment(proposed,options,{
+     slots:c=>G.gearSlots(!!c.awakened),
+     valid:team=>team.every((c,i)=>proposed[i].g.every((m,j)=>m===c.g[j]))&&allowed(G,team,cap),
+     evaluate:variants=>judge(uniq(variants),sample,repeats,23000),
+     compare:order
+    });
+    moduleCandidatesTested+=fill.tested;
+    moduleTeamsTuned++;
+    completedTeam=fill.team;
+   }
+   const alternatives=uniq([proposed,completedTeam,...transfers(proposed,c=>G.gearSlots(!!c.awakened),c=>allowed(G,c,cap)),...linkVariants(proposed)]);
+   if(alternatives.length>1){
+    const screened=await judge(alternatives,sample,repeats,23000);
+    moduleCandidatesTested+=alternatives.length-1;
+    const challenger=screened.sort((a,b)=>order(a,b)||countGear(b)-countGear(a))[0];
+    const reference=screened.find(r=>keyOf(r.t)===keyOf(proposed));
+    if(reference&&challenger!==reference){
+     const paired=await judge([proposed,challenger.t],sample,Math.min(n,32),46000);
+     const control=paired.find(r=>r.t===proposed);
+     const candidate=paired.find(r=>r.t===challenger.t);
+     const improves=candidate.points>control.points;
+     const fills=order(candidate,control)===0&&countGear(candidate)>countGear(control);
+     if((improves||fills)&&candidate.safe>=control.safe&&candidate.wins>=control.wins)proposed=candidate.t;
+    }
+   }
+  }
   // Distinct lineups, not several variants of the same three cards.
   const teamKey=t=>lineupKey(t,id=>G.baseCardId?.(id)??id);
   const recommendations=[proposed],seenTeams=new Set([teamKey(proposed)]);
@@ -417,7 +501,7 @@ function variants(ids,offset){
    }
    upgrades.sort((a,b)=>b.delta-a.delta||a.shards-b.shards);
   }
-  const validatedPodium=validated.map(v=>({cards:describe(v.t),...summarize(v.rows,n)})).sort((a,b)=>b.safe-a.safe||order(a,b));
+  const validatedPodium=validated.map(v=>({cards:describe(v.t),...summarize(v.rows,n)})).sort(coverageOrder);
   const studies=[];
   for(const [k,l] of lists.entries()){
     if(!l.length)continue;
