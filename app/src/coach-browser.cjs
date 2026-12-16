@@ -1,5 +1,8 @@
 // Embed the same evaluator into the browser and its web worker.
 module.exports=function coachBrowser(script,search,helpers){
+ script=script.replaceAll('\r\n','\n');
+ search=search.replaceAll('\r\n','\n');
+ helpers=helpers.replaceAll('\r\n','\n');
  const auto=search.slice(search.indexOf('export function auto('),search.indexOf('export function duel(')).replace('export function auto(','function autoV2(');
  const valid=search.slice(search.indexOf('export function valid('),search.indexOf('export function auto(')).replace('export function valid(','function validV2(');
  const core=helpers.slice(helpers.indexOf('export function starsOf('),helpers.indexOf('export async function quickArena(')).replaceAll('export function ','function ');
