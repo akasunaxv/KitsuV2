@@ -32,8 +32,8 @@ const engineId=engine.digest('hex'),sourceId=source.digest('hex');
 const key=hash([engineId,sourceId,fingerprint,{...opt,practice:undefined}]);
 // Exact 6.9.8 score-only migration. Changes to the evaluator invalidate this allowance.
 const oldKey=sourceId==='1fa086133602336b4671b6f5dabf2a8c0f9c1268f7e64fc58b836df9c5ebdfee'?hash([engineId,'5607f1f2ea14be9b53e537954a4f9ccbf9a546b73651fe0d57400293625254e3',fingerprint,{...opt,practice:undefined}]):null;
-const modelKey=hash([engineId,sourceId,fingerprint,readFileSync(new URL('./lib/v2search/tactics.mjs',import.meta.url),'utf8')]);
-const memoryFile=D('data','equipes-'+hash([engineId,fingerprint])+'.json');
+const modelKey=hash([engineId,sourceId,fingerprint,opt.roster,readFileSync(new URL('./lib/v2search/tactics.mjs',import.meta.url),'utf8')]);
+const memoryFile=D('data','equipes-'+hash([engineId,fingerprint,opt.roster])+'.json');
 const memory=readMemory(memoryFile,engineId,fingerprint);
 const proposals=proposedTeams(memory,opt.mode,8);
 const bankFile=D('data','apprentissage-'+modelKey+'.json');
