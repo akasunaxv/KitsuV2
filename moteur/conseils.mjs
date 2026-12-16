@@ -19,7 +19,8 @@ const sets = fightSets(G, B), BENCH = [...shuffle(sets.nmMulti, 3).slice(0, 70),
 const nom = id => CH[id]?.n || String(id), noms = t => t.map(nom).join(' / ');
 // 5.62 : limite de puissance (V2) sur tous les trios essayes, Eveil (aw / awakened) sur chaque carte.
 const LIM = limitePuissance(G, SAVE), EV = eveilDe(SAVE, G, LIM), okT = t => LIM.ok(t);
-const mk = (ids, o = {}) => ids.map(id => ({ id, lv: o.lv?.[id] ?? lvOf(id), stars: o.stars?.[id] ?? stOf(id), ...((o.lk?.[id] || SAVE.lk?.[id]) ? { lk: o.lk?.[id] || SAVE.lk[id] } : {}), ...EV.champs(id), ...(o.awakened?.[id] ? { awakened: true, lv: 100 } : {}) }));
+const isAwakened = id => EV.eveillee(id) || (SAVE.eveil?.cartes || []).some(x => (G.baseCardId?.(+x) ?? +x) === (G.baseCardId?.(id) ?? id));
+const mk = (ids, o = {}) => ids.map(id => ({ id, lv: o.lv?.[id] ?? (isAwakened(id) ? 100 : lvOf(id)), stars: o.stars?.[id] ?? stOf(id), ...((o.lk?.[id] || SAVE.lk?.[id]) ? { lk: o.lk?.[id] || SAVE.lk[id] } : {}), ...EV.champs(id), ...(isAwakened(id) || o.awakened?.[id] ? { awakened: true, lv: 100 } : {}) }));
 const W = WA;
 const evalTeams = async (teams, fl = BENCH, seeds = [1, 2]) => { const r = await pool.runAll(teams.flatMap(t => fl.map(f => ({ team: t, fights: [f], seeds }))), W, { stop2: true }, 12); const per = fl.length; return teams.map((_, k) => { const x = r.slice(k * per, (k + 1) * per), n = x.reduce((a, y) => a + y.n, 0); const s2 = x.reduce((a, y) => a + y.s2, 0) / n, s3 = x.reduce((a, y) => a + y.s3, 0) / n; return { s2, s3, v: s3 + 0.25 * s2 }; }); };
 const pct = x => +(100 * x).toFixed(1);
@@ -234,7 +235,7 @@ if (PARTS.includes('invocation')) {
   const supportMine = mine.filter(id=>!['MR','LR-X','LR'].includes(classeRarete(CH[id]))).sort((a,b)=>force(b)-force(a)).slice(0,12);
   // Toutes les MR/LR-X/LR possedees restent candidates comme partenaires : pas de plafond arbitraire a 18 cartes.
   const ref = [...new Set([...strategicMine, ...NATIVE_TEAMS.flat(), ...supportMine])].filter(possede).filter((id,i,a)=>a.findIndex(x=>(G.baseCardId?.(x)??x)===(G.baseCardId?.(id)??id))===i);
-  const lv99 = id => classeRarete(CH[id]) === 'LR-X' ? 100 : EV.niveauMax(id), mk99 = (ids, o = {}) => ids.map(id => ({ ...mk([id], { ...o, lv: { ...(o.lv||{}), [id]: o.lv?.[id] ?? lv99(id) } })[0], ...(classeRarete(CH[id]) === 'LR-X' ? { awakened: true, lv: 100 } : {}) }));
+  const lv99 = id => classeRarete(CH[id]) === 'LR-X' || isAwakened(id) ? 100 : EV.niveauMax(id), mk99 = (ids, o = {}) => ids.map(id => ({ ...mk([id], { ...o, lv: { ...(o.lv||{}), [id]: o.lv?.[id] ?? lv99(id) } })[0], ...(classeRarete(CH[id]) === 'LR-X' ? { awakened: true, lv: 100 } : {}) }));
   const evalBatched = async (teams, fl = QUICK, seeds = [1], size = 72) => { const out = []; for (let i=0;i<teams.length;i+=size) out.push(...await evalTeams(teams.slice(i,i+size), fl, seeds)); return out; };
   const QUICK_INVOCATION = QUICK.filter((_,i)=>i%3===0);
   const meilleur = async (trios, o) => { if (!trios.length) return null; const q = await evalBatched(trios.map(t => mk99(t, o)), QUICK_INVOCATION, [1]); const ord = q.map((r, i) => [r.v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3); const fin = await evalTeams(ord.map(([, i]) => mk99(trios[i], o)), BENCH, [1,2]); const k = fin.map((r, j) => [r.v, j]).sort((a, b) => b[0] - a[0])[0][1]; return { t: trios[ord[k][1]], ...fin[k] }; };
@@ -249,7 +250,7 @@ if (PARTS.includes('invocation')) {
     const cand = pairs.filter(p => !p.some(x=>(G.baseCardId?.(x)??x)===baseId)).map(p => [id, ...p]).filter(t => new Set(t.map(x=>G.baseCardId?.(x)??x)).size===3&&okT(t));
     let r;
     if (possede(id)) {
-      const rarete = classeRarete(CH[id]), currentStars = stOf(id), planDup = nextDuplicatePlan(currentStars, rarete, EV.eveillee(id));
+      const rarete = classeRarete(CH[id]), currentStars = stOf(id), planDup = nextDuplicatePlan(currentStars, rarete, isAwakened(id));
       const possibles = cand;
       let star = null, awake = null;
       if (planDup.starGain > 0) star = await meilleur(possibles, { stars: { [id]: planDup.nextStars } });
