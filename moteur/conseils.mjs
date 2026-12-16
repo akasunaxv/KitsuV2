@@ -254,12 +254,13 @@ if (PARTS.includes('invocation')) {
       const possibles = cand;
       let star = null, awake = null;
       if (planDup.starGain > 0) star = await meilleur(possibles, { stars: { [id]: planDup.nextStars } });
-      if (planDup.awakeningPossible) awake = await meilleur(possibles, { stars: { [id]: planDup.nextStars }, awakened: { [id]: true }, lv: { [id]: 100 } });
+      if (planDup.awakeningPathPossible) awake = await meilleur(possibles, { stars: { [id]: 7 }, awakened: { [id]: true }, lv: { [id]: 100 } });
       const gainDup = star ? +(100*(star.v-base.v)).toFixed(1) : null, gainAwake = awake ? +(100*(awake.v-base.v)).toFixed(1) : null;
-      const gain = Math.max(gainDup ?? -Infinity, gainAwake ?? -Infinity), best = awake && (!star || awake.v>star.v) ? awake : star;
-      r = { possedee:true, duplicate:true, currentStars:planDup.currentStars, nextStars:planDup.nextStars,
-        evolution:planDup.alreadyAwakened?(planDup.starGain?'LR-X déjà éveillée · +1 étoile ('+planDup.nextStars+'/7)':'LR-X déjà éveillée'):planDup.awakeningPossible?'7★ : éveil LR-X possible':planDup.starGain?('+1 étoile ('+planDup.nextStars+'/7)'):'7★ atteint',
-        eveilPossible:planDup.awakeningPossible, gainDoublon:gainDup, gainEveil:gainAwake, s3:best?pct(best.s3):null,
+      const gain = planDup.copiesToSeven <= 1 ? Math.max(gainDup ?? -Infinity, gainAwake ?? -Infinity) : (gainDup ?? -Infinity);
+      const best = planDup.copiesToSeven <= 1 && awake && (!star || awake.v>star.v) ? awake : star;
+      r = { possedee:true, duplicate:true, currentStars:planDup.currentStars, nextStars:planDup.nextStars, copiesToSeven:planDup.copiesToSeven,
+        evolution:planDup.alreadyAwakened?(planDup.starGain?'LR-X déjà éveillée · +1 étoile ('+planDup.nextStars+'/7)':'LR-X déjà éveillée'):planDup.awakeningPathPossible?(planDup.copiesToSeven===0?'7★ : éveil LR-X possible':planDup.copiesToSeven+' copie(s) pour 7★ puis éveil LR-X possible'):planDup.starGain?('+1 étoile ('+planDup.nextStars+'/7)'):'7★ atteint',
+        eveilPossible:planDup.awakeningPathPossible, gainDoublon:gainDup, gainEveil:gainAwake, s3:best?pct(best.s3):null,
         gainPve:Number.isFinite(gain)?gain:null, gain:Number.isFinite(gain)?gain:null,
         pveRank:rankPve,pveLabel:rankPve?'Top '+rankPve+' PVE global':pveGlobalFresh?'Hors du top 5 PVE global':'Analyse PVE globale à lancer',
         pvpRank:rankPvp,pvpLabel:rankPvp?'Top '+rankPvp+' PVP global':pvpGlobalFresh?'Hors du top 5 PVP global':'Analyse PVP globale à lancer' };
@@ -296,7 +297,7 @@ if (PARTS.includes('invocation')) {
   const toutes = Object.values(CH).filter(c => c.r === 'M' && !c.awakenX && !c.memoryExclusive && !c.raidExclusive && c.appearanceRarity !== 'MR' && c.appearanceRarity !== 'LR-X' && (() => { try { return typeof G.obtainable !== 'function' || G.obtainable(c, now); } catch { return true; } })());
   const tl = []; for (const c of toutes) tl.push({ id: c.id, carte: c.n, ...(await valeur(c.id)) });
   const utiles = tl.filter(x => (x.gain ?? 0) > 3).sort((a, b) => b.gain - a.gain);
-  const ticketLR = { lr: tl.length, moyenne: +(tl.reduce((a, x) => a + Math.max(0, x.gain ?? 0), 0) / Math.max(1, tl.length)).toFixed(2), utiles: utiles.map(({ id, carte, gain, possedee, evolution, gainEveil }) => ({ id, carte, gain, possedee, evolution, gainEveil })) };
+  const ticketLR = { lr: tl.length, moyenne: +(tl.reduce((a, x) => a + Math.max(0, x.gain ?? 0), 0) / Math.max(1, tl.length)).toFixed(2), utiles: utiles.map(({ id, carte, gain, possedee, evolution, copiesToSeven, gainEveil }) => ({ id, carte, gain, possedee, evolution, copiesToSeven, gainEveil })) };
   log(`invocation : ticket LR, ${tl.length} LR, gain moyen ${ticketLR.moyenne}, ${utiles.length} utiles`);
   out.invocation = { date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, bruit: 3, partenaires: ref.length, compositionsTestees: tri.length, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
     reference: base.t ? { s3: pct(base.s3), s2: pct(base.s2), source: 'kitsuv2-auto', origine: NATIVE_TEAMS.length ? 'campagne' : 'simulation-collection' } : { source: 'indisponible' }, collection: collectionSignature(SAVE), bannieres, ticketLR };
