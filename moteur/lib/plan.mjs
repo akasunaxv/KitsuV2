@@ -171,12 +171,12 @@ export function planInvocation({ S, conseils, jeu, now = Date.now() }) {
   if (choix && multis > 0) etapes.push({ quoi: 'offerte', n: multis, txt: 'Multi-invocation ×10 offerte (' + multis + ')' });
   if (choix && tickets != null && tickets >= 10) etapes.push({ quoi: 'tickets', fois: Math.floor(tickets / 10), txt: 'Tickets d\'invocation en ×10, ' + Math.floor(tickets / 10) + ' fois (' + tickets + ' à ' + (tickets % 10) + ')' });
   const manque = choix ? Math.max(0, 50 - pity(choix) - etapes.reduce((a, e) => a + (e.quoi === 'offerte' ? e.n : e.quoi === 'tickets' ? e.fois : 0), 0)) : 50;
-  const prix = manque * 50, tirer = !aRefaire && utile && choix.garantie > BRUIT && ki != null && ki >= prix + RESERVE_GEMMES;
+  const prix = manque * 50, tirer = !aRefaire && utile && choix.verdict === 'Prioritaire' && choix.parX10 > 0.25 && ki != null && ki >= prix + RESERVE_GEMMES;
   const gemmes = aRefaire
     ? { verdict: 'garder', txt: 'Mesure périmée : relance le calcul avec ta collection actuelle avant de dépenser.' }
     : tirer
       ? { verdict: 'tirer', fois: manque, prix, txt: 'Gemmes en ×10 jusqu\'à la pity : ' + manque + ' fois (' + prix + ' gemmes)' }
-      : { verdict: 'garder', txt: !choix ? 'Aucune bannière ouverte : garde tes gemmes' : !utile ? 'Aucune carte manquante ne dépasse le bruit de mesure de ' + BRUIT + ' points : garde tes gemmes' : choix.garantie > BRUIT ? 'Garde tes gemmes : il en faut ' + (prix + RESERVE_GEMMES) + ' pour aller jusqu\'à la pity' : 'Garde tes gemmes : le gain moyen du pity ne dépasse pas ' + BRUIT + ' points' };
+      : { verdict: 'garder', txt: !choix ? 'Aucune bannière ouverte : garde tes gemmes' : !utile ? 'Aucune carte ou progression de doublon ne dépasse le bruit de mesure de ' + BRUIT + ' points : garde tes gemmes' : choix.verdict !== 'Prioritaire' ? 'Garde tes gemmes : la valeur attendue par ×10 ne justifie pas encore la dépense.' : 'Garde tes gemmes : il en faut ' + (prix + RESERVE_GEMMES) + ' pour aller jusqu\'à la pity' };
   const tl = inv.ticketLR || null;
   return {
     mesure: true, date: inv.date, version: inv.version || null, aRefaire, palier: inv.palier, plafond: inv.plafond, combats: inv.combats, bruit: inv.bruit ?? BRUIT, reference: inv.reference,
