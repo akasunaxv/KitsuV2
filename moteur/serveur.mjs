@@ -328,8 +328,10 @@ const ACTIONS = {
   arene: { nom: 'Arène : meilleur trio', cmd: ['arene.mjs'] },
   optimisationV2: { nom: 'Optimisation : trios, modules et collectifs', cmd: ['optimiser-v2.mjs'], opts: o => {
     const p=o.options;
-    if(!p||!['arena','tower','raid'].includes(p.mode)||![64,128,256].includes(p.trials)||!['stock','equipped','farm','off'].includes(p.gear)||!['owned','global',undefined].includes(p.roster))throw new Error('Paramètres invalides');
-    p.roster=p.roster==='global'?'global':'owned';if(p.roster==='global')p.gear='farm';
+    if(!p||!['arena','tower','raid'].includes(p.mode)||![64,128,256].includes(p.trials)||!['stock','equipped','farm','off'].includes(p.gear))throw new Error('Paramètres invalides');
+    p.roster=o.v2?.roster||p.roster||'owned';
+    if(!['owned','global'].includes(p.roster))throw new Error('Périmètre de collection invalide.');
+    if(p.roster==='global')p.gear='farm';
     const json=JSON.stringify(p);if(json.length>12000)throw new Error('Paramètres trop longs');
     return ['--options',json];
   } },
