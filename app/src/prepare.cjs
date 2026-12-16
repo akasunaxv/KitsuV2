@@ -221,7 +221,8 @@ patch("panneau/index.html","Tous les trios de tes cartes SSR, UR et LR sont essa
 patch("panneau/index.html","const o = {};\n  if (action === 'tout')","const o = {};\n  if(action==='cauchemar3' && window.v2Check && !window.v2Check())return;\n  if (action === 'tout')");
 patch("panneau/index.html","CP.j = await api('/api/resultat?f=cauchemar3.json')",`const pal=CHX.c3.pal, real=E?.sauvegarde?.rb?.n??CP.prev?.puissance?.palier;
  const suffix=pal!=null&&pal!==''&&Number(pal)!==Number(real)?'-p'+Number(pal):'';
- CP.j = await api('/api/resultat?f=cauchemar3'+suffix+'.json')`);
+ const prefix=window.v2Loadout?.('cauchemar3')?.roster==='global'?'cauchemar3-global':'cauchemar3';
+ CP.j = await api('/api/resultat?f='+prefix+suffix+'.json')`);
 patch("panneau/index.html","CHX[k].pal = v; chxSave(); chxMaj(k);","CHX[k].pal = v; chxSave(); chxMaj(k); if(k==='c3')campCharger();");
 patch("serveur.mjs","out.actuel = statsUnite(G, B, id, lv, stars); out.max = statsUnite(G, B, id, 99, stars);",`
     const kit={...(B.kitOf?.({id:+id})||B.KITS?.[id]||{})};
