@@ -307,7 +307,7 @@ if (PARTS.includes('invocation')) {
     const mr = souv || b.mr ? Object.values(CH).filter(c => c.memoryExclusive && c.s === (b.from || b.s?.id)).map(c => c.id).slice(0, 1) : [];
     const cartes = [];
     for (const [ids, rar, p1] of [[lr, 'LR', 0.004 * up / Math.max(1, lr.length)], [ur, 'UR', 0.01 * up / Math.max(1, ur.length)], [mr, 'MR', tauxMR]]) for (const id of ids) if (!possede(id)) cartes.push({ id, carte: nom(id), rarete: rar, chanceX10: +(100 * (1 - (1 - p1) ** 10)).toFixed(3), ...(await valeur(id)) });
-    cartes.sort((x, y) => (y.gain ?? -99) - (x.gain ?? -99));
+    cartes.sort((x, y) => (y.gain ?? -99) - (x.gain ?? -99) || (x.pvpRank ?? 999) - (y.pvpRank ?? 999));
     const gl = cartes.filter(c => c.rarete === 'LR').map(c => Math.max(0, c.gain ?? 0)), garantie = gl.length ? gl.reduce((a, x) => a + x, 0) / gl.length : 0;
     // Valeur d'un x10 : chaque carte vedette (chance x gain si positif) + la LR garantie au 50e x10.
     const parX10 = cartes.reduce((a, c) => a + c.chanceX10 / 100 * Math.max(0, c.gain ?? 0), 0) + garantie / 50;
