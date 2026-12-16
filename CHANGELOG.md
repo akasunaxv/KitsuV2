@@ -1,3 +1,7 @@
+## 6.9.3
+
+- Tableau de bord : suppression des quatre encarts redondants de trios sous les tuiles principales. Les détails et calculs de chaque mode restent disponibles.
+
 ## 6.9.2
 
 - Le Coach KitsuV2 devient le seul script maintenu ; l'ancien Guide séparé est retiré.
