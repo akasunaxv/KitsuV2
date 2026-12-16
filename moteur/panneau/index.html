@@ -1213,6 +1213,12 @@ function renderCons() {
   setH('tabsCons', ks.map(k => `<a class="${k === consTab ? 'on' : ''}" onclick="consTab='${k}';renderCons()">${ic(k)}${T[k]}</a>`).join(''));
   const pc = (a, b) => `${a} %${b != null ? ` <span class="muted">→</span> <b style="color:${b > a ? 'var(--ok,#22c55e)' : 'inherit'}">${b} %</b>` : ''}`; let h = `<h2>${ic(consTab)}${T[consTab]} <span class="r">${quand(C.date)} · ${C.combats} combats Cauchemar Extrême</span></h2>`;
   if (consTab === 'collectifs') {
+    const unlocks=C.collectifsDeblocables||[];
+    if(C.collectifsMeta){
+      h+='<h3>Collectifs à débloquer ou à compléter</h3><p class="muted">Comparaison de remplacements au niveau maximal, sur les mêmes combats et adversaires. Les gains mesurent le remplacement complet, pas seulement le bonus du collectif. '+(C.collectifsMeta.inventoryKnown?'Modules équipés légaux conservés.':'Inventaire non synchronisé.')+' '+C.collectifsMeta.references+' références · '+C.collectifsMeta.limiteCandidats+' candidats au maximum.</p>';
+      h+=unlocks.length?'<table><tr><th>Collectif</th><th>Carte à ajouter</th><th>Carte à remplacer</th><th>À obtenir</th><th>Campagne 3★</th><th>Arène</th></tr>'+unlocks.map(x=>'<tr><td>'+esc(x.nom)+' · '+esc(x.stat)+' +'+esc(x.bonus)+' %</td><td>'+carteHTML(x.ajouter)+'</td><td>'+carteHTML(x.remplacer)+'</td><td>'+(x.manquantes.length?x.manquantes.map(id=>carteHTML(id)).join(' '):'Déjà possédée')+'</td><td>'+fmt(x.avant.pve)+' → '+fmt(x.apres.pve)+' %</td><td>'+(x.avant.pvp==null||x.apres.pvp==null?'Non mesuré':fmt(x.avant.pvp)+' → '+fmt(x.apres.pvp)+' %')+'</td></tr>').join('')+'</table>':'<p class="muted">Aucun collectif supplémentaire retenu dans les références testées.</p>';
+      h+='<h3>Collectifs actifs à sélectionner</h3>';
+    }
     const L = C.collectifs.flatMap(e => [...e.cartes.map(c => ({ e, c })), ...(e.ensemble ? [{ e, c: { carte: 'Les deux ensemble', actifs: '', utile: e.ensemble.utile, seul: e.ensemble.seul, conseil: [], retirer: [], avant: e.ensemble.avant, apres: e.ensemble.apres, tous: 1 } }] : [])]);
     h += L.length ? `<table><tr><th>Équipe</th><th>Carte</th><th>Coche ces 6 collectifs</th><th class="n">3 étoiles</th></tr>` + L.map(({ e, c }) => `<tr><td>${equipeHTML(e.ids || e.equipe, 1)}</td><td>${c.tous ? esc(c.carte) : carteHTML(c.id || c.carte, `<div class="muted" style="font-size:11px">${c.actifs} collectifs actifs</div>`)}</td><td style="font-size:12px">${c.tous ? `<span class="muted">${c.utile ? 'les choix ci-dessus combinés' : `combinés, ils ne font pas mieux : change seulement ${esc(c.seul || 'la meilleure carte')}`}</span>` : c.utile ? c.conseil.map(esc).join('<br>') : '<span class="muted">ton choix actuel est déjà le meilleur</span>'}${c.utile && c.retirer.length ? `<div class="muted" style="margin-top:4px">décoche : ${c.retirer.map(esc).join(', ')}</div>` : ''}</td><td class="n">${pc(c.avant.s3, c.utile ? c.apres.s3 : null)}</td></tr>`).join('') + '</table>' : '<div class="muted">Aucune carte de tes meilleures équipes n’a plus de 6 collectifs actifs : rien à choisir.</div>';
   }
@@ -1705,7 +1711,8 @@ function planRender() {
       ? 'rapport Campagne + simulation native'
       : 'simulation native de ta collection';
     h += '<p class="muted">Référence : ' + origine +
-      ' · moteur ' + esc(iv.version || '-') + ' · ' + (iv.combats || 0) + ' combats · ' + (iv.compositionsTestees ?? '—') + ' compositions testées avec ' + (iv.partenaires ?? '—') + ' cartes partenaires. Collection et palier vérifiés.</p>';
+      ' · moteur ' + esc(iv.version || '-') + ' · ' + (iv.combats || 0) + ' combats · ' + (iv.compositionsTestees ?? '—') + ' compositions testées avec ' + (iv.partenaires ?? '—') + ' cartes partenaires. Collection et palier vérifiés.</p>'; 
+    if(iv.simulationsReutilisees!=null)h+='<p class="muted">Journal : '+iv.simulationsReutilisees+' lots réutilisés · '+iv.simulationsNouvelles+' nouveaux. Tour : gain moyen en étages. Raid : variation de victoire avec partenaires simulés fixes.</p>';
     if (ch && ch.utile && c) {
       h += '<div class="grid g2" style="margin-top:12px">' +
         '<div class="tile"><div class="k">' + (ch.verdict === 'Prioritaire' ? 'Bannière prioritaire' : 'Bannière à considérer') + '</div><div class="v" style="font-size:17px">' +
@@ -1722,10 +1729,10 @@ function planRender() {
     if (rows.length) {
       h += '<h3 style="margin-top:18px">Cartes intéressantes dans les bannières ouvertes</h3>' +
         '<p class="muted">Gains mesurés en points sur les mêmes combats et adversaires, avec collectifs et modules du stock. Les rangs globaux restent indicatifs.</p>' +
-        '<table><tr><th>Bannière</th><th>Carte / doublon</th><th>Progression</th><th class="n">Gain PVE</th><th class="n">Gain PVP</th><th>PVE global</th><th>PVP global</th><th class="n">Valeur / ×10</th><th>Rentabilité</th><th class="n">Pity</th></tr>' +
+        '<table><tr><th>Bannière</th><th>Carte / doublon</th><th>Progression</th><th class="n">Gain PVE</th><th class="n">Gain PVP</th><th class="n">Tour (étages)</th><th class="n">Raid (pts)</th><th>PVE global</th><th>PVP global</th><th class="n">Valeur / ×10</th><th>Rentabilité</th><th class="n">Pity</th></tr>' +
         rows.map(b => '<tr><td>' + esc((b.souvenir ? 'Souvenirs ' : '') + b.serie) + '</td><td>' +
           (b.id ? pf(b.id) + ' ' : '') + esc(b.carte) + ' <span class="muted">' + esc(b.rarete || '') +
-          '</span>' + (b.possedee ? '<div class="muted">Déjà possédée</div>' : '<div class="muted">À obtenir</div>') + '</td><td>' + esc(b.evolution || (b.eveilPossible ? 'Éveil LR-X possible' : '—')) + (b.gainEveil != null ? '<div class="muted">Après éveil : ' + fmt(b.gainEveil) + '</div>' : '') + '</td><td class="n">' + fmt(b.gainPve) + '</td><td class="n">' + fmt(b.gainPvp) + '</td><td>' + esc(b.pveLabel || 'Non mesuré') + '</td><td>' + esc(b.pvpLabel || 'Non mesuré') + '</td><td class="n">' + fmt(b.parX10) + '</td><td>' + esc(b.verdict || '—') + '</td><td class="n">' + b.pity + '/50</td></tr>').join('') + '</table>';
+          '</span>' + (b.possedee ? '<div class="muted">Déjà possédée</div>' : '<div class="muted">À obtenir</div>') + '</td><td>' + esc(b.evolution || (b.eveilPossible ? 'Éveil LR-X possible' : '—')) + (b.gainEveil != null ? '<div class="muted">Après éveil : ' + fmt(b.gainEveil) + '</div>' : '') + '</td><td class="n">' + fmt(b.gainPve) + '</td><td class="n">' + fmt(b.gainPvp) + '</td><td class="n">' + (b.gainTour==null?'—':fmt(b.gainTour)) + '</td><td class="n">' + (b.gainRaid==null?'—':fmt(b.gainRaid)) + '</td><td>' + esc(b.pveLabel || 'Non mesuré') + '</td><td>' + esc(b.pvpLabel || 'Non mesuré') + '</td><td class="n">' + (b.parX10==null?'Non vérifié':fmt(b.parX10)) + '</td><td>' + esc(b.verdict || '—') + '</td><td class="n">' + b.pity + '/50</td></tr>').join('') + '</table>';
     } else {
       h += '<p class="muted" style="margin-top:16px">Aucune carte ou progression de doublon des bannières ouvertes ne dépasse le seuil de mesure de ' +
         (iv.bruit ?? 3) + ' points. Ne farm pas une bannière juste parce qu’elle est ouverte.</p>';
@@ -1736,7 +1743,7 @@ function planRender() {
           pf(x.id) + ' ' + esc(x.carte) + (x.possedee ? ' · doublon ' + esc(x.evolution || '') : '') + ' <b class="okc" style="margin-left:6px">' + fmt(x.gain) +
           '</b>' + (x.gainEveil != null ? ' · éveil ' + fmt(x.gainEveil) : '') + '</span>').join('') + '</div>';
     }
-    h += '<p class="muted" style="font-size:12px;margin-top:14px">Gain PVE : variation du taux de 3★ en Campagne ; gain PVP : variation du taux de victoire sur un panel simulé. Modules optimisés sur les finalistes avec le stock réel, au niveau maximal. Les résultats restent des estimations. Le pity donne une LR aléatoire du pool : son gain est une moyenne, pas une carte garantie précise.</p>' +
+    h += '<p class="muted" style="font-size:12px;margin-top:14px">Gain PVE : variation du taux de 3★ en Campagne ; gain PVP : variation du taux de victoire sur un panel simulé. Modules optimisés sur les finalistes avec le stock réel, au niveau maximal. Les résultats restent des estimations. Taux et pity non vérifiés : les recommandations de dépense sont bloquées. Le classement reste fondé sur les gains simulés.</p>' +
       '<div style="margin-top:14px">' + runButton('Remesurer les bannières') + '</div>';
   }
   h += '</div>';
