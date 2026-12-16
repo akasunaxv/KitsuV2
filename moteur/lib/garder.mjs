@@ -58,7 +58,10 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
   const frequencies = new Map(), bonusSet = new Set(bonusPool);
   for (const id of bonusPool) if (metaPresence.has(id)) frequencies.set(id,metaPresence.get(id));
   for (const t of tTous) for (const id of T[t]) if (bonusSet.has(+id)) frequencies.set(+id,(frequencies.get(+id)||0)+1);
-  for (const x of [...allTours, ...modeTeams]) for (const id of x.ids) if (bonusSet.has(+id)) frequencies.set(+id,(frequencies.get(+id)||0)+1);
+  const frequencyTeams=new Map();
+  for(const x of allTours)frequencyTeams.set('tower|'+x.ids.map(Number).sort((a,b)=>a-b).join(','),x);
+  for(const x of modeTeams)frequencyTeams.set(x.mode+'|'+x.ids.map(Number).sort((a,b)=>a-b).join(','),x);
+  for(const x of frequencyTeams.values())for(const id of x.ids)if(bonusSet.has(+id))frequencies.set(+id,(frequencies.get(+id)||0)+1);
   const bonusCandidates = bonusPool.sort((a, b) =>
     (frequencies.get(b) || 0) - (frequencies.get(a) || 0) ||
     (Number(force(b)) || 0) - (Number(force(a)) || 0) || a - b).slice(0, 8);
