@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { collectionSignature, planInvocation, plan } from "../../moteur/lib/plan.mjs";
-import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, invocationGains, invocationUtility, legalInvocationTrios, bannerValue, collectiveUnlocks, retainCandidates, invocationStage, invocationCatalogue } from "../../moteur/lib/invocation.mjs";
+import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, invocationGains, invocationUtility, legalInvocationTrios, bannerValue, collectiveUnlocks, retainCandidates, invocationStage, invocationCatalogue, memoryShortlist, catalogueProgress, catalogueChanges, strategicRoadmap } from "../../moteur/lib/invocation.mjs";
 
 const save = () => ({
   owned: { 1: 1, 2: 1 },
@@ -295,4 +295,31 @@ test("Le catalogue ne classe pas les cartes non testées ni les projections LR-X
   assert.equal(result.cartes.find(c=>c.id===3).gainPve,null);
   assert.equal(result.cartes.find(c=>c.id===101).projection.gainPve,8);
   assert.deepEqual(result.cartes.find(c=>c.id===101).rangs,{});
+});
+
+test("La mémoire propose des candidats sans inventer leurs scores",()=>{
+  const rows=Array.from({length:20},(_,i)=>({t:[{id:i+1}],v:20-i}));
+  const proposed=[{...rows[19],prior:99},{...rows[18],prior:98}];
+  const chosen=memoryShortlist(rows,proposed,8,2);
+  assert.equal(chosen.length,8);
+  assert.ok(chosen.some(x=>x.t[0].id===20&&x.v===1));
+});
+test("Le catalogue complet distingue les tentatives et les mesures manquantes",()=>{
+  const cards=[{id:1,r:'MR'},{id:2,r:'LR-X'},{id:3,r:'UR'}];
+  assert.deepEqual(catalogueProgress(cards,new Map([[1,{}]]),c=>c.r),{total:2,attempted:1,pending:[2]});
+  const result=invocationCatalogue(cards.map(c=>({...c,n:String(c.id)})),new Map([[2,{projectionOnly:true,projection:{gainPve:8}}]]),c=>c.r,()=>false,id=>id);
+  assert.equal(result.projections,1);assert.equal(result.cartes.find(c=>c.id===2).gainPve,null);
+  assert.equal(result.cartes.find(c=>c.id===2).rangsEveil.gainPve,1);
+});
+test("Le rapport de patch ne compare pas des collections différentes",()=>{
+  const old={profile:'A',version:'1',catalogue:{cartes:[{id:1,gainPve:2}]}};
+  const next={profile:'A',version:'2',catalogue:{cartes:[{id:1,gainPve:9},{id:2}]}};
+  assert.equal(catalogueChanges(old,{...next,profile:'B'}),null);
+  assert.equal(catalogueChanges(old,next).changes[0].delta,7);
+  assert.equal(catalogueChanges(old,next).added.length,1);
+});
+test("La roadmap conserve les ressources inconnues et ne recommande aucune dépense non vérifiée",()=>{
+  const inv={catalogue:{total:1,mesurees:1,cartes:[{id:1,carte:'A',mesuree:true,possedee:false,gainPve:9}]},coverage:{attempted:1,total:1}};
+  const r=strategicRoadmap(inv,[],{ki:2000});
+  assert.equal(r.gemmes,'garder');assert.equal(r.resources.tickets,null);assert.equal(r.actions[0].id,1);assert.equal(r.actions[0].cost,null);
 });
