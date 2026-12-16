@@ -11,6 +11,7 @@ import {search} from './lib/v2search/search.mjs';
 import {analyserArene} from './lib/arene.mjs';
 
 import {readMemory,writeMemory} from './lib/team-memory-store.mjs';
+import {labels} from './lib/v2search/tactics.mjs';
 import {proposedTeams} from './lib/team-memory.mjs';
 const opt=JSON.parse(arg('options','{}'));
 if(!['tower','raid','arena'].includes(opt.mode)||![64,128,256].includes(opt.trials)||!['stock','equipped','farm','off'].includes(opt.gear))throw Error('Paramètres de calcul invalides.');
@@ -66,6 +67,7 @@ try{
  for(let item=iter.next();;item=iter.next()){
   if(item.done){
    const result={...item.value,modelKey,trainingSamples:memory.length,proposed:proposals.length,fingerprint,version,date:Date.now(),reused,analysisKey:key};
+   if(result.tactics)result.tactics.label=labels[result.tactics.active];
    mkdirSync(D('resultats'),{recursive:true});
    if(result.tactics||result.learned){
     const entry={key,team:JSON.stringify(result.learned?result.counters[0].t:result.podium[0].t),mode:opt.mode,modelKey,tactics:result.tactics,learned:result.learned};

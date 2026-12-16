@@ -1,3 +1,9 @@
+## 6.10.1
+
+- Dans **Le modèle**, compare les générations des équipes compatibles. Le volet ADN présente les cartes, modules et collectifs du trio.
+- Restaure une stratégie validée en Campagne, Cauchemar, Arène, Tour ou Raids. Les scores automatiques restent inchangés. En Arène, le prochain calcul retrouve la stratégie restaurée sur disque.
+- Le serveur vérifie la compatibilité avec la sauvegarde et refuse les changements pendant un calcul.
+
 ## 6.10.0
 
 - Tour, Raids et Arène utilisent le même parcours de calcul équipé. Les archives de travail restent locales. La carte et le tableau de Campagne restent disponibles.

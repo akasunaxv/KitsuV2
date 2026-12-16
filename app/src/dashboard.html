@@ -261,6 +261,25 @@ nativeProgress.hidden=true;
 const nativeLabel=el('strong',''),nativeLine=el('p','muted');
 nativeProgress.append(el('h2','','Calcul en cours'),nativeLabel,nativeLine,button('Arrêter',async()=>{try{await api('/api/arreter',{method:'POST'});refresh()}catch(e){toast(e.message)}},'ghost'),button('Journal',()=>{location.hash='journal'},'ghost'),el('p','muted','Les lots terminés sont conservés dans le journal. Relance le même calcul pour les reprendre.'));
 document.querySelector('main').prepend(nativeProgress);
+let restoring=false;
+async function restoreGeneration(request){
+ if(restoring||window.v2Busy||E?.job&&!E.job.fin)return toast('Attends la fin du calcul.');
+ restoring=true;
+ try{
+  await api('/api/restaurer-generation',{method:'POST',body:JSON.stringify(request)});
+  if(request.mode==='campaign'){
+   lastCampaign=null;await campCharger();refreshCampaign();
+  }else{
+   const result=await api('/api/resultat?f=optimisation-'+request.mode+'.json');
+   projectModel(result);send({type:'native-result',result});
+  }
+  renderLab();toast('Génération '+request.generation+' restaurée · scores auto conservés');
+ }catch(e){toast(e.message)}finally{restoring=false}
+}
+window.addEventListener('message',e=>{
+ const q=e.data?.restoreGeneration;
+ if(e.source===parent&&q&&['arena','tower','raid'].includes(q.mode)&&q.mode===current())restoreGeneration(q);
+});
 let nativeReading=false;
 setInterval(async()=>{
  for(const u of unified.values())u.refresh();
@@ -275,7 +294,7 @@ setInterval(async()=>{
  try{
   const result=await api('/api/resultat?f=optimisation-'+m+'.json');
   if(result.fingerprint!==E.sauvegarde.optimisationProfil||result.version!==E.moteur)return;
-  send({type:'native-result',result});
+  projectModel(result);send({type:'native-result',result});
  }catch{/* No completed native report for this mode yet. */}
  finally{nativeSeen.set(m,marker);nativeReading=false;}
 },1200);
@@ -692,6 +711,13 @@ function refreshCampaign(){
    for(const [label,value] of [['Auto',r.baseline],['Précédente',r.incumbent],['Candidate',r.candidate]]){
     const row=el('div','kvLine'),bar=el('progress','');bar.max=1;bar.value=value;row.append(el('b','',label),bar,el('span','',pct(value,1)));block.append(row);
    }
+   for(const h of x.history.filter(h=>h.accepted&&h.pick!==x.active)){
+    block.append(button('Restaurer G'+h.generation,()=>{
+     const pal=CHX.c3.pal,real=E?.sauvegarde?.rb?.n??CP.prev?.puissance?.palier;
+     const tier=pal!=null&&pal!==''&&Number(pal)!==Number(real)?Number(pal):null;
+     restoreGeneration({mode:'campaign',world:w.id,k:x.k,stamp:x.stamp,date:CP.j.date,tier,generation:h.generation});
+    },'ghost'));
+   }
    for(const h of x.history)block.append(el('small','muted','G'+h.generation+' · '+pct(h.candidate,1)+' / '+h.n+' essais · '+(h.accepted?'adoptée':'écartée')+'  '));
   }
   summary.append(block);
@@ -705,6 +731,81 @@ function refreshCampaign(){
  choose(data.worlds[0]);
 }
 setInterval(refreshCampaign,1200);
+
+const models=new Map(),lab=el('section','card');
+lab.id='kvEvolution';
+document.getElementById('mdTabs').before(lab);
+let labStamp='',labSelected='';
+function projectModel(r){
+ const arena=r.opt.mode==='arena',model=arena?r.learned:r.tactics;
+ if(!model){models.delete(r.opt.mode);return}
+ const cards=(arena?r.counters[0]:r.podium[0]).t.map(c=>({id:c.id,img:c.img,rarity:c.rarity,name:c.name,lv:c.lv,slots:c.slots,gear:c.g,lk:c.lk}));
+ models.set(r.opt.mode,{mode:r.opt.mode,date:r.date,version:r.version,key:r.analysisKey,
+  fingerprint:r.fingerprint,cards,model,description:r.opt.name});
+}
+function renderLab(){
+ if(location.hash!=='#modele')return;
+ const contexts=[],sv=E?.sauvegarde,report=CP.j;
+ if(sv?.profil&&report?.version===E.moteur&&report.modulesV2?.fingerprint===sv.profil){
+  for(const w of report.modulesV2.worlds)for(const model of w.studies||[]){
+   contexts.push({mode:'campaign',date:report.date,model,cards:w.cards,world:w.id,description:w.name+' · '+diffNames[model.k]});
+  }
+ }
+ for(const x of models.values())if(sv?.optimisationProfil===x.fingerprint&&E?.moteur===x.version)contexts.push(x);
+ const id=x=>x.mode+'/'+(x.world||'')+'/'+(x.model.k??'');
+ const stamp=JSON.stringify(contexts.map(x=>[id(x),x.date,x.model.generation,x.model.active,x.model.stamp]));
+ if(stamp===labStamp)return;
+ labStamp=stamp;
+ lab.replaceChildren(el('h2','','Décisions apprises'));
+ if(!contexts.length){
+  lab.append(el('p','muted','Aucune génération compatible. Entraîne une tactique manuelle ou un duel pour comparer les décisions.'));
+  return;
+ }
+ const picker=el('select',''),body=el('div','');
+ const modes={arena:'Arène',raid:'Raids',tower:'Tour',campaign:'Campagne'};
+ for(const x of contexts)picker.add(new Option(modes[x.mode]+' · '+(x.description||''),id(x)));
+ if(contexts.some(x=>id(x)===labSelected))picker.value=labSelected;
+ picker.style.maxWidth='100%';
+ lab.append(picker,body);
+ function showModel(){
+  labSelected=picker.value;
+  const x=contexts.find(y=>id(y)===labSelected),a=x.model,arena=x.mode==='arena',tower=x.mode==='tower';
+  const unit=tower?'étages moyens':x.mode==='campaign'?'3★':'victoires';
+  const active=arena?(a.active?'G'+a.active:'Auto'):a.active==='auto'?'Décisions habituelles':a.label||a.active;
+  body.replaceChildren(lineup(x.cards),el('h3','','Stratégie active · '+active));
+  const links=new Set(x.cards.flatMap(c=>c.lk||[])),gear=x.cards.flatMap(c=>c.gear||[]);
+  const dna=el('details','kvMore');
+  dna.append(el('summary','','ADN du trio · '+links.size+' collectifs · '+gear.length+' modules'));
+  for(const c of x.cards){
+   const parts=[...(c.gear||[]).map(g=>(g.name||g.id)+' +'+g.lv),...(c.lk||[]).map(l=>String(l).split('|').pop())];
+   dna.append(el('p','',c.name+' · '+(parts.join(' · ')||'Aucun bonus renseigné')));
+  }
+  dna.append(el('small','muted','Configuration observée. La contribution individuelle de chaque bonus n’est pas isolée.'));
+  body.append(dna,el('h3','','Validation · '+unit));
+  const max=tower?Math.max(1,...a.history.flatMap(h=>[h.baseline,h.incumbent,h.candidate])):1;
+  for(const h of a.history.slice().reverse()){
+   const row=el('div','kvMore'),bars=el('div','kvBars');
+   row.append(el('b','','G'+h.generation+' · '+h.n+' essais par stratégie · '+(h.accepted?'retenue':'écartée')));
+   for(const [name,v] of [['Référence',h.baseline],['Précédente',h.incumbent],['Candidate',arena?h.wins:h.candidate]]){
+    const value=arena?v/h.n:v;if(!Number.isFinite(value))continue;
+    const bar=el('progress','');bar.max=max;bar.value=value;
+    bars.append(el('span','',name),bar,el('strong','',tower?value.toFixed(2):pct(value,1)));
+   }
+   row.append(bars);
+   const available=arena?a.snapshots?.some(s=>s.generation===h.generation)&&a.active!==h.generation:a.active!==h.pick;
+   if(h.accepted&&available)row.append(button('Restaurer G'+h.generation,()=>{
+    const pal=CHX.c3.pal,real=E?.sauvegarde?.rb?.n??CP.prev?.puissance?.palier;
+    const tier=pal!=null&&pal!==''&&Number(pal)!==Number(real)?Number(pal):null;
+    restoreGeneration({mode:x.mode,generation:h.generation,date:x.date,key:x.key,world:x.world,k:a.k,stamp:a.stamp,tier});
+   },'ghost'));
+   body.append(row);
+  }
+  body.append(el('p','muted','Les trois barres d’une génération utilisent les mêmes tirages. Les générations successives utilisent des tirages différents.'));
+ }
+ picker.onchange=showModel;showModel();
+}
+window.addEventListener('hashchange',()=>{if(location.hash==='#modele'&&!CP.j&&!CP.charge)campCharger();renderLab()});
+setInterval(renderLab,1200);
 
 function draw(){
  const anchors=root.querySelectorAll('a.mode');

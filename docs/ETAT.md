@@ -1,3 +1,10 @@
+# État de KitsuV2 — 6.10.1
+
+- [x] Restauration persistante des stratégies acceptées par contexte. Tests de stockage pour Campagne dont Cauchemar, Tour, Raids et Arène. Journal Campagne invalidé par révision de stratégie, résultats automatiques conservés.
+- [x] Comparaison des générations et ADN dans Le modèle. Parcours Chromium Tour avec données synthétiques, restauration et relecture sur disque. API locale testée avec rejet sans jeton, succès puis rejet de la date périmée.
+- [ ] Contrôles Windows et canal public à confirmer.
+- [ ] Reste de la checklist 6.10.0 ci-dessous, dont validation sur collection complète, généralisation hors échantillon et intégration Coach et AutoPilot en jeu. Aucun gain de taux de victoire déduit de ces tests.
+
 # État de KitsuV2 — 6.10.0
 
 ## Contrôles du 16 décembre 2026

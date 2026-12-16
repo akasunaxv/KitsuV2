@@ -35,12 +35,12 @@ jobs:
           $manifest = Get-Content app/dist/latest.yml -Raw
           if (!$manifest.Contains($hash) -or !$manifest.Contains($exe) -or !(Test-Path "app/dist/$exe.blockmap")) {throw "Manifeste incomplet"}
           $dir = Join-Path $env:RUNNER_TEMP KitsuV2
-          if ($v -eq "6.10.0") {
+          if ($v -eq "6.10.1") {
             $old = Join-Path $env:RUNNER_TEMP previous.exe
-            Invoke-WebRequest "https://github.com/akasunaxv/KitsuV2/releases/download/v6.9.8/KitsuV2-Setup-6.9.8.exe" -OutFile $old
-            if ((Get-FileHash $old -Algorithm SHA256).Hash -ne "c747d014bff12a2e8dbdea1a683dec1823f2c3ed23e947e07efd785333e3e2eb") {throw "Ancien installateur non reconnu"}
+            Invoke-WebRequest "https://github.com/akasunaxv/KitsuV2/releases/download/v6.10.0/KitsuV2-Setup-6.10.0.exe" -OutFile $old
+            if ((Get-FileHash $old -Algorithm SHA256).Hash -ne "45ce682ca88f2c699547a09f21d6b11aafd596e4a68f42a36bbce9a47af54518") {throw "Ancien installateur non reconnu"}
             $prev = Start-Process $old -ArgumentList "/S","/D=$dir" -PassThru -Wait
-            if ($prev.ExitCode -ne 0 -or !(Test-Path "$dir/KitsuV2.exe")) {throw "Installation 6.9.8 impossible"}
+            if ($prev.ExitCode -ne 0 -or !(Test-Path "$dir/KitsuV2.exe")) {throw "Installation 6.10.0 impossible"}
             $oldHash = (Get-FileHash "$dir/resources/app.asar").Hash
           }
           $setup = Start-Process "app/dist/$exe" -ArgumentList "/S","/D=$dir" -PassThru -Wait
