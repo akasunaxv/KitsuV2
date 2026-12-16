@@ -261,7 +261,7 @@ if (PARTS.includes('invocation')) {
   const mine = Object.keys(SAVE.owned || {}).map(Number).filter(id => CH[id] && ['M', 'L', 'E'].includes(CH[id].r));
   // Cartes de reference : trios du rapport Campagne natif, completes par tes cartes possedees les plus fortes.
   // La reference est ensuite entierement re-simulee avec le moteur actuel ; aucun score historique n'est reutilise.
-  const pveGlobalReport=readJ(D('resultats','cauchemar3-global.json'));
+  const pveGlobalReport=readJ(D('resultats',nomResultat('cauchemar3-global',LIM)));
   const pveGlobalFresh=!!pveGlobalReport&&pveGlobalReport.collection===collectionSignature(SAVE)&&pveGlobalReport.version===version&&
     pveGlobalReport.niveaux==='mixte'&&['MR','LR-X','LR'].every(x=>(pveGlobalReport.raretes||[]).includes(x))&&pveGlobalReport.modulesV2?.fingerprint===campaignProfile(SAVE);
   const pveMap=new Map();
