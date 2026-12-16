@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { collectionSignature, planInvocation, plan } from "../../moteur/lib/plan.mjs";
-import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan } from "../../moteur/lib/invocation.mjs";
+import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, invocationGains, invocationUtility, legalInvocationTrios, bannerValue, collectiveUnlocks } from "../../moteur/lib/invocation.mjs";
 
 const save = () => ({
   owned: { 1: 1, 2: 1 },
@@ -242,4 +242,36 @@ test("Le moteur d'invocation n'impose plus un catalogue partenaire de 18 cartes 
   assert.match(source, /nextDuplicatePlan/);
   assert.match(source, /globalCardRanks/);
   assert.match(source, /const verdict =/);
+});
+
+test("Les gains des quatre modes gardent des unités explicites et les données manquantes", () => {
+  const g=invocationGains({v:.5,pvp:.4,tower:100,raid:.3},{v:.6,pvp:.5,tower:120,raid:.4});
+  assert.deepEqual(g,{gainPve:10,gainPvp:10,gainTour:20,gainRaid:10});
+  assert.equal(invocationUtility(g),10);
+  assert.equal(invocationGains({v:.5},{v:.6}).gainRaid,null);
+  assert.equal(invocationUtility({gainPve:10,gainPvp:null}),null);
+});
+test("Le parcours des trios exclut les formes de la même carte", () => {
+  const identify=id=>id===101?1:id;
+  assert.deepEqual([...legalInvocationTrios([1,101,2,3],identify,()=>true)],[[1,2,3],[101,2,3]]);
+  assert.deepEqual([...legalInvocationTrios([1,2,3],identify,()=>true,101)],[[101,2,3]]);
+});
+test("Une distribution d'invocation non vérifiée ne produit pas de rendement garanti", () => {
+  const cards=[{id:1,gain:10,chanceX10:20},{id:2,gain:0,chanceX10:30}];
+  assert.equal(bannerValue(cards,[1,2]).expected,null);
+  assert.equal(bannerValue(cards,[1,2],true).expected,2);
+  assert.equal(bannerValue(cards,[1,3],true).complete,false);
+});
+test("Un collectif requiert une activation native et identifie les cartes manquantes", () => {
+  const l={name:"Lien",ids:[1,4],stat:"atk",pct:15};
+  const G={CHAR_BY_ID:{1:{},2:{},3:{},4:{}},LINKS:[l],baseCardId:id=>id,linkKey:x=>x.name,activeLinks:t=>t.includes(1)&&t.includes(4)?[l]:[]};
+  const rows=collectiveUnlocks(G,{owned:{1:1,2:1,3:1,4:0}},[[1,2,3]],()=>true);
+  assert.equal(rows.length,2);
+  assert.ok(rows.every(x=>x.missing.join()==="4"&&x.added===4&&x.bonus===15));
+});
+test("Un patch et des probabilités inconnues empêchent une recommandation de dépense",()=>{
+  const S=save(),invocation={collection:collectionSignature(S),palier:2,version:"old",reference:{source:"kitsuv2-auto"},bannieres:[{serie:"B",garantie:10,parX10:2,verdict:"Prioritaire",probabilitesVerifiees:false,meilleure:{gain:10}}]};
+  const jeu={invoc:{ki:10000,ouvertes:[{serie:"B"}]}};
+  assert.equal(planInvocation({S,conseils:{invocation},jeu,engineVersion:"new"}).aRefaire,true);
+  assert.equal(planInvocation({S,conseils:{invocation},jeu,engineVersion:"old"}).gemmes.verdict,"garder");
 });
