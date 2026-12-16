@@ -27,7 +27,7 @@ const pct = x => +(100 * x).toFixed(1);
 const out = { version, date: new Date().toISOString(), collection: collectionSignature(SAVE), combats: BENCH.length, puissance: LIM.actif ? { plafond: LIM.plafond, transcendances: LIM.rb } : null };
 // 5.70 : seulement les trios que tu possedes encore (apres une Transcendance, dernier.json garde les anciens).
 const possede = id => isOwnedCard(G, SAVE, EV, id);
-const NATIVE_TEAMS = nativeCampaignTeams(readJ(D('resultats', 'cauchemar3.json')), SAVE, G, EV).filter(okT);
+const NATIVE_TEAMS = nativeCampaignTeams(readJ(D('resultats', nomResultat('cauchemar3', LIM))), SAVE, G, EV).filter(okT);
 // Les recommandations d'équipe ne réutilisent jamais les anciens classements : uniquement les trios du rapport natif signé.
 const TEAMS = NATIVE_TEAMS;
 log(decrireLimite(LIM));
