@@ -192,14 +192,15 @@ export function invocationCatalogue(cards, measure, rarity, owned, baseId) {
     // Never apply a base LR's immediate acquisition score to an awakened variant.
     const parent=rarity(c)==='LR-X'?measure.get(baseId(c.id)):null;
     const values=Object.fromEntries(modes.map(k=>[k,Number.isFinite(r?.[k])?r[k]:null]));
-    const projection=parent&&Number.isFinite(parent.gainEveil)?{gainPve:parent.gainEveil,gainPvp:parent.gainEveilPvp??null,gainTour:parent.gainEveilTour??null,gainRaid:parent.gainEveilRaid??null}:null;
-    return {id:c.id,carte:c.n,rarete:rarity(c),possedee:owned(c.id),duplicate:!!r?.duplicate,...values,projection,mesuree:modes.some(k=>values[k]!=null),rangs:{}};
+    const projection=r?.projectionOnly&&r.projection&&modes.some(k=>Number.isFinite(r.projection[k]))?r.projection:parent&&Number.isFinite(parent.gainEveil)?{gainPve:parent.gainEveil,gainPvp:parent.gainEveilPvp??null,gainTour:parent.gainEveilTour??null,gainRaid:parent.gainEveilRaid??null}:null;
+    return {id:c.id,carte:c.n,rarete:rarity(c),possedee:owned(c.id),duplicate:!!r?.duplicate,...values,projection,mesuree:modes.some(k=>values[k]!=null),projectionMesuree:!!projection,rangs:{},rangsEveil:{}};
   });
   for(const mode of modes){
     const ranked=rows.filter(r=>Number.isFinite(r[mode])&&!r.duplicate).sort((a,b)=>b[mode]-a[mode]||a.id-b.id);
     ranked.forEach((r,i)=>r.rangs[mode]=i+1);
+    rows.filter(r=>Number.isFinite(r.projection?.[mode])).sort((a,b)=>b.projection[mode]-a.projection[mode]||a.id-b.id).forEach((r,i)=>r.rangsEveil[mode]=i+1);
   }
-  return {total:rows.length,mesurees:rows.filter(r=>r.mesuree).length,cartes:rows.sort((a,b)=>a.rarete.localeCompare(b.rarete)||String(a.carte).localeCompare(String(b.carte)))};
+  return {total:rows.length,mesurees:rows.filter(r=>r.mesuree).length,projections:rows.filter(r=>r.projectionMesuree).length,cartes:rows.sort((a,b)=>a.rarete.localeCompare(b.rarete)||String(a.carte).localeCompare(String(b.carte)))};
 }
 
 // A learned score can propose an extra candidate, but cannot certify its result.
@@ -240,5 +241,5 @@ export function strategicRoadmap(inv,collectifs=[],resources={}) {
   }
   for(const c of collectifs)if(strength(c)>3)actions.push({type:'collectif',id:c.ajouter,label:'Collectif '+c.nom,score:strength(c),cost:null,condition:c.manquantes?.length?'Carte manquante':'Cartes déjà possédées'});
   actions.sort((a,b)=>b.score-a.score||a.label.localeCompare(b.label));
-  return {actions:actions.slice(0,20),resources:{gemmes:Number.isFinite(resources.ki)?resources.ki:null,tickets:Number.isFinite(resources.tickets)?resources.tickets:null,ticketsLR:Number.isFinite(resources.ticketsLR)?resources.ticketsLR:null},gemmes:'garder',raison:'Aucune dépense automatique : coûts, taux et conditions à confirmer.',partial:!inv?.catalogue||inv.catalogue.mesurees<inv.catalogue.total};
+  return {actions:actions.slice(0,20),resources:{gemmes:Number.isFinite(resources.ki)?resources.ki:null,tickets:Number.isFinite(resources.tickets)?resources.tickets:null,ticketsLR:Number.isFinite(resources.ticketsLR)?resources.ticketsLR:null},gemmes:'garder',raison:'Aucune dépense automatique : coûts, taux et conditions à confirmer.',partial:!inv?.catalogue||inv.coverage?.attempted!==inv.coverage?.total||inv.catalogue.cartes.some(c=>!c.mesuree&&!c.projectionMesuree)};
 }
