@@ -5,6 +5,10 @@ export function profile(s){
  if(!s?.owned)return null;
  return createHash('sha256').update(JSON.stringify([s.owned,s.lv,s.stars,s.lk,s.rb?.n,s.eveil,s.gear,s.lrx,s.cardAwakenings,s.puissance,s.pve?.stars])).digest('hex');
 }
+export function optimizationProfile(s){
+ if(!s?.owned)return null;
+ return createHash('sha256').update(JSON.stringify([s.owned,s.lv,s.stars,s.lk,s.rb?.n,s.eveil,s.gear,s.lrx,s.cardAwakenings,s.puissance])).digest('hex');
+}
 export function completion(map,stars={}){
  const suffix=['@n','@hn','@xn','','@h','@x'];
  const keys=['normal','difficile','extreme','campNormal','campDifficile','campExtreme'];

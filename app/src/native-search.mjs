@@ -6,7 +6,7 @@ import {loadEngine,engineDir} from './lib/charger.mjs';
 import {SAVE,arg,log} from './lib/commun.mjs';
 import {ouvrirJournal} from './lib/journal.mjs';
 import {dir as D} from './lib/chemins.mjs';
-import {profile} from './lib/campaign.mjs';
+import {optimizationProfile} from './lib/campaign.mjs';
 import {search} from './lib/v2search/search.mjs';
 import {analyserArene} from './lib/arene.mjs';
 
@@ -22,7 +22,7 @@ for(const f of readdirSync(assets).filter(f=>f.endsWith('.js')&&!f.endsWith('.me
 const source=createHash('sha256');
 for(const f of ['search','roster','learner','advisor','opening','tower','raid','raid-strategy'])source.update(readFileSync(new URL('./lib/v2search/'+f+'.mjs',import.meta.url)));
 source.update(readFileSync(new URL('./lib/arene.mjs',import.meta.url)));
-const fingerprint=profile(SAVE);
+const fingerprint=optimizationProfile(SAVE);
 const key=hash([engine.digest('hex'),source.digest('hex'),fingerprint,opt]);
 const J=ouvrirJournal(D('data','journal-optimisation-'+opt.mode+'.jsonl'));
 let reused=0;
@@ -32,15 +32,25 @@ let seeds=[];
 if(opt.mode==='arena'){
  try{seeds=analyserArene(eng,SAVE).ranking.map(x=>x.ids);log('Présélection historique : '+seeds.length+' équipes de référence, puis simulations réelles.')}catch(e){log('Présélection historique indisponible : '+e.message)}
 }
-const iter=search(G,SAVE,opt,undefined,[],memo,seeds);
+let previous;
+const file=D('resultats','optimisation-'+opt.mode+'.json');
+if(opt.mode==='arena'&&opt.enemy?.every(Boolean)){
+ try{
+  const old=JSON.parse(readFileSync(file,'utf8'));
+  if(old.analysisKey===key&&old.podium?.length){
+   previous={...old,total:0};reused+=(old.total||0)+(old.reused||0);
+   log('Duel compatible : reprise du podium et des générations validées.');
+  }
+ }catch{/* No compatible finished report. */}
+}
+const iter=search(G,SAVE,opt,previous,[],memo,seeds);
 log('Journal local : '+J.taille()+' entrées disponibles.');
 let last=0;
 try{
  for(let item=iter.next();;item=iter.next()){
   if(item.done){
-   const result={...item.value,fingerprint,version,date:Date.now(),reused};
+   const result={...item.value,fingerprint,version,date:Date.now(),reused,analysisKey:key};
    mkdirSync(D('resultats'),{recursive:true});
-   const file=D('resultats','optimisation-'+opt.mode+'.json');
    writeFileSync(file+'.new',JSON.stringify(result));renameSync(file+'.new',file);
    log('Calcul terminé · '+result.total+' nouvelles simulations · '+reused+' reprises du journal.');break;
   }

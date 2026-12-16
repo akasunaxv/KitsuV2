@@ -387,7 +387,7 @@ function* rank(G, s, opt, memo, seeds=[]) {
     const progress = (step, i, max) => ({ step, i, max, total });
     // Use paired seeds for bare and equipped variants before pruning.
     const max = (n * (n - 1) * (n - 2)) / 6;
-    const seeded=seeds.map(ids=>ids.map(id=>cards.find(c=>c.id===id))).filter(t=>t.length===3&&t.every(Boolean));
+    const seeded=seeds.map(ids=>ids.map(id=>cards.find(c=>c.id===id))).filter(t=>t.length===3&&t.every(Boolean)).map(t=>t.sort((a,b)=>cards.indexOf(a)-cards.indexOf(b)));
     const known=new Set(seeded.map(t=>t.map(c=>c.id).sort((a,b)=>a-b).join(',')));
     function* candidates(){yield* seeded;for(const t of combinations(cards))if(!known.has(t.map(c=>c.id).sort((a,b)=>a-b).join(',')))yield t;}
     for (const trio of candidates()) {

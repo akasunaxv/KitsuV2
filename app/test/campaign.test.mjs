@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {profile,completion,allowed,lineupKey} from '../src/campaign.mjs';
+import {profile,optimizationProfile,completion,allowed,lineupKey} from '../src/campaign.mjs';
 test('Six difficultés, uniquement les combats existants à trois étoiles',()=>{
  const map=[{f:[['a',1,'A',0,63],['b',2,'B',1,32]]}];
  const stats=completion(map,{a:3,'a@h':2,'a@xn':3,'b@n':3,'b@x':3,event:3});
@@ -72,4 +72,11 @@ test('Campagne : deux emplacements légaux sur une carte éveillée et exemplair
  assert.equal(allowed(G,team.map((c,i)=>i===0?{...c,awakened:false}:c),6),false);
  assert.equal(allowed(G,team.map((c,i)=>i===0?{...c,g:[{id:'m',uid:11},{id:'m',uid:11}]}:c),6),false);
  assert.equal(allowed({...G,gearTeamClash:()=>true},team,6),false);
+});
+
+test('Une progression en Campagne ne vide pas le journal des autres modes',()=>{
+ const s={owned:{1:1},rb:{n:8},gear:{items:[]},pve:{stars:{a:1}}};
+ assert.equal(optimizationProfile(s),optimizationProfile({...s,pve:{stars:{a:3}}}));
+ assert.notEqual(optimizationProfile(s),optimizationProfile({...s,gear:{items:[1]}}));
+ assert.notEqual(optimizationProfile(s),optimizationProfile({...s,rb:{n:9}}));
 });
