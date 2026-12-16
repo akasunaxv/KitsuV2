@@ -258,7 +258,7 @@ if (PARTS.includes('invocation')) {
       const gainDup = star ? +(100*(star.v-base.v)).toFixed(1) : null, gainAwake = awake ? +(100*(awake.v-base.v)).toFixed(1) : null;
       const gain = Math.max(gainDup ?? -Infinity, gainAwake ?? -Infinity), best = awake && (!star || awake.v>star.v) ? awake : star;
       r = { possedee:true, duplicate:true, currentStars:planDup.currentStars, nextStars:planDup.nextStars,
-        evolution:planDup.alreadyAwakened?'LR-X déjà éveillée':planDup.awakeningPossible?'7★ : éveil LR-X possible':planDup.starGain?('+1 étoile ('+planDup.nextStars+'/7)'):'7★ atteint',
+        evolution:planDup.alreadyAwakened?(planDup.starGain?'LR-X déjà éveillée · +1 étoile ('+planDup.nextStars+'/7)':'LR-X déjà éveillée'):planDup.awakeningPossible?'7★ : éveil LR-X possible':planDup.starGain?('+1 étoile ('+planDup.nextStars+'/7)'):'7★ atteint',
         eveilPossible:planDup.awakeningPossible, gainDoublon:gainDup, gainEveil:gainAwake, s3:best?pct(best.s3):null,
         gainPve:Number.isFinite(gain)?gain:null, gain:Number.isFinite(gain)?gain:null,
         pveRank:rankPve,pveLabel:rankPve?'Top '+rankPve+' PVE global':pveGlobalFresh?'Hors du top 5 PVE global':'Analyse PVE globale à lancer',
