@@ -11,14 +11,14 @@ export function cardBaseId(G, id) {
 
 export function ownedBaseIds(G, S) {
   const ids = [
-    ...Object.keys(S?.owned || {}).map(Number),
+    ...Object.keys(S?.owned || {}).filter(id=>Number(S.owned[id])>0).map(Number),
     ...(S?.eveil?.cartes || []).map(Number),
   ];
   return new Set(ids.map(id => cardBaseId(G, id)));
 }
 
 export function isOwnedCard(G, S, EV, id, owned = ownedBaseIds(G, S)) {
-  return !!S?.owned?.[id] || owned.has(cardBaseId(G, id)) || !!EV?.eveillee?.(+id);
+  return Number(S?.owned?.[id])>0 || owned.has(cardBaseId(G, id)) || !!EV?.eveillee?.(+id);
 }
 
 // Read the real native campaign report: etages.trios and etages.combats.
@@ -102,4 +102,38 @@ export function nextDuplicatePlan(stars, rarete, awakened = false) {
     awakeningPossible: rarete === 'LR' && !awakened && next >= 7,
     alreadyAwakened: !!awakened || rarete === 'LR-X',
   };
+}
+
+// Fixed units: campaign and arena/raid in percentage points, tower in floors.
+export function invocationGains(before, after) {
+  const delta=(a,b,k)=>Number.isFinite(a)&&Number.isFinite(b)?Math.round((b-a)*k*10)/10:null;
+  return {gainPve:delta(before?.v,after?.v,100),gainPvp:delta(before?.pvp,after?.pvp,100),
+    gainTour:delta(before?.tower,after?.tower,1),gainRaid:delta(before?.raid,after?.raid,100)};
+}
+export function invocationUtility(g) {
+  // A mode not measured cannot be treated as a loss or a zero.
+  if(!Number.isFinite(g.gainPve)||!Number.isFinite(g.gainPvp))return null;
+  const scores=[g.gainPve,g.gainPvp];
+  if(Number.isFinite(g.gainTour))scores.push(g.gainTour/4); // 400-floor native horizon
+  if(Number.isFinite(g.gainRaid))scores.push(g.gainRaid);
+  return Math.max(0,...scores);
+}
+export function* legalInvocationTrios(ids, identify, allowed, target=null) {
+  if(target!=null){
+    for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){
+      const t=[target,ids[i],ids[j]];
+      if(new Set(t.map(identify)).size===3&&allowed(t))yield t;
+    }
+  }else for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)for(let k=j+1;k<ids.length;k++){
+    const t=[ids[i],ids[j],ids[k]];
+    if(new Set(t.map(identify)).size===3&&allowed(t))yield t;
+  }
+}
+export function bannerValue(cards,pityPool,rateKnown=false) {
+  const pool=pityPool.map(id=>cards.find(c=>c.id===id));
+  const complete=cards.length>0&&cards.every(c=>Number.isFinite(c.gain))&&pool.every(c=>Number.isFinite(c?.gain));
+  const guarantee=pool.length&&complete?pool.reduce((a,c)=>a+Math.max(0,c.gain),0)/pool.length:null;
+  const expected=complete&&rateKnown&&cards.every(c=>Number.isFinite(c.chanceX10)&&c.chanceX10>=0&&c.chanceX10<=100)
+    ?cards.reduce((a,c)=>a+c.chanceX10/100*Math.max(0,c.gain),0):null;
+  return {complete,guarantee,expected};
 }
