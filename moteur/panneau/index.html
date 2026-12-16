@@ -786,23 +786,11 @@
     <h1>Progresser</h1>
     <p class="lead">Où mettre ton XP et tes gemmes maintenant. Trois réponses, dans l'ordre.</p>
     <div id="syProg"><div class="card"><div class="muted">Chargement…</div></div></div>
-    <details class="sy-det" id="resDet"><summary>Détails <span class="r">classement complet, meilleurs trios, collectifs, fichiers</span></summary>
-    <div class="sp"></div>
-    <div id="planxp"></div>
-    <div class="sp"></div>
-    <p class="lead" id="resinfo">Les 10 meilleurs trios par catégorie.</p>
-    <div class="sub" id="tabsNiv"></div>
-    <div class="sub" id="tabsCat"></div>
-    <div class="card" id="rescat"></div>
-    <div class="sp"></div>
-    <div class="eyebrow">Conseils de cartes</div>
-    <div class="sub" id="tabsCons"></div>
-    <div class="card" id="cons"><div class="muted">Lance « Conseils de cartes » dans Calculs.</div></div>
-    <div class="sp"></div>
-    <div class="card">
-      <h2>Fichiers <span class="r"><button class="ghost" onclick="dossier('resultats')">Ouvrir le dossier</button></span></h2>
-      <div class="files" id="files"></div>
-    </div>
+    <details class="sy-det" id="resDet">
+      <summary>Conseils complémentaires <span class="r">Collectifs, duos et marché</span></summary>
+      <div class="sp"></div>
+      <div class="sub" id="tabsCons"></div>
+      <div class="card" id="cons"><div class="muted">Lance « Conseils de cartes » dans Calculs pour afficher ces résultats.</div></div>
     </details>
   </section>
 
@@ -1168,7 +1156,6 @@ async function refresh() {
   try { E = await api('/api/etat'); } catch (e) { hp('chipSrv').innerHTML = '<span class="dot bad"></span>Serveur injoignable'; return; }
   afficherAnalyseArene(E.job);
   const run = E.job && !E.job.fin, maj = E.moteurDisque && E.moteurDisque !== E.moteur; majRepos();
-  if ($('idlBox')) { const ia = ['ideale', 'tourExactIdeale'].includes(E.job?.action); if (ia && E.job.fin && IDL.fin !== E.job.id) { IDL.fin = E.job.id; idlCharger(true); } else if (ia) idlRender(); } // 5.71
   hp('chipSrv').innerHTML = `<span class="dot ${maj ? 'warn' : ''}"></span>${E.fils} fils`; $('chipSrv').title = 'Serveur local actif sur 127.0.0.1:' + E.port;
   $('chipVer').textContent = 'v' + (E.appVersion || E.script?.version || '-');
   // etapes de « Mettre a jour l'IA »
@@ -1215,7 +1202,6 @@ async function refresh() {
     tile('Connexion au PC', scOk ? 'active' : vu ? 'en veille' : 'aucune', scOk ? 'le conseil en combat est calculé ici' : 'le script contacte KitsuV2 toutes les minutes', scOk ? '' : 'warn'),
   ].join('');
   // resultats
-  hp('files').innerHTML = E.resultats.map(f => `<div><span>${esc(f.f)}</span><span class="muted" style="flex:0;white-space:nowrap">${quand(f.t)}</span><a onclick="voir('${esc(f.f)}')">Voir</a></div>`).join('') || '<div class="muted">Aucun fichier.</div>';
   renderRes();
   sideRender(run); dashRender(); vedette(); const pa = pageAct(); if (pa === 'event') evRender(); if (pa === 'tour') twRender(); if (pa === 'raid') rdRender(); if (pa === 'sauvegarde') colRender(); if (pa === 'resultats') planCharger(); mdMaj(); syMaj();
 }
@@ -1254,522 +1240,68 @@ function renderCons() {
   }
   setH('cons', h);
 }
-function renderRes() {
-  renderCons();
-  const D = E?.dernier; if (!D) { setH('rescat', '<div class="muted">Pas encore d’analyse complète.</div>'); $('tabsNiv').innerHTML = ''; setH('tabsCat', ''); return; }
-  $('resinfo').textContent = `Analyse du ${quand(D.date)}, moteur ${D.version}. Les 10 meilleurs trios par catégorie.`;
-  const ns = Object.keys(D.modes); if (!ns.includes(niv)) niv = ns.includes('actuel') ? 'actuel' : ns[0];
-  $('tabsNiv').innerHTML = ns.map(m => `<a class="${m === niv ? 'on' : ''}" onclick="niv='${m}';renderRes()">${m === '99' ? 'Tout au niveau 99' : 'Tes niveaux actuels'}</a>`).join('');
-  const M = D.modes[niv], cs = Object.keys(M); if (!cs.includes(cat)) cat = cs[0];
-  setH('tabsCat', cs.map(k => `<a class="${k === cat ? 'on' : ''}" onclick="cat='${k}';renderRes()">${ic(k)}${CATS[k] || k}</a>`).join(''));
-  const c = M[cat], tour = cat === 'tour', gu = cat === 'guilde' || cat === 'pain';
-  const head = tour ? '<th>Équipe</th><th class="n">Étage moyen</th><th class="n">Minimum</th><th class="n">Maximum</th>' : gu ? '<th>Équipe</th><th class="n">Dégâts</th><th class="n">Points</th>' : '<th>Équipe</th><th class="n">2+ étoiles</th><th></th><th class="n">3 étoiles</th><th class="n">Victoire</th>';
-  setH('rescat', `<h2>${CATS[cat] || esc(c.titre)} <span class="r">${c.combats ? c.combats + ' combats' : ''}</span></h2><table><tr><th>#</th>${head}</tr>` + c.top.map((x, i) => `<tr><td class="n" style="text-align:left;color:var(--acc)">${i + 1}</td>` + (tour ? `<td>${equipeHTML(x.ids || x.equipe)}</td><td class="n">${x.etageMoyen}</td><td class="n">${x.etageMin}</td><td class="n">${x.max ?? ''}</td>` : gu ? `<td>${equipeHTML(x.ids || x.equipe)}</td><td class="n">${x.degats.toLocaleString('fr-FR')}</td><td class="n">${cat === 'guilde' ? Math.floor(x.degats / 2500) : ''}</td>` : `<td>${equipeHTML(x.ids || x.equipe)}</td><td class="n">${x.deuxEtoiles} %</td><td style="width:130px"><div class="bar"><i style="width:${x.deuxEtoiles}%"></i></div></td><td class="n">${x.troisEtoiles} %</td><td class="n">${x.victoire} %</td>`) + '</tr>').join('') + '</table>'
-    + (tour && c.murs?.length ? `<h3>Où tes montées s'arrêtent (meilleur trio)</h3><table><tr><th class="n">Étage</th><th class="n">Montées</th><th>Ennemis</th></tr>` + c.murs.map(m => `<tr><td class="n">${m.etage}${m.boss ? ' (boss)' : ''}</td><td class="n">${m.part} %</td><td>${esc(m.ennemis.join(', '))}</td></tr>`).join('') + '</table>' : '')
-    + (tour && c.collectifs?.length ? `<h3>Collectifs pour la Tour</h3><table><tr><th>Carte</th><th>Collectifs conseillés</th><th class="n">Étage moyen</th></tr>` + c.collectifs.map(l => `<tr><td>${esc(l.carte)}</td><td>${l.utile ? esc(l.conseil.join(', ')) : 'garde les tiens (pas de gain net)'}</td><td class="n">${l.avant} puis ${l.apres}</td></tr>`).join('') + '</table>' : ''));
-}
-// ---------- mise a jour et notes de version ----------
-const APP = window.kitsuApp || null; let MAJ = { etat: APP ? 'inconnu' : 'navigateur' }, RELS = null, relT = 0, curV = null;
-const vcmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
-const md = t => { // mini Markdown : titres ###, listes (2 niveaux), gras, code, liens
-  const inl = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[([^\]]+)\]\((https:[^)]+)\)/g, '<a href="#" onclick="ouvrir(\'$2\');return false">$1</a>');
-  const sec = {}; let cur = 'Notes', last = null;
-  for (const l of String(t || '').split(/\r?\n/)) {
-    const h = l.match(/^#{2,4}\s+(.*)/); if (h) { cur = h[1].trim(); last = null; continue; }
-    const li = l.match(/^(\s*)[-*]\s+(.*)/); if (li) { (sec[cur] ||= []); if (li[1].length >= 2 && last) (last.sub ||= []).push(inl(li[2])); else { last = { t: inl(li[2]) }; sec[cur].push(last); } continue; }
-    if (l.trim() && !/^---/.test(l)) { (sec[cur] ||= []).push({ t: inl(l.trim()), p: 1 }); last = null; }
-  }
-  return sec;
-};
-const liste = arr => '<ul>' + arr.map(x => `<li>${x.t}${x.sub ? '<ul>' + x.sub.map(y => `<li>${y}</li>`).join('') + '</ul>' : ''}</li>`).join('') + '</ul>';
-async function chargerReleases(force) {
-  if (RELS && !force && Date.now() - relT < 1800e3) return RELS;
-  try { const r = await fetch('https://api.github.com/repos/akasunaxv/KitsuV2/releases?per_page=20'); if (r.ok) { RELS = (await r.json()).filter(x => !x.draft); relT = Date.now(); } } catch {}
-  return RELS || [];
-}
-let lastAlerte = 0, regInit = false;
-function resumePatch(p) { const r = []; if (p.resumeNouvelles?.length) r.push(p.resumeNouvelles.map(x => `${x.n} nouvelles cartes ${x.serie}${x.lr ? ` dont ${x.lr} LR` : ''}`).join(', ')); if (p.cartesModifiees.length) r.push(`${p.cartesModifiees.length} carte(s) modifiée(s)`); if (p.nouveauxMondes.length) r.push(p.nouveauxMondes.map(w => `nouveau monde ${w.nom} (${w.combats} combats)`).join(', ')); if (p.mondesModifies.length) r.push(`${p.mondesModifies.length} monde(s) agrandi(s)`); if (p.nouveauxEvenements.length) r.push(`${p.nouveauxEvenements.length} événement(s)`); if (p.nouvellesBannieres.length) r.push(p.nouvellesBannieres.map(b => 'bannière ' + b.serie).join(', ')); if (p.tesCartes.length) r.push(`${p.tesCartes.length} de tes cartes touchée(s)`); return r.join(' ; ') || 'aucun changement visible'; }
-function detailPatch(p) {
-  const f = v => typeof v === 'number' ? String(+v.toFixed(3)).replace('.', ',') : esc(v ?? '-');
-  const parts = [];
-  if (p.tesCartes.length) parts.push(`<div class="note" style="margin-bottom:12px"><b>Tes cartes touchées :</b> ${p.tesCartes.map(c => esc(c.n) + (c.equipe ? ' (ton équipe)' : '')).join(', ')}. Relance l'analyse.</div>`);
-  if (p.cartesModifiees.length) parts.push(`<h3 class="cat" style="margin:6px 0">Cartes modifiées</h3><ul class="patch-list">${p.cartesModifiees.slice(0, 40).map(c => `<li><b>${esc(c.n)}</b> <span class="muted">${c.r}</span> : ${c.changements.map(x => `${esc(x.quoi)} ${f(x.avant)} puis ${f(x.apres)}`).join(' ; ')}</li>`).join('')}</ul>`);
-  if (p.nouvellesCartes.length) parts.push(`<h3 class="cat" style="margin:14px 0 6px">Nouvelles cartes</h3><div class="muted" style="font-size:13px">${p.nouvellesCartes.filter(c => ['LR', 'UR'].includes(c.r)).map(c => `<b style="color:var(--txt)">${esc(c.n)}</b> (${c.r})`).join(', ')}${p.nouvellesCartes.filter(c => !['LR', 'UR'].includes(c.r)).length ? `, et ${p.nouvellesCartes.filter(c => !['LR', 'UR'].includes(c.r)).length} autres` : ''}</div>`);
-  if (p.nouveauxMondes.length || p.mondesModifies.length) parts.push(`<h3 class="cat" style="margin:14px 0 6px">Mondes</h3><ul class="patch-list">${p.nouveauxMondes.map(w => `<li>Nouveau : <b>${esc(w.nom)}</b>, ${w.combats} combats</li>`).join('')}${p.mondesModifies.map(w => `<li>${esc(w.nom)} : ${w.avant} puis ${w.apres} combats</li>`).join('')}</ul>`);
-  if (p.nouveauxEvenements.length || p.nouvellesBannieres.length) parts.push(`<h3 class="cat" style="margin:14px 0 6px">Événements et bannières</h3><ul class="patch-list">${p.nouveauxEvenements.map(e => `<li>Événement : <b>${esc(e.titre)}</b></li>`).join('')}${p.nouvellesBannieres.map(b => `<li>Bannière <b>${esc(b.serie)}</b>${b.fin ? ' jusqu’au ' + quand(b.fin) : ''}</li>`).join('')}</ul>`);
-  return parts.join('');
-}
-async function chargerPoids() {
-  let r; try { r = await api('/api/poids-historique'); } catch (e) { $('r_poids').textContent = 'Indisponible : ' + e.message; return; }
-  const g = x => Object.entries(x.gains || {}).map(([k, v]) => `${({ nm: 'Cauchemar', boss: 'Boss', norm: 'Normal' })[k] || k} ${v.depart} à ${v.fin}`).join(' · ') || '-';
-  const ex = x => [x.equipes ? x.equipes + ' équipe(s) avec réglages propres' : '', x.imitation ? 'imitation' : ''].filter(Boolean).join(' · ');
-  const RA = { entrainement: 'avant un entraînement', imitation: 'avant une imitation', 'avant restauration': 'avant une restauration' };
-  const A = r.actuel;
-  $('r_poids').innerHTML = `<table><tr><th>Copie</th><th>Réglages du</th><th>Scores de l'entraînement</th><th>Extras</th><th></th></tr>`
-    + (A ? `<tr><td><b style="color:var(--ok)">En service</b>${A.restaure ? `<div class="muted" style="font-size:11px">restaurés ${quand(A.restaure.t)}</div>` : ''}</td><td>${A.regles ? quand(A.regles) : '-'}</td><td style="font-size:12px">${esc(g(A))}</td><td style="font-size:12px">${esc(ex(A))}</td><td></td></tr>` : '')
-    + (r.copies || []).map(x => `<tr><td>${quand(x.archive)}<div class="muted" style="font-size:11px">${esc(RA[x.raison] || x.raison)}</div></td><td>${x.regles ? quand(x.regles) : '-'}</td><td style="font-size:12px">${esc(g(x))}</td><td style="font-size:12px">${esc(ex(x))}</td><td style="text-align:right"><button class="ghost" onclick="restaurerPoids('${esc(x.f)}')">Restaurer</button></td></tr>`).join('')
-    + '</table>' + ((r.copies || []).length ? '' : '<div class="muted" style="margin-top:8px">Aucune copie pour l’instant : la première sera faite au prochain entraînement.</div>');
-}
-async function restaurerPoids(f) {
-  if (!confirm('Remettre ces réglages de l’IA en service ? Les réglages actuels sont copiés avant.')) return;
-  try { await api('/api/poids-restaurer', { method: 'POST', body: JSON.stringify({ f }) }); toast('Réglages restaurés : le script du jeu les reprend dans la minute'); chargerPoids(); } catch (e) { alert(e.message); }
-}
-function renderReglages() {
-  const R = E.reglages || {}; const A = R.alertes || {};
-  if (!regInit) {
-    regInit = true; $('r_ms').value = String(R.conseilMs || 700); $('r_fils').value = String(R.filsReserves || 2);
-    const L = [['energie', 'Énergie pleine', 'Quand ton énergie ne se recharge plus.'], ['guilde', 'Boss de guilde', 'Essais restants après 20 h, avant la remise à zéro de minuit.'], ['evenements', "Fin d'événement", 'Moins de 24 h avant la fin, s’il reste des premières victoires.'], ['bannieres', 'Bannières', 'Nouvelle bannière ouverte.'], ['patch', 'Patch KITSU', 'Nouvelle version du jeu détectée.'], ['calculConseille', 'Calcul conseillé', 'Patch, collection ou IA changés depuis la dernière analyse.'], ['calcul', 'Calcul terminé', 'Fin d’une analyse ou d’un entraînement.']];
-    $('r_alertes').innerHTML = L.map(([k, t, d]) => `<div class="set"><div class="x"><b>${t}</b><span>${d}</span></div><label class="sw"><input type="checkbox" data-al="${k}" ${A[k] !== false ? 'checked' : ''}><span></span></label></div>`).join('');
-    document.querySelectorAll('[data-al]').forEach(i => i.onchange = () => sauverReg());
-    $('r_ms').onchange = $('r_fils').onchange = () => sauverReg();
-    if (APP?.demarrage) APP.demarrage().then(on => { $('r_dem').checked = !!on; }); else { $('r_dem').disabled = true; $('demTxt').textContent = 'Disponible dans l’application KitsuV2 (pas dans le navigateur).'; }
-    $('r_dem').onchange = () => APP?.demarrage($('r_dem').checked).then(on => { $('r_dem').checked = !!on; toast(on ? 'KitsuV2 démarrera avec Windows' : 'Démarrage avec Windows désactivé'); });
-    if (!APP && window.Notification && Notification.permission === 'default') Notification.requestPermission();
-    chargerPoids();
-    document.querySelectorAll('[data-pt]').forEach(i => i.onchange = () => ptSauver(i.dataset.pt, i.checked));
-    ptCharger();
-  }
-}
-// ---------- base commune (partage des calculs Campagne, /api/partage) ----------
-const PT = { j: null };
-const NOTICE = 'https://github.com/akasunaxv/KitsuV2/wiki/Partage-des-calculs';
-async function ptCharger() { try { PT.j = await api('/api/partage'); } catch (e) { PT.j = { err: e.message }; } ptReg(); ptCamp(); }
-function ptReg() {
-  const j = PT.j; if (!j || j.err || !$('pt_u')) return; const R = j.reglages;
-  $('pt_u').checked = R.utiliser; $('pt_v').checked = R.verifier; $('pt_e').checked = R.envoyer; $('pt_e').disabled = !R.verifier; $('pt_c').checked = R.controler;
-  $('pt_id').textContent = 'k-' + j.id; $('pt_adm').style.display = j.admin ? '' : 'none';
-  if (j.admin) { const en = j.etat?.serveur ?? (j.etat ? 1 : null), a = j.serveurAttendu, vieux = en != null && en < a;
-    $('pt_srv').textContent = en == null ? 'Injoignable pour l’instant.' : vieux ? `En ligne : version ${en}. Ton appli apporte la version ${a} : mets-le à jour.` : `En ligne : version ${en}, à jour. Rien à faire tant que le code du serveur ne change pas.`;
-    $('pt_dep').classList.toggle('ghost', !vieux || !j.cfJeton);
-    $('pt_cfTxt').innerHTML = j.cfJeton ? 'Enregistré sur ce PC (jamais affiché ni envoyé ailleurs qu’à Cloudflare). Colle un nouveau jeton pour le remplacer.'
-      : 'Nécessaire pour « Mettre à jour le serveur ». Une seule fois : <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">dash.cloudflare.com, Mon profil, Jetons d’API</a>, « Créer un jeton », modèle « Edit Cloudflare Workers » (« Modifier Cloudflare Workers »), ajoute une ligne de permission Compte, D1, Edit (Modifier), crée-le puis colle-le ici.'; }
-  if (j.admin) { const c = j.comparaison, ia = j.ia || {}, ok = c?.aJour && c.verdict === 'meilleure';
-    const src = ia.source === 'appli' ? 'celle livrée avec l’appli' : `publiée ${ia.t ? quand(ia.t) : ''}${ia.source === 'cache' ? ' (copie locale, serveur injoignable)' : ''}`;
-    const v = !c ? 'Pas encore comparée à ton IA : la comparaison se lance toute seule après chaque entraînement.'
-      : !c.aJour ? 'Ton IA ou l’IA commune a changé depuis la dernière comparaison : relance « Comparer ».'
-      : c.verdict === 'identique' ? 'Ton IA est identique : rien à publier.'
-      : c.verdict === 'meilleure' ? `Ton IA est nettement meilleure : ${nbFr(c.mienne3)} % de 3★ contre ${nbFr(c.commune3)} % (+${nbFr(c.ecart)} pts, ${fmt(c.combats)} combats). En attendant, ta Campagne tourne avec ton IA, sans partage. Publie-la pour partager de nouveau.`
-      : c.verdict === 'moins bonne' ? `Ton IA est moins bonne (${nbFr(c.mienne3)} % contre ${nbFr(c.commune3)} %) : garde l’IA commune.`
-      : `Pas d’écart net (${c.ecart > 0 ? '+' : ''}${nbFr(c.ecart)} ± ${nbFr(c.marge)} pts sur ${fmt(c.combats)} combats) : garde l’IA commune.`;
-    $('pt_iaTxt').textContent = `En service : ${src}. ${v}`; $('pt_pub').classList.toggle('ghost', !ok); $('pt_pub').dataset.ok = ok ? '1' : ''; }
-  $('pt_etat').textContent = j.base?.err ? 'base injoignable' : j.base?.ecarte ? 'ID écarté' : (R.utiliser || R.envoyer) ? 'allumée' : 'coupée';
-}
-async function ptSauver(k, v) {
-  const R = { ...(PT.j?.reglages || {}) }; R[k] = v; if (k === 'verifier' && !v) R.envoyer = false;
-  const cur = E?.reglages?.partage || {};
-  await api('/api/reglages', { method: 'POST', body: JSON.stringify({ partage: { ...cur, utiliser: R.utiliser, envoyer: R.envoyer, verifier: R.verifier, controler: R.controler } }) });
-  if (E?.reglages) E.reglages.partage = { ...cur, ...R };
-  toast(k === 'envoyer' ? (v ? 'Tes calculs Campagne seront partagés' : 'Partage de tes calculs coupé') : k === 'utiliser' ? (v ? 'La base commune sera utilisée' : 'Base commune non utilisée') : 'Réglage enregistré');
-  ptCharger();
-}
-async function ptChangerId() { if (!confirm('Changer d’ID ? Tes envois passés restent liés à l’ancien ID (supprime-les d’abord si tu veux qu’ils disparaissent).')) return; const r = await api('/api/partage/changer-id', { method: 'POST' }); toast('Nouvel ID : k-' + r.id); ptCharger(); }
-async function ptSupprimer() { if (!confirm('Supprimer de la base commune tout ce que tu as envoyé avec cet ID ?')) return; try { const r = await api('/api/partage/supprimer', { method: 'POST' }); toast(`${r.supprime || 0} lot(s) supprimé(s)`); } catch (e) { alert('Base injoignable : ' + e.message); } ptCharger(); }
-async function ptComparer() { try { await api('/api/lancer', { method: 'POST', body: JSON.stringify({ action: 'comparerIA' }) }); toast('Comparaison lancée : suis-la dans Calculs'); } catch (e) { alert(e.message); } }
-async function ptPublier() {
-  const ok = $('pt_pub').dataset.ok === '1';
-  if (!confirm((ok ? '' : 'La dernière comparaison ne montre pas que ton IA est nettement meilleure. ') + 'Publier ton IA comme IA commune ? Tous les calculs partagés l’utiliseront dès leur prochain lancement. Les résultats déjà partagés avec l’ancienne IA ne serviront plus : la base repart de zéro pour la nouvelle.')) return;
-  try { await api('/api/partage/publier-ia', { method: 'POST' }); toast('Nouvelle IA commune publiée'); ptCharger(); } catch (e) { alert(e.message); }
-}
-async function ptJetonCf() { const v = $('pt_cf').value.trim(); if (!v) return; try { await api('/api/partage/cf-jeton', { method: 'POST', body: JSON.stringify({ jeton: v }) }); $('pt_cf').value = ''; toast('Jeton Cloudflare enregistré sur ce PC'); ptCharger(); } catch (e) { alert(e.message); } }
-async function ptDeployer() {
-  if (!PT.j?.cfJeton) return alert('Ajoute d’abord ton jeton Cloudflare (ligne juste au-dessus).');
-  if (!confirm('Mettre à jour le serveur de la base commune ? Ton PC passe les migrations de la base qui manquent, déploie la nouvelle version (wrangler, déjà connecté) puis efface le dossier temporaire. Environ une minute.')) return;
-  try { await api('/api/lancer', { method: 'POST', body: JSON.stringify({ action: 'deployerPartage' }) }); toast('Mise à jour du serveur lancée : suis-la dans Calculs'); } catch (e) { alert(e.message); }
-}
-const ptNotice = () => window.open(NOTICE, '_blank', 'noopener'); // l'application l'ouvre dans le navigateur
-function ptCamp() {
-  if (!$('c3baseB')) return; const j = PT.j;
-  if (!j) return setH('c3baseB', 'Chargement…');
-  if (j.err) return setH('c3baseB', 'Panneau injoignable.');
-  const R = j.reglages, on = R.utiliser || R.envoyer || R.verifier, d0 = CP.j?.partage, d = d0 && !d0.coupe ? d0 : null;
-  if (!on) return setH('c3baseB', `<p class="muted" style="margin:0">Coupée. Allume-la dans Réglages pour que ton calcul saute les combats déjà résolus par d'autres joueurs avec tes cartes, et pour partager les tiens.</p>`);
-  if (j.base?.err) return setH('c3baseB', `<p class="muted" style="margin:0">Base injoignable pour l'instant (${esc(j.base.err)}). Ton calcul tournera en local seul.</p>`);
-  const st = s => (j.etat?.parStatut || []).find(x => x.statut === s) || {}, mien = s => (j.base?.lots || []).find(x => x.statut === s) || {};
-  const tile = (k, v, sub, c = '') => `<div class="tile ${c}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
-  const apport = (mien('verifie').lignes || 0) + (mien('attente').lignes || 0) + (mien('conteste').lignes || 0);
-  setH('c3baseB', `<div class="grid g5" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">`
-    + tile('Résultats vérifiés', fmt(st('verifie').lignes || 0), `${fmt(st('verifie').lots || 0)} lots, plus ${fmt(st('attente').lignes || 0)} en attente de contrôle`)
-    + tile('Joueurs', fmt(j.etat?.joueurs || 0), 'IDs qui ont déjà envoyé des résultats')
-    + tile('Ton apport', fmt(apport), !R.envoyer ? '« Partager mes calculs » est coupé' : j.base?.connu ? `${fmt(mien('verifie').lignes || 0)} vérifiés · crédit ${j.base.cred}` : 'rien envoyé pour l’instant', j.base?.ecarte ? 'bad' : '')
-    + tile('En attente d’envoi', fmt(j.enFile) + ' lot' + (j.enFile > 1 ? 's' : ''), 'partiront au prochain calcul', j.enFile ? 'warn' : '')
-    + tile('Dernier calcul', d ? fmt(d.recus) : d0?.coupe ? 'non partagé' : '-', d ? `résultats repris de la base, ${fmt(d.envoyes)} mis en file d’envoi` : d0?.coupe ? esc(d0.coupe.replace('coupee', 'coupée').replace('Reglages', 'Réglages')) + '. Relance un calcul pour partager.' : 'pas encore de calcul partagé', d0?.coupe ? 'warn' : '')
-    + `</div>${ptActivite(j, R)}${j.base?.ecarte ? '<div class="note" style="margin-top:12px">Ton ID a été écarté après un contrôle : tes envois ne sont plus acceptés. Tu peux toujours utiliser la base.</div>' : ''}`);
-}
-// Quand ca bouge : uniquement pendant un calcul Campagne lance sur ce PC. Journal tenu par lib/partage.mjs (noter).
-function ptActivite(j, R) {
-  const etapes = [R.utiliser ? 'au début, ton PC récupère les résultats vérifiés pour tes cartes' : null, R.envoyer ? 'pendant le calcul, il range tes résultats par lots de 60 000 ; à la fin, il les envoie (ce qui dépasse le quota du jour part au calcul suivant)' : null, R.verifier ? 'à la fin, il contrôle 2 lots des autres (quelques secondes)' : null].filter(Boolean);
-  const mo = o => o >= 1e5 ? `, ${nbFr(Math.round(o / 1e5) / 10)} Mo téléchargés` : '';
-  const txt = x => x.type === 'recu' ? `Récupéré : ${fmt(x.lignes)} résultats pour tes cartes, dans ${fmt(x.lots)} lot${x.lots > 1 ? 's' : ''} vérifié${x.lots > 1 ? 's' : ''}${mo(x.octets)}.`
-    : x.type === 'envoi' ? `Envoyé : ${fmt(x.lots)} lot${x.lots > 1 ? 's' : ''} (${fmt(x.lignes)} résultats)${x.attente ? `, ${fmt(x.attente)} en attente` : ''}${x.perimes ? `, ${fmt(x.perimes)} d’une ancienne version effacés` : ''}${x.raison ? ` (${esc(x.raison)})` : ''}.`
-    : x.type === 'controle' ? `Contrôle d’un lot d’un autre joueur (${x.lignes} résultats rejoués) : ${esc(x.quoi)}.`
-    : x.type === 'coupe' ? `Calcul lancé sans partage : ${esc(x.quoi || '')}.`
-    : x.type === 'regroupe' ? `Regroupé ${fmt(x.lots)} lots vérifiés en un paquet de ${fmt(x.lignes)} résultats.`
-    : `Problème : ${esc(x.quoi || '')}.`;
-  const L = (j.journal || []).slice(0, 8);
-  return `<p class="muted" style="font-size:12px;margin:12px 0 0">Le partage ne tourne que pendant un calcul Campagne que tu lances : ${etapes.join(' ; ') || 'rien n’est allumé'}. Allumer un interrupteur seul n’envoie rien et ne compte pas encore comme joueur.</p>`
-    + (L.length ? `<table style="margin-top:10px"><tr><th>Quand</th><th>Échange avec la base</th></tr>${L.map(x => `<tr><td style="white-space:nowrap">${quand(x.t)}</td><td>${txt(x)}</td></tr>`).join('')}</table>` : '<p class="muted" style="font-size:12px;margin:6px 0 0">Aucun échange pour l’instant.</p>');
-}
-async function sauverReg() { const al = {}; document.querySelectorAll('[data-al]').forEach(i => al[i.dataset.al] = i.checked); await api('/api/reglages', { method: 'POST', body: JSON.stringify({ conseilMs: +$('r_ms').value, filsReserves: +$('r_fils').value, alertes: al }) }); toast('Réglages enregistrés'); }
-async function renderMaj() {
-  curV = curV || (APP ? await APP.version().catch(() => null) : null) || E?.appVersion || E?.script?.version;
-  const rels = await chargerReleases(), last = rels[0], lv = last?.tag_name?.replace(/^v/, '');
-  const dispo = ['disponible', 'telechargement', 'prete'].includes(MAJ.etat) || (!APP && lv && curV && vcmp(lv, curV) > 0);
-  $('btnUpd').classList.toggle('on', !!dispo); $('updV').textContent = MAJ.version || lv ? 'v' + (MAJ.version || lv) : '';
-  if (!last) { $('pnV').textContent = 'v' + (curV || '-'); $('pnCols').innerHTML = '<div class="card muted">Notes de version indisponibles (pas de connexion à GitHub).</div>'; }
-  const shown = dispo ? rels.find(r => r.tag_name === 'v' + (MAJ.version || lv)) || last : rels.find(r => r.tag_name === 'v' + curV) || last;
-  if (shown) {
-    $('pnV').textContent = shown.tag_name.replace(/^v/, 'Version ');
-    $('pnDate').textContent = new Date(shown.published_at).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    $('pnTags').innerHTML = (dispo ? '<span class="pn-tag">Nouvelle version</span>' : '<span class="pn-tag ghost">Version installée</span>') + `<span class="pn-tag ghost">Tu as la v${esc(curV || '-')}</span>`;
-    const sec = md(shown.body.split(/\n---\n/)[0]), K = { 'Ajouté': ['add', '+'], 'Modifié': ['mod', '~'], 'Corrigé': ['fix', '!'], 'Sécurité': ['fix', '!'] };
-    $('pnCols').innerHTML = Object.entries(sec).map(([k, v]) => `<div class="card pn-col ${(K[k] || ['mod'])[0]}"><h3><span>${(K[k] || ['', '*'])[1]}</span>${esc(k)}</h3>${liste(v)}</div>`).join('') || '<div class="card muted">Pas de détail pour cette version.</div>';
-  }
-  const act = { navigateur: dispo ? `<button onclick="ouvrir('https://github.com/akasunaxv/KitsuV2/releases/latest')">Télécharger la v${esc(lv)}</button>` : '<span class="muted">Panneau ouvert dans le navigateur : les mises à jour se font depuis l’application KitsuV2.</span>',
-    disponible: `<button onclick="APP.telecharger()">Mettre à jour vers la v${esc(MAJ.version)}</button><span class="muted">Téléchargement en arrière-plan, puis redémarrage.</span>`,
-    telechargement: `<div style="min-width:320px"><div class="prog"><i style="width:${MAJ.pct || 0}%"></i></div><span class="muted">Téléchargement : ${MAJ.pct || 0} %</span></div>`,
-    prete: `<button onclick="APP.installer()">Redémarrer et installer</button><span class="muted">KitsuV2 se relance tout seul, tes données sont gardées.</span>`,
-    recherche: '<span class="muted">Recherche de mise à jour...</span>',
-    preparation: `<span class="muted">${esc(MAJ.msg)} Réessaie dans quelques minutes.</span><button class="ghost" onclick="APP.verifier()">Vérifier</button>`,
-    erreur: `<span class="badc" style="font-size:13px">${esc(MAJ.msg)}</span><button class="ghost" onclick="APP.verifier()">Réessayer</button>`,
-    dev: '<span class="muted">Mode développeur : pas de mise à jour automatique.</span>',
-  }[MAJ.etat] || `<span class="okc" style="font-weight:800">Tu as la dernière version.</span><button class="ghost" onclick="APP && APP.verifier()">Vérifier</button>`;
-  const rapp = dispo || ['disponible', 'telechargement', 'prete'].includes(MAJ.etat) ? '<div class="muted" style="flex-basis:100%;font-size:12.5px">Après la mise à jour, réinstalle aussi le script dans Tampermonkey : la carte en haut à gauche te le rappellera.</div>' : '';
-  $('pnAct').innerHTML = act + rapp; majSide(dispo, lv);
-  $('pnOld').innerHTML = rels.filter(r => r !== shown).slice(0, 12).map(r => `<details class="rel"><summary><b>${esc(r.tag_name)}</b><span>${new Date(r.published_at).toLocaleDateString('fr-FR')}</span></summary><div class="body pn-cols">${Object.entries(md(r.body.split(/\n---\n/)[0])).map(([k, v]) => `<div class="pn-col ${({ 'Ajouté': 'add', 'Corrigé': 'fix' })[k] || 'mod'}"><h3 style="font-size:18px">${esc(k)}</h3>${liste(v)}</div>`).join('')}</div></details>`).join('') || '<div class="muted">Aucune.</div>';
-}
-if (APP) { APP.surMaj(s => { MAJ = s; renderMaj(); }); APP.etat().then(s => { MAJ = s; renderMaj(); }); }
-setTimeout(renderMaj, 1500); setInterval(renderMaj, 600e3);
-
-// ---------- actions ----------
-async function lancer(action, confirme) {
-  const o = {};
-  if (action === 'tout') Object.assign(o, { niveaux: $('o_niv').value, tirages: +$('o_tir').value, cartes: +$('o_car').value });
-  if (action === 'entrainer') Object.assign(o, { types: [['nm', 'o_tnm'], ['boss', 'o_tbo'], ['norm', 'o_tno'], ['tour', 'o_ttw']].filter(([, i]) => $(i).checked).map(([k]) => k).join(','), generations: +$('o_gen').value });
-  if (action === 'mode') Object.assign(o, { mode: $('o_mode').value, lv99: $('o_lv99').checked, top: +$('o_top').value });
-  if (action === 'plafond') Object.assign(o, { n: +$('o_n').value });
-  if (action === 'conseils') { const p = [['collectifs', 'o_ccol'], ['xp', 'o_cxp'], ['tirage', 'o_ctir'], ['duos', 'o_cduo'], ['marche', 'o_cmar']].filter(([, i]) => $(i).checked).map(([k]) => k); if (!p.length) return; o.parties = p.join(','); }
-  if (action === 'equipes') o.n = +$('o_neq').value;
-  if (action === 'cauchemar3') Object.assign(o, { niveaux: $('o_c3niv').value, difficultes: $('o_c3dif').value, specialistes: $('o_c3spec').value });
-  if (action === 'tour') o.niveaux = $('o_twniv').value;
-  // 5.44 : raretes et temps de travail choisis ; au-dela de 3 h prevues, un recapitulatif avant de lancer.
-  if (action === 'cauchemar3' || action === 'tour') {
-    const k = action === 'tour' ? 'tw' : 'c3', P = chxPrev(k), est = k === 'tw' ? TW.est : CP.est;
-    if (P?.parRarete) { const r = chxRaretes(k, P); if (C3n(chxCartes(k, P)) < 1) return toast('Il faut au moins 3 cartes : coche une autre rareté'); o.raretes = r.join(','); }
-    o.pause = CHX[k].t * 60;
-    if (CHX[k].pal !== '' && CHX[k].pal != null) o.palier = CHX[k].pal; // 5.63 : autre palier de Transcendance
-    if (!confirme && est && est.total >= 3 * 3600) return avantLancer(action, est, k);
-  }
-  if (action === 'souvenirs' && GP?.palSouv != null) o.palier = GP.palSouv;
-  if (action === 'raid') o.niveaux = $('o_rdniv').value;
-  if (action === 'imitation') o.combats = +$('o_nim').value;
-  if (action === 'complet' && !E?.sauvegarde && !confirm("Aucune sauvegarde importée : l'analyse portera sur toutes les cartes du jeu. Continuer ?")) return;
-  try { await api('/api/lancer', { method: 'POST', body: JSON.stringify({ action, options: o }) }); lastLog = -1; toast('Lancé'); refresh(); } catch (e) { alert(e.message); }
-}
-function avantLancer(action, est, k) {
-  const off = RARS.filter(r => !CHX[k].on[r] && chxPrev(k)?.parRarete?.[r]);
-  $('mbox').innerHTML = `<div class="avlan"><div class="eyebrow">Avant de lancer</div><div class="big">${dCourt(est.total)}</div><div class="muted">${est.pause ? `Pause vers ${est.fin} (au bout de ${CHX[k].t} h), reprise au prochain lancement.` : `Fin vers ${est.fin} si le PC reste allumé.`} ${Math.round(est.T).toLocaleString('fr-FR')} trios.</div>
-    <ul><li>Tu peux jouer pendant le calcul, et l’arrêter : la reprise repart du journal.</li><li>Plus court sans rien manquer : rien de plus, tout ce qui est sans perte est déjà appliqué.</li>
-    <li>Plus court en acceptant un risque : ${off.length ? `déjà fait (sans ${off.join(', ')})` : 'décocher une rareté (risque affiché sur la page)'} ou choisir une pause (pas de nouveau classement avant la fin).</li></ul>
-    <div class="row" style="justify-content:flex-end"><button class="ghost" onclick="$('modal').style.display='none'">Changer les choix</button><button onclick="$('modal').style.display='none';lancer('${action}',true)">Lancer quand même</button></div></div>`;
-  $('modal').style.display = 'flex';
-}
-async function arreter() { if (confirm('Arrêter la tâche en cours ?')) { await api('/api/arreter', { method: 'POST' }); refresh(); } }
-async function rechargerMoteur() { try { const r = await api('/api/redemarrer-pool', { method: 'POST' }); toast('Moteur rechargé : ' + r.version); refresh(); } catch (e) { alert(e.message); } }
-async function dossier(d) { await api('/api/dossier', { method: 'POST', body: JSON.stringify({ d }) }); }
-async function ouvrir(url) { await api('/api/ouvrir', { method: 'POST', body: JSON.stringify({ url }) }); }
-const scriptCode = () => fetch('/api/script/code', { headers: { 'X-Kitsu-Token': TOKEN } }).then(r => r.text());
-async function copierScript() { const t = await scriptCode(); try { await navigator.clipboard.writeText(t); toast('Script copié (' + Math.round(t.length / 1024) + ' Ko)'); } catch { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); toast('Script copié'); } }
-async function voirScript() { const t = await scriptCode(); $('mbox').innerHTML = `<h2>kitsu_ai.user.js <span class="r"><button class="ghost" onclick="copierScript()">Copier</button></span></h2><pre style="max-height:70vh">${esc(t)}</pre>`; $('modal').style.display = 'flex'; }
-async function voir(f) {
-  const t = await (await fetch('/api/resultat?f=' + encodeURIComponent(f), { headers: { 'X-Kitsu-Token': TOKEN } })).text(); let html;
-  if (/\.csv$/.test(f)) { const L = t.trim().split('\n').map(l => l.split(';')); html = `<table><tr>${L[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr>${L.slice(1).map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`; }
-  else html = `<pre style="max-height:70vh">${esc(/\.json$/.test(f) ? JSON.stringify(JSON.parse(t), null, 1) : t)}</pre>`;
-  $('mbox').innerHTML = `<h2>${esc(f)}</h2>${html}`; $('modal').style.display = 'flex';
-}
-async function importer(file) { try { await api('/api/sauvegarde', { method: 'POST', body: await file.text() }); toast('Sauvegarde importée'); refresh(); colCharger(); } catch (e) { alert('Import impossible : ' + e.message); } }
-document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => lancer(b.dataset.act));
-const drop = $('drop'); drop.onclick = () => $('file').click(); $('file').onchange = e => e.target.files[0] && importer(e.target.files[0]);
-drop.ondragover = e => { e.preventDefault(); drop.classList.add('hot'); }; drop.ondragleave = () => drop.classList.remove('hot');
-drop.ondrop = e => { e.preventDefault(); drop.classList.remove('hot'); e.dataTransfer.files[0] && importer(e.dataTransfer.files[0]); };
-addEventListener('keydown', e => { if (e.key === 'Escape') $('modal').style.display = 'none'; });
-// ---------- campagne : meilleur trio par combat (cauchemar3.json, etages ; lib/etages.mjs) ----------
-const ET = { d: null, monde: '', filtre: 'tous', page: 0 };
-function etSet(k, v) { ET[k] = v; if (k !== 'page') ET.page = 0; campRender(); }
-// Pourquoi la 3e etoile saute (5.26, lib/diagnostic.mjs) : cause dominante sur les combats sous le seuil.
-const DIAG_N = { cycle: 'trop lent : fini après le cycle 8', ko: 'un allié K.O.', les2: 'K.O. et trop lent', defaite: 'défaite' };
-const DIAG_C = { cycle: '#60a5fa', ko: 'var(--warn)', les2: '#a78bfa', defaite: 'var(--bad, #f87171)' };
-let DG = new Map();
-function campDiag(e, nomD) {
-  const g = e.diagnostic; DG = new Map((g?.combats || []).map(x => [x[0] + '|' + x[1], x]));
-  const btn = `<button class="ghost" onclick="lancer('diagnostic3')">${g ? 'Refaire' : 'Analyser'} (≈ 1 min)</button>`;
-  let h = `<div class="sp"></div><h3 class="cat">Pourquoi la 3★ saute <span class="r" style="float:right">${btn}</span></h3>`;
-  if (!g) return h + `<div class="muted" style="font-size:12.5px">Pas encore analysé pour ce résultat. Le diagnostic rejoue les combats sous ${e.seuil} % avec leurs meilleurs trios et dit ce qui fait perdre la 3e étoile : finir après le cycle 8, ou perdre un allié. Calcul léger, un seul fil. Le calcul Campagne le fait tout seul à la fin.</div>`;
-  const r = (g.resume || [])[ET.d] || {}, tile = (k, v, s, col) => `<div class="tile"><div class="k" style="color:${col}">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
-  if (!r.combats) return h + `<div class="muted" style="font-size:12.5px">Aucun combat sous ${e.seuil} % en ${esc(nomD(ET.d))}.</div>`;
-  h += `<div class="grid g4">${tile('Trop lent', r.cycle, 'victoire sans K.O. mais après le cycle 8', DIAG_C.cycle)}${tile('Un K.O.', r.ko, 'fini à temps, mais un allié tombe', DIAG_C.ko)}${tile('Les deux', r.les2, 'K.O. et après le cycle 8', DIAG_C.les2)}${tile('Défaite', r.defaite, 'le meilleur trio perd le plus souvent', DIAG_C.defaite)}</div>`;
-  const vict = (g.victimes || []).slice(0, 4).map(([id, n]) => `${esc(carte(id).n)} (${n})`).join(', ');
-  h += `<div class="muted" style="font-size:12.5px;margin-top:8px">${r.combats} combats sous ${e.seuil} % en ${esc(nomD(ET.d))}, ${g.maxTrios} trios × ${g.tirages} tirages chacun.${r.pv9Med != null ? ` Quand c'est trop lent, il reste en médiane <b>${Math.round(100 * r.pv9Med)} %</b> des PV ennemis au début du cycle 9.` : ''}${vict ? ` Cartes le plus souvent K.O. en premier (toutes difficultés) : ${vict}.` : ''} La cause de chaque combat est aussi dans le tableau ci-dessous.</div>`;
-  return h;
-}
-// Liens actifs a cocher (5.41, lib/liens.mjs) : trios du plan dont une carte a plus de 6 liens actifs, cherches sur leurs combats.
-function campLiens(e) {
-  const L = e.liens?.cartes || []; if (!L.length) return '';
-  const st = { atk: 'ATK', def: 'DEF', hp: 'PV', crit: 'critique', spd: 'VIT', energy: 'énergie' };
-  let h = `<div class="sp"></div><h3 class="cat">Liens actifs à cocher</h3><div class="muted" style="font-size:12.5px;margin:-4px 0 8px">Une carte garde 6 liens actifs au plus ; sans choix de ta part, le jeu prend les 6 plus gros %. Pour les trios du plan où une carte en a plus, chaque choix a été joué sur les combats de ce trio. Deux choix qui donnent les mêmes totaux jouent le même combat, et un total qui a moins partout (VIT à part) est écarté. Le réglage se fait par carte dans le jeu : il vaut pour toutes ses équipes.</div>`;
-  h += `<table class="c3t"><tr><th>Trio</th><th>Carte</th><th>Coche ces 6 liens</th><th class="n">3★ (ton réglage puis conseil)</th><th class="n">Combats sûrs</th></tr>${L.map(c => {
-    const tot = Object.entries(c.stats || {}).map(([k, v]) => `+${v} % ${st[k] || k}`).join(', ');
-    const ctrl = c.controle?.testes ? `<div class="c3s muted">contrôle : ${c.controle.mieux} / ${c.controle.testes} choix écartés font mieux</div>` : '';
-    return `<tr><td>${equipeHTML(c.ids, true)}</td><td><b>${esc(c.carte)}</b><div class="c3s muted">${c.actifs} liens actifs, ${c.choix.tous} choix, ${c.choix.distincts} totaux, ${c.choix.gardes} gardés</div></td>
-      <td>${c.utile ? c.conseil.map(esc).join('<br>') + `<div class="c3s muted">total : ${esc(tot)}</div>` : '<span class="muted">garde ton réglage (pas nettement mieux)</span>'}${ctrl}</td>
-      <td class="n">${c.avant} % ${c.utile ? `puis <b style="color:var(--ok)">${c.apres} %</b>` : ''}<div class="c3s muted">${c.combats} combats × ${c.tirages} tirages</div></td><td class="n">${c.sursAvant}${c.utile ? ' puis <b>' + c.sursApres + '</b>' : ''}</td></tr>`;
-  }).join('')}</table>`;
-  return h;
-}
-function campEtages(j) {
-  const e = j.etages; if (!e?.combats?.length) return '';
-  const C = e.combats, info = e.infos || {}, nomD = di => (DIFFS.find(x => x[0] === di) || [, j.difficultes?.[di]])[1], colD = di => (DIFFS.find(x => x[0] === di) || [])[2] || 'var(--acc)';
-  const diffs = [...new Set(C.map(c => c[1]))].sort((a, b) => DIFFS.findIndex(x => x[0] === a) - DIFFS.findIndex(x => x[0] === b));
-  if (ET.d == null || !diffs.includes(ET.d)) ET.d = diffs.find(d => d < 3) ?? diffs[0];
-  const sp = e.specialistes || {}, sl = e.seuil, rD = (e.resume || [])[ET.d] || {};
-  const tile = (k, v, s, c = '') => `<div class="tile ${c}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
-  const trio = i => i >= 0 ? e.trios[i] : null, pc = v => `<b style="color:${v >= sl ? 'var(--ok)' : v > 0 ? 'var(--warn)' : 'var(--mute)'}">${v} %</b>`;
-  let h = `<div class="card" id="c3etages"><h2>Plan et diagnostic par combat <span class="r">${esc(j.niveaux === '99' ? 'cartes au niveau 99' : 'tes niveaux actuels')} · ${e.tirages} tirages par trio</span></h2>
-    <div class="muted" style="font-size:12.5px;margin:-6px 0 10px">Chaque combat est regardé seul : le trio qui a le plus de chances de faire 3★ à chaque essai (le jeu tire le hasard au lancement du combat). Le <b>plan</b> donne le moins de trios possible pour tout couvrir, à un tirage près du meilleur. Seuil : ${sl} %.</div>
-    <div class="seg" style="margin-bottom:12px">${diffs.map(d => `<a class="${d === ET.d ? 'on' : ''}" onclick="etSet('d',${d})">${esc(nomD(d))}</a>`).join('')}</div>
-    <div class="grid g5">${tile('3★ à ' + sl + ' % ou plus', `${rD.troisEtoilesSur ?? '-'} / ${rD.combats ?? '-'}`, 'combats avec un trio sûr', 'ok')}${tile('Avec le script seul', `${rD.script ?? '-'}`, 'trios de tes 10 cartes les plus fortes')}${tile('Gagnés par un spécialiste', `${rD.specialistes ?? 0}`, 'trio hors des meilleurs du classement')}${tile('Sans 3★ trouvé', `${rD.impossibles ?? '-'}`, 'aucun trio, aucun tirage', rD.impossibles ? 'warn' : '')}${tile('Recherche restante', sp.restants ? `${sp.restants} combats` : 'finie', sp.restants ? (sp.minutesRestantes != null ? `≈ ${sp.minutesRestantes >= 90 ? Math.round(sp.minutesRestantes / 60) + ' h' : sp.minutesRestantes + ' min'} sur tous les trios` : '') : `${sp.cherches || 0} combats cherchés`, sp.restants ? 'warn' : 'ok')}</div>`;
-  if (sp.restants) h += `<div class="muted" style="font-size:12.5px;margin:10px 0 0">${sp.restants} combats sous ${sl} % n'ont pas encore été cherchés sur tous les trios (${sp.cetteFois || 0} cette fois, budget ${sp.budget} min). Relance la Campagne avec un budget pour les spécialistes : le journal garde ce qui est fait, la recherche reprend où elle s'est arrêtée.</div>`;
-  h += campDiag(e, nomD);
-  // plan minimal
-  const plan = e.plan || [], nPlan = C.filter(c => c[1] === ET.d && c[4] >= 0);
-  h += `<div class="sp"></div><h3 class="cat">Le plan : ${plan.length} trio${plan.length > 1 ? 's' : ''} pour tout couvrir</h3><table class="c3t"><tr><th>#</th><th>Trio</th><th>Combats couverts (${esc(nomD(ET.d))})</th><th>Toutes difficultés</th></tr>${plan.map((p, k) => `<tr${k ? '' : ' class="c3top"'}><td>${k + 1}</td><td>${equipeHTML(trio(p.trio), true)}</td><td>${nPlan.filter(c => c[4] === p.trio).length}</td><td>${p.combats}</td></tr>`).join('')}</table>`;
-  h += campLiens(e);
-  h += `<div class="muted" style="font-size:12px;margin-top:10px">Le détail combat par combat est dans « Ton trio, combat par combat », en haut de la page. Script : trios de tes 10 cartes les plus fortes (${esc((e.scriptCartes || []).join(', '))}).</div></div>`;
-  return h;
-}
-
-// ---------- regles et effets (/api/fiche : lu dans le moteur du jeu a chaque version ; explications lues dans son code) ----------
-const RG = { j: null, q: '', vue: 'statuts' };
-// Ce que fait chaque statut, lu dans le code du combat. {v} = valeur par defaut tiree du moteur.
-const RG_DESC = {
-  burn: 'Perd {dot} de ses PV max au début de chacun de ses tours.',
-  saignement: 'Perd {dot} de ses PV max par cumul au début de chacun de ses tours.',
-  flammes_noires: 'Perd {dot} de ses PV max par cumul au début de chacun de ses tours. Ne se purge pas.',
-  desintegration: 'Perd {dot} de ses PV max par cumul au début de chacun de ses tours. Ne se purge pas.',
-  marque_sacrifice: 'Perd {dot} de ses PV max par cumul au début de ses tours et reçoit {takenMul} de dégâts. Ne se purge pas.',
-  stun: 'Saute son prochain tour. En arène, une unité qui vient de sauter un tour ne peut plus être étourdie avant son tour suivant. Un Susanô avec bouclier y résiste.',
-  endormi: 'Saute ses tours tant qu’il dort. Se réveille dès qu’il reçoit des dégâts.',
-  scelle: 'Ne gagne plus d’énergie et ne peut pas lancer son ultime.',
-  cendre: 'Soins reçus {healMul}.',
-  paralysie: 'Perd tout de suite des points d’énergie (30 si le kit ne précise rien), puis le statut disparaît.',
-  erosion: 'Ses PV max baissent de la valeur indiquée (10 % si rien n’est précisé) au moment où le statut est posé. Ne se purge pas.',
-  domine: 'Au début de son tour, il attaque son allié le plus blessé (attaque de base, sans avantage de type) au lieu de jouer, puis le statut disparaît.',
-  karma: 'Pas de règle générale dans le moteur : l’effet vient du kit de la carte qui le pose.',
-  atkUp: 'ATK {atkMul}.', atk_moins: 'ATK {atkMul}.', crainte: 'ATK {atkMul}.', rage: 'ATK {atkMul} par cumul (cumulable). Ne se dissipe pas.',
-  defDown: 'DEF {defMul}.', def_plus: 'DEF {defMul}.', vit_moins: 'VIT {spdMul} : joue moins souvent.', vit_plus: 'VIT {spdMul} : joue plus souvent.',
-  marque: 'Dégâts reçus {takenMul}.', demasque: 'Dégâts reçus {takenMul}.', reduction: 'Dégâts reçus {takenMul}.',
-  regen: 'Récupère 6 % de ses PV max (ou la valeur du kit) au début de chacun de ses tours.',
-  esquive: 'Le prochain coup reçu rate (sauf riposte ou coup inesquivable), puis le statut disparaît.',
-  intangible: 'Tous les coups reçus ratent tant que le statut dure.',
-  immunite: 'Aucun nouveau malus ne peut être posé.',
-  riposte: 'Quand il est frappé, il renvoie un coup (50 % de sa puissance si rien n’est précisé, sans avantage de type).',
-  susano: 'Tant qu’il a un bouclier, il résiste aux statuts qui font sauter le tour.',
-  survie: 'Le prochain coup fatal le laisse en vie, puis le statut disparaît.',
-  taunt: 'Provocation : les ennemis doivent le viser.',
-  guard: 'En garde (après un repos) : dégâts reçus −30 % jusqu’à son prochain tour.',
-};
-const RG_MUL = { atkMul: 'ATK', defMul: 'DEF', spdMul: 'VIT', takenMul: 'Dégâts reçus', dealtMul: 'Dégâts infligés', healMul: 'Soins reçus' };
-const rgPct = v => (v >= 1 ? '+' : '−') + Math.round(Math.abs(v - 1) * 100) + ' %';
-function rgTexte(s) {
-  const d = RG_DESC[s.id]; if (!d) return Object.entries(s.mul).map(([m, v]) => `${RG_MUL[m]} ${rgPct(v)}`).join(', ') || (s.dot ? `Perd ${Math.round(s.dot * 100)} % de ses PV max par tour.` : 'Effet propre au kit qui le pose.');
-  return d.replace('{dot}', s.dot != null ? Math.round(s.dot * 100) + ' %' : '').replace(/\{(\w+)\}/g, (_, m) => s.mul[m] != null ? rgPct(s.mul[m]) : '');
-}
-async function rgCharger() { try { RG.j = await api('/api/fiche'); } catch (e) { RG.j = { err: e.message }; } rgRender(); }
-function rgSet(k, v) { RG[k] = v; rgRender(); if (k === 'q') { const i = $('rgQ'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } } }
-function rgRender() {
-  const j = RG.j, el = $('rgBody'); if (!el) return;
-  if (!j) { el.innerHTML = '<div class="skel"></div>'; return; }
-  if (j.err) { el.innerHTML = `<div class="card"><div class="muted">Lecture impossible : ${esc(j.err)}</div></div>`; return; }
-  const q = RG.q.toLowerCase(), tab = (k, n) => `<a class="${RG.vue === k ? 'on' : ''}" onclick="rgSet('vue','${k}')">${n}</a>`;
-  let h = `<div class="row" style="gap:12px;flex-wrap:wrap;margin-bottom:14px"><div class="seg">${tab('statuts', `Statuts (${j.statuts.length})`)}${tab('combat', 'Règles du combat')}${tab('passifs', `Passifs (${j.passifs.length})`)}${tab('progression', 'Progression')}${tab('v2', 'V2 : Transcendance et plus')}</div>${RG.vue === 'statuts' || RG.vue === 'passifs' ? `<input id="rgQ" style="min-width:260px;background:var(--panel);border:1px solid var(--line);color:var(--txt);padding:8px 12px;border-radius:10px;font:inherit" placeholder="Chercher" value="${esc(RG.q)}" oninput="rgSet('q',this.value)">` : ''}<span class="muted" style="margin-left:auto;font-size:12px">Lu dans le moteur du jeu ${esc(j.version)}</span></div>`;
-  if (RG.vue === 'statuts') {
-    const L = j.statuts.filter(s => !q || (s.nom + ' ' + s.id + ' ' + rgTexte(s)).toLowerCase().includes(q));
-    const groupe = (titre, f) => { const G2 = L.filter(f); return G2.length ? `<h3 class="cat">${titre} (${G2.length})</h3><div class="grid g2">${G2.map(s => `<div class="card" style="padding:12px 14px"><div class="row" style="gap:10px;align-items:center"><span style="display:inline-grid;place-items:center;min-width:34px;height:34px;border-radius:8px;background:${esc(s.couleur)}22;color:${esc(s.couleur)};font-weight:800">${esc(s.kanji)}</span><b>${esc(s.nom)}</b><span class="muted" style="font-size:11px">${esc(s.id)}</span>${RG_DESC[s.id] ? '' : '<span class="pill" style="color:var(--warn)">nouveau</span>'}</div><div style="margin-top:6px;font-size:13px">${esc(rgTexte(s))}</div><div class="muted" style="font-size:11.5px;margin-top:4px">${[s.nonPurgeable && 'ne se purge pas', s.nonDissipable && 'ne se dissipe pas', s.cumulable && 'cumulable', s.valeurReglable && 'valeur réglée par le kit qui le pose'].filter(Boolean).join(' · ')}</div></div>`).join('')}</div><div class="sp"></div>` : ''; };
-    h += groupe('Malus', s => s.malus) + groupe('Bonus et protections', s => !s.malus);
-    h += `<div class="muted" style="font-size:12px">Durée : 2 tours si le kit ne précise rien ; « permanent » = 999 tours. Reposer un statut déjà présent prolonge sa durée (et garde la plus forte valeur). Une immunité bloque tout nouveau malus.</div>`;
-  } else if (RG.vue === 'combat') {
-    const c = j.combat, ty = j.types, nomT = id => ty.find(t => t.id === id)?.nom || id;
-    const li = (t, d) => `<tr><td style="width:210px"><b>${t}</b></td><td>${d}</td></tr>`;
-    h += `<div class="grid g2"><div class="card"><h2>Tour de jeu, énergie, endurance</h2><table class="c3t">
-      ${li('Ordre des tours', `Jauge d’action : chaque unité attend ${c.avBase} ÷ VIT. Plus de VIT = jouer plus souvent.`)}
-      ${li('Endurance', `Commune à l’équipe, ${c.enduranceMax} au plus. Coûts : attaque ${c.cout.basic}, technique ${c.cout.skill}, ultime ${c.cout.ult}, repos ${c.cout.rest}. +${c.enduranceParTour} au début du tour de chaque unité, +${c.reposEndurance} au repos.`)}
-      ${li('Énergie', `Par unité, ${c.energieMax} au plus. Attaque +20 (sauf kit qui gère sa propre énergie), technique +30 (LR : +10), coup reçu +10, K.O. infligé +10, repos +10. L’ultime demande ${c.energieMax} et remet à 0.`)}
-      ${li('Repos', `+${c.reposEndurance} endurance, +10 énergie, et « En garde » : dégâts reçus −30 % jusqu’au prochain tour.`)}
-      ${li('Provocation', 'Les ennemis doivent viser l’unité qui provoque. La technique des cartes Défense de base provoque 2 tours et met un bouclier de 22 % des PV max à l’équipe (recharge 3 tours).')}
-      </table></div><div class="card"><h2>Dégâts</h2><table class="c3t">
-      ${li('Formule', 'ATK² ÷ (ATK + DEF × (1 − perce-défense)) × multiplicateur du coup × type × rupture × hasard (0,93 à 1,07) × bonus du kit × dégâts reçus de la cible.')}
-      ${li('Critique', '×1,6. Chance = critique de la carte (+ bonus du coup), 95 % au plus.')}
-      ${li('Types', ty.map(t => `<b style="color:${esc(t.couleur)}">${esc(t.nom)}</b> bat ${t.bat.map(nomT).join(', ') || 'rien'}`).join(' · ') + '. Avantage : ×1,5 et double usure de la garde ; désavantage : ×0,75.')}
-      ${li('Bouclier', 'Absorbe les dégâts avant les PV, sauf coup qui ignore les boucliers.')}
-      ${li('Rupture', 'Les ennemis qui ont une jauge de garde la perdent à chaque coup (multiplicateur × 10, 2 au moins, double avec l’avantage de type). À 0 : rompus, ils reçoivent +25 % de dégâts et perdent leur prochain tour.')}
-      ${li('Boss', 'Sous 50 % de PV, phase 2 : ATK ×1,3 et VIT ×1,12.')}
-      </table></div></div><div class="sp"></div><div class="card"><h2>Résultat d’un combat</h2><table class="c3t">
-      ${li('Étoiles', 'max(1, 3 − K.O. de ton équipe), limitées à 2 si le combat dure plus de 8 cycles. 3 étoiles = aucun K.O. en 8 cycles au plus.')}
-      ${li('Hasard', 'Le jeu tire le hasard au lancement de chaque essai : le même trio peut faire 3 étoiles une fois et pas la suivante.')}
-      ${j.tour ? li('Tour de l’infini', `Soin entre deux étages : ${Math.round(j.tour.HEAL * 100)} % des PV max, ${Math.round(j.tour.BOSS_HEAL * 100)} % après un boss. Un boss tous les ${j.tour.BOSS_EVERY} étages. Une unité K.O. le reste pour toute la montée.`) : ''}
-      </table></div>`;
-  } else if (RG.vue === 'passifs') {
-    const fx = f => !f ? '' : Object.entries(f).map(([qui, o]) => `<span class="pill">${{ self: 'soi', team: 'équipe', foe: 'adversaires' }[qui] || qui} : ${Object.entries(o).map(([k, v]) => `${{ atk: 'ATK', def: 'DEF', spd: 'VIT', hp: 'PV', crit: 'critique' }[k] || k} ${v > 0 ? '+' : ''}${v}${k === 'energy' ? ' points d’énergie au départ' : ' %'}`).join(', ')}</span>`).join(' ');
-    const L = j.passifs.filter(p => !q || (p.nom + ' ' + p.desc).toLowerCase().includes(q));
-    h += `<div class="card"><table class="c3t"><tr><th>Passif</th><th>Effet</th><th>Bonus fixes</th></tr>${L.slice(0, 300).map(p => `<tr><td><b>${esc(p.nom)}</b></td><td style="font-size:13px">${esc(p.desc)}</td><td>${fx(p.fx)}</td></tr>`).join('')}</table></div>`;
-  } else if (RG.vue === 'v2') {
-    // 5.68.2 : regles de la V2. Chiffres lus dans le moteur (/api/fiche v2) ; explications lues dans son code le 28/11/2026.
-    const V = j.v2 || {}, li = (t, d) => `<tr><td style="width:210px"><b>${t}</b></td><td>${d}</td></tr>`, nb = x => x == null ? '-' : Number(x).toLocaleString('fr-FR');
-    if (!V.present) h += '<div class="card"><div class="muted">Ce moteur du jeu n’a pas encore la V2 (Transcendance, limite de puissance). Mets à jour le moteur dans Calculs.</div></div>';
-    else {
-      const P = V.puissance;
-      h += `<div class="grid g2"><div class="card"><h2>Limite de puissance des équipes</h2><table class="c3t">
-        ${li('Règle', `La somme des coûts des 3 cartes ne doit pas dépasser le plafond du compte${P && !P.actif ? ' (coupée dans ce moteur)' : ''}. Elle s’applique en Campagne, Tour, boss de guilde et Boss mondial, pas en raid.`)}
-        ${P ? li('Plafond', P.plafonds.filter(x => x.plafond != null).map(x => `${x.transcendances} : <b>${x.plafond}</b>`).join(' · ') + ' (par nombre de Transcendances)') : ''}
-        ${P ? li('Coût des cartes', `<table class="c3t" style="margin:0"><tr><th>Classe</th><th class="n">Cartes</th><th class="n">1 carte</th><th class="n">2</th><th class="n">3</th></tr>${P.couts.map(c => `<tr><td>${esc(c.classe)}</td><td class="n">${nb(c.cartes)}</td><td class="n">${nb(c.une)}</td><td class="n">${nb(c.deux)}</td><td class="n">${nb(c.trois)}</td></tr>`).join('')}</table><div class="muted" style="font-size:12px">2 ou 3 cartes de la même classe : la 3e LR coûte 4 de plus, chaque MR après la 1re coûte 12 de plus.</div>`) : ''}
-        </table></div><div class="card"><h2>Transcendance</h2><table class="c3t">
-        ${li('Quand', 'Compte au niveau 100, aucune montée de Tour en cours.')}
-        ${li('Tu gardes', 'MR et LR-X d’office, éditions et exclusives de raid, 5 cartes au choix et 1 UR ou SSR. Une LR choisie passe en LR-X au hasard. Gardés aussi : or, tickets, pity, essences.')}
-        ${li('Tu perds', 'Les autres cartes, la réserve de Ki (dépense-la avant), le niveau de compte, les étoiles de Campagne, le record de Tour, les quêtes (sauf pass).')}
-        ${li('Tu gagnes', '25 % des Ki dépensés depuis la dernière Transcendance, XP ×(1 + 0,5 par Transcendance) (compte : ×3 au plus), +5 énergie max, un plafond de puissance plus haut, l’Éveil du compte, 7 jours de Souvenirs.')}
-        ${li('Souvenirs', 'Bannières ouvertes 7 jours après la Transcendance. MR à 0,01 %, LR de la bannière garantie au 50e tirage (pity).')}
-        </table></div></div><div class="sp"></div><div class="grid g2"><div class="card"><h2>Éveil</h2><table class="c3t">
-        ${li('Éveil du compte', 'Bonus de combat sur toutes tes cartes selon le nombre de Transcendances (5 au plus). Bonus cumulés des niveaux I à V : ATK et DEF 6, 6, 6, 10, 10 % ; PV 0, 8, 8, 8, 14 % ; critique 0, 0, 5, 5, 8 points.' + (V.eveil ? ' Niveau lu dans le moteur : ' + V.eveil.map(e => `${e.transcendances} T : ${e.aw}`).join(' · ') + '.' : ''))}
-        ${li('Éveil d’une carte', 'Après une Transcendance, carte à 7 étoiles et niveau 99. Coût en essences : SSR 40, UR 60, LR 100, MR 300 (130 essences par semaine au plus). Une carte normale passe en X : ATK et DEF ×1,2, étoiles remises à 0 ; une LR devient LR-X avec un 2e passif. Édition, raid ou MR : +10 % et niveau 100.')}
-        ${li('Cartes du jeu', Object.entries(V.cartes || {}).map(([k, n]) => `${esc(k)} ${nb(n)}`).join(' · '))}
-        ${li('Doublons', 'Une copie reçue compte +1 copie ; la fusion donne +1 étoile par copie (jamais les étoiles de la copie), 7 au plus (+2 % de stats par étoile), puis des parchemins.')}
-        </table></div><div class="card"><h2>Collectifs, marché, énergie</h2><table class="c3t">
-        ${li('Collectif mixte', V.collectifMixte ? '+5 % sur un lien quand ses cartes présentes dans le trio ont au moins 2 raretés (rareté de la carte de base pour une X). Le choix par défaut du jeu reste sur le % sans ce bonus.' : 'Absent de ce moteur.')}
-        ${li('Marché', V.marche ? `Règles du moteur : ${esc(Object.entries(V.marche).filter(([, v]) => typeof v !== 'object').map(([k, v]) => `${k} ${v}`).join(', '))}. Prix minimum par rareté, commission de 10 % payée par le vendeur, carte achetée bloquée 24 h (vente et échange), elle garde son niveau et ses étoiles.` : '12 annonces, 3 enchères, 3 ventes par 10 h, enchère de 24 h, commission de 10 %, carte reçue bloquée 24 h.')}
-        ${li('Tickets LR', 'Une LR au hasard parmi celles du jeu, chances égales, sans pity ni date de fin ; gardés à la Transcendance.')}
-        ${li('Énergie', `${V.energieMax ? V.energieMax + ' au plus sans Transcendance, ' : ''}+5 par Transcendance, +1 toutes les 10 min. Réserve plafonnée à 99 : la boutique refuse un achat qui la dépasserait, le surplus des quêtes et des niveaux est perdu.`)}
-        ${li('Quêtes', '6 quotidiennes (1 Ki chacune, +2 Ki et +100 XP de pass si les 6 sont faites), série de connexion de 7 jours (61 Ki), onglets PvP et Collection.')}
-        </table></div></div><div class="sp"></div><div class="card"><h2>Modes</h2><table class="c3t">
-        ${V.raids ? li('Raids', `${V.raids.map(esc).join(', ')}. 3 règles en plus par raid (une par boss), sans limite de puissance.`) : ''}
-        ${V.bossMondial ? li('Boss mondial', `Du lundi 0 h au dimanche 22 h, 3 essais par jour, 12 cycles, barre de ${nb(V.bossMondial.barre || 300000)} PV au plus par combat, niveau commun à tous les joueurs, limite de puissance appliquée.`) : ''}
-        ${V.albums ? li('Albums', `Paliers ${V.albums.paliers.join(', ')} % par anime (gemmes, invocations, carte au hasard de l’album, cadre et ticket d’échange) ; ${nb(V.albums.minis)} mini-collections (un titre à 100 %).`) : ''}
-        ${li('Cauchemar', 'Les ennemis sont remontés sur l’ATK, la DEF et les PV de ton trio : monter tes niveaux les renforce aussi.')}
-        </table></div>`;
-    }
-  } else {
-    const p = j.progression;
-    h += `<div class="grid g2"><div class="card"><h2>Cartes</h2><table class="c3t">
-      <tr><td><b>Niveau</b></td><td>1 à ${p.niveauMax} : +2 % de stats par niveau.${j.v2?.present ? ' 100 pour une carte éveillée.' : ''}</td></tr>
-      <tr><td><b>Étoiles</b></td><td>0 à ${p.etoilesMax} : +2 % de stats par étoile.</td></tr>
-      <tr><td><b>Synergie de série</b></td><td>+${Math.round(p.synergieSerie * 100)} % par autre carte de la même série dans le trio, +${Math.round(p.synergieSerie * p.synergieMax * 100)} % au plus.</td></tr>
-      <tr><td><b>Collectifs</b></td><td>${j.collectifs.total} collectifs, ${p.collectifsMax} actifs au plus par carte (choisis dans le jeu). Chacun donne un bonus de stat quand ses cartes sont réunies.${j.v2?.collectifMixte ? ' +5 % si les cartes du lien ont au moins 2 raretés.' : ''}</td></tr>
-      <tr><td><b>Raretés</b></td><td>${j.rarete.map(r => `<b style="color:${esc(r.couleur)}">${esc(r.nom)}</b>`).join(' · ')}</td></tr></table></div>
-      <div class="card"><h2>Collectifs par série</h2><div style="max-height:360px;overflow:auto"><table class="c3t">${j.collectifs.parSerie.map(s => `<tr><td>${esc(s.serie)}</td><td class="n">${s.n}</td></tr>`).join('')}</table></div></div></div>`;
-  }
-  el.innerHTML = h;
-}
+function renderRes() { renderCons(); }
 // ---------- plan d'XP et de banniere (5.21) : /api/plan, tous les modes, sans simulation ----------
 const PX = { j: null, t: 0 };
 async function planCharger(force) { if (!force && Date.now() - PX.t < 60000) return; PX.t = Date.now(); try { PX.j = await api('/api/plan'); } catch (e) { PX.j = { err: e.message }; } planRender(); }
-const nbFr = x => String(x).replace('.', ','), xpFr = x => Math.round(x).toLocaleString('fr-FR');
-const PXMODE = { campagne: 'Lance « Campagne » dans Calculs', tour: 'Lance « Tour de l’infini » dans Calculs', raid: 'Lance le calcul dans Raids' };
+const nbFr = x => String(x).replace('.', ',');
 function planRender() {
   const j = PX.j; if (!j) return;
-  if (j.err) { setH('planxp', ''); return setH('syProg', `<div class="card"><h2>Progresser</h2><div class="muted">${esc(j.err)}</div></div>`); }
-  const M = Object.fromEntries(j.modes.map(m => [m.cle, m])), ord = ['campagne', 'tour', 'arene', 'raid'];
-  const ph = ids => (ids || []).slice(0, 3).map(id => carte(id).img).filter(Boolean).map(u => `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`).join('');
-  const val = m => m.cle === 'campagne' ? `${nbFr(m.pct)} %` : m.unite === '%' ? `${nbFr(m.now)} %` : `${nbFr(Math.round(m.now))} <small>/ ${nbFr(Math.round(m.max))}</small>`;
-  const sub = m => m.cle === 'campagne' ? `combats Cauchemar sûrs à 3★ avec tes cartes déjà au 99${m.approx ? ' (approximatif)' : ''}` : m.cle === 'tour' ? `étage moyen ; ${nbFr(Math.round(m.max))} = ton meilleur trio possible, tout au 99` : m.cle === 'raid' ? 'victoires, meilleur trio déjà au 99' : `victoires ; ${nbFr(m.max)} % possible avec ta collection`;
-  const modeH = k => { const m = M[k], nom = { campagne: 'Campagne', tour: 'Tour', arene: 'Arène', raid: 'Raid' }[k];
-    if (!m) return k === 'arene' ? '' : `<div class="mode soon"><span class="tag">${nom}</span><div class="t">Pas encore calculé</div><div class="s">${PXMODE[k]}</div></div>`;
-    return `<div class="mode"><div class="ph">${ph(m.trio)}</div><span class="tag"${m.source !== 'public' ? ' style="color:#8cc4ff"' : ''}>${nom}${m.source === 'exact' ? ' · exact' : m.source === 'prive' ? ' · privé' : ''}</span><span class="w">poids ${m.poids === 0.5 ? '½' : nbFr(m.poids)}</span>
-      <div class="t">${esc(m.nom)}</div><div class="v">${val(m)}</div><div class="s">${sub(m)}</div>${m.detail ? `<div class="pills">${m.detail.map(d => `<span class="pill ${d.d[0]}">${d.d[0].toUpperCase()} ${d.sur}/${d.total}</span>`).join('')}</div>` : `<div class="gauge"><i style="width:${Math.min(100, m.pct)}%"></i></div>`}</div>`; };
-  const gTxt = (k, g) => k === 'campagne' && g.parDiff ? g.parDiff.map(d => `<span class="pill ${d.d[0]}">${d.d[0].toUpperCase()} +${d.plus}</span>`).join(' ') : `+${nbFr(g.v)} ${esc(g.unite)}`;
-  const nomM = k => ({ campagne: 'Campagne', tour: 'Tour', arene: 'Arène', raid: 'Raid' })[k] || k;
-  let h = `<div class="card"><h2>Vers le modèle parfait <span class="r">ton score : ${nbFr(j.score)} / 100</span></h2><div class="grid g4 px-modes">${ord.map(modeH).join('')}</div>
-    <p class="muted" style="font-size:12px;margin:12px 0 0">Score = moyenne des modes (Campagne, Tour et Arène pèsent pareil, le Raid moitié), chacun en % de ce que ta collection peut faire au niveau 99. Calculé à partir de tes derniers résultats, sans nouveau calcul.${M.campagne?.approx ? ' Chiffres Campagne approximatifs : relance le calcul Campagne, il garde maintenant tous les trios sûrs de chaque combat.' : ''}</p></div>`;
-  const c1 = j.cartes[0];
-  if (c1) h += `<div class="sp"></div><div class="card"><h2>Classement des cartes à monter <span class="r">points gagnés pour 100 000 XP</span></h2><table><tr><th>#</th><th>À monter au 99</th><th>Ce que ça débloque</th><th class="n">XP</th><th class="n">Points</th><th class="n">/ 100 000 XP</th></tr>`
-      + j.cartes.map((c, i) => `<tr><td>${i + 1}</td><td>${equipeHTML(c.ids, 1)}<div class="muted" style="font-size:11px">niv. ${c.niveaux.join(', ')}</div></td><td>${Object.entries(c.gains).map(([k, g]) => `${nomM(k)} ${gTxt(k, g)}`).join(' · ')}</td><td class="n">${xpFr(c.xp)}</td><td class="n">+${nbFr(c.points)}</td><td class="n${i ? '' : ' okc'}">${nbFr(c.parCent)}</td></tr>`).join('')
-      + `</table><p class="muted" style="font-size:12px;margin:10px 0 0">Une carte qui ne sert qu'avec une autre est proposée en groupe, avec l'XP de toutes.</p></div>`;
-  setH('planxp', h);
-  // 5.60 : Progresser, trois reponses dans l'ordre : la carte a monter, les bannieres, a guetter.
-  const T = syTour();
-  let p = '';
-  if (c1) {
-    const id = j.cible?.id ?? c1.ids[0], xpFait = Math.max(0, 1 - c1.xp / (c1.ids.length * 617434)), sans = ord.filter(k => M[k] && !c1.gains[k]).map(nomM);
-    const ligne = ([k, g]) => { const src = g.source && g.source !== 'public', av = k === 'tour' && T?.now != null ? T.now : M[k]?.now;
-      const quoi = k === 'campagne' ? `Campagne : +${g.v} combat${g.v > 1 ? 's' : ''} en 3★ prévu${g.v > 1 ? 's' : ''}` : av != null && M[k]?.unite !== '%' ? `${nomM(k)} : ${nbE(av)} à ${nbE(av + g.v)} ${esc(g.unite)} prévus` : `${nomM(k)} : +${nbFr(g.v)} ${esc(g.unite)}`;
-      return `<div class="sy-row"><div><b>${quoi}</b> ${syTag(src)}${g.trio ? `<div class="x">Trio : ${esc(syNoms(g.trio))}.${k === 'tour' && T?.nowIds && T.now < av + g.v ? ` En attendant, joue ${esc(syNoms(T.nowIds))}.` : ''}</div>` : ''}</div></div>`; };
-    p += `<div class="card hot"><h2>1. Monte ${esc(c1.noms.join(' et '))} au niveau 99</h2>
-      <div class="hero" style="padding:6px 0 0">${c1.ids.map(x => pf(x, 'xl')).join('')}<div class="txt" style="flex:1"><div class="bigv">${esc(c1.noms.join(' + '))}</div>
-      <div class="s">Niveau ${c1.niveaux.join(' et ')}. Encore <b style="color:var(--txt)">${xpFr(c1.xp)} XP</b>, environ ${Math.ceil(c1.xp / 10000)} grands parchemins.${c1.ids.length > 1 ? ` Elles ne servent qu'ensemble : le script donne d'abord les parchemins à ${esc(carte(id).n)}.` : ''}</div>
-      <div class="px-lv"><i style="width:${Math.round(100 * xpFait)}%"></i></div>
-      <div style="margin-top:10px">${Object.entries(c1.gains).map(ligne).join('')}${sans.length ? `<div class="sy-row"><div class="x">${sans.join(', ')} : rien de plus avec ${c1.ids.length > 1 ? 'ces cartes' : 'cette carte'}.</div></div>` : ''}</div></div></div></div>`;
-  } else p += `<div class="card"><h2>1. Carte à monter</h2><div class="muted">${j.modes.length ? 'Aucune carte à monter ne fait progresser un mode : tes trios utiles sont déjà au niveau 99.' : 'Lance d’abord un calcul (Campagne, Tour ou Raid).'}</div></div>`;
-  const bans = j.bannieres || [], gt = (j.guetter || []).slice(0, 3), aCalc = bans.some(b => b.verdict !== 'tirer' && b.verdict !== 'garder');
-  const banL = b => `<div class="sy-row"><div><b>${esc(b.serie)}</b><div class="x">${(a => a ? `album ${a.pc} %${a.paliers.find(p => !p.atteint) ? `, prochain palier ${a.paliers.find(p => !p.atteint).st} % à +${a.paliers.find(p => !p.atteint).manque}` : ''} · ` : '')(alSerie(b.serie))}${b.pity ? 'pity ' + esc(b.pity) : ''}${b.pity && b.fin ? ' · ' : ''}${b.fin ? 'jusqu’au ' + new Date(b.fin).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : ''}</div></div><div class="r">${b.verdict === 'tirer' ? `<b class="okc">Invoque</b><div class="x">${esc((b.utiles || []).join(', '))}</div>` : b.verdict === 'garder' ? '<b class="badc">Garde tes gemmes</b>' : '<span class="muted" style="font-size:12px">pas encore calculé</span>'}</div></div>`;
-  // 5.70 : plan d'invocation (banniere a ouvrir, ordre de paiement, ticket LR) mesure avec tes cartes possedees.
+  if (j.err) return setH('syProg', '<div class="card"><h2>Progresser</h2><div class="muted">' + esc(j.err) + '</div></div>');
   const iv = j.invocation;
-  if (iv?.mesure) {
-    const e = iv.etat || {}, ch = iv.choix, fr = x => x == null ? '-' : (x > 0 ? '+' : '') + nbFr(x);
-    const etp = [
-      ...(iv.etapes || []).map(x => x.quoi === 'offerte' ? ['Offerte ×10', ch ? (ch.souvenir ? 'Souvenirs ' : '') + ch.serie : '-', 'gratuit, pity +1'] : ['Tickets ×10 ×' + x.fois, ch ? (ch.souvenir ? 'Souvenirs ' : '') + ch.serie : '-', `${e.tickets} à ${e.tickets % 10}, la réserve repart (+1 / 6 min sous ${e.cap || 10})`]),
-      [iv.gemmes?.verdict === 'tirer' ? 'Gemmes ×10 ×' + iv.gemmes.fois : 'Gemmes', iv.gemmes?.verdict === 'tirer' ? (ch.souvenir ? 'Souvenirs ' : '') + ch.serie : 'Garder ' + (e.ki != null ? nbE(e.ki) : ''), esc(iv.gemmes?.txt || '')],
-      ...(iv.ticketLR?.n ? [['Ticket LR ×' + iv.ticketLR.n, 'Libre', `gain moyen ${fr(iv.ticketLR.moyenne)}, rien ne presse`]] : [])];
-    p += `<div class="sp"></div><div class="card hot"><h2>2. Plan d'invocation</h2>
-      <p class="muted" style="font-size:12px;margin:0 0 10px">Mesuré le ${new Date(iv.date).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} sur tes cartes, plafond ${iv.plafond ?? '-'} pts, ${iv.combats} combats Cauchemar, carte au niveau 99. Trio de référence : ${esc(iv.reference?.equipe || '-')} (${nbFr(iv.reference?.s3 ?? 0)} % de 3★). Écart de mesure : ±${iv.bruit} points.${iv.aRefaire ? ' <b class="badc">Mesure faite à un autre palier : relance-la.</b>' : ''}</p>
-      ${ch ? `<div class="grid" style="gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">${etp.map((x, i) => `<div class="tile"><div class="k">${i + 1}. ${x[0]}</div><div class="v" style="font-size:15px">${esc(x[1])}</div><div class="s">${x[2]}</div></div>`).join('')}</div>` : '<div class="muted">Aucune bannière ouverte dans la mesure.</div>'}
-      ${ch && !ch.utile ? `<p class="muted" style="font-size:12px;margin:10px 0 0">Aucune carte de bannière ne t'aide : les tickets gratuits vont quand même sur la meilleure bannière (au-dessus de ${e.cap || 10}, ils ne se rechargent plus).</p>` : ''}
-      <table style="margin-top:14px"><tr><th>Bannière ouverte</th><th>Meilleure carte pour toi</th><th class="n">Gain 3★</th><th class="n">LR garantie (pity)</th><th class="n">Pity</th></tr>${(iv.bannieres || []).slice(0, 8).map(b => `<tr><td>${esc(b.serie)}${b.souvenir ? ' <span class="pill">Souvenirs</span>' : ''}</td><td>${b.id ? pf(b.id) + ' ' : ''}${esc(b.carte || '-')} ${b.rarete ? `<span class="muted">${b.rarete}</span>` : ''}</td><td class="n ${b.gain > iv.bruit ? 'okc' : ''}">${fr(b.gain)}</td><td class="n">${fr(b.garantie)}</td><td class="n">${b.pity}/50</td></tr>`).join('')}</table>
-      ${iv.ticketLR?.utiles?.length ? `<p style="margin:14px 0 4px"><b>Ticket LR et LR de la boutique : les ${iv.ticketLR.utiles.length} utiles sur ${iv.ticketLR.lr}</b></p><div>${iv.ticketLR.utiles.map(c => `<span class="sy-row" style="display:inline-flex;margin:0 12px 6px 0">${pf(c.id)} ${esc(c.carte)} <b class="okc" style="margin-left:6px">${fr(c.gain)}</b></span>`).join('')}</div><p class="muted" style="font-size:12px;margin:4px 0 0">Achète la LR de la boutique du jour (1 500 gemmes) seulement si c'est l'une d'elles.</p>` : ''}
-      <div style="margin-top:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button data-act="invocation" onclick="lancer('invocation')">Remesurer les bannières</button><span class="muted" style="font-size:12px">à relancer après une Transcendance, une nouvelle bannière ou une grosse invocation</span></div></div>`;
-  } else p += `<div class="sp"></div><div class="card hot"><h2>2. Plan d'invocation</h2><div class="muted">Pas encore mesuré : le calcul simule chaque carte vedette des bannières ouvertes (Souvenirs compris) et le ticket LR avec tes cartes. Environ 5 minutes.</div><div style="margin-top:12px"><button data-act="invocation" onclick="lancer('invocation')">Mesurer les bannières</button></div></div>`;
-  p += `<div class="sp"></div><div class="card hot" id="idlBox"><h2>Équipe idéale (toutes les cartes du jeu)</h2><div class="muted">Chargement…</div></div>`;
-  p += `<div class="sp"></div><div class="grid g2"><div class="card"><h2>Bannières (alertes et albums)</h2>${bans.length ? bans.map(banL).join('') : '<div class="muted">Ouvre le jeu avec le script : il envoie les bannières ouvertes au PC.</div>'}
-    ${aCalc ? `<div style="margin-top:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button data-act="conseils" onclick="lancer('conseils')">Calculer : invoquer ou garder ?</button><span class="muted" style="font-size:12px">Conseils de cartes · une réponse par bannière</span></div>` : ''}</div>
-    <div class="card"><h2>3. À guetter</h2>${gt.length ? gt.map(g => `<div class="sy-row">${g.ids ? g.ids.map(x => pf(x)).join('') : ''}<div><b>${esc(g.titre)}</b><div class="x">${esc(g.texte || '')}</div></div></div>`).join('') : '<div class="muted">Rien à guetter pour l’instant.</div>'}</div></div>`;
-  setH('syProg', p); idlCharger();
-}
-// ---------- 5.71 : equipe ideale parmi toutes les cartes du jeu (/api/ideale, calcul ideale.mjs lance par toi) ----------
-const IDL = { j: null, t: 0, mode: 'tour', pal: 2 };
-try { const v = JSON.parse(localStorage.getItem('kitsuIdeale') || '{}'); if (v.mode) IDL.mode = v.mode; if (Number.isInteger(v.pal)) IDL.pal = v.pal; } catch {}
-async function idlCharger(force) { if (force || Date.now() - IDL.t > 15000) { IDL.t = Date.now(); try { IDL.j = await api('/api/ideale'); } catch (e) { IDL.j = { err: e.message }; } } idlRender(); }
-function idlChoix(k, v) { IDL[k] = v; try { localStorage.setItem('kitsuIdeale', JSON.stringify({ mode: IDL.mode, pal: IDL.pal })); } catch {} idlRender(); }
-function idlLancer() { api('/api/lancer', { method: 'POST', body: JSON.stringify({ action: 'ideale', options: { mode: IDL.mode, palier: IDL.pal, raretes: 'MR,LR-X,LR,UR-X,UR' } }) }).then(() => { lastLog = -1; toast('Lancé'); refresh(); setTimeout(() => idlCharger(true), 1500); }).catch(e => alert(e.message)); }
-function idlRender() {
-  const box = $('idlBox'); if (!box) return;
-  const tour = IDL.mode === 'tour', plaf = { 0: 28, 1: 36, 2: 44, 3: 48 }, seg = (k, v, t, on) => `<span class="pill" style="cursor:pointer;padding:5px 12px;${on ? 'background:var(--acc);color:#fff' : ''}" onclick="idlChoix('${k}', ${typeof v === 'string' ? `'${v}'` : v})">${t}</span>`;
-  const run = E?.job && !E.job.fin && E.job.action === 'ideale', etat = IDL.j?.[IDL.mode]?.[IDL.pal], R = etat?.resultat;
-  const ETP = tour ? [['Tri des cartes', 'chaque carte seule, puis dans 6 trios forts'], ['Course', 'la course de ta Tour sur les ~100 meilleures cartes et les 17 MR'], ['Échanges', 'chaque carte du jeu essayée à chaque place des 20 meilleurs'], ['Finale', '30 montées, étages où ça s’arrête, collectifs']]
-    : [['Tri des cartes', 'chaque carte dans 6 trios forts, 60 combats'], ['Course', 'paquets de combats N/D/E de plus en plus grands'], ['Échanges', 'chaque carte du jeu essayée à chaque place des 20 meilleurs'], ['Vérification', 'tous les combats Cauchemar N/D/E']];
-  const fr = t => t.replace(/^\[[^\]]*\]\s*/, '').replace(/mesuree/g, 'mesurée').replace(/montees/g, 'montées').replace(/prevues/g, 'prévues').replace(/etape/g, 'étape').replace(/joues/g, 'joués').replace(/simuler/g, 'simuler'), L = run ? E.job.lignes.filter(l => l.trim()) : [], der = L[L.length - 1] || '', vit = [...L].reverse().find(l => /vitesse mesuree|montees\/s mesurees/.test(l)) || '';
-  const fait = run ? (L.some(l => /^\[.*\] (finale|verification)/.test(l)) ? 3 : L.some(l => /^\[.*\] echanges/.test(l)) ? 2 : L.some(l => /^\[.*\] (course|manche)/.test(l)) ? 1 : 0) : (etat?.etape ?? (R ? 4 : 0));
-  let h = `<h2>Équipe idéale (toutes les cartes du jeu)</h2><div class="muted" style="font-size:12.5px">Cherche les meilleurs trios parmi toutes les cartes du jeu, même celles que tu n’as pas, dans la limite de puissance du palier. Simulé avec le code du jeu (collectifs, Éveil du palier, LR-X), cartes au 99 ; celles qui te manquent à 0 étoile. Sert à savoir quoi viser.</div>
-    <div class="grid" style="gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin:12px 0">
-    <div class="tile"><div class="k">Mode</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${seg('mode', 'tour', 'Tour de l’infini', tour)}${seg('mode', 'cauchemar', 'Campagne Cauchemar N/D/E', !tour)}<span class="pill" style="opacity:.45">Arène (plus tard)</span></div></div>
-    <div class="tile"><div class="k">Palier de Transcendance</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${[1, 2, 3].map(n => seg('pal', n, `${n} · ${plaf[n]} pts`, IDL.pal === n)).join('')}</div><div class="s">Éveil du compte du palier compris</div></div>
-    <div class="tile"><div class="k">Cartes</div><div class="v" style="font-size:14px">MR, LR-X, LR, UR-X, UR</div><div class="s">SSR exclues · 1 098 cartes, trop de trios pour tout jouer : 4 étapes</div></div></div>
-    <div class="grid" style="gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">${ETP.map((x, i) => `<div class="tile" style="${run && i === fait ? 'outline:1px solid var(--acc)' : ''}${i < fait ? ';opacity:.55' : ''}"><div class="k">${i + 1} · ${x[0]}</div><div class="s">${i < fait ? 'fini' : run && i === fait ? 'en cours' : x[1]}</div></div>`).join('')}</div>`;
-  if (run) h += `<p class="muted" style="font-size:12.5px;margin:10px 0 0">${esc(vit ? fr(vit) : 'Vitesse mesurée après 2 minutes de calcul.')}<br>${esc(fr(der))}</p>`;
-  else h += `<div style="margin-top:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button data-act="ideale" onclick="idlLancer()">${etat?.etape && !R ? 'Reprendre' : R ? 'Recalculer' : 'Chercher l’équipe idéale'}</button><span class="muted" style="font-size:12px">Durée mesurée sur ton PC pendant les 2 premières minutes, puis affichée ici. Tu peux arrêter : il reprend à l’étape suivante.</span></div>`;
-  if (R?.meilleurs?.length) {
-    const ref = R.tonTrio, c = x => `<span style="display:inline-flex;align-items:center;gap:6px;margin:0 6px 4px 0;padding:2px 8px 2px 2px;border-radius:9px;border:1px ${x.aToi ? 'solid #2fd27a77' : 'dashed #ff4b3e99'}">${pf(x.id)}<span>${esc(x.nom)}<span class="muted" style="font-size:10.5px;margin-left:5px">${x.rarete}</span></span></span>`;
-    const val = x => tour ? `${nbFr(x.etageMoyen)} ± ${nbFr(x.marge)}` : `${nbFr(x.troisEtoiles)} % ± ${nbFr(x.marge)}`;
-    h += `<p class="muted" style="font-size:12px;margin:14px 0 6px">Calculé le ${new Date(R.date).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} en ${dur(R.duree)}, palier ${R.palier} (${R.plafond ?? '-'} pts), moteur ${esc(R.version)}, ${R.cartesGardees} cartes gardées après le tri.${R.test ? ' <b class="badc">Calcul de test</b>' : ''}</p>
-      ${ref ? `<div class="tile" style="margin-bottom:10px">Ton trio : ${ref.cartes.map(c).join('')} → ${tour ? 'étage moyen' : '3★'} <b>${val(ref)}</b></div>` : ''}
-      <table><tr><th>#</th><th>Trio (vert : à toi · pointillé : il te manque)</th><th class="n">${tour ? 'Étage moyen' : '3★'}</th><th class="n">${tour ? '10 % sous' : '2★'}</th>${tour ? '<th class="n">Max</th>' : ''}<th class="n">vs ton trio</th><th>Comment obtenir ce qui manque</th></tr>
-      ${R.meilleurs.map((x, i) => `<tr><td>${i + 1}</td><td>${x.cartes.map(c).join('')}<div class="muted" style="font-size:11px">${x.cartes.map(y => y.cout).join(' + ')} = ${x.cout} pts</div></td><td class="n">${val(x)}</td><td class="n">${tour ? x.p10 : nbFr(x.deuxEtoiles) + ' %'}</td>${tour ? `<td class="n">${x.max}</td>` : ''}<td class="n ${x.vsToi > 0 ? 'okc' : ''}">${x.vsToi == null ? '-' : (x.vsToi > 0 ? '+' : '') + nbFr(x.vsToi)}</td><td style="font-size:12px">${x.cartes.filter(y => !y.aToi).map(y => `<b>${esc(y.nom)}</b> : ${esc(y.sources.join(' ou ') || '?')}`).join('<br>') || '<span class="okc">tu as tout</span>'}</td></tr>`).join('')}</table>
-      ${tour && (R.murs?.length || R.collectifs?.length) ? `<div class="grid g2" style="margin-top:10px"><div class="tile"><div class="k">Où le trio n°1 s’arrête</div>${(R.murs || []).slice(0, 3).map(m => `<div class="s">étage ${m.etage} : ${m.part} % des montées${m.ennemis?.length ? ' (' + esc(m.ennemis.join(', ')) + ')' : ''}</div>`).join('')}</div><div class="tile"><div class="k">Collectifs du trio n°1</div>${(R.collectifs || []).map(l => `<div class="s">${esc(l.carte)} : ${l.utile ? esc(l.conseil.join(', ')) : 'garder ceux du jeu (écart pas net)'}</div>`).join('') || '<div class="s">rien à changer</div>'}</div></div>` : ''}
-      ${R.cartesFrequentes?.length ? `<p class="muted" style="font-size:12px;margin:10px 0 0">Cartes qui reviennent le plus dans les ${R.meilleurs.length} meilleurs : ${R.cartesFrequentes.map(x => `${esc(x.nom)} (${x.fois})${x.aToi ? ' ✓' : ''}`).join(', ')}</p>` : ''}`;
+  const runButton = label => '<button data-act="invocation" onclick="lancer(\\'invocation\\')">' + label + '</button>';
+  if (!iv?.mesure) {
+    return setH('syProg', '<div class="card hot"><h2>Choisir tes prochaines invocations</h2>' +
+      '<p class="muted">La mesure compare les cartes manquantes des bannières ouvertes à une équipe de référence issue de ton dernier calcul Campagne KitsuV2.</p>' +
+      '<div style="margin-top:12px">' + runButton('Mesurer les bannières') + '</div></div>');
   }
-  // 5.71.1 : departage avec tes coups (conseil exact de l'extension locale), lance par toi apres le calcul public.
-  const X = IDL.j?.exact?.[IDL.pal], runX = E?.job && !E.job.fin && E.job.action === 'tourExactIdeale';
-  if (tour && IDL.j?.exactDispo && R?.meilleurs?.length) {
-    h += `<div class="sp"></div><div class="tile"><div class="k">Avec tes coups (conseil exact)</div><div class="s">Les étages ci-dessus sont joués avec la règle apprise (rapide). Le départage rejoue les meilleurs trios coup par coup avec ton conseil exact, comme en jeu : crible, puis 120, 12 et une finale de 3 trios en 4 tours.</div>
-      ${X?.finale?.length ? `<table style="margin-top:8px"><tr><th>#</th><th>Trio</th><th class="n">Étage moyen</th><th class="n">Min</th><th class="n">Max</th><th class="n">Règle apprise</th></tr>${X.finale.map((x, i) => `<tr><td>${i + 1}</td><td>${x.ids.map(id => pf(id)).join('')} ${esc((x.equipe || []).join(' / '))}</td><td class="n"><b>${nbFr(x.etageMoyen)}</b> ± ${nbFr(x.marge)}</td><td class="n">${x.min}</td><td class="n">${x.max}</td><td class="n muted">${x.regleApprise ?? '-'}</td></tr>`).join('')}</table><div class="s">Départagé le ${new Date(X.date).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${X.base && X.base !== R.date ? ' · <b class="badc">calculé sur un ancien résultat : relance-le</b>' : ''}</div>` : ''}
-      <div style="margin-top:10px">${runX ? '<span class="muted">Départage en cours…</span>' : `<button data-act="tourExactIdeale" onclick="api('/api/lancer', { method: 'POST', body: JSON.stringify({ action: 'tourExactIdeale', options: { palier: IDL.pal } }) }).then(() => { lastLog = -1; toast('Lancé'); refresh(); }).catch(e => alert(e.message))">${X ? 'Refaire le départage avec tes coups' : 'Départager avec tes coups'}</button>`}</div></div>`;
+  const date = iv.date ? new Date(iv.date).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
+  const fmt = x => x == null ? '-' : (x > 0 ? '+' : '') + nbFr(x);
+  let h = '<div class="card hot"><h2>Priorité d’invocation <span class="r">' + (iv.aRefaire ? 'Mesure à actualiser' : 'Mesure du ' + date) + '</span></h2>';
+  if (iv.aRefaire) {
+    h += '<p class="warnc">Cette mesure ne correspond plus à ta collection ou à ton palier, ou ne repose pas sur un rapport Campagne KitsuV2 actuel. Ne dépense pas tes gemmes avec ces anciens résultats.</p>' +
+      '<p class="muted">Lance d’abord un calcul Campagne KitsuV2 avec ta collection synchronisée, puis remesure les bannières.</p>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' + runButton('Remesurer les bannières') +
+      '<button class="ghost" onclick="go(\\'campagne\\')">Ouvrir Campagne</button></div>';
+  } else {
+    const ch = iv.choix, c = ch?.carte;
+    h += '<p class="muted">Référence : ' + esc(iv.reference?.equipe || '-') + ' · moteur ' + esc(iv.version || '-') +
+      ' · ' + (iv.combats || 0) + ' combats Cauchemar · collection et palier vérifiés.</p>';
+    if (ch && ch.utile && c) {
+      h += '<div class="grid g2" style="margin-top:12px">' +
+        '<div class="tile"><div class="k">Bannière prioritaire</div><div class="v" style="font-size:17px">' +
+        esc((ch.souvenir ? 'Souvenirs ' : '') + ch.serie) + '</div><div class="s">' + pf(c.id) + ' ' + esc(c.nom) +
+        ' · ' + esc(c.rarete) + ' · gain estimé ' + fmt(c.gain) + ' points</div></div>' +
+        '<div class="tile"><div class="k">Décision gemmes</div><div class="v" style="font-size:17px">' +
+        (iv.gemmes?.verdict === 'tirer' ? 'Invoquer' : 'Garder tes gemmes') + '</div><div class="s">' +
+        esc(iv.gemmes?.txt || '') + '</div></div></div>';
+    } else {
+      h += '<div class="tile" style="margin-top:12px"><div class="k">Décision</div><div class="v" style="font-size:17px">Garde tes gemmes</div><div class="s">' +
+        esc(iv.gemmes?.txt || 'Aucune bannière ne présente de cible suffisamment intéressante.') + '</div></div>';
+    }
+    const rows = (iv.bannieres || []).filter(b => b.carte && b.gain > (iv.bruit ?? 3));
+    if (rows.length) {
+      h += '<h3 style="margin-top:18px">Bannières qui améliorent réellement ton équipe</h3>' +
+        '<table><tr><th>Bannière</th><th>Carte manquante</th><th class="n">Gain estimé</th><th class="n">Gain moyen du pity</th><th class="n">Pity</th></tr>' +
+        rows.map(b => '<tr><td>' + esc((b.souvenir ? 'Souvenirs ' : '') + b.serie) + '</td><td>' +
+          (b.id ? pf(b.id) + ' ' : '') + esc(b.carte) + ' <span class="muted">' + esc(b.rarete || '') +
+          '</span></td><td class="n okc">' + fmt(b.gain) + '</td><td class="n">' + fmt(b.garantie) +
+          '</td><td class="n">' + b.pity + '/50</td></tr>').join('') + '</table>';
+    } else {
+      h += '<p class="muted" style="margin-top:16px">Aucune carte manquante des bannières ouvertes ne dépasse le bruit de mesure de ' +
+        (iv.bruit ?? 3) + ' points. Ne farm pas une bannière juste parce qu’elle est ouverte.</p>';
+    }
+    if (iv.ticketLR?.utiles?.length) {
+      h += '<p style="margin-top:14px"><b>Cartes utiles pour ton ticket LR</b></p><div>' +
+        iv.ticketLR.utiles.map(x => '<span class="sy-row" style="display:inline-flex;margin:0 10px 6px 0">' +
+          pf(x.id) + ' ' + esc(x.carte) + ' <b class="okc" style="margin-left:6px">' + fmt(x.gain) +
+          '</b></span>').join('') + '</div>';
+    }
+    h += '<p class="muted" style="font-size:12px;margin-top:14px">Gain estimé = 3★ + ¼ des 2★, comparé à ton meilleur trio de référence. Les modules ne sont pas inclus dans cette mesure de cartes. Le pity donne une LR aléatoire du pool : son gain est une moyenne, pas une carte garantie précise.</p>' +
+      '<div style="margin-top:14px">' + runButton('Remesurer les bannières') + '</div>';
   }
-  box.innerHTML = h;
+  h += '</div>';
+  setH('syProg', h);
 }
 // ---------- 5.68 : albums 2.0 et mini-collections (/api/albums) ----------
 const AL = { j: null, t: 0, f: 'proches', q: '' };
