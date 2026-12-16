@@ -161,7 +161,7 @@ export function spread(rows,limit){
  }
  return [...first.slice(0,Math.ceil(limit/2)),...[...first.slice(Math.ceil(limit/2)),...rest].sort(order)].slice(0,limit);
 }
-export async function finishCampaign({priorStudies=[],priorTeams=[],G,SAVE,carte,idsAll,legal,cap,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,check,request,trios,rosterMode='owned'}){
+export async function finishCampaign({priorStudies=[],priorTeams=[],G,SAVE,carte,idsAll=Object.keys(SAVE.owned||{}).filter(id=>SAVE.owned[id]>0).map(Number),legal,cap,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,check,request,trios,rosterMode='owned'}){
  const started=Date.now(),kind=request?.kind||'off',n=[64,128,256].includes(request?.trials)?request.trials:64;
  const presets={wide:[6,10,3],quick:[4,6,2],deep:[9,12,4],night:[16,24,8],custom:[12,16,6]};
  const mode=Object.hasOwn(presets,request?.mode)?request.mode:'deep';
