@@ -24,10 +24,12 @@ const evalTeams = async (teams, fl = BENCH, seeds = [1, 2]) => { const r = await
 const pct = x => +(100 * x).toFixed(1);
 const out = { version, date: new Date().toISOString(), combats: BENCH.length, puissance: LIM.actif ? { plafond: LIM.plafond, transcendances: LIM.rb } : null };
 // 5.70 : seulement les trios que tu possedes encore (apres une Transcendance, dernier.json garde les anciens).
-const NATIVE_TEAMS = nativeCampaignTeams(readJ(D('resultats', 'cauchemar3.json')), SAVE, G, EV).filter(okT);
-// Les conseils qui dépendent d'une équipe de référence utilisent uniquement les trios du rapport Campagne natif actuel.
-const TEAMS = NATIVE_TEAMS;
 const possede = id => isOwnedCard(G, SAVE, EV, id);
+const NATIVE_TEAMS = nativeCampaignTeams(readJ(D('resultats', 'cauchemar3.json')), SAVE, G, EV).filter(okT);
+const ANCIENNES_TEAMS = topTeams(['cauchemar_multi', 'cauchemar_boss', 'cauchemar'], 3).filter(okT).filter(t => t.every(possede));
+// Priorité aux vrais trios du dernier rapport Campagne, puis aux anciens classements encore possédés.
+// Sans rapport natif actuel, la référence reste historique et le système bloque toute recommandation de dépense.
+const TEAMS = [...new Map([...NATIVE_TEAMS, ...ANCIENNES_TEAMS].map(t => [t.slice().sort((a, b) => a - b).join(','), t])).values()];
 log(decrireLimite(LIM));
 const own = Object.keys(SAVE.owned || {}).map(Number).filter(id => ['M', 'L', 'E'].includes(CH[id]?.r));
 log(`moteur ${version}, ${pool.n} fils, ${BENCH.length} combats de reference (Cauchemar Extreme : plusieurs ennemis et boss)`);
