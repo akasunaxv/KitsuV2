@@ -883,7 +883,7 @@
             const evs = openEvents(now).map(e => ({ titre: e.banner?.series || e.title, fin: e.banner?.until || null, reste: evr.filter(r => r.evId === e.id && !r.fait && !S.ev?.clear?.[r.id] && r.kind !== 'farm').length }));
             const bans = (G.BANNERS || []).filter(b => b.until && b.until > now && (b.opens || b.from || 0) <= now).map(b => ({ serie: b.series, fin: b.until, pity: `${S.pity?.[b.series] || 0}/${(() => { try { return G.pityMax ? G.pityMax(b) : 50; } catch { return 50; } })()}` }));
             let invoc = null; try { invoc = invocEtat(S, now); } catch {}
-            await localAsk('/jeu', { energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc }, 3000);
+            await localAsk('/jeu', { energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc, observations: lsGet(LS.log, []).filter(x=>x.source==='observed-game'&&x.done).slice(-300) }, 3000);
             // Plan d'XP du PC (5.21) : tous les modes (Campagne, Tour, Raid, Arene en prive). Relu toutes les 10 min,
             // chaque minute sur l'ecran des bannieres (5.70.1 : une mesure toute fraiche du launcher est vue tout de suite).
             const pxT = lsGet('kitsu_ai_planxp', null)?.t || 0, surBan = /^#(invocation|boosters|lr)(\/|$)/.test(location.hash);
@@ -987,13 +987,16 @@
         let curLog = null;
         const logDecision = (T, res) => {
           const id = T.f?.id; if (!id) return;
-          if (!curLog || curLog.f !== id || curLog.done) curLog = { f: id, t: Date.now(), ver: lsGet(LS.ver, {})?.dom, preds: [], done: false };
+          if (!curLog || curLog.f !== id || curLog.done) curLog = { f: id, t: Date.now(), ver: domFile(), preds: [], done: false,
+            source: 'observed-game', mode: T.tower ? 'tower' : 'campaign', team: B.allies(T.st).map(u=>Number(u.id)) };
           curLog.preds.push(+res[0].win.toFixed(2));
           if (curLog.s3 == null) { const r0 = res[0]; curLog.s3 = r0.s3n != null ? +(r0.s3n / r0.n).toFixed(2) : null; }
         };
         const logEnd = T => {
-          if (!curLog || curLog.done || !curLog.preds.length) return;
-          curLog.result = B.outcome(T.st) === 'win' ? 'win' : 'lose'; curLog.done = true;
+          if (!curLog || curLog.done || !curLog.preds.length || curLog.f !== T.f?.id) return;
+          const outcome=B.outcome(T.st);if(!['win','lose'].includes(outcome))return;
+          if(curLog.team && JSON.stringify(curLog.team)!==JSON.stringify(B.allies(T.st).map(u=>Number(u.id))))return;
+          curLog.result = outcome; curLog.done = true;
           curLog.etoiles = curLog.result === 'win' ? (B.allies(T.st).every(u => u.alive) && T.st.cycle <= 8 ? 3 : 'moins de 3') : 0;
           const log = lsGet(LS.log, []); log.push(curLog); lsSet(LS.log, log.slice(-300)); calibCache = null;
         };
