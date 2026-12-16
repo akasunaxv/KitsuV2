@@ -3,7 +3,7 @@
 //   duos qui marchent le mieux ensemble. Objectif : 3 etoiles (note = 3 etoiles + 2 etoiles / 4), en Cauchemar Extreme.
 //   marche : lots du marche qui valent une offre d'echange, offres recues a accepter ou non.
 //   invocation (5.70) : banniere a ouvrir (normales et Souvenirs) et valeur d'un ticket LR, avec tes cartes possedees.
-//   node conseils.mjs [--parties collectifs,xp,tirage,duos,marche] [--fils 10]
+//   node conseils.mjs [--parties collectifs,xp,duos,marche,invocation] [--fils 10]
 import { loadEngine } from './lib/charger.mjs';
 import { makePool } from './lib/pool.mjs';
 import { dir as D } from './lib/chemins.mjs';
@@ -270,6 +270,12 @@ if (PARTS.includes('invocation')) {
   out.invocation = { date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, bruit: 3, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
     reference: base.t ? { ids: base.t, equipe: noms(base.t), s3: pct(base.s3), s2: pct(base.s2), source: 'kitsuv2-auto', origine: NATIVE_TEAMS.length ? 'campagne' : 'simulation-collection' } : { source: 'indisponible' }, collection: collectionSignature(SAVE), bannieres, ticketLR };
 }
+// Ne jamais fusionner des recommandations calculées sur une ancienne collection.
 let ancien = {}; try { ancien = readJ(D('resultats', 'conseils-ia.json')) || {}; } catch {}
+if (ancien.collection !== out.collection) ancien = {};
+// L'ancien tableau de tirage est remplacé par le conseiller natif d'invocation.
+if (!PARTS.includes('tirage')) out.tirage = [];
+if (PARTS.includes('marche') && (!SAVE.market || !TEAMS.length)) out.marche = null;
+if (PARTS.includes('souvenirs') && !TEAMS.length) out.souvenirs = null;
 ecrire('conseils-ia.json', { ...ancien, ...out });
 log('termine, resultats dans resultats/conseils-ia.json'); await pool.close(); process.exit(0);
