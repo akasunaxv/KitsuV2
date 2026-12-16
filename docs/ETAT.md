@@ -2,7 +2,8 @@
 
 - [x] Restauration persistante des stratégies acceptées par contexte. Tests de stockage pour Campagne dont Cauchemar, Tour, Raids et Arène. Journal Campagne invalidé par révision de stratégie, résultats automatiques conservés.
 - [x] Comparaison des générations et ADN dans Le modèle. Parcours Chromium Tour avec données synthétiques, restauration et relecture sur disque. API locale testée avec rejet sans jeton, succès puis rejet de la date périmée.
-- [ ] Contrôles Windows et canal public à confirmer.
+- [x] 90 tests applicatifs, 61 tests du moteur, ESLint et double préparation réussis. [Windows et publication](https://github.com/akasunaxv/KitsuV2/actions/runs/49801470257) du commit 7dfa0bc. Migration silencieuse 6.10.0 vers 6.10.1 avec contrôle du paquet et ouverture du tableau de bord.
+- [x] [Téléchargement Windows](https://github.com/akasunaxv/KitsuV2/actions/runs/49801889957) de 109 756 388 octets par le composant de la 6.10.1 sous Electron configuré en 6.9.8. SHA-512 vérifié et trois scripts conformes. Installation testée séparément. Le redémarrage depuis le bouton sur un PC utilisateur reste à vérifier.
 - [ ] Reste de la checklist 6.10.0 ci-dessous, dont validation sur collection complète, généralisation hors échantillon et intégration Coach et AutoPilot en jeu. Aucun gain de taux de victoire déduit de ces tests.
 
 # État de KitsuV2 — 6.10.0
