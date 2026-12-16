@@ -22,7 +22,7 @@ test('La collection globale contient uniquement MR, LR-X et LR',()=>{
   CHAR_BY_ID:cards,
   cardRarityForOwner:c=>({name:c.r==='M'?'LR':c.r==='L'?'UR':'SSR'}),
   cardIsAwakened:(s,id)=>s.eveil.cartes.includes(id),
-  withAwOf:(s,[c])=>[{aw:s.eveil.aw}],
+  withAwOf:s=>[{aw:s.eveil.aw}],
   baseCardId:id=>id,
   gearSlots:awakened=>awakened?2:1,
   cardPower:()=>100,
