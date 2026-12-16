@@ -180,7 +180,7 @@ patch("lib/worker.mjs","import { parentPort,", "import {auto as autoV2} from './
 patch("lib/worker.mjs","if (j.type === 'tower')",`if(j.type==='v2auto'){
         const result={points:0,wins:0,ko:0,late:0,cycles:0}, f=idxV2.fight(j.f);
         for(let i=0;i<j.count;i++){
-          const r=autoV2(G,G.setupBattle(f,j.team,j.seed+i).st);
+          const r=autoV2(G,G.setupBattle(f,j.team,j.seed+i).st,false,j.policy==='smart'?pol:null);
           result.points+=Number(r.perfect);result.wins+=Number(r.win);
           result.ko+=Number(r.ko);result.late+=Number(r.turns>8);result.cycles+=r.turns;
         }

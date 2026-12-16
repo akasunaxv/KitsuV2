@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {profile,optimizationProfile,completion,allowed,lineupKey} from '../src/campaign.mjs';
+import {profile,optimizationProfile,completion,allowed,lineupKey,distinctRank,validationSummary} from '../src/campaign.mjs';
 test('Six difficultés, uniquement les combats existants à trois étoiles',()=>{
  const map=[{f:[['a',1,'A',0,63],['b',2,'B',1,32]]}];
  const stats=completion(map,{a:3,'a@h':2,'a@xn':3,'b@n':3,'b@x':3,event:3});
@@ -79,4 +79,16 @@ test('Une progression en Campagne ne vide pas le journal des autres modes',()=>{
  assert.equal(optimizationProfile(s),optimizationProfile({...s,pve:{stars:{a:3}}}));
  assert.notEqual(optimizationProfile(s),optimizationProfile({...s,gear:{items:[1]}}));
  assert.notEqual(optimizationProfile(s),optimizationProfile({...s,rb:{n:9}}));
+});
+
+test('Podium commun : couverture prioritaire, formes identiques dédoublonnées',()=>{
+ const rows=[{t:[{id:1}],safe:2,points:100,wins:100,cycles:20},{t:[{id:11}],safe:3,points:95,wins:100,cycles:20},{t:[{id:2}],safe:2,points:99,wins:100,cycles:20}];
+ assert.deepEqual(distinctRank(rows,10,id=>id===11?1:id).map(r=>r.t[0].id),[11,2]);
+});
+test('Les graphiques agrègent exactement les lignes de validation et leurs difficultés',()=>{
+ const rows=[{f:'a',points:64,wins:64,ko:0,late:0,cycles:64},{f:'b',points:32,wins:40,ko:5,late:10,cycles:300}];
+ const stats=validationSummary(rows,64,f=>({k:f==='a'?0:2,boss:f==='b'}));
+ assert.equal(stats.safe,1);assert.equal(stats.attempts,128);assert.equal(stats.points,96);
+ assert.equal(stats.bosses.points,32);assert.deepEqual(stats.byDifficulty.map(d=>d.k),[0,2]);
+ assert.equal(stats.byDifficulty.reduce((n,d)=>n+d.points,0),stats.points);
 });

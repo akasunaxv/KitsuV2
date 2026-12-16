@@ -102,7 +102,7 @@ export function valid(G, t, cap, pvp = false) {
     G.teamPowerSum(ids) + G.gearPower({ items, eq }, ids) <= cap
   );
 }
-export function auto(G, st, pvp = false) {
+export function auto(G, st, pvp = false, choose = null) {
   const B = G.BC;
   let lost = false;
   const check = (events) => {
@@ -124,7 +124,7 @@ export function auto(G, st, pvp = false) {
     const item = B.autoGear(st, u);
     if (item) check(B.castGear(st, u, item.id, item.target));
     if (B.outcome(st)) break;
-    const a = B.autoChoice(st, u);
+    const a = choose && u.side === 'ally' ? choose(st,u) : B.autoChoice(st, u);
     check(
       B.act(st, u, a.kind, B.needsTarget(u, a.kind) ? a.target : undefined),
     );
