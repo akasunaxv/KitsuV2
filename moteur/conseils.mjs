@@ -301,7 +301,7 @@ if (PARTS.includes('invocation')) {
       r = { possedee: false, ids: x?.t || pve?.ids || pv?.ids || null, equipe: x ? noms(x.t) : pve ? noms(pve.ids) : pv ? noms(pv.ids) : null,
         s3: x ? pct(x.s3) : null, gainPve, pveRank:pve?.rank??null,
         pveLabel:pve?'Top '+pve.rank+' PVE global':pveGlobalFresh?'Hors du top 5 PVE global':'Analyse PVE globale à lancer',
-        pvpRank:pv?.rank??null,pvpLabel:pv?'Top '+pv.rank+' PVP global':pvpGlobalFresh?'Hors du top 5 PVP global':'Analyse PVP globale à lancer',
+        pvpRank:pv?.rank??null,pvpLabel:pv?'Top '+pv.rank+' PVP global':pvpGlobalFresh?'Hors du podium PVP global':'Analyse PVP globale à lancer',
         equipePve:x?.t||pve?.ids||null,equipePvp:pv?.ids||null,scorePvp:pv?.score??null,gain:gainPve };
     }
     vu.set(id, r); return r;
