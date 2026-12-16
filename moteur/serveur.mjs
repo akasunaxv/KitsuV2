@@ -291,7 +291,7 @@ function garderCalcule() {
   let palier = reel + 1, c3 = lire(palier); if (!c3) { palier = reel; c3 = lire(reel); }
   if (!c3) return { err: 'calcul Campagne absent', palierSuivant: reel + 1 };
   const scope=c3.rosterMode==='global'?'global':'owned';
-  const nativeReport=mode=>{const x=R('optimisation-'+mode+(scope==='global'?'-global':'')+'.json');return x&&x.rosterMode===scope&&x.version===VER&&x.fingerprint===profileV2(S)?x:null};
+  const nativeReport=mode=>{const x=R('optimisation-'+mode+(scope==='global'?'-global':'')+'.json');return x&&x.rosterMode===scope&&x.version===VER&&x.fingerprint===optimizationProfile(S)?x:null};
   const teams=(report,mode)=>{
     const rows=[...(report?.podium||[]),...(report?.globalValidated||[])],seen=new Set(),out=[];
     for(const row of rows){
