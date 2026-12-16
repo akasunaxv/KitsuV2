@@ -284,9 +284,9 @@ function garderCalcule() {
   const reel = Number.isInteger(S?.rb?.n) && S.rb.n > 0 ? S.rb.n : 0, R = f => readJc(D('resultats', f));
   const lire = n => {
     const global=R(fichierDuPalier('cauchemar3-global',n,reel));
-    if(global?.rosterMode==='global'&&global.etages&&(global.puissance?.transcendances??reel)===n)return global;
+    if(global?.rosterMode==='global'&&global.etages&&global.version===VER&&global.modulesV2?.fingerprint===profileV2(S)&&(global.puissance?.transcendances??reel)===n)return global;
     const owned=R(fichierDuPalier('cauchemar3',n,reel));
-    return owned?.etages&&(owned.puissance?.transcendances??reel)===n?owned:null;
+    return owned?.etages&&owned.version===VER&&owned.modulesV2?.fingerprint===profileV2(S)&&(owned.puissance?.transcendances??reel)===n?owned:null;
   };
   let palier = reel + 1, c3 = lire(palier); if (!c3) { palier = reel; c3 = lire(reel); }
   if (!c3) return { err: 'calcul Campagne absent', palierSuivant: reel + 1 };
