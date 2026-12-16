@@ -56,12 +56,12 @@ export async function finishCampaign({G,SAVE,carte,cap,pool,WA,paquets,mondeDe,M
  const presets={quick:[4,6,2],deep:[9,12,4],night:[16,24,8],custom:[12,16,6]};
  const mode=Object.hasOwn(presets,request?.mode)?request.mode:'deep';
  const [width,depth,repeats]=presets[mode];
- const stock=G.gearState(structuredClone(SAVE)).items;
+ const state=G.gearState(structuredClone(SAVE)),stock=state.items;
  const catalog=G.GEAR.filter(m=>m.on).flatMap(m=>[1,2,3].map(r=>({id:m.id,r,lv:G.gearLvMax(r)})));
  const options=kind==='stock'?stock:kind==='farm'?catalog:[];
  const worlds=[],fingerprint=profile(SAVE);
- const manifest={algorithm:'6.4.1',version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000};
- const base=JSON.stringify([manifest.algorithm,sigG,version,kind,cap,manifest.gear]);
+ const manifest={algorithm:'6.5.0',pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000};
+ const base=JSON.stringify(['auto-6.4.1',sigG,version,kind,cap,manifest.gear]);
  const index=new Map(),groups=new Map();
  for(const w of G.ALL_WORLDS)w.fights.forEach((f,i)=>index.set(f.id,{index:i,boss:!!f.boss,title:f.t||f.id}));
  const meta=f=>index.get(f.split('@')[0])||{index:0,boss:!!G.findFight(f)?.boss,title:f};
@@ -87,13 +87,16 @@ export async function finishCampaign({G,SAVE,carte,cap,pool,WA,paquets,mondeDe,M
      rows.forEach((v,k)=>{const {i,key,f}=pending[j+k];scores[i].push({f,...v});J.set(key,JSON.stringify(v));tests+=count});
      J.flush();await check();
    }
-   return scores.map((rows,i)=>({t:variants[i],rows,...summarize(rows,count)})).sort(order);
+   return scores.map((rows,i)=>({t:variants[i],rows:rows.sort((a,b)=>a.f.localeCompare(b.f)),...summarize(rows,count)})).sort(order);
  }
  function describe(t){
-  return (G.v2Dress?G.v2Dress(t):t).map(c=>{
-    const x=G.CHAR_BY_ID[c.id],lk=c.lk||[],prev=SAVE.lk?.[c.id]||[];
+  const dressed=G.v2Dress?G.v2Dress(t):t;
+  const kept=G.linkPlan(dressed.map(c=>c.id),Object.fromEntries(dressed.map(c=>[c.id,c.lk]))).kept;
+  return dressed.map(c=>{
+    const x=G.CHAR_BY_ID[c.id],lk=(kept[c.id]||[]).map(G.linkKey),prev=SAVE.lk?.[c.id]||[];
     return {id:c.id,name:x.n,img:x.img,rarity:G.cardRarityForOwner(x,SAVE).name,lv:c.lv,stars:c.stars,awakened:!!c.awakened,lk,
      activate:lk.filter(l=>!prev.includes(l)),remove:prev.filter(l=>!lk.includes(l)),
+     excluded:kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>x.uid===uid)).filter(m=>m&&!c.g?.some(x=>x.id===m.id)).map(m=>G.GEAR_BY_ID[m.id]?.name||m.id):[],
      gear:(c.g||[]).map(g=>{
       const def=G.GEAR.find(m=>m.id===g.id);let shards=0,frags=0;
       for(let lv=0;lv<g.lv;lv++){shards+=G.gearUpCost({r:g.r,lv});frags+=G.gearUpFrags({r:g.r,lv})}
@@ -121,7 +124,10 @@ export async function finishCampaign({G,SAVE,carte,cap,pool,WA,paquets,mondeDe,M
    }
    return out;
  }
- const uniq=arr=>[...new Map(arr.map(t=>[keyOf(t),t])).values()];
+ const uniq=arr=>[...new Map(arr.map(t=>{
+   const dressed=G.v2Dress?G.v2Dress(t):t;
+   return [JSON.stringify(dressed.map(c=>[c.id,c.lk||[],(c.g||[]).map(g=>[g.id,g.r,g.lv])])),dressed];
+ })).values()];
  const leaders=Object.values(out.meilleurs||{}).flatMap(rows=>rows.slice(0,depth).map(r=>r.ids));
  const count=Math.min(trios.length,depth*2);
  for(let i=0;i<count;i++)leaders.push(trios[Math.floor((i+.5)*trios.length/count)]);
@@ -133,16 +139,23 @@ export async function finishCampaign({G,SAVE,carte,cap,pool,WA,paquets,mondeDe,M
   group.set(row[2],(group.get(row[2])||0)+1);
  }
  const general=uniq(leaders.flatMap(variants));
+ manifest.selection=h53(JSON.stringify(leaders));
  manifest.fights=h53(JSON.stringify([...byWorld]));
  const sampleAll=[...byWorld.values()].flatMap(ls=>ls.flatMap(l=>sampleWorld(l,meta,2)));
  const global=await judge(general,sampleAll,1,11000);
- const globalFinal=await judge(spread(global,depth).map(r=>r.t),sampleAll,4*repeats,16000);
+ const secondSample=[...byWorld.values()].flatMap(ls=>ls.flatMap(l=>sampleWorld(l,meta,mode==='quick'?3:5)));
+ const globalFinal=await judge(spread(global,depth).map(r=>r.t),secondSample,4*repeats,16000);
  const ranking=r=>({cards:describe(r.t),...summarize(r.rows,r.attempts/r.total)});
+ const totalFights=[...byWorld.values()].flat(2).length;
+ let completed=0;
+ log('Validation auto 0/'+totalFights);
  for(const w of MONDES){
   const lists=byWorld.get(w.id),fights=lists.flat();if(!fights.length)continue;
   log('Sélection auto · '+w.nom+' · '+fights.length+' combats');
   const local=[...(groups.get(w.id)||[])].sort((a,b)=>b[1]-a[1]).slice(0,depth).map(([i])=>out.etages.trios[i]);
-  const candidates=uniq([...globalFinal.map(r=>r.t),...local.flatMap(variants),...general.slice(0,depth)]);
+  const localSet=new Set(fights);
+  const localLeads=global.map(r=>({t:r.t,...summarize(r.rows.filter(x=>localSet.has(x.f)),1)})).sort(order);
+  const candidates=uniq([...globalFinal.map(r=>r.t),...spread(localLeads,depth).map(r=>r.t),...local.flatMap(variants),...general.slice(0,depth)]);
   if(!candidates.length)continue;
   const sample=lists.flatMap(l=>sampleWorld(l,meta,width));
   const initial=await judge(candidates,sample,repeats,23000);
@@ -150,7 +163,7 @@ export async function finishCampaign({G,SAVE,carte,cap,pool,WA,paquets,mondeDe,M
   const expanded=[...shortlist];
   for(const t of shortlist.slice(0,mode==='quick'?2:4)){
     const plan=G.linkPlan(t.map(c=>c.id),{});
-    for(const stat of ['atk','spd','def']){
+    for(const stat of ['atk','spd','def','hp','crit']){
       const alt=t.map(c=>({...c,lk:plan.active.filter(l=>l.ids.includes(G.baseCardId(c.id))).sort((a,b)=>Number(b.stat===stat)-Number(a.stat===stat)).slice(0,G.LINK_CAP||6).map(G.linkKey)}));
       expanded.push(alt);
     }
@@ -160,14 +173,41 @@ export async function finishCampaign({G,SAVE,carte,cap,pool,WA,paquets,mondeDe,M
        const id=[m.id,m.r,m.lv].join();
        if(seen.has(id)||m.uid!=null&&t.some(c=>c.g.some(g=>g.uid===m.uid)))continue;
        seen.add(id);
-       const next=structuredClone(t);next[k].g[slot]=m;
+       const next=t.map(c=>({...c,g:[...c.g]}));next[k].g[slot]=m;
        if(allowed(G,next,cap))expanded.push(next);
       }
     }
   }
   const screen=await judge(uniq(expanded),sample,repeats,23000);
-  const refined=await judge(spread(screen,depth).map(r=>r.t),lists.flatMap(l=>sampleWorld(l,meta,width*2)),repeats*3,31000);
-  const best=refined[0].t,byDifficulty=[],details=[];
+  let finalists=spread(screen,depth).map(r=>r.t);
+  // A second pass combines changes on different cards instead of testing isolated swaps only.
+  if(options.length&&mode!=='quick'){
+   const combos=[];
+   for(const baseTeam of finalists.slice(0,4)){
+    const peers=screen.filter(r=>r.t.every((c,i)=>c.id===baseTeam[i].id));
+    for(let i=0;i<3;i++){
+     const seen=new Set();
+     for(const {t} of peers){
+      const sig=keyOf(t[i]);if(seen.has(sig))continue;seen.add(sig);
+      const next=baseTeam.map((c,k)=>k===i?t[i]:c);
+      const uids=next.flatMap(c=>c.g.map(m=>m.uid)).filter(x=>x!=null);
+      if(new Set(uids).size===uids.length&&allowed(G,next,cap))combos.push(next);
+      if(seen.size>=6)break;
+     }
+    }
+   }
+   finalists=spread(await judge(uniq([...finalists,...combos]),sample,repeats,23000),depth).map(r=>r.t);
+  }
+  for(const l of lists){
+   if(!l.length)continue;
+   const set=new Set(l);
+   const leader=screen.map(r=>({t:r.t,...summarize(r.rows.filter(row=>set.has(row.f)),repeats)})).sort(order)[0];
+   finalists.push(leader.t);
+  }
+  const refined=await judge(uniq(finalists),lists.flatMap(l=>sampleWorld(l,meta,width*2)),repeats*3,31000);
+  const close=refined.filter(r=>r.points>=refined[0].points-.04*r.attempts).slice(0,3);
+  const runoff=close.length>1?await judge(close.map(r=>r.t),lists.flatMap(l=>sampleWorld(l,meta,width*3)),repeats*4,41000):close;
+  const best=runoff[0].t,byDifficulty=[],details=[];
   for(const [k,l] of lists.entries()){
     if(!l.length)continue;
     const set=new Set(l);
@@ -183,10 +223,50 @@ export async function finishCampaign({G,SAVE,carte,cap,pool,WA,paquets,mondeDe,M
      const [valid]=await judge([alt.t],selected,n,71000);
      for(const row of valid?.rows||[])lookup.set(row.f,{...row,choice:alts.indexOf(alt)});
     }
-    byDifficulty.push({k,...summarize(result.rows,n),specialist:{...specialists[0],t:undefined,cards:describe(specialists[0].t)},alternatives:alts.map(a=>describe(a.t))});
-    for(const row of result.rows)details.push({...row,k,...meta(row.f),alternative:lookup.get(row.f)});
+    completed+=l.length;
+    log('Validation auto '+completed+'/'+totalFights+' · '+w.nom+' · '+Math.round((Date.now()-started)/1000*(totalFights-completed)/completed)+' s restantes');
+    byDifficulty.push({k,...splitStats(result.rows.map(row=>({...row,...meta(row.f),alternative:lookup.get(row.f)})),n),specialist:{...specialists[0],t:undefined,cards:describe(specialists[0].t)},alternatives:alts.map(a=>describe(a.t))});
+    for(const row of result.rows)details.push({...row,interval:interval(row.points,n),k,...meta(row.f),alternative:lookup.get(row.f)});
   }
-  worlds.push({id:w.id,name:w.nom,cards:describe(best),...summarize(details,n),byDifficulty,details,podium:refined.slice(0,3).map(ranking)});
+  const upgrades=[];
+  if(kind==='stock'||kind==='farm'){
+   const proposals=[],baseFights=lists.flatMap(l=>sampleWorld(l,meta,width*2));
+   for(const [i,c] of best.entries())for(const [slot,m] of c.g.entries()){
+    const current=stock.filter(x=>x.id===m.id&&x.r===m.r).sort((a,b)=>b.lv-a.lv)[0];
+    const start=kind==='stock'?m.lv:current?.lv??0;
+    const goal=kind==='stock'?Math.min(start+1,G.gearLvMax(m.r)):m.lv;
+    if(start>=goal)continue;
+    const setLevel=lv=>best.map((x,k)=>k===i?{...x,g:x.g.map((y,j)=>j===slot?{...y,lv}:y)}:x);
+    const before=setLevel(start),after=setLevel(goal);
+    if(!allowed(G,after,cap)||!allowed(G,before,cap))continue;
+    let shards=0,frags=0;
+    for(let lv=start;lv<goal;lv++){shards+=G.gearUpCost({r:m.r,lv});frags+=G.gearUpFrags({r:m.r,lv})}
+    proposals.push({before,after,card:G.CHAR_BY_ID[c.id].n,name:G.GEAR_BY_ID[m.id]?.name||m.id,r:m.r,start,goal,shards,frags,owned:!!current,
+     affordable:SAVE.gear?.shards!=null&&SAVE.gear?.frags!=null?shards<=state.shards&&frags<=state.frags:null});
+   }
+   const compare=await judge(uniq(proposals.flatMap(x=>[x.before,x.after])),baseFights,repeats*4,81000);
+   for(const {before,after,...item} of proposals){
+    const find=t=>compare.find(x=>keyOf(x.t)===keyOf(t)),a=find(before),b=find(after);
+    if(a&&b)upgrades.push({...item,delta:b.points-a.points,attempts:a.attempts});
+   }
+   upgrades.sort((a,b)=>b.delta-a.delta||a.shards-b.shards);
+  }
+  worlds.push({upgrades,id:w.id,name:w.nom,cards:describe(best),...splitStats(details,n),byDifficulty,details,podium:refined.slice(0,3).map(ranking),runoff:runoff.map(ranking)});
  }
  return {fingerprint,kind,n,tests,reused,worlds,manifest,global:globalFinal.slice(0,10).map(ranking),elapsedMs:Date.now()-started,peakKiB:process.resourceUsage().maxRSS};
+}
+
+// Wilson score interval for a fixed-size validation, per fight.
+export function interval(points,n,z=1.95996398454){
+ if(!(n>0)||points<0||points>n)return null;
+ const p=points/n,zz=z*z,den=1+zz/n,center=(p+zz/(2*n))/den;
+ const radius=z*Math.sqrt((p*(1-p)+zz/(4*n))/n)/den;
+ return [Math.max(0,center-radius),Math.min(1,center+radius)];
+}
+export function splitStats(rows,n){
+ const summary=summarize(rows,n);
+ return {...summary,bosses:summarize(rows.filter(r=>r.boss),n),
+  uncertain:rows.filter(r=>{const [a,b]=interval(r.points,n);return a<.9&&b>=.9}).length,
+  robust:rows.filter(r=>interval(r.points,n)[0]>=.9).length,
+  rescued:rows.filter(r=>r.points*10<n*9&&r.alternative?.points*10>=n*9).length};
 }

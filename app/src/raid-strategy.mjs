@@ -102,20 +102,24 @@ export function jouer(G, roster, seed, opt = {}) {
 }
 // Joue un raid jusqu'au bout depuis un etat (copie). premier : actions imposees au premier tour (sinon la strategie).
 export function finir(G, s, premier = null, opt = {}) {
+  let revives=0,hpGain=0;
   const parCarte = {}, causes = [];
   const note = (k, f) => { const c = parCarte[k] ||= { degats: 0, ruptures: 0, gardes: 0 }; f(c); };
   for (let k = 0; k < 80 && !s.outcome; k++) {
     const acts = k === 0 && premier ? premier : Object.values(planTour(G, s, null, opt).par).flat();
     for (const a of acts) { if (a.kind === 'rupture') note(a.unit, c => c.ruptures++); if (a.kind === 'guard') note(a.unit, c => c.gardes++); }
     const f = s.forecast;
+    const lives=s.revives||0, hp=new Map(allies(s).map(u=>[u.key,u.hp]));
     s = jouerTour(G, s, acts, 0);
+    revives+=Math.max(0,lives-(s.revives??lives));
+    for(const u of allies(s))if(hp.has(u.key))hpGain+=Math.max(0,u.hp-hp.get(u.key));
     for (const l of s.log || []) if (l.type === 'damage' && l.unit && l.amount > 0) note(l.unit, c => c.degats += l.amount);
     if (s.log?.some(l => l.type === 'ultimate-failed')) causes.push('kc');
     if (s.outcome) { if (s.outcome !== 'WON') s.cause = s.reason === 'Plafond de tours atteint.' ? ['tours-cioccolata', 'tours-secco', 'tours-diavolo'][s.stage] : causes.includes('kc') ? 'kc' : f?.kind === 'cloud' ? 'nuage' : s.stage === 1 ? 'secco' : 'ko-' + s.stage; break; }
     G.prepareRaidTurn(s, 0);
   }
   const deg = sieges(s).map(p => Object.entries(parCarte).filter(([k]) => k.startsWith('p' + p + '-')).reduce((a, [, c]) => a + c.degats, 0));
-  return { outcome: s.outcome || 'FAILED', gagne: s.outcome === 'WON', stage: s.stage, phase: s.phase, tour: s.turn, cause: s.cause || null, degats: deg, parCarte };
+  return { outcome: s.outcome || 'FAILED', gagne: s.outcome === 'WON', stage: s.stage, phase: s.phase, tour: s.turn, cause: s.cause || null, degats: deg, parCarte,revives,hpGain };
 }
 
 // Coequipiers tires au hasard (graine fixe) : moyens = epiques niveau 70, bons = epiques et legendaires 99, forts = legendaires et mythiques 99.

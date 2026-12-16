@@ -4,13 +4,14 @@ const root = path.join(__dirname, "../..");
 const { version } = require("../package.json");
 const coach = fs
   .readFileSync(path.join(root, "coach.user.js"), "utf8")
+  .replaceAll("\r","")
   .replace(
     "if (S.lk && Object.keys(S.lk).length) data.lk = S.lk;",
-    "if (S.lk && Object.keys(S.lk).length) data.lk = S.lk; if(Array.isArray(S.gear?.items)) data.gear={items:S.gear.items.map(({id,r,lv,uid})=>({id,r,lv,uid})),eq:S.gear.eq||{}};",
+    "if (S.lk && Object.keys(S.lk).length) data.lk = S.lk; if(Array.isArray(S.gear?.items)) data.gear={items:S.gear.items.map(({id,r,lv,uid})=>({id,r,lv,uid})),eq:S.gear.eq||{},shards:S.gear.shards,frags:S.gear.frags};",
   )
   .replace(
     "(S.pve?.team || []).join()]);",
-    "(S.pve?.team || []).join(),S.gear?.items,S.gear?.eq]);",
+    "(S.pve?.team || []).join(),S.gear?.items,S.gear?.eq,S.gear?.shards,S.gear?.frags]);",
   )
   .replaceAll("5.74.11", version)
   .replaceAll("47123", "47124")
@@ -163,17 +164,7 @@ patch(
   "async function lancer(action, confirme) {",
   "async function lancer(action, confirme) {\n  if(window.v2Busy)return toast('Termine ou arrête l’optimisation en cours.');",
 );
-if (
-  fs
-    .readFileSync(path.join(filesRoot, "lib/raid.mjs"), "utf8")
-    .replaceAll("\r", "") !==
-  fs
-    .readFileSync(path.join(__dirname, "raid-strategy.mjs"), "utf8")
-    .replaceAll("\r", "")
-)
-  throw Error(
-    "La stratégie Raids doit rester identique dans les deux moteurs.",
-  );
+fs.copyFileSync(path.join(__dirname,'raid-strategy.mjs'),path.join(filesRoot,'lib/raid.mjs'));
 fs.copyFileSync(path.join(__dirname,"campaign.mjs"),path.join(filesRoot,"lib/campaign.mjs"));
 const source=fs.readFileSync(path.join(__dirname,"search.mjs"),"utf8");
 const auto=source.slice(source.indexOf("export function auto("),source.indexOf("function versus("));
@@ -262,3 +253,70 @@ fs.copyFileSync(path.join(__dirname,'report.mjs'),path.join(filesRoot,'lib/repor
 patch("panneau/index.html",
   "const mine = r.liens.filter(l => l.ids.length > 1).sort((a, b) => l2(b) - l2(a) || b.garde - a.garde || b.pct - a.pct), l2 = l => l.ids.includes(+id) ? 1 : 0;",
   "const l2 = l => l.ids.includes(+id) ? 1 : 0; const mine = r.liens.filter(l => l.ids.length > 1).sort((a, b) => l2(b) - l2(a) || b.garde - a.garde || b.pct - a.pct);");
+fs.copyFileSync(path.join(__dirname,'race.mjs'),path.join(filesRoot,'lib/race.mjs'));
+patch('cauchemar3.mjs',"if (arg('max-trios')) rangs =",`import {sampleRanks,raceLimit,reduceRace} from './lib/race.mjs';
+const raceMode=JSON.parse(process.env.KITSU_GEAR||'null')?.mode;
+const eligibleCount=rangs?.length??NTOT;
+if(eligibleCount>raceLimit(raceMode)){
+ const prior=[SAVE.team,SAVE.pve?.team].filter(Array.isArray);
+ try{
+  const prev=JSON.parse(readFileSync(D('resultats',F3),'utf8')).modulesV2;
+  for(const w of prev?.worlds||[])prior.push(w.cards.map(c=>c.id));
+ }catch{/* premier calcul */}
+ rangs=sampleRanks({ranks:rangs,tri:TRI,ids:IDS,limit:raceLimit(raceMode),priority:prior,
+  power:id=>{const x=CH[id];return ((x.atk||0)+(x.def||0))*(1+ET(id)*.04)*LV(id)},
+  series:id=>CH[id].series?.id});
+ log('Recherche approchée · '+rangs.length+' trios présélectionnés sur '+eligibleCount);
+}
+if (arg('max-trios')) rangs =`);
+patch('cauchemar3.mjs','alive = eliminer(alive, pi); entonnoir.push',`alive = eliminer(alive, pi);
+  alive=reduceRace(alive,raceMode,pi,score,objsAvec([IMOY,2,1,0]));
+  entonnoir.push`);
+patch('cauchemar3.mjs','raretes: RARETES, trios: T,','raretes: RARETES, trios: T, eligibleCount,');
+patch('cauchemar3.mjs','const sigColl = h53(IDS.map(id => cleCarte(id)).join(\',\'));',`const sigColl = h53(IDS.map(id => cleCarte(id)).join(',')+(Number.isFinite(raceLimit(raceMode))?'|'+raceMode+'|'+h53(TRI.join(',')):''));
+`.trim());
+patch('cauchemar3.mjs',"const cands = [...new Set([...classes.slice(0, NCE).map(x => x.t), ...prets, ...scriptSet, ...(cur != null ? [cur] : [])])];",`const nbC=raceMode==='quick'?10:raceMode==='deep'?40:Infinity;
+  const cands = [...new Set([...classes.slice(0,Math.min(NCE,nbC)).map(x=>x.t),...prets.slice(0,nbC),...[...scriptSet].slice(0,nbC),...(cur!=null?[cur]:[])])];`);
+patch('panneau/index.html',"const T = chxTriosOk('c3', P), D = P.dernier;",`const selectedMode=$('v2profile')?.value,allowedV2=chxTriosOk('c3',P);
+  const T=Math.min(allowedV2,({quick:768,deep:6144})[selectedMode]||Infinity),D=P.dernier;`);
+patch('panneau/index.html',"const total = direct ? sDirect : s1 + sSuite + sFinale + mCand + sCamp + b * 60, R = chxRender('c3', P, total)",`const validation=parTrio*(+$('v2trials')?.value||64)/vit;
+  const total = validation+(direct ? sDirect : s1 + sSuite + sFinale + mCand + sCamp + b * 60), R = chxRender('c3', P, total)`);
+patch('panneau/index.html',"tile('Trios à tester', n(T), chxTriosSous('c3', P))","tile('Trios présélectionnés', n(T), n(allowedV2)+' admissibles · élimination progressive')");
+patch('panneau/index.html',"['c4', 'Spécialistes Cauchemar', b * 60, 'aucun']","['c4', 'Spécialistes Cauchemar', b * 60, 'aucun'],['c2','Validation auto hors alternatives',validation]");
+patch('panneau/index.html','Le calcul va jusqu’au bout, même long. Rien n’est manqué.','Pas de pause programmée. La sélection dépend du mode choisi.');
+patch('panneau/index.html','il ira au bout, rien n’est manqué.','fin estimée avant la pause.');
+patch('panneau/index.html','Toutes tes raretés sont essayées : rien n’est écarté d’avance.','Toutes les raretés disponibles sont admissibles.');
+patch('panneau/index.html','chacun cherché sur tous tes trios, sans course','recherche sur les trios présélectionnés');
+patch('panneau/index.html','function campProgres(L) {',`function campProgres(L) {
+  const phase=[...L].reverse().map(l=>l.match(/Validation auto ([0-9]+)\\/([0-9]+)(.*)/)).find(Boolean);
+  if(phase)return {pct:Math.floor(100*phase[1]/Math.max(1,+phase[2])),txt:'Finale auto · '+phase[1]+' / '+phase[2]+phase[3]};`);
+patch('panneau/index.html',"pct: 98, txt: 'Plan, liens actifs et diagnostic : presque fini.'","pct: 98, txt: 'Plan historique · préparation de la validation auto.'");
+patch('serveur.mjs','const okT = t => !L || L.ok(t);',`const okT = t => !L || L.ok(t);
+        const {fightGuide}=await import('./lib/report.mjs');
+        const autoPlan=fightGuide(c3,String(q.fid),profileV2(readJ(D('data','sauvegarde.json'))),VER);
+        const autoTeams=[autoPlan?.main,autoPlan?.alternative].filter(Boolean).map(p=>p.team.map(c=>c.id)).filter(okT);`);
+patch('serveur.mjs','{ trios: row ? [...new Set([row[2], row[4]])].filter(i => i >= 0).map(i => e.trios[i]).filter(t => Array.isArray(t) && okT(t)) : [], niveaux:',`{ autoPlan, trios: [...autoTeams,...(row && autoPlan ? [...new Set([row[2], row[4]])].filter(i => i >= 0).map(i => e.trios[i]).filter(t => Array.isArray(t) && okT(t)) : [])], niveaux:`);
+const enhancedCoach=coach.replace('const ex = c.exact, exIds',`this._autoV2={fid,plan:c.autoPlan};
+            const ex = c.exact, exIds`);
+const anchor="              };\n              setTimeout(chunk, 0);\n            }), 300);";
+const at=enhancedCoach.indexOf(anchor,enhancedCoach.indexOf('const exR = res.find'));
+if(at<0)throw Error('Affichage du guide introuvable');
+const scriptV2=enhancedCoach.slice(0,at)+`
+                const record=this._autoV2;
+                if(record?.fid===W.f.id&&record.plan){
+                  const plan=record.plan;
+                  for(const [label,p] of [['Auto KitsuV2',plan.main],['Alternative',plan.alternative]]){
+                    if(!p||!p.team.every(c=>S.owned?.[c.id]))continue;
+                    const box=document.createElement('details'),head=document.createElement('summary');
+                    head.textContent=label+' · '+p.points+'/'+plan.n+' à 3★ · équipement simulé';
+                    box.append(head);
+                    for(const c of p.team){
+                      const line=document.createElement('div');
+                      line.textContent=short(c.id)+' · niv. '+c.level+' · '+(c.gear.join(', ')||'sans module')+' · '+c.links.map(x=>String(x).split('|').pop()).join(', ');
+                      box.append(line);
+                    }
+                    tb.append(box);
+                  }
+                }
+`+enhancedCoach.slice(at);
+for(const name of ['coach-classique.user.js','kitsu_ai.user.js'])fs.writeFileSync(path.join(root,name),scriptV2);

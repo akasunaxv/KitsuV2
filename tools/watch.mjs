@@ -1,6 +1,7 @@
 // Public assets only. Unknown JavaScript is never imported or published.
 import {createHash} from 'node:crypto';
-import {readFileSync,appendFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {readFileSync,appendFileSync,mkdirSync,writeFileSync} from 'node:fs';
 const pins=JSON.parse(readFileSync(new URL('../app/src/pins.json',import.meta.url)));
 const digest=x=>createHash('sha256').update(x).digest('hex');
 async function get(path){
@@ -18,7 +19,12 @@ const clock=Object.keys(pins).find(x=>x.startsWith('clock-'));
 let changed=!publicAssets.includes(clock);
 for(const [file,expected] of Object.entries(pins)){
  try{
-  const valid=digest(await get('assets/'+file))===expected;
+  const bytes=await get('assets/'+file),valid=digest(bytes)===expected;
+  if(valid&&process.env.KV_VERIFIED_ASSETS){
+   if(!/^[a-zA-Z0-9._-]+[.]js$/.test(file))throw Error('Nom inattendu');
+   mkdirSync(process.env.KV_VERIFIED_ASSETS,{recursive:true});
+   writeFileSync(join(process.env.KV_VERIFIED_ASSETS,file),bytes);
+  }
   notes.push('- '+file+' · '+(valid?'empreinte conforme':'empreinte modifiée'));
   if(!valid)changed=true;
  }catch{changed=true;notes.push('- '+file+' · ressource indisponible')}

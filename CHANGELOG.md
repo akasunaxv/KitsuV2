@@ -1,3 +1,11 @@
+## 6.5.0
+
+- Campagne plus rapide par présélection et élimination progressive. Rapide et Approfondie explorent un sous-ensemble des trios. Les autres profils gardent la course historique.
+- Bilan des six difficultés, boss, intervalles de confiance par combat, historique local et progression de la finale automatique.
+- Sanctuaire avec modules écartés, coût et gain estimé des améliorations. Le coach classique reçoit les alternatives par combat.
+- Tour avec objectif, raids à deux ou trois et scénarios d’Arène avec modules adverses simulés. Résultats indicatifs hors classement.
+- Les anciens résultats restent consultables selon leur compatibilité. Relancer la Campagne pour les nouvelles analyses.
+
 ## 6.4.2
 
 - Fiches de cartes. La présence de plusieurs liens dans un trio ne bloque plus les statistiques, les compétences et la liste des liens.

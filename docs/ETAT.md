@@ -1,7 +1,21 @@
-# État de KitsuV2 — 6.4.2
+# État de KitsuV2 — 6.5.0
+
+## Campagne et contrôles de la 6.5.0
+- Rapide est le choix initial. Il retient jusqu’à 768 trios admissibles puis 48, 16 et 8. Approfondie en retient jusqu’à 6 144 puis 512, 128, 48 et 24. Ces plafonds réduisent le coût et peuvent éliminer une meilleure équipe. Nocturne et personnalisée gardent la course historique sans ce plafond. Aucun mode ne garantit le meilleur couple trio-équipement.
+- La présélection favorise aussi les anciennes équipes gagnantes, les séries communes, la puissance et la diversité. Les classements locaux réintègrent des candidats performants dans le monde et par difficulté. Départage supplémentaire de trois finalistes au plus dans les quatre points du premier. Les essais finaux sont séparés.
+- Les rapports indiquent les modules écartés et les collectifs effectivement retenus par le moteur. En stock ou à farmer, les améliorations sont comparées sur échantillon à tirages identiques, avec coûts hors achat. Les soldes absents restent inconnus. Les effets ne se cumulent pas.
+- Un bilan par difficulté sépare succès, victoires et couverture. Le tableau des boss et les intervalles de Wilson à 95 % par combat aident à interpréter les cas incertains. Huit résumés locaux sont conservés au maximum par chaîne de rapports du même profil. Les écarts exigent la correspondance des paramètres enregistrés. La validation reste de taille fixe.
+- Les tests locaux ont inclus la finale auto sur les 15 mondes et six difficultés du moteur D8kWxcsn, avec 64 tirages par combat. Cette vérification utilise une présélection distincte de la course Windows. Elle ne mesure pas un gain par rapport à une autre version. Aucun inventaire de joueur ni résultat personnel dans ce dépôt.
+- Le coach classique reçoit le trio et une alternative sur les combats compatibles, avec leurs équipements simulés. Le résultat ne déclenche aucune action en jeu. Le test local vérifie le contrat de données. Le parcours connecté reste à vérifier.
+- Tour avec objectif de palier, raids à deux ou trois et profils de partenaires simulés. Les hausses de PV affichent les variations nettes positives par tour hors réanimations, pas le total brut des soins. L’Arène compare des trios simulés avec et sans modules selon le plafond. Les matchs classés et les adversaires en direct restent à valider.
+- La surveillance quotidienne doit relancer le banc sur les ressources dont les SHA-256 correspondent. Le premier passage planifié reste à contrôler.
+
+## Mesures reproductibles
+Avec les trois fichiers validés, exécuter `node tools/bench.mjs CHEMIN_DES_ASSETS_VALIDES 48`. Le jeu de test synthétique contient 455 trios, 288 combats et trois fils. Sur un passage à froid, 69,97 s en 6.4.2 et 51,74 s en 6.5.0, puis 5,15 s en reprise. Le nombre de simulations comptabilisées passe de 201 714 à 88 371. Les deux sélections atteignent 275 combats au seuil et 17 857 réussites sur 18 432 essais. La charge de la machine a varié. Ce gain ponctuel ne prédit pas le temps d’une collection complète. Le petit banc sur 72 combats donne 69 au seuil, 4 546 réussites sur 4 608 et aucun nouvel essai auto à la reprise.
+
 
 ## Correctif 6.4.2
-Le tri des liens sur les fiches est testé avec plusieurs liens actifs. Les calculs restent ceux de la 6.4.1.
+Le tri des liens sur les fiches est testé avec plusieurs liens actifs. Cette version conservait les calculs de la 6.4.1.
 
 ## Correctif 6.4.1
 - Le bonus du compte, si absent, provient du palier lu par le moteur. Les exports explicites restent prioritaires hors simulation d’un autre palier. Les identifiants de cartes éveillées sont également reconnus depuis les données brutes.
@@ -36,15 +50,15 @@ Environ 1,29 Gio au pic du processus de calcul à froid. La mesure de mémoire d
 | Domaine | Disponible | Travail restant |
 | --- | --- | --- |
 | Accueil, navigation, synchronisation | Panneau historique, états de mise à jour, profils locaux | Unifier les deux copies des sauvegardes et les historiques |
-| Campagne | Six modes, classement, carte, diagnostics détaillés, alternatives, cache | Validation séquentielle avec intervalles, comparaison de plusieurs historiques au-delà du dernier calcul compatible, estimation incluant la finale, optimisation plus large des collectifs |
+| Campagne | Six modes, classement, carte, diagnostics détaillés, alternatives, cache | Validation séquentielle, chronométrage des alternatives, comparaison des variantes sur plusieurs collections et élargissement de la recherche conjointe |
 | Collection | Fiche native, radar, compétences, équipements, trios et résultats par monde | Réunir les statistiques avec bonus du trio et les résultats de tous les calculateurs |
-| Tour, palier, progression | Vues historiques, étages, médiane, record, seuils et collectifs | Sélection de l’objectif et économie après Transcendance |
-| Sanctuaire | Équipés, possédés, à farmer, sans module, coûts depuis +0 | Décisions de dépense selon les ressources et gain marginal de chaque amélioration |
+| Tour, palier, progression | Vues historiques, étages, médiane, record, seuils et collectifs | Économie après Transcendance et vérification des paliers élevés |
+| Sanctuaire | Équipés, possédés, à farmer, sans module, coûts depuis +0 | Optimiser plusieurs dépenses sous budget commun et intégrer le prix d’achat |
 | Raids | Catalogue moteur, profils simulés, stratégie, phases et groupes | Composition des partenaires en direct dans l’optimiseur, détail des soins et réanimations |
-| Arène | Gardiens et trios échantillonnés, compétences auto, comparaison des finalistes | Bonus et modules adverses observés, validation des règles classées, conseil multi-tours |
+| Arène | Gardiens et trios échantillonnés, compétences auto, comparaison des finalistes | Bonus et modules réels observés en match, validation des règles classées, conseil multi-tours |
 | Événements, guilde, albums, guides, règles, journal et réglages | Pages historiques conservées | Contrôle fonctionnel par rubrique et actualisation des règles du Sanctuaire |
 | Calculs, modèle vivant et ADN | Entraînement et visualisations historiques | File d’attente unifiée, historique des modules et restauration complète |
-| Coach, sauvegardes et AutoPilot | Coach existant et import local | Transmettre les alternatives par combat et contrôler la reprise en jeu |
+| Coach, sauvegardes et AutoPilot | Coach existant et import local | Valider le rendu du coach en jeu et la reprise AutoPilot |
 | Maintenance | Surveillance quotidienne en lecture seule, empreintes et tests, publication Windows après contrôles | Différences sémantiques par type, validation des nouvelles empreintes, restauration automatique du binaire en cas d’échec |
 
 Le contrôle quotidien échoue volontairement si une ressource n’est plus reconnue. Consulter le résumé en français dans Actions. Une nouvelle empreinte requiert une revue. Aucun code distant inconnu n’est promu. La branche de secours et la release précédente restent disponibles. La réinstallation d’une version antérieure est manuelle.

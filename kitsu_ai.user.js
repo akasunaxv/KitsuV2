@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KitsuV2 - conseiller de combat, d'equipe et de tirage
 // @namespace    https://github.com/akasunaxv/KitsuV2
-// @version      6.4.2
+// @version      6.5.0
 // @description  Coach manuel connecté au serveur local KitsuV2, avec conseils en Arène et en Raids
 // @match        https://kitsu.games/*
 // @match        https://*.kitsu.games/*
@@ -119,7 +119,7 @@
       //   Alt+K                      replie / deplie le dock (deplacable a la souris par sa barre)
 
       (() => {
-        if (window.KitsuAI && window.KitsuAI.__v === '6.4.2') return;
+        if (window.KitsuAI && window.KitsuAI.__v === '6.5.0') return;
         try { window.KitsuAI?.stop?.(); } catch {}
         const B = window.BattleCore;
         const COST = { basic: 10, skill: 25, ult: 20, rest: -45 };
@@ -852,7 +852,7 @@
         const localSync = async () => {
           if (!localPC.connected || !window.KitsuAI || !G) return;
           try {
-            const S = save(), sig = JSON.stringify([Object.keys(S.owned || {}).length, Object.values(S.lv || {}).reduce((a, x) => a + (x?.l || 0), 0), Object.values(S.stars || {}).reduce((a, x) => a + x, 0), (S.pve?.team || []).join(),S.gear?.items,S.gear?.eq]);
+            const S = save(), sig = JSON.stringify([Object.keys(S.owned || {}).length, Object.values(S.lv || {}).reduce((a, x) => a + (x?.l || 0), 0), Object.values(S.stars || {}).reduce((a, x) => a + x, 0), (S.pve?.team || []).join(),S.gear?.items,S.gear?.eq,S.gear?.shards,S.gear?.frags]);
             if (sig !== lastSaveSig || Date.now() - lastSaveT > 30 * 60000) { const d = await window.KitsuAI.exportData(); const r = await localAsk('/sauvegarde', d, 4000); if (r?.ok) { lastSaveSig = sig; lastSaveT = Date.now(); } }
             const now = Date.now(); let en = null; try { en = { v: G.energy(S, now).v, max: G.enMax(S, now) }; } catch {}
             const gd = lsGet('kitsu_ai_guild', null), evr = lsGet('kitsu_ai_events', null)?.combats || [];
@@ -1300,7 +1300,7 @@
         };
         const evScrolls = S => { const sc = S.ev?.sc || {}; return { n: (sc.s || 0) + (sc.m || 0) + (sc.l || 0), xp: (sc.s || 0) * 500 + (sc.m || 0) * 2500 + (sc.l || 0) * 10000, sc }; };
         const KitsuAI = {
-          __v: '6.4.2',
+          __v: '6.5.0',
           W: (() => { const d = { norm: W_NORM, boss: W_BOSS, nm: W_NM, tower: W_TOWER }, w = lsGet(LS.w, null); if (!w) return d; for (const k of Object.keys(d)) if (w[k]?.length === NF) d[k] = w[k]; return d; })(),
           _train: null,
 
@@ -1322,7 +1322,7 @@
             setTimeout(() => this.selfCheck().catch(() => {}), 15000);
             const lvSnap = () => { const S0 = save(), h = lsGet('kitsu_ai_lvhist', []); if (!h.length || Date.now() - h[h.length - 1].t > 6 * 3600000) { h.push({ t: Date.now(), lv: Object.fromEntries(Object.keys(S0.owned || {}).filter(id => ['E', 'L', 'M'].includes(window.CHAR_BY_ID?.[id]?.r)).map(id => [id, S0.lv?.[id]?.l || 1])) }); lsSet('kitsu_ai_lvhist', h.filter(x => Date.now() - x.t < 3 * 86400000).slice(-12)); } };
             lvSnap(); clearInterval(window.__kitsuLvT); window.__kitsuLvT = setInterval(lvSnap, 3600000);
-            return 'KitsuAI v6.4.2 actif';
+            return 'KitsuAI v6.5.0 actif';
           },
 
           // ---------- Bloc 2 : recompenses et plan de progression ----------
@@ -1652,7 +1652,7 @@
           async exportData() {
             const S = save(), data = { t: Date.now(), script: this.__v, owned: S.owned || {}, lv: S.lv || {}, stars: S.stars || {}, team: S.pve?.team || [], acct: { lv: S.acct?.lv || 1, xp: +S.acct?.xp || 0 }, W: this.W };
             // 5.40.3 : liens actifs choisis dans le jeu (6 max par carte, S.lk[id] = cles « serie|nom »), pour que les calculs jouent ton vrai reglage.
-            if (S.lk && Object.keys(S.lk).length) data.lk = S.lk; if(Array.isArray(S.gear?.items)) data.gear={items:S.gear.items.map(({id,r,lv,uid})=>({id,r,lv,uid})),eq:S.gear.eq||{}};
+            if (S.lk && Object.keys(S.lk).length) data.lk = S.lk; if(Array.isArray(S.gear?.items)) data.gear={items:S.gear.items.map(({id,r,lv,uid})=>({id,r,lv,uid})),eq:S.gear.eq||{},shards:S.gear.shards,frags:S.gear.frags};
             // 5.45.0 : etoiles gagnees par combat (carte des mondes du panneau, couche « acquis dans le jeu ») et record de la Tour (tour de l'infini et reactions de Kiko).
             const pv = {}; for (const [f, n] of Object.entries(S.pve?.stars || {})) if (+n > 0) pv[f] = +n;
             if (Object.keys(pv).length) data.pve = { stars: pv };
@@ -2917,6 +2917,7 @@
           // Calcul fait au niveau 99 : seulement si les 3 cartes y sont deja.
           async _exactPC(fid, S = save()) {
             const c = await localAsk('/equipes', { conseil: 1, fid }, 4000).catch(() => null); if (!c) return null;
+            this._autoV2={fid,plan:c.autoPlan};
             const ex = c.exact, exIds = (ex?.trio || []).map(Number).sort((a, b) => a - b);
             const exact = exIds.length === 3 && exIds.every(id => S.owned?.[id] && (ex.niveaux !== '99' || (S.lv?.[id]?.l || 1) >= 99)) && ex.troisEtoiles > 0 ? { k: exIds.join('-'), p: ex.troisEtoiles / 100 } : null;
             const trios = (c.trios || []).map(x => x.map(Number).sort((a, b) => a - b)).filter(ids => ids.length === 3 && ids.every(id => S.owned?.[id]));
@@ -3227,6 +3228,23 @@
                   + rows.map((r, k) => `<div style="opacity:${same(r.t, pick.t) ? 1 : .75}">${same(r.t, pick.t) ? '<b>&gt; ' : ''}${r.mine ? 'Ton equipe' : k + 1 + '.'} ${r.t.map(short).join(', ')}${same(r.t, pick.t) ? '</b>' : ''} <span style="color:${r.s3 >= 0.95 ? '#ffc24a' : '#ff5f6d'}">3 etoiles ${Math.round(r.s3 * 100)} %</span>${tag(r)}</div>`).join('')
                   + (!keep && cur ? `<div style="margin-top:6px;color:#ff5f6d">Ton equipe : 3 etoiles ${Math.round(cur.s3 * 100)} % seulement</div>` : '')
                   + `<div style="margin-top:4px;opacity:.55;font-size:11px">Classement : 3 etoiles d'abord (32 simulations), puis les cartes a faire monter${tie > 1 ? ` · ${tie} trios a egalite` : ''}</div>`;
+
+                const record=this._autoV2;
+                if(record?.fid===W.f.id&&record.plan){
+                  const plan=record.plan;
+                  for(const [label,p] of [['Auto KitsuV2',plan.main],['Alternative',plan.alternative]]){
+                    if(!p||!p.team.every(c=>S.owned?.[c.id]))continue;
+                    const box=document.createElement('details'),head=document.createElement('summary');
+                    head.textContent=label+' · '+p.points+'/'+plan.n+' à 3★ · équipement simulé';
+                    box.append(head);
+                    for(const c of p.team){
+                      const line=document.createElement('div');
+                      line.textContent=short(c.id)+' · niv. '+c.level+' · '+(c.gear.join(', ')||'sans module')+' · '+c.links.map(x=>String(x).split('|').pop()).join(', ');
+                      box.append(line);
+                    }
+                    tb.append(box);
+                  }
+                }
               };
               setTimeout(chunk, 0);
             }), 300);

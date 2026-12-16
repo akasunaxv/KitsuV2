@@ -44,6 +44,7 @@ body{background-color:#060506}.side,.top{background:#090708f7!important}
 .v2strip progress::-webkit-progress-value{background:linear-gradient(90deg,#9f011a,#ff2946)}
 .v2empty{display:flex;align-items:center;justify-content:center;gap:8px;flex:1;padding:8px 0}
 .v2empty i{width:29%;max-width:83px;aspect-ratio:3/4;border:1px dashed #56313b;border-radius:10px;background:#0a080a}
+#v2campaign details progress{display:block;width:100%;height:8px;accent-color:#e91438;margin:10px 0}
 #v2campaign{margin:18px 0}.v2worlds{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
 .v2worlds button{font:700 12px var(--body);text-transform:none;letter-spacing:0;padding:9px}
 .worldResult{display:flex;gap:24px;align-items:center;flex-wrap:wrap}.worldResult .v2units{flex-basis:310px;display:flex;gap:9px}.worldResult .v2pic{max-width:96px}.worldResult .summaryV2{flex:1;min-width:220px}
@@ -180,16 +181,17 @@ function field(label,id,values){
 const gear=field('Modules','v2gear',[['equipped','Équipés'],['stock','Optimiser · possédés'],['farm','Optimiser · à farmer'],['off','Sans module']]);
 const trials=field('Essais par combat en finale','v2trials',[64,128,256].map(n=>[n,n]));
 const profileMode=field('Recherche','v2profile',[['quick','Rapide'],['deep','Approfondie'],['night','Nocturne'],['custom','Personnalisée']]);
-profileMode.value='deep';
+profileMode.value='quick';
 profileMode.onchange=()=>{if(profileMode.value!=='custom')trials.value=({quick:64,deep:128,night:256})[profileMode.value];hintText()};
 trials.onchange=()=>{profileMode.value='custom';hintText()};
-trials.value='128';
+trials.value='64';
 const hint=el('p','muted');fields.after(hint);
 function hintText(){
  const n=CP.prev?.gearCount;
- hint.textContent=(n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(gear.value==='stock'||gear.value==='farm'?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+'Finale auto par monde sur les combats restants, hors estimation de durée.';
+ hint.textContent=(n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(gear.value==='stock'||gear.value==='farm'?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+({quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course historique sans plafond de présélection.',custom:'Course historique sans plafond de présélection.'})[profileMode.value]+' Recherche approchée. Les alternatives peuvent prolonger la durée.';
 }
 gear.onchange=hintText;hintText();
+for(const field of [profileMode,trials])field.addEventListener('change',()=>campPrev(true));
 window.v2Check=()=>{
  const n=CP.prev?.gearCount;
  if((gear.value==='stock'&&!n)||(gear.value==='equipped'&&n==null)){
@@ -240,9 +242,26 @@ function diagnostics(w,data){
  for(const c of w.cards){
    load.append(el('h3','',c.name));
    for(const [k,a] of [['Sélection',c.lk],['À ajouter',c.activate],['À retirer',c.remove]])if(a?.length)load.append(el('p','',k+' · '+a.map(x=>String(x).split('|').pop()).join(' · ')));
+   if(c.excluded?.length)load.append(el('strong','','Écarté · '+c.excluded.join(', ')+' · conflit, emplacement ou plafond. Un même module ne peut pas équiper deux cartes.'));
    for(const g of c.gear)load.append(el('p','',g.name+' · '+g.grade+' +'+g.lv+' · depuis +0 hors achat · '+g.shards+' éclats et '+g.frags+' fragments'));
  }
- z.append(load,ranks(w.podium,'Podium du monde'));
+ if(w.upgrades?.length){
+  const u=el('details','kvMore');u.append(el('summary','','Sanctuaire · gain des améliorations'));
+  for(const a of w.upgrades){
+   u.append(el('h3','',a.card+' · '+a.name+' '+['','rare','épique','légendaire'][a.r]+' +'+a.start+' → +'+a.goal),
+    el('p','', (a.delta>0?'+':'')+(100*a.delta/a.attempts).toFixed(2)+' points de 3★ sur '+a.attempts+' essais par variante · '+a.shards+' éclats · '+a.frags+' fragments · '+(!a.owned?'à obtenir':a.affordable==null?'solde inconnu':a.affordable?'finançable':'solde insuffisant')));
+  }
+  u.append(el('p','muted','Comparaisons à tirages identiques sur échantillon, hors achat. Les gains sont estimés séparément et ne se cumulent pas.'));
+  z.append(u);
+ }
+ if(w.bosses){
+  const b=w.bosses;
+  z.append(el('p','',w.robust+' combats avec borne basse ≥ 90 % · '+w.uncertain+' incertains · '+w.rescued+' alternatives au seuil sur les combats faibles'));
+  z.append(el('p','muted','Intervalle de Wilson à 95 % par combat. Les alternatives sont mesurées à part.'));
+  if(b.total)z.append(el('h3','','Boss · '+b.safe+' / '+b.total+' au seuil'),el('p','',pct(b.points,b.attempts)+' de 3★ · '+pct(b.wins,b.attempts)+' de victoires · '+b.ko+' essais avec K.O.'));
+ }
+ z.append(load,ranks(w.podium,'Présélection du monde'));
+ if(w.runoff?.length>1)z.append(ranks(w.runoff,'Départage des trios proches'));
  const details=el('details','kvMore');details.append(el('summary','','Détail des combats et alternatives'));
  const filters=el('div','kvLine'),mode=el('select',''),focus=el('select',''),list=el('div','kvRows');
  mode.add(new Option('Toutes les difficultés',''));
@@ -260,6 +279,7 @@ function diagnostics(w,data){
     const row=el('details','kvFight');
     row.append(el('summary','',(r.boss?'◆ Boss · ':'')+r.title+' · '+diffNames[r.k]+' · '+pct(r.points,data.n)+' 3★'));
     row.append(el('p','',r.f+' · '+r.wins+' victoires sur '+data.n+' · '+r.ko+' avec K.O. · '+r.late+' hors délai · '+(r.cycles/data.n).toFixed(1)+' cycles en moyenne'));
+    if(r.interval)row.append(el('p','muted','Intervalle à 95 % · '+r.interval.map(x=>(100*x).toFixed(1)+' %').join(' – ')));
     const a=r.alternative;
     if(a){
      row.append(el('b','','Alternative sur tirages indépendants · '+a.points+'/'+data.n+' à 3★ · '+pct(a.wins,data.n)+' victoires'),lineup(w.byDifficulty.find(d=>d.k===r.k).alternatives[a.choice]));
@@ -285,6 +305,19 @@ function refreshCampaign(){
  result.append(el('small','muted',({farm:'À farmer',stock:'Possédés',equipped:'Équipés',off:'Sans module'})[data.kind]+' · '+data.n+' essais par combat · '+(CP.j.niveaux==='99'?'Potentiel':'Niveaux actuels')),list,view);
  const comp=data.comparison;
  if(comp)result.append(el('p','muted',comp.changed.length?'Calcul précédent non comparable · paramètres différents ('+comp.changed.length+')':'À conditions identiques · variation de couverture en combats '+(comp.delta>=0?'+':'')+comp.delta+' · moyenne 3★ '+comp.deltaPct.toFixed(2)+' points'));
+ const summaryAll=el('details','kvMore');
+ const stageCount=data.worlds.reduce((s,w)=>s+w.total,0);
+ const safeCount=data.worlds.reduce((s,w)=>s+w.safe,0);
+ summaryAll.append(el('summary','','Bilan global · '+safeCount+' / '+stageCount+' au seuil · '+pct(safeCount,stageCount)));
+ for(const [k,name] of diffNames.entries()){
+  const rows=data.worlds.flatMap(w=>w.byDifficulty.filter(d=>d.k===k));
+  if(!rows.length)continue;
+  const sum=key=>rows.reduce((s,d)=>s+d[key],0);
+  const bar=el('progress','');bar.max=sum('total');bar.value=sum('safe');
+  summaryAll.append(el('h3','',name+' · '+bar.value+' / '+bar.max),bar,el('p','muted',pct(sum('points'),sum('attempts'))+' de 3★ · '+pct(sum('wins'),sum('attempts'))+' victoires · '+sum('attempts')+' essais · '+sum('ko')+' avec K.O. · '+sum('late')+' hors délai'));
+ }
+ for(const prev of data.changes||[])summaryAll.append(el('p','muted','Par rapport au '+new Date(prev.date).toLocaleString('fr-FR')+' · '+prev.delta+' combats au seuil · '+prev.deltaPct.toFixed(2)+' points de 3★'));
+ result.append(summaryAll);
  const audit=el('details','kvMore');
  audit.append(el('summary','','Méthode et versions'),el('p','muted','Recherche approchée · '+data.tests.toLocaleString('fr-FR')+' essais nouveaux · '+data.reused.toLocaleString('fr-FR')+' repris · '+(data.elapsedMs/1000).toFixed(1)+' s de finale · pic du processus '+Math.round(data.peakKiB/1024)+' Mo'),el('p','muted','La course utilise la politique historique. Les résultats par monde sont validés en auto sur des tirages séparés. Une alternative peut échouer.'));
  for(const [k,v] of Object.entries(data.manifest))audit.append(el('div','muted',k+' · '+v));

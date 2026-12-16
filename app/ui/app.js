@@ -409,6 +409,8 @@ function mode(m) {
       opt("farm", "À farmer") +
       opt("off", "Sans module") +
       "</select></label>") +
+    (raid?'<label>Groupe<select id="players"><option value="3">3 joueurs</option><option value="2">2 joueurs</option></select></label>':'')+
+    (m==='tower'?'<label>Objectif<select id="target"><option value="0">Étage moyen</option>'+[100,125,150,160,170,180,185,190,200].map(n=>opt(n,'Passer le '+n)).join('')+'</select></label>':'')+
     '<label>Essais en finale<select id="trials"><option>64</option><option>128</option><option>256</option></select></label><button class="hot" id="run" ' +
     (busy || !info?.cards.length ? "disabled" : "") +
     ">Lancer le calcul</button></div><p>" +
@@ -417,9 +419,9 @@ function mode(m) {
         "3★ en 8 cycles maximum sans K.O. Classement par proportion de combats à 90 % de 3★ ou plus.",
       tower:
         "PV conservés entre les étages. Plafond de simulation de 400 étages.",
-      raid: "Deux partenaires simulés, profils moyens, bons et forts selon le tirage. Stratégie coordonnée du calcul historique. Modules sur tes trois cartes uniquement.",
+      raid: "Partenaires simulés, profils moyens, bons et forts selon le tirage. Stratégie coordonnée du calcul historique. Modules sur tes trois cartes uniquement.",
       arena:
-        "Gardiens et trios du catalogue au niveau 99, sans étoiles ni modules adverses. Estimation hors classé.",
+        "Gardiens et trios du catalogue au niveau 99, sans étoiles, avec et sans modules légendaires simulés selon le plafond. Estimation hors classé.",
     }[m] +
     "</p><small>MR · LR-X · LR &nbsp; / &nbsp; niveaux 99 et 100 &nbsp; / &nbsp; liens de la sauvegarde &nbsp; / &nbsp; modules optimisés sur les trios présélectionnés</small></section>" +
     (!r
@@ -474,7 +476,7 @@ function historyPanel(m) {
 function impacts(r) {
   if (!r.impacts?.length) return "";
   return (
-    "<section><h2>Impact des modules</h2><p>Variation du taux de réussite du mode en retirant chaque module, à équipe identique. Un gain positif favorise le module. Les gains ne se cumulent pas.</p>" +
+    "<section><h2>Impact des modules</h2><p>Gain estimé en conservant chaque module, à équipe identique. Les gains ne se cumulent pas.</p>" +
     r.impacts
       .map((x) => {
         const c = r.podium[0].t.find((c) => c.id === x.id);
@@ -493,8 +495,7 @@ function impacts(r) {
           (x.delta > 0 ? "ok" : "") +
           '">' +
           (x.delta > 0 ? "+" : "") +
-          (100 * x.delta).toFixed(2) +
-          " pts</b></div>"
+          (r.opt.mode==="tower"?x.delta.toFixed(2)+" étages":(100*x.delta).toFixed(2)+" pts") + "</b></div>"
         );
       })
       .join("") +
@@ -508,12 +509,14 @@ function report(r){
    html+='<section><h2>Contres parmi les finalistes</h2>';
    for(const [j,x] of first.rows.entries()){
     const pick=r.podium.map((t,i)=>({i,p:t.rows[j].points})).sort((a,b)=>b.p-a.p)[0];
-    html+='<div class="row"><strong>'+esc(x.title)+'</strong><span>Trio '+(pick.i+1)+'</span><b>'+pct(pick.p/n)+'</b></div>';
+    const faces=x.enemies?.map(e=>'<span style="display:inline-grid">'+('<button data-card="'+e.id+'" title="'+esc(e.name)+'">'+image(e)+'</button>')+e.gear.map(icon).join('')+'</span>').join('');
+    html+='<div class="row" title="'+esc(x.title)+'">'+(faces||esc(x.title))+'<span>Trio '+(pick.i+1)+'</span><progress max="'+n+'" value="'+pick.p+'"></progress><b>'+pct(pick.p/n)+'</b></div>';
    }
    html+='</section>';
   }
   if(row?.floors?.length){
    const f=[...row.floors].sort((a,b)=>a-b);
+   if(r.opt.target)html+='<section><h2>Passer le '+esc(String(r.opt.target))+'</h2>'+r.podium.map((x,i)=>'<div class="row">Trio '+(i+1)+'<b>'+pct(x.targetRate)+'</b></div>').join('')+'</section>';
    html+='<section><h2>Régularité</h2><p>Pire étage '+f[0]+' · médiane '+(f[Math.floor((n-1)/2)]+f[Math.floor(n/2)])/2+' · record '+f.at(-1)+'</p>';
    for(const floor of [...new Set(f)])html+='<div class="row">Étage '+floor+' ou plus <b>'+pct(f.filter(x=>x>=floor).length/n)+'</b></div>';
    html+='</section>';
@@ -523,6 +526,7 @@ function report(r){
    html+='<section><h2>Partenaires simulés</h2>';
    for(const [k,v] of Object.entries(d.profiles))html+='<div class="row">'+esc(k)+'<b>'+v.wins+' / '+v.n+'</b></div>';
    html+='<p>Dégâts moyens de ton trio '+fmt(Math.round(d.damage/n))+' · '+(d.turns/n).toFixed(1)+' tours</p><p>Sur tous les essais du groupe · '+d.breaks+' ruptures · '+d.guards+' gardes</p>';
+   if(d.revives!=null)html+='<p>'+r.opt.players+' joueurs · '+d.revives+' réanimations · '+fmt(d.hpGain)+' PV nets récupérés sur les tours en hausse, hors réanimations</p>';
    for(const [k,v] of Object.entries(d.failures))html+='<p>Échecs en phase '+esc(k)+' · '+v+'</p>';
    html+='</section>';
   }
@@ -703,6 +707,8 @@ function render() {
     if ($("gear")) $("gear").value = prior.gear;
     if ($("diff"))
       $("diff").value = (prior.nightmare ? 0 : 3) + 2 - prior.difficulty;
+    if ($('target')) $('target').value=prior.target||0;
+    if ($('players')) $('players').value=prior.players||3;
     if ($("trials")) $("trials").value = prior.trials;
   } else if ($("world")?.value === "all") $("world").selectedIndex = 1;
   sendPanel();
@@ -819,6 +825,7 @@ document.addEventListener("click", (e) => {
       nightmare: idx < 3,
       gear: $("gear")?.value || "off",
       trials: +$("trials").value,
+      players:+($('players')?.value||3),target:+($('target')?.value||0),
       name:
         ["world", "diff", "gear"]
           .map((k) => $(k)?.selectedOptions[0].text)

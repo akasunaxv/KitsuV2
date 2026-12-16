@@ -150,12 +150,14 @@ function versus(G, t, opponents, seed) {
   }
   const allies = units(t, "ally"),
     enemies = units(
-      opponents.map((id) => ({ id, lv: 99, stars: 0 })),
+      opponents,
       "enemy",
     );
+  allies.forEach((u,i)=>G.gearUp(u,t[i].g));
+  enemies.forEach((u,i)=>G.gearUp(u,opponents[i].g));
   G.applyBonuses(allies, enemies);
   G.applyBonuses(enemies, allies);
-  allies.forEach((u, i) => G.gearUp(u, t[i].g));
+
   const st = B.create({ allies, enemies }, B.seeded(seed));
   if (seed % 2) st.units = [...enemies, ...allies];
   return +auto(G, st, true).win;
@@ -169,14 +171,28 @@ export function scenes(G, opt) {
     }));
   if (opt.mode === "arena") {
     const panels=G.GUARDIANS.map((x,i)=>({title:'Gardien '+(i+1),ids:x.team}));
-    const ids=Object.values(G.CHAR_BY_ID).filter(c=>['M','L'].includes(c.r)&&!c.prototype&&!c.special).sort((a,b)=>b.pw-a.pw||a.id-b.id).map(c=>c.id);
+    const ids=Object.values(G.CHAR_BY_ID).filter(c=>c.r==='M'&&!c.prototype&&!c.special).sort((a,b)=>b.pw-a.pw||a.id-b.id).map(c=>c.id);
     const seen=new Set(panels.map(x=>x.ids.join()));
-    for(let i=0;i<ids.length&&panels.length<27;i++){
+    for(let i=0;i<ids.length&&panels.length<48;i++){
       const team=[ids[i],ids[(i*7+1)%ids.length],ids[(i*13+2)%ids.length]];
       if(new Set(team.map(id=>G.baseCardId(id))).size!==3||G.pvpRoleOver(team)||G.teamPowerSum(team)>opt.cap||seen.has(team.join()))continue;
       seen.add(team.join());panels.push({ids:team,title:team.map(id=>G.CHAR_BY_ID[id].n).join(' / ')});
     }
-    return panels;
+    const result=[];
+    const gear=G.GEAR.filter(m=>m.on);
+    for(const [j,panel] of panels.entries()){
+     const team=panel.ids.map(id=>({id,lv:99,stars:0,slots:1,base:G.baseCardId(id),g:[]}));
+     result.push({...panel,team});
+     if(!gear.length)continue;
+     let geared=team;
+     for(let i=0;i<3;i++)for(let k=0;k<gear.length;k++){
+      const m=gear[(j+i+k)%gear.length];
+      const next=geared.map((c,b)=>b===i?{...c,g:[{id:m.id,r:3,lv:G.gearLvMax(3),name:m.name}]}:c);
+      if(valid(G,next,opt.cap,true)){geared=next;break}
+     }
+     if(geared!==team)result.push({...panel,team:geared,title:panel.title+' · équipé'});
+    }
+    return result;
   }
   const w = G.WORLDS.find((w) => w.id === opt.world);
   return G.openFights(w, Date.now()).map((x) => ({
@@ -233,6 +249,7 @@ export function* search(G, s, opt) {
       n = cards.length;
     function grade(t, num, offset, final = false, scene = null) {
       focus(t);
+      let hits=0;
       let sum = 0,
         turns = 0;
       const rows = [];
@@ -248,10 +265,10 @@ export function* search(G, s, opt) {
             (Math.imul(i + 1, 1580030173) ^ Math.imul(offset, 2971215073)) >>>
             0;
         let value,raidResult;
-        if (pvp) value = versus(G, t, a.ids, seed);
+        if (pvp) value = versus(G, t, a.team, seed);
         else if (opt.mode === "tower") value = climb(G, G.BC, t, seed);
         else if (opt.mode === "raid") {
-          raidResult=playRaid(G,t,a.id,seed,true);
+          raidResult=playRaid(G,t,a.id,seed,true,opt.players);
           value=Number(raidResult.gagne);
         }
         else {
@@ -259,15 +276,18 @@ export function* search(G, s, opt) {
           value = +result.perfect;
           turns += result.win ? result.turns : 100;
         }
+        if(opt.mode==="tower"&&opt.target&&value>=opt.target)hits++;
         sum += value;
         total++;
         if (final) {
           rows[j] ??= { title: a.title, id: a.x?.id, points: 0 };
           rows[j].points += value;
+          if(pvp)rows[j].enemies=a.team.map(c=>({id:c.id,name:G.CHAR_BY_ID[c.id]?.n,img:G.CHAR_BY_ID[c.id]?.img,gear:c.g}));
           if(opt.mode==='tower')(rows[j].floors??=[]).push(value);
           if(raidResult){
-            const r=rows[j].raid??={profiles:{},damage:0,turns:0,breaks:0,guards:0,failures:{}};
+            const r=rows[j].raid??={profiles:{},damage:0,turns:0,breaks:0,guards:0,revives:0,hpGain:0,failures:{}};
             const p=r.profiles[raidResult.profile]??={wins:0,n:0};
+            r.revives+=raidResult.revives;r.hpGain+=raidResult.hpGain;
             p.wins+=value;p.n++;r.damage+=raidResult.degats[0]||0;r.turns+=raidResult.tour||0;
             for(const a of Object.values(raidResult.parCarte)){r.breaks+=a.ruptures;r.guards+=a.gardes}
             if(!value){const phase=String(1+(raidResult.stage||0));r.failures[phase]=(r.failures[phase]||0)+1}
@@ -276,7 +296,7 @@ export function* search(G, s, opt) {
       }
       return {
         t,
-        score: sum / num,
+        score: opt.mode==="tower"&&opt.target?hits/num+sum/num/1000000:sum/num,
         turns: turns / num,
         rows,
         num,
@@ -381,6 +401,7 @@ export function* search(G, s, opt) {
         );
       }
       podium.push({
+        targetRate:opt.mode==="tower"&&opt.target?rows[0].floors.filter(f=>f>=opt.target).length/opt.trials:0,
         t: x.t,
         rows,
         score:
@@ -390,14 +411,14 @@ export function* search(G, s, opt) {
       });
     }
     podium.sort(
-      (a, b) =>
+      (a, b) => b.targetRate-a.targetRate||
         (opt.mode === "campaign" ? b.coverage - a.coverage : 0) ||
         b.score - a.score,
     );
     // Remove one item at a time with the same final seeds and teammates.
     const leader = podium[0],
       impacts = [];
-    if (opt.mode !== "tower") {
+    {
       for (const [k, c] of leader.t.entries())
         for (const item of c.g) {
           const changed = leader.t.map((other, i) =>
@@ -421,7 +442,7 @@ export function* search(G, s, opt) {
         }
     }
     return {
-      policy:'auto-6.4.1',
+      policy:'auto-6.5.0',
       podium,
       total,
       count,

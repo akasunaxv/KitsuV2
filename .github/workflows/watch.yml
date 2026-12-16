@@ -8,7 +8,7 @@ permissions:
 jobs:
   empreintes:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,6 +17,12 @@ jobs:
         with:
           node-version: 22
       - run: node tools/watch.mjs
+        env:
+          KV_VERIFIED_ASSETS: ${{ runner.temp }}/resources
       - if: always()
         working-directory: app
         run: npm ci --ignore-scripts && node src/prepare.cjs && npm test
+
+      - name: Vérifier une campagne à froid et sa reprise
+        if: success()
+        run: node tools/bench.mjs "${{ runner.temp }}/resources"

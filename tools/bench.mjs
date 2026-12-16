@@ -10,6 +10,8 @@ import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
 if(!process.argv[2])throw Error('Indique le répertoire des ressources validées');
 const source=resolve(process.argv[2]);
+const batch=Number(process.argv[3]||12);
+assert.ok([12,48].includes(batch));
 const data=mkdtempSync(join(tmpdir(),'kv-bench-'));
 try{
  const pins=JSON.parse(readFileSync(join(root,'app/src/pins.json')));
@@ -28,11 +30,18 @@ try{
  writeFileSync(join(data,'data','sauvegarde.json'),JSON.stringify({owned:map(()=>1),lv:map(()=>({l:99})),rb:{n:8},eveil:{aw:0,cartes:[]},gear:{items:[{id:'cloche',r:3,lv:5,uid:1}],eq:{9800137:[1]}}}));
  function run(){
  const start=Date.now();
- const child=spawnSync(process.execPath,['cauchemar3.mjs','--fils','3','--max-combats','12','--sans-diagnostic','--sans-collectifs','--sans-plancher','--budget-specialistes','0','--sans-partage'],{cwd:join(root,'moteur'),env:{...process.env,KITSU_DATA:data,KITSU_GEAR:JSON.stringify({kind:'equipped',trials:64,mode:'quick'}),KITSU_GEAR_RB:''},encoding:'utf8'});
+ const child=spawnSync(process.execPath,['cauchemar3.mjs','--fils','3','--max-combats',String(batch),'--sans-diagnostic','--sans-collectifs','--sans-plancher','--budget-specialistes','0','--sans-partage'],{cwd:join(root,'moteur'),env:{...process.env,KITSU_DATA:data,KITSU_GEAR:JSON.stringify({kind:'equipped',trials:64,mode:'quick'}),KITSU_GEAR_RB:''},encoding:'utf8'});
  if(child.status!==0)throw Error(child.stderr.slice(-500));
  const r=JSON.parse(readFileSync(join(data,'resultats/cauchemar3.json'))),m=r.modulesV2;
  const sum=k=>m.worlds.reduce((n,w)=>n+w[k],0);
- assert.equal(sum('total'),72);assert.equal(r.trios,455);
+ assert.equal(sum('total'),batch*6);assert.equal(r.trios,455);
+ assert.equal(sum('attempts'),batch*6*64);
+ assert.ok(r.entonnoir[0]<=48);
+ for(const w of m.worlds){
+  assert.ok(w.robust<=w.safe&&w.safe<=w.total);
+  assert.equal(w.details.length,w.total);
+  for(const d of w.details)assert.ok(d.points<=d.wins&&d.wins<=64&&d.interval.length===2);
+ }
  console.log({version,ms:Date.now()-start,peakKiB:m.peakKiB,tests:m.tests,reused:m.reused,safe:sum('safe'),points:sum('points')});
  return m;
  }

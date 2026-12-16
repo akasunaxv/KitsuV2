@@ -1,9 +1,9 @@
 import { jouer, GROUPES, tirages } from "./raid-strategy.mjs";
 const byEngine=new WeakMap();
-export function playRaid(G, team, raid, seed, detail=false) {
+export function playRaid(G, team, raid, seed, detail=false, players=3) {
   const excluded = new Set(team.map((card) => G.baseCardId(card.id)));
   if(!G.RAIDS.some(r=>r.id===raid))throw Error('Raid indisponible sur ce moteur');
-  const partners=[];
+  const partners=[],needed=players===2?3:6;
   const profile=GROUPES[seed%GROUPES.length];
   if(!byEngine.has(G))byEngine.set(G,new Map());
   const cache=byEngine.get(G);
@@ -16,15 +16,15 @@ export function playRaid(G, team, raid, seed, detail=false) {
     const base=G.baseCardId(card.id);
     if(excluded.has(base))continue;
     excluded.add(base);partners.push(card);
-    if(partners.length===6)break;
+    if(partners.length===needed)break;
   }
-  if (partners.length !== 6)
+  if (partners.length !== needed)
     throw Error("Pas assez de cartes pour le scénario coopératif.");
   const roster = [...team, ...partners].map((card, i) => ({
     id: card.id,
     lv: card.lv,
     stars: card.stars,
-    awakened: card.awakened,
+    awakened: card.awakened,aw:card.aw,lk:card.lk,
     g: card.g || [],
     owner: Math.floor(i / 3),
   }));
