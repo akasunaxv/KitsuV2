@@ -219,6 +219,11 @@ setInterval(() => {
   if (!pendingCoachSave || !ready || busy) return;
   const next = pendingCoachSave;
   pendingCoachSave = null;
+  // Never replace a newer local import with an older automatic snapshot.
+  if (!next?.owned || !next?.lv || Array.isArray(next.owned) || Array.isArray(next.lv)) return;
+  if (typeof next.owned !== "object" || typeof next.lv !== "object") return;
+  if (!Object.keys(next.owned).length && Object.keys(save?.owned || {}).length) return;
+  if (!Number.isFinite(next.t) || next.t <= 0 || (Number.isFinite(save?.t) && next.t <= save.t)) return;
   const keys = ["owned","stars","lv","gear","pve","lk","rb","eveil","puissance","lrx","cardAwakenings","team"];
   if (keys.some(k => JSON.stringify(save?.[k]) !== JSON.stringify(next[k]))) load(next);
 }, 2000);
