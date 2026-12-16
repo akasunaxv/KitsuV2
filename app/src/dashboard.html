@@ -707,10 +707,17 @@ function draw(){
  });
 }
 new MutationObserver(()=>draw()).observe(root,{childList:true});
+function availableRelease(){
+ const version=String(MAJ.version||MAJLV||'');
+ return MAJDISPO&&/^\d+\.\d+\.\d+$/.test(version)?version:null;
+}
 document.getElementById('majCard').onclick=e=>{
- if(e.target.closest('button')&&!e.target.closest('button').dataset.scr&&MAJDISPO){send('download-release');return;}
+ const b=e.target.closest('button');
+ if(b?.dataset.scr){send('install-coach');return;}
+ if(b&&MAJDISPO){send({type:'download-release',version:availableRelease()});return;}
  navigate('sync');
 };
+document.getElementById('btnUpd')?.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();navigate('sync');},true);
 window.addEventListener('message',e=>{
  if(e.source!==parent||!Array.isArray(e.data?.teams))return;
  const d=e.data;
@@ -732,11 +739,9 @@ window.addEventListener('message',e=>{
  if(d.where)send(current());
  status=d.update||'Vérification en cours';
  const label=document.getElementById('majS');
- if(d.updatePhase==='idle'&&MAJDISPO){
-  label.textContent='Nouvelle version disponible · téléchargement manuel sur GitHub';
- }else{label.textContent=status;}
+ label.textContent=window.v2status();
 });
-window.v2status=()=>status;
+window.v2status=()=>MAJDISPO&&status==='Application à jour'?'Nouvelle version disponible · téléchargement manuel sur GitHub':status;
 send('ready');
 })();
 </script>
