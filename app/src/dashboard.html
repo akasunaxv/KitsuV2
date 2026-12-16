@@ -338,7 +338,7 @@ setInterval(()=>renderQueue(E?.attente),1200);
 const result=el('div','card');result.id='v2campaign';campBox.after(result);
  const historical=document.getElementById('c3Det');
  if(historical){historical.open=false;historical.querySelector('summary').textContent='Archives techniques · ancienne stratégie (référence uniquement)';}
- const historicalNote=el('p','muted','Les classements historiques utilisent une autre politique de combat et n’affichent pas les modules détaillés. Pour les compositions équipées en auto, utilise les résultats par monde ci-dessus.');
+ const historicalNote=el('p','muted','Les classements historiques servent de présélection. Les recherches approfondies de spécialistes, collectifs et diagnostics sont désormais réalisées sur les résultats auto ci-dessus. Ces archives ne sont pas directement comparables.');
  historical?.querySelector('summary')?.after(historicalNote);
 const empty=()=>{const row=el('div','v2empty');for(let i=0;i<3;i++)row.append(el('i',''));return row};
 let selectedWorld=null,lastCampaign='';
@@ -615,6 +615,7 @@ function refreshCampaign(){
  if(data.scan?.tested)audit.append(el('p','muted',data.scan.tested.toLocaleString('fr-FR')+' trios comparés sur '+data.scan.fights.length+' combats communs · '+data.scan.leaders.length+' retenus au balayage · '+(data.scan.elapsedMs/1000).toFixed(1)+' s.'));
  if(data.comparison)audit.append(el('p','muted',data.comparison.changed.length?'Historique précédent non comparable · paramètres différents ('+data.comparison.changed.length+')':'Historique comparable · variation de couverture '+(data.comparison.delta>=0?'+':'')+data.comparison.delta+' combats · moyenne 3★ '+data.comparison.deltaPct.toFixed(2)+' points.'));
  for(const prev of data.changes||[])audit.append(el('p','muted','Historique · '+new Date(prev.date).toLocaleString('fr-FR')+' · '+prev.delta+' combats au seuil · '+prev.deltaPct.toFixed(2)+' points de 3★'));
+ if(Number.isFinite(data.specialistElapsed))audit.append(el('p','muted','Recherche approfondie des spécialistes auto : '+Math.round(data.specialistElapsed/1000)+' s · budget '+Math.round(data.specialistBudget/60000)+' min, contrôlé entre lots.'));
  for(const [k,v] of Object.entries(data.manifest))audit.append(el('div','muted',k+' · '+v));
  audit.style.overflowWrap='anywhere';
  const extra=el('div','');result.append(extra,unifiedGlobal(data),strategyReport(data),audit);

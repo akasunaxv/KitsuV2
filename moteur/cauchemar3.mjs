@@ -27,6 +27,7 @@ import { diagnostiquer } from './lib/diagnostic.mjs';
 import { chercherLiens, ciblesDuPlan } from './lib/liens.mjs';
 import { limitePuissance, decrireLimite, eveilDe, nomResultat, classeRarete, raretesChoisies } from './lib/puissance.mjs';
 
+const unifiedCampaign=!!JSON.parse(process.env.KITSU_GEAR||'null')?.kind;
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, SIM = makeSim(G, B);
 const NIV = String(arg('niveaux', '99')), K = +arg('garder', 30), Z = +arg('z', 3), PAQ = +arg('paquet', 16);
 // Ordre fixe : les 3 Cauchemar d'abord (cles du journal et resultats inchanges), puis la Campagne si demandee.
@@ -385,7 +386,7 @@ async function note3(tr, lk, nPaq = TOURS) { // 3 etoiles moyennes sur les 3 dif
   return { p: (ps[0] + ps[1] + ps[2]) / 3, se };
 }
 const collectifs = [];
-if (!arg('sans-collectifs') && G.activeLinks && G.linkKey) for (const x of tops[IMOY].slice(0, 5)) {
+if (!unifiedCampaign && !arg('sans-collectifs') && G.activeLinks && G.linkKey) for (const x of tops[IMOY].slice(0, 5)) {
   const tr = trios[x.t], choix = {}, lignes = [];
   for (const id of tr) {
     const mine = G.activeLinks(tr).filter(l => l.ids.includes(id)); if (mine.length <= (G.LINK_CAP || 6)) continue;
@@ -447,12 +448,12 @@ if (!arg('sans-etages')) {
   }
   if (acquisJeu.size) log(`acquis en jeu : ${acquisJeu.size} combats a 3 etoiles dans ta partie, sans specialistes`);
   etages = await parCombat({ pool, J, WA, paquets, DIFF, trios, cleTrio, indexDe, equipeDe: t => trios[t].map(id => carte(id)), cands, scriptSet, sigG, wKey, sigColl, sigCombat, log,
-    seuil: +arg('seuil', 60) / 100, budget: +arg('budget-specialistes', 60), connu, connu1, dejaAu99: au99, essais, acquisJeu, tous: DIRECT });
+    seuil: +arg('seuil', 60) / 100, budget: unifiedCampaign ? 0 : +arg('budget-specialistes', 60), connu, connu1, dejaAu99: au99, essais, acquisJeu, tous: DIRECT });
   etages.valides = VALIDES.size; etages.mode = DIRECT ? 'direct' : 'course';
   etages.scriptCartes = [...dix].map(nom); etages.reprisCourse = vusReutilises;
   log(`par combat : ${vusReutilises} combats repris de la course au lieu d'etre rejoues`);
   // 5.41 : liens actifs a cocher pour les trios du plan dont une carte a plus de 6 liens (lib/liens.mjs), sur leurs combats.
-  if (!arg('sans-liens') && G.activeLinks && G.linkPlan) try {
+  if (!unifiedCampaign && !arg('sans-liens') && G.activeLinks && G.linkPlan) try {
     const cibles = ciblesDuPlan(G, etages);
     if (cibles.length) { log(`liens : ${cibles.length} trio(s) du plan avec une carte a plus de ${G.LINK_CAP || 6} liens actifs`); etages.liens = await chercherLiens({ G, pool, WA, cibles, carte, lkDe: LK, nom, seuil: +arg('seuil', 60) / 100, log }); }
   } catch (e) { log('liens reportes (' + e.message + ')'); }
@@ -474,9 +475,10 @@ if (PARTAGE_OK) {
   if (PART.verifier) try { await PARTAGE.controler(PART, versionPartage, rejouerLignes, { max: PARTAGE.identite().admin && PART.controler ? 40 : 2, log }); } catch (e) { log('partage : controles reportes (' + e.message + ')'); }
   if (PARTAGE.identite().admin && PART.controler) try { await PARTAGE.regrouper(PART, { log }); } catch (e) { log('partage : regroupement reporte (' + e.message + ')'); }
 }
+out.legacySelectionOnly=unifiedCampaign;
 out.partage = PARTAGE_OK ? { recus, envoyes, ia: 'commune' } : { coupe: COUPE };
 // Pourquoi la 3e etoile saute sur les combats sous le seuil (lib/diagnostic.mjs, un seul fil, de l'ordre de la minute).
-if (etages && !arg('sans-diagnostic')) try { etages.diagnostic = diagnostiquer(G, B, SIM, SIM.smartPol(WA), out, ids => ids.map(id => carte(id)), { log }); if (etages.diagnostic) etages.diagnostic.ia = PARTAGE_OK ? 'commune' : 'pc'; } catch (e) { log('diagnostic reporte (' + e.message + ')'); }
+if (!unifiedCampaign && etages && !arg('sans-diagnostic')) try { etages.diagnostic = diagnostiquer(G, B, SIM, SIM.smartPol(WA), out, ids => ids.map(id => carte(id)), { log }); if (etages.diagnostic) etages.diagnostic.ia = PARTAGE_OK ? 'commune' : 'pc'; } catch (e) { log('diagnostic reporte (' + e.message + ')'); }
 // 5.42 : calcul complet fini, le journal ne garde que les lignes servies par ce calcul ou le precedent (lib/journal.mjs).
 if (!arg('max-trios') && !arg('max-combats') && !arg('garder-journal')) try {
   const c = J.compacter(+arg('journal-calculs', 2)), Mo = o => (o / 1048576).toFixed(1);

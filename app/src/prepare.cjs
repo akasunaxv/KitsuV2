@@ -205,7 +205,7 @@ const paquets = DIFF.map`);
 patch("cauchemar3.mjs","meilleurs: DIRECT ? (() => { try { return JSON.parse(readFileSync(D('resultats', F3), 'utf8')).meilleurs || {}; } catch { return {}; } })() :", "meilleurs: DIRECT ? {} :");
 patch("cauchemar3.mjs","// 5.42 : calcul complet fini",`
 const {finishCampaign}=await import('./lib/campaign.mjs');
-const requestV2=JSON.parse(process.env.KITSU_GEAR||'null');
+const requestV2={...JSON.parse(process.env.KITSU_GEAR||'null'),specialistsMinutes:+arg('budget-specialistes',60)};
 out.modulesV2=await finishCampaign({G,SAVE,carte,trios,idsAll:IDS,legal:LIM.actif?LIM.okPositions(IDS):()=>true,cap:LIM.plafond,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,request:requestV2,check:async()=>{if(PAUSE && Date.now()-T0>PAUSE*60000)await pause()}});
 out.duree=Math.round((Date.now()-T0)/1000);
 out.combatsSimules+=out.modulesV2.tests;
@@ -288,7 +288,7 @@ patch('panneau/index.html',"const T = chxTriosOk('c3', P), D = P.dernier;",`cons
 patch('panneau/index.html',"const total = direct ? sDirect : s1 + sSuite + sFinale + mCand + sCamp + b * 60, R = chxRender('c3', P, total)",`const validation=(selectedMode==="wide"?allowedV2*nd*2/vit:0)+parTrio*(+$('v2trials')?.value||64)/vit;
   const total = validation+(direct ? sDirect : s1 + sSuite + sFinale + mCand + sCamp + b * 60), R = chxRender('c3', P, total)`);
 patch('panneau/index.html',"tile('Trios à tester', n(T), chxTriosSous('c3', P))","tile('Trios présélectionnés', n(T), n(allowedV2)+' admissibles · élimination progressive')");
-patch('panneau/index.html',"['c4', 'Spécialistes Cauchemar', b * 60, 'aucun']","['c4', 'Spécialistes Cauchemar', b * 60, 'aucun'],['c2','Validation auto hors alternatives',validation]");
+patch('panneau/index.html',"['c4', 'Spécialistes auto', b * 60, 'aucun']","['c4', 'Spécialistes Cauchemar', b * 60, 'aucun'],['c2','Validation auto hors alternatives',validation]");
 patch('panneau/index.html','Le calcul va jusqu’au bout, même long. Rien n’est manqué.','Pas de pause programmée. La sélection dépend du mode choisi.');
 patch('panneau/index.html','il ira au bout, rien n’est manqué.','fin estimée avant la pause.');
 patch('panneau/index.html','Toutes tes raretés sont essayées : rien n’est écarté d’avance.','Toutes les raretés disponibles sont admissibles.');
@@ -299,12 +299,12 @@ patch('panneau/index.html','function campProgres(L) {',`function campProgres(L) 
   if(survey)return {pct:Math.floor(100*survey[1]/Math.max(1,+survey[2])),txt:survey[0]};
   const phase=[...L].reverse().map(l=>l.match(/Validation auto ([0-9]+)\\/([0-9]+)(.*)/)).find(Boolean);
   if(phase)return {pct:Math.floor(100*phase[1]/Math.max(1,+phase[2])),txt:'Finale auto · '+phase[1]+' / '+phase[2]+phase[3]};`);
-patch('panneau/index.html',"pct: 98, txt: 'Plan, liens actifs et diagnostic : presque fini.'","pct: 98, txt: 'Plan historique · préparation de la validation auto.'");
+patch('panneau/index.html',"pct: 98, txt: 'Plan, liens actifs et diagnostic : presque fini.'","pct: 98, txt: 'Présélection historique · préparation de la validation auto.'");
 patch('serveur.mjs','const okT = t => !L || L.ok(t);',`const okT = t => !L || L.ok(t);
         const {fightGuide,guideChoices}=await import('./lib/report.mjs');
         const autoPlan=fightGuide(c3,String(q.fid),profileV2(readJ(D('data','sauvegarde.json'))),VER);
         const autoTeams=guideChoices(autoPlan).map(p=>p.team.map(c=>c.id)).filter(okT);`);
-patch('serveur.mjs','{ trios: row ? [...new Set([row[2], row[4]])].filter(i => i >= 0).map(i => e.trios[i]).filter(t => Array.isArray(t) && okT(t)) : [], niveaux:',`{ autoPlan, trios: [...autoTeams,...(row && autoPlan ? [...new Set([row[2], row[4]])].filter(i => i >= 0).map(i => e.trios[i]).filter(t => Array.isArray(t) && okT(t)) : [])], niveaux:`);
+patch('serveur.mjs','{ trios: row ? [...new Set([row[2], row[4]])].filter(i => i >= 0).map(i => e.trios[i]).filter(t => Array.isArray(t) && okT(t)) : [], niveaux:',`{ autoPlan, trios: autoTeams, niveaux:`);
 const enhancedCoach=coach.replace('const ex = c.exact, exIds',`this._autoV2={fid,plan:c.autoPlan};
             const ex = c.exact, exIds`);
 const anchor="              };\n              setTimeout(chunk, 0);\n            }), 300);";
