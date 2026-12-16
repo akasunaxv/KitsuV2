@@ -236,9 +236,47 @@ if (PARTS.includes('invocation')) {
   // Toutes les MR/LR-X/LR possedees restent candidates comme partenaires : pas de plafond arbitraire a 18 cartes.
   const ref = [...new Set([...strategicMine, ...NATIVE_TEAMS.flat(), ...supportMine])].filter(possede).filter((id,i,a)=>a.findIndex(x=>(baseCard(x))===(baseCard(id)))===i);
   const lv99 = id => classeRarete(CH[id]) === 'LR-X' || isAwakened(id) ? 100 : EV.niveauMax(id), mk99 = (ids, o = {}) => ids.map(id => ({ ...mk([id], { ...o, lv: { ...(o.lv||{}), [id]: o.lv?.[id] ?? lv99(id) } })[0], ...(classeRarete(CH[id]) === 'LR-X' ? { awakened: true, lv: 100 } : {}) }));
-  const evalBatched = async (teams, fl = QUICK, seeds = [1], size = 72) => { const out = []; for (let i=0;i<teams.length;i+=size) out.push(...await evalTeams(teams.slice(i,i+size), fl, seeds)); return out; };
-  const QUICK_INVOCATION = QUICK.filter((_,i)=>i%3===0);
-  const meilleur = async (trios, o) => { if (!trios.length) return null; const q = await evalBatched(trios.map(t => mk99(t, o)), QUICK_INVOCATION, [1]); const ord = q.map((r, i) => [r.v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3); const fin = await evalTeams(ord.map(([, i]) => mk99(trios[i], o)), BENCH, [1,2]); const k = fin.map((r, j) => [r.v, j]).sort((a, b) => b[0] - a[0])[0][1]; return { t: trios[ord[k][1]], ...fin[k] }; };
+  const {valid,scenes}=await import('./lib/v2search/search.mjs');
+  const {optimizeEquipment}=await import('./lib/campaign.mjs');
+  const inventoryKnown=Array.isArray(SAVE.gear?.items);
+  const stock=inventoryKnown?G.gearState(structuredClone(SAVE)).items.map(m=>({...m,stockId:m.uid})):[];
+  const enemies=scenes(G,{mode:'arena',cap:LIM.plafond}).filter(x=>valid(G,x.team,LIM.plafond,true)).slice(0,12);
+  const legal=(t,pvp)=>valid(G,t,LIM.plafond,pvp);
+  const build=(ids,o)=>{
+    const plan=G.linkPlan(ids,SAVE.lk||{});
+    return mk99(ids,o).map(c=>({...c,base:baseCard(c.id),slots:G.gearSlots(!!c.awakened),lk:(plan.kept[c.id]||[]).map(G.linkKey),g:[]}));
+  };
+  const measure=async(teams,mode,final=false)=>{
+    const rows=[];
+    for(let i=0;i<teams.length;i+=24){
+      const chunk=teams.slice(i,i+24), fights=final?BENCH:QUICK.filter((_,k)=>k%4===0);
+      const panel=final?enemies:enemies.slice(0,3), count=final?8:1;
+      const jobs=chunk.flatMap(team=>mode==='pvp'?panel.map(e=>({type:'coachDuel',team,enemy:e.team,seeds:Array.from({length:count},(_,k)=>51000+k)})):fights.map(f=>({type:'v2auto',team,f,count,seed:51000})));
+      if(!jobs.length)throw Error('Panel de validation absent');
+      const results=await pool.runAll(jobs,W,{},4), n=mode==='pvp'?panel.length:fights.length;
+      for(let j=0;j<chunk.length;j++){
+        const r=results.slice(j*n,(j+1)*n), wins=r.reduce((s,x)=>s+(mode==='pvp'?x.win:x.wins),0)/(n*count);
+        const perfect=mode==='pvp'?wins:r.reduce((s,x)=>s+x.points,0)/(n*count);
+        rows.push({t:chunk[j],v:perfect,s3:perfect,s2:wins});
+      }
+    }
+    return rows;
+  };
+  const meilleurMode=async(trios,o,mode)=>{
+    const pvp=mode==='pvp', candidates=trios.map(t=>build(t,o)).filter(t=>legal(t,pvp));
+    if(!candidates.length||pvp&&!enemies.length)return null;
+    const ranked=(await measure(candidates,mode)).sort((a,b)=>b.v-a.v).slice(0,3);
+    const finals=[];
+    for(const row of ranked){
+      const tuned=await optimizeEquipment(row.t,stock,{slots:c=>c.slots,valid:t=>legal(t,pvp),evaluate:ts=>measure(ts,mode),compare:(a,b)=>b.v-a.v});
+      finals.push(row.t,tuned.team);
+    }
+    return (await measure(finals,mode,true)).sort((a,b)=>b.v-a.v)[0];
+  };
+  const meilleur=async(trios,o)=>{
+    const pve=await meilleurMode(trios,o,'pve'),pvp=await meilleurMode(trios,o,'pvp');
+    return pve?{...pve,t:pve.t.map(c=>c.id),pvp:pvp?.v??null}:null;
+  };
   const tri = []; for (let a = 0; a < ref.length; a++) for (let b = a + 1; b < ref.length; b++) for (let c = b + 1; c < ref.length; c++) { const t = [ref[a], ref[b], ref[c]]; if (new Set(t.map(id=>baseCard(id))).size===3&&okT(t)) tri.push(t); }
   const pairs = []; for (let a = 0; a < ref.length; a++) for (let b = a + 1; b < ref.length; b++) pairs.push([ref[a], ref[b]]);
   const base = (await meilleur(tri)) || { t: null, v: 0, s2: 0, s3: 0 };
@@ -256,21 +294,22 @@ if (PARTS.includes('invocation')) {
       if (planDup.starGain > 0) star = await meilleur(possibles, { stars: { [id]: planDup.nextStars } });
       if (planDup.awakeningPathPossible) awake = await meilleur(possibles, { stars: { [id]: 7 }, awakened: { [id]: true }, lv: { [id]: 100 } });
       const gainDup = star ? +(100*(star.v-base.v)).toFixed(1) : null, gainAwake = awake ? +(100*(awake.v-base.v)).toFixed(1) : null;
-      const gain = planDup.copiesToSeven <= 1 ? Math.max(gainDup ?? -Infinity, gainAwake ?? -Infinity) : (gainDup ?? -Infinity);
+      const gain = gainDup ?? null;
       const best = planDup.copiesToSeven <= 1 && awake && (!star || awake.v>star.v) ? awake : star;
       r = { possedee:true, duplicate:true, currentStars:planDup.currentStars, nextStars:planDup.nextStars, copiesToSeven:planDup.copiesToSeven,
         evolution:planDup.alreadyAwakened?(planDup.starGain?'LR-X déjà éveillée · +1 étoile ('+planDup.nextStars+'/7)':'LR-X déjà éveillée'):planDup.awakeningPathPossible?(planDup.copiesToSeven===0?'7★ : éveil LR-X possible':planDup.copiesToSeven+' copie(s) pour 7★ puis éveil LR-X possible'):planDup.starGain?('+1 étoile ('+planDup.nextStars+'/7)'):'7★ atteint',
         eveilPossible:planDup.awakeningPathPossible, gainDoublon:gainDup, gainEveil:gainAwake, s3:best?pct(best.s3):null,
-        gainPve:Number.isFinite(gain)?gain:null, gain:Number.isFinite(gain)?gain:null,
+        gainPve:Number.isFinite(gain)?gain:null, gainPvp:star?.pvp!=null&&base.pvp!=null?+(100*(star.pvp-base.pvp)).toFixed(1):null, gainEveilPvp:awake?.pvp!=null&&base.pvp!=null?+(100*(awake.pvp-base.pvp)).toFixed(1):null, gain:Number.isFinite(gain)?gain:null,
         pveRank:rankPve,pveLabel:rankPve?'Top '+rankPve+' PVE global':pveGlobalFresh?'Hors du top 5 PVE global':'Analyse PVE globale à lancer',
         pvpRank:rankPvp,pvpLabel:rankPvp?'Top '+rankPvp+' PVP global':pvpGlobalFresh?'Hors du top 5 PVP global':'Analyse PVP globale à lancer' };
     } else {
       const x = await meilleur(cand), gainPve = x ? +(100*(x.v-base.v)).toFixed(1) : null;
-      r = { possedee:false, duplicate:false, s3:x?pct(x.s3):null, gainPve, gain:gainPve,
+      r = { possedee:false, duplicate:false, s3:x?pct(x.s3):null, gainPve, gainPvp:x?.pvp!=null&&base.pvp!=null?+(100*(x.pvp-base.pvp)).toFixed(1):null, gain:gainPve,
         pveRank:rankPve,pveLabel:rankPve?'Top '+rankPve+' PVE global':pveGlobalFresh?'Hors du top 5 PVE global':'Analyse PVE globale à lancer',
         pvpRank:rankPvp,pvpLabel:rankPvp?'Top '+rankPvp+' PVP global':pvpGlobalFresh?'Hors du top 5 PVP global':'Analyse PVP globale à lancer',
         scorePvp:pvpGlobalTeams.find(t=>t.ids.some(x=>(baseCard(x))===baseId))?.score??null };
     }
+    r.gain=r.gainPve==null||r.gainPvp==null?null:Math.max(r.gainPve,r.gainPvp);
     vu.set(id,r); return r;
   };  const S1 = { ...SAVE, rb: { ...(SAVE.rb || {}) } }, ouvSouv = b => { try { return !!SAVE.rb?.at && typeof G.memoryBannerOpen === 'function' && G.memoryBannerOpen(S1, now, b); } catch { return false; } };
   const ouvNorm = b => { try { return typeof G.bannersOpen === 'function' ? !!G.bannersOpen(now, b) : b.until > now && (b.opens || b.from || 0) <= now; } catch { return false; } };
@@ -288,7 +327,7 @@ if (PARTS.includes('invocation')) {
     const gl = cartes.filter(c => c.rarete === 'LR' && c.gain != null).map(c => Math.max(0, c.gain)), garantie = gl.length ? gl.reduce((a, x) => a + x, 0) / gl.length : 0;
     const parX10 = cartes.reduce((a, c) => a + c.chanceX10 / 100 * Math.max(0, c.gain ?? 0), 0) + garantie / 50;
     const meilleurGain = Math.max(0, ...cartes.map(c => c.gain ?? 0));
-    const verdict = !cartes.length ? 'Aucune carte évaluable' : meilleurGain <= 3 ? 'Peu rentable' : garantie > 3 && parX10 > 0.25 ? 'Prioritaire' : 'À considérer';
+    const verdict = !inventoryKnown||base.pvp==null ? 'Mesure incomplète' : !cartes.length ? 'Aucune carte évaluable' : meilleurGain <= 3 ? 'Peu rentable' : garantie > 3 && parX10 > 0.25 ? 'Prioritaire' : 'À considérer';
     bannieres.push({ serie: b.series, index: (G.BANNERS || []).indexOf(b), souvenir: souv && !norm, souvenirAussi: souv && norm, fin: b.until || null, garantie: +garantie.toFixed(1), parX10: +parX10.toFixed(3), meilleurGain: +meilleurGain.toFixed(1), verdict, meilleure: cartes[0] || null, cartes });
     log(`invocation ${souv && !norm ? 'Souvenirs ' : ''}${b.series} : ${cartes[0]?.carte} (${cartes[0]?.gain}), garantie ${garantie.toFixed(1)}, ${parX10.toFixed(3)} / x10`);
   }
@@ -299,7 +338,7 @@ if (PARTS.includes('invocation')) {
   const utiles = tl.filter(x => (x.gain ?? 0) > 3 || (x.gainEveil ?? 0) > 3).sort((a, b) => Math.max(b.gain ?? 0, b.gainEveil ?? 0) - Math.max(a.gain ?? 0, a.gainEveil ?? 0));
   const ticketLR = { lr: tl.length, moyenne: +(tl.reduce((a, x) => a + Math.max(0, x.gain ?? 0), 0) / Math.max(1, tl.length)).toFixed(2), utiles: utiles.map(({ id, carte, gain, possedee, evolution, copiesToSeven, gainEveil }) => ({ id, carte, gain, possedee, evolution, copiesToSeven, gainEveil })) };
   log(`invocation : ticket LR, ${tl.length} LR, gain moyen ${ticketLR.moyenne}, ${utiles.length} utiles`);
-  out.invocation = { date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, bruit: 3, partenaires: ref.length, compositionsTestees: tri.length, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
+  out.invocation = { date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, inventoryKnown, nativePaired:true, profile:optimizationProfile(SAVE), bruit: 3, partenaires: ref.length, compositionsTestees: tri.length, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
     reference: base.t ? { s3: pct(base.s3), s2: pct(base.s2), source: 'kitsuv2-auto', origine: NATIVE_TEAMS.length ? 'campagne' : 'simulation-collection' } : { source: 'indisponible' }, collection: collectionSignature(SAVE), bannieres, ticketLR };
 }
 // Ne jamais fusionner des recommandations calculées sur une ancienne collection.
