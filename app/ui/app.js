@@ -135,9 +135,9 @@ function load(s) {
 const key = "guide-6.0.0-D8kWxcsn";
 function cache() {
   try {
-    localStorage.setItem(key, JSON.stringify({ save, historyList, advice }));
+    localStorage.setItem(key, JSON.stringify({ save, historyList }));
   } catch {
-    try{localStorage.setItem(key,JSON.stringify({save,historyList}));error('Plan conservé en mémoire seulement. Espace insuffisant.')}
+    try{localStorage.setItem(key,JSON.stringify({save,historyList}));error('Sauvegarde locale limitée : espace insuffisant.')}
     catch{error("Sauvegarde locale impossible. Espace insuffisant.")}
   }
 }
@@ -159,7 +159,6 @@ const workerMessage = ({ data: d }) => {
     if (last.save) {
       save = last.save;
       historyList = last.historyList || [];
-      if(last.advice?.signature?.advisor==='6.9.6')advice=last.advice;
 
       worker.postMessage({ save, restore: true });
     } else worker.postMessage({ save: { owned: {} } });
@@ -173,7 +172,6 @@ const workerMessage = ({ data: d }) => {
       syncFeedback = "Import réussi : " + fmt(Object.keys(save?.owned || {}).length) + " cartes récupérées depuis le Coach.";
     }
     if (save) {
-      if(!compatible(advice?.signature,d.profile)||advice?.signature?.advisor!=='6.9.6')advice=null;
       historyList = historyList.filter(r=>sameCollection(r.signature,d.profile));
       cache();
       if (!d.restore && api.seed)
@@ -195,7 +193,7 @@ const workerMessage = ({ data: d }) => {
       startTime = performance.now();
     }
     $("step").textContent =
-      (active.advice ? "Sanctuaire" : active.world || names[active.mode]) +
+      (active.world || names[active.mode]) +
       (queue.length ? " + " + queue.length + " mondes" : "") +
       " · " +
       step +
@@ -230,7 +228,6 @@ const workerMessage = ({ data: d }) => {
   }
   if (d.result) {
     const r = d.result;
-    if(r.opt.advice){advice=r;cache();stop();return}
     results[r.opt.mode] = r;
     historyList = historyList.filter(
       (x) => x.opt.mode !== r.opt.mode || x.opt.name !== r.opt.name || (x.signature?.settings&&r.signature?.settings&&x.signature.settings!==r.signature.settings),
@@ -440,30 +437,7 @@ function home() {
   );
 }
 const opt = (v, l) => '<option value="' + esc(v) + '">' + esc(l) + "</option>";
-let advice=null;
 const select67=(label,id,options)=>'<label>'+esc(label)+'<select id="'+id+'">'+options+'</select></label>';
-function advisorContexts(){
- const selected=new Map();
- for(const [index,r] of historyList.entries()){
-  const o=r?.opt,team=r?.podium?.[0]?.t;
-  if(!o||!['campaign','tower','raid','arena'].includes(o.mode)||!Array.isArray(team)||team.length!==3)continue;
-  if(profile&&!sameCollection(r.signature,profile))continue;
-  const key=o.mode==='campaign'?'campaign|'+o.world:o.mode==='raid'?'raid|'+o.world+'|'+(o.players||3):o.mode;
-  const rank=o.mode==='campaign'?(o.nightmare?3:0)+Number(o.difficulty||0):index,old=selected.get(key);
-  if(!old||rank>old.rank||rank===old.rank&&index>old.index)selected.set(key,{r,rank,index});
- }
- const contexts=[...selected.values()].map(({r})=>{
-  const o=r.opt;
-  return {mode:o.mode,name:o.name||names[o.mode],ids:r.podium[0].t.map(c=>Number(c.id)),world:o.world,
-   difficulty:o.difficulty,nightmare:!!o.nightmare,players:o.players||3,target:o.target||0,
-   partners:o.partners,partnerStats:o.partnerStats,enemy:o.enemy,enemyStats:o.enemyStats,enemyGear:o.enemyGear};
- });
- if(!contexts.some(c=>c.mode==='campaign')&&Array.isArray(save?.team)){
-  const ids=save.team.map(x=>typeof x==='object'?x?.id:x).map(Number),world=info?.worlds?.find(w=>w.count>0);
-  if(ids.length===3&&new Set(ids).size===3&&world)contexts.push({mode:'campaign',name:'Équipe actuelle · Cauchemar Extrême',ids,world:world.id,difficulty:2,nightmare:true,players:3});
- }
- return contexts;
-}
 function attributes(prefix,i,arena){
  const id=prefix+i;
  const range=(n,start=0)=>Array.from({length:n},(_,k)=>opt(k+start,k+start)).join('');
@@ -523,50 +497,33 @@ function counterView(r){
  g.actions.map(a=>'<div class="row"><strong>'+labels[a.kind]+(a.target?' → '+esc(row.enemies.find(c=>c.id===a.target)?.name):'')+'</strong><progress value="'+a.wins+'" max="'+g.n+'"></progress>'+pct(a.wins/g.n)+'</div>').join('')).join('')+'</details>';
  }).join('')+'</section>';
 }
-function workshop(){
- if(!info?.inventory)return '<section><h2>Conseiller automatique</h2><p>Connecte le jeu ou importe une sauvegarde contenant ton inventaire du Sanctuaire.</p></section>';
- const balance=save?.gear||{},contexts=advisorContexts();
+function moduleInventory(){
+ if(!Array.isArray(info?.inventory))return '<section><h2>Mes modules</h2><p>Connecte le jeu ou importe une sauvegarde contenant ton inventaire du Sanctuaire.</p><button data-page="sync">Ouvrir la synchronisation</button></section>';
+ const balance=save?.gear||{},stock=info.inventory;
  const shards=Number.isFinite(balance.shards)?fmt(balance.shards):'Inconnu';
  const frags=Number.isFinite(balance.frags)?fmt(balance.frags):'Inconnu';
- let html='<section class="advisor-head"><div class="tag">◆ &nbsp; ANALYSE AUTOMATIQUE</div><h2>Conseiller du Sanctuaire</h2><p>Analyse les modules possédés, les équipes déjà calculées et les ressources réelles. Les transferts qui dégradent une autre équipe sont écartés.</p>'+
-  '<div class="advisor-stats"><div><small>Modules possédés</small><strong>'+fmt(info.inventory.length)+'</strong></div><div><small>Éclats disponibles</small><strong>'+shards+'</strong></div><div><small>Fragments disponibles</small><strong>'+frags+'</strong></div><div><small>Équipes analysables</small><strong>'+fmt(contexts.length)+'</strong></div></div>'+
-  '<div class="flex"><button class="hot" id="run" '+(busy||!contexts.length?'disabled':'')+'>Analyser tout mon inventaire</button><small>'+(contexts.length?contexts.length+' références issues de tes calculs sauvegardés.':'Aucune équipe de référence disponible.')+'</small></div>'+
-  (contexts.length?'':'<p>Fais au moins un calcul dans Campagne, Tour, Raids ou Arène. Ton équipe actuelle sera utilisée en secours pour la Campagne si elle est disponible.</p>')+
-  '<p class="dim">Aucune modification n’est appliquée au jeu : KitsuV2 prépare uniquement un plan à suivre.</p></section>';
- if(!advice)return html;
- const plan=advice.plan,rows=advice.rows||[],farm=advice.farm||[],used=advice.contexts||[];
- function modeDelta(m){
-  return m.mode==='tower'?(m.delta>0?'+':'')+m.delta.toFixed(2)+' étages':(m.delta>0?'+':'')+(100*m.delta).toFixed(2)+' pts';
+ const grouped=new Map();
+ for(const m of stock){
+  const key=[m.id,m.r,m.lv].join('|'),row=grouped.get(key);
+  if(row)row.count++;
+  else grouped.set(key,{...m,count:1});
  }
- function action(a,kind){
-  const origin=a.craft?'À fabriquer':a.owner&&a.owner!==a.cardId?'Transférer depuis '+(a.ownerName||('carte '+a.owner)):a.from!=null?'Stock possédé · amélioration ou équipement':'À fabriquer';
-  const cost=fmt(a.shards)+' éclats · '+fmt(a.frags)+' fragments';
-  const missing='Manque '+(a.missingShards==null?'un solde connu':fmt(a.missingShards)+' éclats')+' · '+(a.missingFrags==null?'un solde connu':fmt(a.missingFrags)+' fragments');
-  const status=kind==='farm'?missing:cost;
-  return '<div class="row advisor-action"><span class="item r'+a.item.r+'">'+icon(a.item)+'</span><strong>'+esc(a.cardName)+' · emplacement '+(a.slot+1)+'<br>'+esc(a.item.name)+' · '+esc(a.item.grade)+' +'+a.item.lv+'</strong><small>'+esc(origin)+' · '+status+(a.room?'':' · sac plein')+'</small><b>'+(a.effect?pct(a.effect.score)+' impact':'À vérifier')+'</b></div>';
- }
- if(plan){
-  html+='<section><h2>Plan recommandé</h2><p>Plan complet re-testé sur '+fmt(advice.total||0)+' simulations. Impact relatif moyen : <strong>'+pct(plan.effect.score)+'</strong>. Budget total : '+fmt(plan.shards)+' éclats · '+fmt(plan.frags)+' fragments.</p>'+
-   plan.actions.map(a=>action(a,'plan')).join('')+
-   '<h3>Effet mesuré par mode</h3>'+plan.effect.modes.map(m=>'<div class="row"><strong>'+esc(names[m.mode]||m.mode)+'</strong><b>'+modeDelta(m)+'</b><small>'+esc(m.contexts.join(' · '))+'</small></div>').join('')+
-   '<p class="dim">Le plan n’est retenu que si son gain est confirmé et qu’aucune équipe suivie ne subit de baisse significative.</p></section>';
- }else{
-  html+='<section><h2>Aucun achat immédiat validé</h2><p>Conserve tes ressources tant qu’aucune amélioration globale n’est confirmée sans dégrader une autre équipe.</p></section>';
- }
- if(farm.length){
-  html+='<section><h2>Priorités à farmer</h2><p>Ces améliorations ont un gain confirmé, mais ton solde actuel ne suffit pas.</p>'+farm.map(a=>action(a,'farm')).join('')+'</section>';
- }
- if(used.length){
-  html+='<details class="archive"><summary>Équipes et modes protégés · '+used.length+'</summary>'+
-   used.map(x=>'<div class="row"><strong>'+esc(names[x.mode]||x.mode)+'</strong><small>'+esc(x.label)+' · '+esc((x.team||[]).join(' / '))+'</small></div>').join('')+
-   '<p>'+fmt(advice.blockedCount||0)+' variantes écartées car elles étaient incompatibles ou risquaient de dégrader une autre équipe.</p></details>';
- }
- if(rows.length){
-  html+='<details class="archive"><summary>Autres améliorations confirmées · '+rows.length+'</summary><p>Les propositions sont classées par impact global mesuré. Les résultats restent des simulations locales.</p>'+rows.map(a=>action(a,a.affordable?'plan':'farm')).join('')+'</details>';
- }else if(!farm.length){
-  html+='<p class="dim">Aucune amélioration suffisamment fiable n’a été trouvée dans les contextes disponibles.</p>';
- }
- return html;
+ const rows=[...grouped.values()].sort((a,b)=>a.r-b.r||String(a.id).localeCompare(String(b.id))||a.lv-b.lv).map(m=>{
+  const def=info.catalog?.find(x=>x.id===m.id&&x.r===m.r);
+  const name=def?.name||m.name||('Module '+m.id),grade=def?.grade||m.grade||'';
+  const next=def?.steps?.find(x=>x.from===m.lv);
+  const remaining=(def?.steps||[]).filter(x=>x.from>=m.lv).reduce((sum,x)=>({shards:sum.shards+x.shards,frags:sum.frags+x.frags}),{shards:0,frags:0});
+  const affordable=!!next&&Number.isFinite(balance.shards)&&Number.isFinite(balance.frags)&&balance.shards>=next.shards&&balance.frags>=next.frags;
+  const state=next?(affordable?'Ressources suffisantes':'Ressources insuffisantes ou inconnues'):'Niveau maximum atteint';
+  return '<div class="row module-stock-row"><button class="item r'+m.r+'" data-item="'+esc(m.id)+'" data-r="'+m.r+'" title="'+esc(name)+'">'+icon({...m,name})+'</button>'+
+   '<div class="module-stock-main"><strong>'+esc(name)+'</strong><small>'+esc(grade)+' · +'+m.lv+' · '+fmt(m.count)+' exemplaire'+(m.count>1?'s':'')+'</small></div>'+
+   '<div class="module-stock-cost">'+(next?'<b>Prochain niveau : +'+next.to+'</b><small>'+fmt(next.shards)+' éclats · '+fmt(next.frags)+' fragments</small><small>Jusqu’au maximum : '+fmt(remaining.shards)+' éclats · '+fmt(remaining.frags)+' fragments</small>':'<b>Niveau maximum atteint</b>')+
+   '<small class="'+(affordable?'ok':'dim')+'">'+state+'</small></div></div>';
+ }).join('');
+ return '<section class="module-inventory"><h2>Mes modules possédés</h2><p>Inventaire synchronisé · '+fmt(stock.length)+' exemplaires distincts.</p>'+
+  '<div class="module-stats"><div><small>Modules possédés</small><strong>'+fmt(stock.length)+'</strong></div><div><small>Éclats disponibles</small><strong>'+shards+'</strong></div><div><small>Fragments disponibles</small><strong>'+frags+'</strong></div></div>'+
+  (rows?'<div class="module-stock-list">'+rows+'</div>':'<p>Aucun module dans le stock synchronisé.</p>')+
+  '<p class="dim">Les coûts indiquent la prochaine amélioration et le total restant jusqu’au niveau maximum. KitsuV2 lit ton inventaire et calcule les coûts ; l’amélioration reste à effectuer dans le jeu, puis synchronise à nouveau.</p></section>';
 }
 function tacticsView(t,native){
  if(!t)return '';
@@ -859,8 +816,8 @@ function render() {
       '<div class="row"><button class="item r'+m.r+'" data-item="'+m.id+'" data-r="'+m.r+'">'+icon(m)+'</button><strong>'+esc(m.name)+'</strong>'+esc(m.grade)+' +'+m.lv+
       '<small>'+fmt(m.shards)+' éclats · '+fmt(m.frags)+' fragments</small><b>'+((info.inventory?.filter(x=>x.id===m.id&&x.r===m.r).map(x=>'+'+x.lv).join(', ')||'À farmer'))+'</b></div>'
     ).join('')||'Chargement…';
-    html='<h1>Modules</h1>'+workshop()+'<details class="archive"><summary>Catalogue complet des modules · '+fmt(info?.catalog?.length||0)+'</summary>'+
-     '<p>Référence des coûts uniquement : cette liste n’est pas une recommandation de farm.</p><section>'+catalogue+'</section></details>';
+    html='<h1>Modules</h1>'+moduleInventory()+'<details class="archive"><summary>Catalogue complet des modules · '+fmt(info?.catalog?.length||0)+'</summary>'+
+     '<p>Coûts cumulés depuis le niveau 0 ; les niveaux déjà possédés sont indiqués à droite.</p><section>'+catalogue+'</section></details>';
   }
   $("body").innerHTML = html;
   const prior = results[page]?.opt;
@@ -995,12 +952,6 @@ document.addEventListener("click", (e) => {
     worker.postMessage(paused ? { pause: true } : { resume: true });
   }
   if (b.id === "run" && !busy) {
-    if(page==='gear'){
-      const contexts=advisorContexts();
-      if(!contexts.length)return error('Aucune équipe de référence. Lance un calcul dans Campagne, Tour, Raids ou Arène, puis relance le conseiller.');
-      queue=[];run({advice:true,name:'Conseiller automatique',contexts});
-      return;
-    }
     const idx = +($("diff")?.value || 0);
     active = {
       mode: page,practice:$('practice')?.value==='train',
@@ -1032,7 +983,7 @@ document.addEventListener("click", (e) => {
 });
 let enqueueNative=false;
 function run(opt) {
-  if(panelReady&&['arena','tower','raid'].includes(opt.mode)&&!opt.advice){
+  if(panelReady&&['arena','tower','raid'].includes(opt.mode)){
     panel.contentWindow.postMessage({nativeRun:opt,enqueue:enqueueNative},originPanel);
     if($('run'))$('run').disabled=false;
     sendPanel();
@@ -1048,7 +999,7 @@ function run(opt) {
   $("step").textContent = "Préparation des trios";
   $("progress").value = 0;
   $("eta").textContent = "";
-  const previous=active.advice?[advice]:historyList.filter(x=>x.opt.mode===active.mode&&x.opt.name===active.name);
+  const previous=historyList.filter(x=>x.opt.mode===active.mode&&x.opt.name===active.name);
   const peers=active.mode==='arena'&&active.enemy?.every(Boolean)?historyList.filter(x=>x.learned?.active).slice(-12).map(x=>({signature:x.signature,policy:x.learned.policy})):[];
     if(active.practice)for(const x of historyList.filter(r=>r.tactics&&r.opt.mode===active.mode).slice(-12))peers.push({signature:x.signature,tactics:x.tactics});
   worker.postMessage({start:active,previous,peers});

@@ -424,7 +424,7 @@ patch('lib/worker.mjs','const out = jobs.map(j => {',`const out = jobs.map(j => 
 // Native optimization tasks use the same local scheduler and journal as historical analyses.
 const searchRoot=path.join(filesRoot,'lib','v2search');
 fs.mkdirSync(searchRoot,{recursive:true});
-for(const f of ['search','roster','learner','advisor','opening','tower','raid','raid-strategy','tactics'])fs.copyFileSync(path.join(__dirname,f+'.mjs'),path.join(searchRoot,f+'.mjs'));
+for(const f of ['search','roster','learner','paired','opening','tower','raid','raid-strategy','tactics'])fs.copyFileSync(path.join(__dirname,f+'.mjs'),path.join(searchRoot,f+'.mjs'));
 fs.copyFileSync(path.join(__dirname,'native-search.mjs'),path.join(filesRoot,'optimiser-v2.mjs'));
 
 fs.copyFileSync(path.join(__dirname,'fast.cjs'),path.join(filesRoot,'lib/fast.cjs'));
@@ -432,7 +432,7 @@ patch('lib/charger.mjs',"const MEMO_V = '/*kitsuai-memo-collectifs v1*/';",`impo
 const MEMO_V = '/*kitsuv2-index-v2*/';`);
 patch('lib/charger.mjs',"const m = memoriserCollectifs(readFileSync(path.join(dir, 'assets', dom), 'utf8'));",`const m = memoriserCollectifs(fastV2.specialize(readFileSync(path.join(dir, 'assets', dom), 'utf8')));`);
 
-for(const name of ['tactics.mjs','advisor.mjs','team-memory.mjs','team-memory-store.mjs'])fs.copyFileSync(path.join(__dirname,name),path.join(filesRoot,'lib',name));
+for(const name of ['tactics.mjs','paired.mjs','team-memory.mjs','team-memory-store.mjs'])fs.copyFileSync(path.join(__dirname,name),path.join(filesRoot,'lib',name));
 
 patch('lib/charger.mjs',"if (existsSync(f) && readFileSync(f, 'utf8').startsWith(MEMO_V)) return path.basename(f);","// Only reuse a byte-identical local derivative.");
 patch('lib/charger.mjs',"const tmp = f + '.' + Math.random()", "if (existsSync(f) && readFileSync(f, 'utf8')===m.code) return path.basename(f);\n    const tmp = f + '.' + Math.random()");

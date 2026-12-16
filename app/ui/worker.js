@@ -1,5 +1,5 @@
 import {fingerprint,lookup,compatible} from "../src/signature.mjs";
-import { inspect, search, sanctuary } from "../src/search.mjs";
+import { inspect, search } from "../src/search.mjs";
 // Isolate the browser-only engine and supply an empty in-memory page.
 const el = () =>
   new Proxy(function () {}, {
@@ -105,9 +105,9 @@ self.onmessage = async ({ data }) => {
     if (data.start) {
       signature=await fingerprint(s,engine,data.start,hash);
       const previous=lookup(data.previous,signature);
-      if(previous&&data.start.advice){postMessage({result:{...previous,opt:data.start,reusedSearch:true}});return}
+
       const peers=(data.peers||[]).filter(p=>compatible(p.signature,signature)&&p.signature.settings!==signature.settings);
-      job = (data.start.advice?sanctuary:search)(G, s, data.start,previous,peers);
+      job = search(G, s, data.start,previous,peers);
     }
     if ((data.start || data.resume) && job && !running) {
       running = true;

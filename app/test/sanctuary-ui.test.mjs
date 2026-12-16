@@ -3,10 +3,20 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 const app=readFileSync(new URL('../ui/app.js',import.meta.url),'utf8');
+const search=readFileSync(new URL('../src/search.mjs',import.meta.url),'utf8');
+const worker=readFileSync(new URL('../ui/worker.js',import.meta.url),'utf8');
 
-test('Le Sanctuaire analyse automatiquement l’inventaire sans formulaire de trio',()=>{
- assert.ok(app.includes('function advisorContexts()'));
- assert.ok(app.includes('Analyser tout mon inventaire'));
- assert.doesNotMatch(app,/triple67|id="objective"|id="rateS"|id="secondMode"/);
+test('Le Sanctuaire affiche les modules possédés et leurs coûts de mise à niveau',()=>{
+ assert.ok(app.includes('function moduleInventory()'));
+ assert.ok(app.includes('Mes modules possédés'));
+ assert.ok(app.includes('Prochain niveau'));
  assert.ok(app.includes('Catalogue complet des modules'));
+ assert.doesNotMatch(app,/advisorContexts|Conseiller du Sanctuaire|Analyser tout mon inventaire|function workshop/);
+});
+
+test('Le conseiller automatique et son moteur de simulations sont retirés',()=>{
+ assert.ok(!search.includes('adviseGlobal'));
+ assert.ok(!search.includes('export function* sanctuary'));
+ assert.ok(!worker.includes('sanctuary'));
+ assert.ok(!worker.includes('data.start.advice'));
 });

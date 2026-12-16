@@ -1,4 +1,4 @@
-import {paired} from './advisor.mjs';
+import {paired} from './paired.mjs';
 
 // The rules are hand-written. Only their relative value is learned.
 // The base engine remains the reference and the only source of auto scores.
