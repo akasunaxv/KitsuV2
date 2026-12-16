@@ -1,6 +1,6 @@
 import {observed} from './roster.mjs';
 import {trainDuel} from './learner.mjs';
-import {advise,protect,paired} from './advisor.mjs';
+import {adviseGlobal} from './advisor.mjs';
 import {recommend} from './opening.mjs';
 import { climb } from "./tower.mjs";
 import { playRaid } from "./raid.mjs";
@@ -554,56 +554,53 @@ function* rank(G, s, opt) {
 }
 
 export function* sanctuary(G,s,opt){
- const info=inspect(G,s),stock=info.inventory;
- if(!stock)throw Error('Importe la sauvegarde avec le stock du Sanctuaire.');
+ const info=inspect(G,s);
+ if(!Array.isArray(s.gear?.items))throw Error('Importe une sauvegarde contenant le stock du Sanctuaire.');
+ const state=G.gearState(structuredClone(s)),stock=state.items||[],eq=state.eq||{};
+ const byUid=new Map(stock.map(m=>[String(m.uid),m]));
  const current=ids=>{
- const plan=G.linkPlan(ids,s.lk||{}).kept;
- return ids.map(id=>{
-  const c=info.cards.find(c=>c.id===id);
-  if(!c)throw Error('Carte absente de la collection.');
-  return {...c,lk:plan[id].map(G.linkKey),g:(s.gear.eq?.[id]||[]).map(uid=>stock.find(x=>x.uid===uid)).filter(Boolean).map(m=>({...m,name:G.GEAR_BY_ID[m.id].name,grade:G.GEAR_RAR_NAME[m.r]}))};
- });
+  const plan=G.linkPlan(ids,s.lk||{}).kept;
+  return ids.map(id=>{
+   const c=info.cards.find(x=>x.id===id);
+   if(!c)throw Error('Une carte du trio n’est plus dans ta collection.');
+   return {...c,lk:plan[id].map(G.linkKey),g:(eq[id]||eq[String(id)]||[]).map(uid=>byUid.get(String(uid))).filter(Boolean).map(m=>({...m,name:G.GEAR_BY_ID[m.id]?.name||m.id,grade:G.GEAR_RAR_NAME[m.r]}))};
+  });
  };
+ const requested=Array.isArray(opt.contexts)?opt.contexts:[];
+ const prepared=[],skipped=[];
  let total=0;
- function scenario(o){
-  const check=t=>valid(G,t,info.cap,o.mode==='arena');
-  const team=current(o.ids);
-  if(!check(team))throw Error('Trio ou équipement invalide. Vérifie les doublons, rôles et plafond.');
-  const pool=scenes(G,{...o,cap:info.cap});
-  if(!pool.length)throw Error('Aucun combat disponible.');
-  function measure(t,n,offset){
-   const values=[];
-   const restore=['tower','campaign'].includes(o.mode)?scopeLinks(G,t.map(c=>c.id)):null;
-   try{
-    for(let i=0;i<n;i++){
-     const a=pool[(Math.floor((i+.5)*pool.length/n)+offset*19)%pool.length],seed=(offset*100000+i*7919)>>>0;
-     const val=o.mode==='arena'?versus(G,t,a.team,seed):o.mode==='tower'?climb(G,G.BC,t,seed):
-      o.mode==='raid'?Number(playRaid(G,t,a.id,seed,false,o.players)):Number(auto(G,G.setupBattle(a.x,t,seed).st).perfect);
-     values.push(val);total++;
-    }
-   }finally{restore?.()}
-   return values;
-  }
-  return {team,check,measure};
+ for(const raw of requested){
+  if(!['campaign','tower','raid','arena'].includes(raw.mode)||!Array.isArray(raw.ids)||raw.ids.length!==3)continue;
+  const ids=raw.ids.map(Number);
+  if(new Set(ids).size!==3||ids.some(id=>!info.cards.some(c=>c.id===id)))continue;
+  try{
+   const team=current(ids),sceneOpt={...raw,cap:info.cap},pool=scenes(G,sceneOpt);
+   if(!pool.length){skipped.push(raw.name||raw.mode+' · aucun combat ouvert');continue}
+   const partners=raw.mode==='raid'?partnerRoster(G,raw.partners,raw.players||3).map(({id},i)=>{
+    const stats=raw.partnerStats?.[i];return observed(G,id,stats,[stats?.first,stats?.second]);
+   }):[];
+   const check=t=>valid(G,t,info.cap,raw.mode==='arena');
+   if(!check(team)){skipped.push(raw.name||raw.mode+' · équipement invalide');continue}
+   function measure(t,n,offset){
+    const values=[],restore=['tower','campaign'].includes(raw.mode)?scopeLinks(G,t.map(c=>c.id)):null;
+    try{
+     for(let i=0;i<n;i++){
+      const a=pool[(Math.floor((i+.5)*pool.length/n)+offset*19)%pool.length],seed=(offset*100000+i*7919)>>>0;
+      const val=raw.mode==='arena'?versus(G,t,a.team,seed):raw.mode==='tower'?climb(G,G.BC,t,seed):
+       raw.mode==='raid'?Number(playRaid(G,t,a.id,seed,false,raw.players||3,partners)):Number(auto(G,G.setupBattle(a.x,t,seed).st).perfect);
+      values.push(val);total++;
+     }
+    }finally{restore?.()}
+    return values;
+   }
+   prepared.push({mode:raw.mode,label:raw.name||raw.mode,team,check,measure});
+  }catch(e){skipped.push((raw.name||raw.mode)+' · '+e.message)}
  }
- const {team,check,measure}=scenario(opt);
- const second=opt.secondary?scenario(opt.secondary):null;
- const cache=new Map();
- function guard(next,actions,offset){
-  const mode=opt.secondary?.mode;
-  return protect(next,second?.team||[],actions,second?.check,changed=>{
-   const n=(mode==='tower'?16:128)*(offset===702?1:2);
-   const get=t=>{
-    const key=JSON.stringify([offset,t.map(c=>c.g)]);
-    if(!cache.has(key))cache.set(key,second.measure(t,n,offset));
-    return cache.get(key);
-   };
-   return paired(get(second.team),get(changed));
-  },mode);
- }
- const iter=advise(G,team,stock,s.gear,check,measure,opt.mode,guard);
+ if(!prepared.length)throw Error('Aucun trio exploitable. Lance au moins un calcul dans Campagne, Tour, Raids ou Arène, ou connecte ton équipe actuelle.');
+ const balance={...state,eq};
+ const iter=adviseGlobal(G,prepared,stock,balance,eq);
  for(let a=iter.next();;a=iter.next()){
-  if(a.done)return {...a.value,total,opt,secondary:second?.team};
+  if(a.done)return {...a.value,total,opt,skipped};
   yield {...a.value,total};
  }
 }
