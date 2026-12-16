@@ -1,5 +1,6 @@
 import { optimizationProfile } from './campaign.mjs';
 import { strategicRoadmap } from './lib-roadmap.mjs';
+import {goalOf,modeWeight,objectiveScore,goalBanner,underratedCards} from './strategie.mjs';
 // Plan d'XP et de banniere unique (5.21) : quelle carte monter au niveau 99, et quelle banniere vaut tes gemmes,
 // en pesant TOUS les modes selon l'objectif « modele parfait » : 3 etoiles partout en Campagne Cauchemar N/D/E,
 // etage max en Tour, Arene a 100 %, Raid en bonus.
@@ -94,13 +95,14 @@ export function contexte(G, S) {
 
 // Plan complet. prive (facultatif, fourni par le script prive installe) : { modes: [...], bannieres: { serie: [{ id, arene }] }, guetter: [...] }.
 // Un mode prive de meme cle remplace le mode public (ex. Tour exacte a la place de tour.json).
-export function plan({ G, S, campagne, tour, raid, conseils, jeu, prive, engineVersion }) {
+export function plan({ G, S, campagne, tour, raid, conseils, jeu, prive, engineVersion, strategicGoal, observations }) {
   const C = contexte(G, S), modes = {};
   const mc = modeCampagne(campagne, C); if (mc) modes.campagne = mc;
   const mt = tour?.collection === C.signature && tour?.niveaux === '99' ? modeTrios({ cle: 'tour', nom: 'Tour', unite: 'étages', niveaux: tour.niveaux, trios: (tour.classement?.length ? tour.classement : tour.trios || []).map(t => ({ ids: t.ids, v: t.etageMoyen })) }, C) : null; if (mt) modes.tour = mt;
   const mr = raid?.collection === C.signature && raid?.niveaux === '99' ? modeTrios({ cle: 'raid', nom: 'Raid', unite: '%', niveaux: raid.niveaux, trios: [...(raid.classement || []), ...(raid.premierTour || [])].map(t => ({ ids: t.ids, v: t.note })) }, C) : null; if (mr) modes.raid = mr;
   for (const m of (prive?.collection === C.signature ? prive.modes || [] : [])) { const x = m.gain ? m : modeTrios(m, C); if (x) modes[x.cle] = x; }
-  const L = Object.values(modes), W = L.reduce((a, m) => a + m.poids, 0) || 1;
+  const goal=goalOf(strategicGoal), modeKeys={campagne:'gainPve',arene:'gainPvp',tour:'gainTour',raid:'gainRaid'};
+  const L = Object.values(modes).map(m=>goal==='balanced'?m:{...m,poids:modeWeight(goal,modeKeys[m.cle])}).filter(m=>m.poids>0), W = L.reduce((a, m) => a + m.poids, 0) || 1;
   const score = r1(L.reduce((a, m) => a + m.poids * m.pct, 0) / W);
 
   // Montees candidates : cartes qui manquent au 99 dans un trio utile, groupees comme elles servent.
@@ -145,7 +147,7 @@ export function plan({ G, S, campagne, tour, raid, conseils, jeu, prive, engineV
   return {
     collection: C.signature,
     t: now, score, poids: Object.fromEntries(L.map(m => [m.cle, m.poids])),
-    modes: L.map(({ gain, manques, ...m }) => m), cartes, cible, bannieres, guetter: prive?.guetter || [], invocation: planInvocation({ S, conseils, jeu, now, engineVersion }),
+    modes: L.map(({ gain, manques, ...m }) => m), cartes, cible, bannieres, guetter: prive?.guetter || [], strategicGoal:goal, observations:observations??null, invocation: planInvocation({ S, conseils, jeu, now, engineVersion, strategicGoal:goal }),
     manque: ['campagne', 'tour', 'raid'].filter(k => !modes[k]),
   };
 }
@@ -156,8 +158,8 @@ export function plan({ G, S, campagne, tour, raid, conseils, jeu, prive, engineV
 // Regles du jeu (pull) : la multi offerte et les tickets d'invocation marchent sur toute banniere, aux taux de la banniere ;
 // au-dessus de 10 (20 en VIP) la reserve de tickets ne se recharge plus ; seul un x10 fait avancer la pity (+1), LR vedette au 50e.
 export const BRUIT = 3, RESERVE_GEMMES = 150;
-export function planInvocation({ S, conseils, jeu, now = Date.now(), engineVersion }) {
-  const inv = conseils?.invocation, iv = jeu?.invoc || null;
+export function planInvocation({ S, conseils, jeu, now = Date.now(), engineVersion, strategicGoal }) {
+  const inv = conseils?.invocation, iv = jeu?.invoc || null,goal=goalOf(strategicGoal);
   const palier = Number.isInteger(S?.rb?.n) ? S.rb.n : 0;
   const ki = iv?.ki ?? S?.ki ?? null, tickets = iv?.tickets ?? null, cap = iv?.cap ?? 10, multis = iv?.multis ?? 0, ticketsLR = iv?.ticketsLR ?? S?.ticketsLR ?? 0;
   if (!inv) return { mesure: false, etat: { ki, tickets, cap, multis, ticketsLR } };
@@ -166,14 +168,16 @@ export function planInvocation({ S, conseils, jeu, now = Date.now(), engineVersi
   const aRefaire = (engineVersion != null && inv.version !== engineVersion) || (inv.nativePaired && (inv.inventoryKnown !== true || inv.profile !== optimizationProfile(S))) || inv.palier !== palier || inv.collection !== collectionSignature(S) || inv.reference?.source !== 'kitsuv2-auto';
   const ouv = Array.isArray(iv?.ouvertes) ? iv.ouvertes : null;
   const ouverte = b => ouv ? ouv.some(o => o.serie === b.serie && (!b.souvenir || o.souvenir)) : (b.souvenir || !b.fin || b.fin > now);
-  const L = (aRefaire ? [] : inv.bannieres || []).filter(ouverte), pity = b => +(iv?.pity?.[b.serie] ?? 0) || 0;
-  const fiables = L.filter(b => (b.parX10 > 0 || b.probabilitesVerifiees === false) && (b.meilleure?.gain ?? 0) > BRUIT && !['Peu rentable','Mesure incomplète'].includes(b.verdict));
+  const L = (aRefaire ? [] : inv.bannieres || []).filter(ouverte).map(b=>goalBanner(b,goal,goal==='balanced'&&!inv.nativePaired));
+  if(inv.nativePaired||goal!=='balanced')L.sort((a,b)=>(b.objectiveGain??-Infinity)-(a.objectiveGain??-Infinity));
+  const pity = b => +(iv?.pity?.[b.serie] ?? 0) || 0;
+  const fiables = L.filter(b => (b.parX10 > 0 || b.probabilitesVerifiees === false) && (b.objectiveGain ?? 0) > BRUIT && !['Peu rentable','Mesure incomplète'].includes(b.verdict));
   const choix = fiables[0] || L[0] || null, utile = !!choix && fiables.includes(choix);
   const etapes = [];
-  if (choix && multis > 0) etapes.push({ quoi: 'offerte', n: multis, txt: 'Multi-invocation ×10 offerte (' + multis + ')' });
-  if (choix && tickets != null && tickets >= 10) etapes.push({ quoi: 'tickets', fois: Math.floor(tickets / 10), txt: 'Tickets d\'invocation en ×10, ' + Math.floor(tickets / 10) + ' fois (' + tickets + ' à ' + (tickets % 10) + ')' });
+  if (choix && utile && multis > 0) etapes.push({ quoi: 'offerte', n: multis, txt: 'Multi-invocation ×10 offerte (' + multis + ')' });
+  if (choix && utile && tickets != null && tickets >= 10) etapes.push({ quoi: 'tickets', fois: Math.floor(tickets / 10), txt: 'Tickets d\'invocation en ×10, ' + Math.floor(tickets / 10) + ' fois (' + tickets + ' à ' + (tickets % 10) + ')' });
   const manque = choix ? Math.max(0, 50 - pity(choix) - etapes.reduce((a, e) => a + (e.quoi === 'offerte' ? e.n : e.quoi === 'tickets' ? e.fois : 0), 0)) : 50;
-  const prix = manque * 50, tirer = !aRefaire && utile && choix.probabilitesVerifiees !== false && choix.verdict === 'Prioritaire' && choix.parX10 > 0.25 && ki != null && ki >= prix + RESERVE_GEMMES;
+  const prix = manque * 50, tirer = !aRefaire && utile && goal==='balanced' && choix.probabilitesVerifiees !== false && choix.verdict === 'Prioritaire' && choix.parX10 > 0.25 && ki != null && ki >= prix + RESERVE_GEMMES;
   const gemmes = aRefaire
     ? { verdict: 'garder', txt: 'Mesure périmée : relance le calcul avec ta collection actuelle avant de dépenser.' }
     : tirer
@@ -181,11 +185,11 @@ export function planInvocation({ S, conseils, jeu, now = Date.now(), engineVersi
       : { verdict: 'garder', txt: choix?.probabilitesVerifiees === false ? 'Taux et pity non vérifiés : conserve tes gemmes. Classement par gain simulé uniquement.' : !choix ? 'Aucune bannière ouverte : garde tes gemmes' : !utile ? 'Aucune carte ou progression de doublon ne dépasse le bruit de mesure de ' + BRUIT + ' points : garde tes gemmes' : choix.verdict !== 'Prioritaire' ? 'Garde tes gemmes : la valeur attendue par ×10 ne justifie pas encore la dépense.' : 'Garde tes gemmes : il en faut ' + (prix + RESERVE_GEMMES) + ' pour aller jusqu\'à la pity' };
   const tl = inv.ticketLR || null;
   return {
-    mesure: true, date: inv.date, version: inv.version || null, aRefaire, palier: inv.palier, plafond: inv.plafond, combats: inv.combats, partenaires: inv.partenaires ?? null, compositionsTestees: inv.compositionsTestees ?? null, simulationsReutilisees: inv.simulationsReutilisees ?? null, simulationsNouvelles: inv.simulationsNouvelles ?? null, modes: inv.modes ?? null, adaptStats: aRefaire ? null : inv.adaptStats ?? null, coverage: aRefaire ? null : inv.coverage ?? null, metaChanges: aRefaire ? null : inv.metaChanges ?? null, resumedCards: inv.resumedCards ?? 0, roadmap: strategicRoadmap(aRefaire?null:inv,aRefaire||conseils?.version!==inv.version?[]:conseils?.collectifsDeblocables||[],{ki,tickets,ticketsLR}), catalogue: aRefaire ? null : inv.catalogue ?? null, raidScenario: inv.raidScenario ?? null, bruit: inv.bruit ?? BRUIT, reference: inv.reference,
+    mesure: true, date: inv.date, version: inv.version || null, aRefaire, palier: inv.palier, plafond: inv.plafond, combats: inv.combats, partenaires: inv.partenaires ?? null, compositionsTestees: inv.compositionsTestees ?? null, simulationsReutilisees: inv.simulationsReutilisees ?? null, simulationsNouvelles: inv.simulationsNouvelles ?? null, modes: inv.modes ?? null, adaptStats: aRefaire ? null : inv.adaptStats ?? null, coverage: aRefaire ? null : inv.coverage ?? null, metaChanges: aRefaire ? null : inv.metaChanges ?? null, resumedCards: inv.resumedCards ?? 0, strategicGoal:goal, objectiveGain:choix?.objectiveGain??null, roadmap: strategicRoadmap(aRefaire?null:inv,aRefaire||conseils?.version!==inv.version?[]:conseils?.collectifsDeblocables||[],{ki,tickets,ticketsLR},goal), moduleComparisons:aRefaire?[]:inv.moduleComparisons||[], synergyComparisons:aRefaire?[]:inv.synergyComparisons||[], underrated:aRefaire?[]:[...underratedCards(inv.catalogue,'gainPve'),...underratedCards(inv.catalogue,'gainPvp')], observedTraining:inv.observedTraining??0, catalogue: aRefaire ? null : inv.catalogue ?? null, raidScenario: inv.raidScenario ?? null, bruit: inv.bruit ?? BRUIT, reference: inv.reference,
     etat: { ki, tickets, cap, multis, ticketsLR },
-    choix: choix && { serie: choix.serie, index: choix.index, souvenir: !!(choix.souvenir || choix.souvenirAussi), carte: choix.meilleure ? { id: choix.meilleure.id, nom: choix.meilleure.carte, rarete: choix.meilleure.rarete, gain: choix.meilleure.gain, gainPve: choix.meilleure.gainPve ?? null, gainPvp: choix.meilleure.gainPvp ?? null, gainTour: choix.meilleure.gainTour ?? null, gainRaid: choix.meilleure.gainRaid ?? null, gainEveilTour: choix.meilleure.gainEveilTour ?? null, gainEveilRaid: choix.meilleure.gainEveilRaid ?? null, gainEveilPvp: choix.meilleure.gainEveilPvp ?? null, pveRank: choix.meilleure.pveRank ?? null, pveLabel: choix.meilleure.pveLabel ?? null, pvpRank: choix.meilleure.pvpRank ?? null, pvpLabel: choix.meilleure.pvpLabel ?? null, possedee: !!choix.meilleure.possedee, duplicate: !!choix.meilleure.duplicate, currentStars: choix.meilleure.currentStars ?? null, nextStars: choix.meilleure.nextStars ?? null, copiesToSeven: choix.meilleure.copiesToSeven ?? null, evolution: choix.meilleure.evolution ?? null, eveilPossible: !!choix.meilleure.eveilPossible, gainDoublon: choix.meilleure.gainDoublon ?? null, gainEveil: choix.meilleure.gainEveil ?? null, chanceX10: choix.meilleure.chanceX10 } : null, garantie: choix.garantie, pity: pity(choix), verdict: choix.verdict || null, probabilitesVerifiees: choix.probabilitesVerifiees ?? null, meilleurGain: choix.meilleurGain ?? null, utile },
+    choix: choix && { serie: choix.serie, index: choix.index, souvenir: !!(choix.souvenir || choix.souvenirAussi), carte: choix.meilleure ? { id: choix.meilleure.id, nom: choix.meilleure.carte, rarete: choix.meilleure.rarete, gain: choix.meilleure.gain, gainPve: choix.meilleure.gainPve ?? null, gainPvp: choix.meilleure.gainPvp ?? null, gainTour: choix.meilleure.gainTour ?? null, gainRaid: choix.meilleure.gainRaid ?? null, gainEveilTour: choix.meilleure.gainEveilTour ?? null, gainEveilRaid: choix.meilleure.gainEveilRaid ?? null, gainEveilPvp: choix.meilleure.gainEveilPvp ?? null, pveRank: choix.meilleure.pveRank ?? null, pveLabel: choix.meilleure.pveLabel ?? null, pvpRank: choix.meilleure.pvpRank ?? null, pvpLabel: choix.meilleure.pvpLabel ?? null, possedee: !!choix.meilleure.possedee, duplicate: !!choix.meilleure.duplicate, currentStars: choix.meilleure.currentStars ?? null, nextStars: choix.meilleure.nextStars ?? null, copiesToSeven: choix.meilleure.copiesToSeven ?? null, evolution: choix.meilleure.evolution ?? null, eveilPossible: !!choix.meilleure.eveilPossible, gainDoublon: choix.meilleure.gainDoublon ?? null, gainEveil: choix.meilleure.gainEveil ?? null, chanceX10: choix.meilleure.chanceX10 } : null, garantie: choix.garantie, pity: pity(choix), objectiveGain:choix.objectiveGain??null, verdict: choix.verdict || null, probabilitesVerifiees: choix.probabilitesVerifiees ?? null, meilleurGain: choix.meilleurGain ?? null, utile },
     etapes, gemmes,
     ticketLR: tl && { n: ticketsLR, moyenne: tl.moyenne, lr: tl.lr, utiles: (tl.utiles || []).slice(0, 8), txt: ticketsLR > 0 ? 'Ticket LR : quand tu veux (LR au hasard sur ' + tl.lr + ', ' + (tl.utiles || []).length + ' utiles pour toi)' : null },
-    bannieres: L.map(b => ({ serie: b.serie, souvenir: !!(b.souvenir || b.souvenirAussi), carte: b.meilleure?.carte || null, rarete: b.meilleure?.rarete || null, id: b.meilleure?.id || null, gain: b.meilleure?.gain ?? null, garantie: b.garantie, parX10: b.parX10, verdict: b.verdict || null, probabilitesVerifiees: b.probabilitesVerifiees ?? null, meilleurGain: b.meilleurGain ?? null, pity: pity(b), cartes: (b.cartes || []).filter(c => (c.gain ?? -Infinity) > BRUIT || c.duplicate && ((c.gain ?? -Infinity) > 0 || (c.gainEveil ?? -Infinity) > BRUIT) || ((c.pveRank != null && c.pveRank <= 5) || (c.pvpRank != null && c.pvpRank <= 5))).map(c => ({ id:c.id, carte:c.carte, rarete:c.rarete, gain:c.gain, gainPve:c.gainPve ?? null, gainPvp:c.gainPvp ?? null, gainTour:c.gainTour ?? null, gainRaid:c.gainRaid ?? null, gainEveilTour:c.gainEveilTour ?? null, gainEveilRaid:c.gainEveilRaid ?? null, gainEveilPvp:c.gainEveilPvp ?? null, pveRank:c.pveRank ?? null, pveLabel:c.pveLabel ?? null, pvpRank:c.pvpRank ?? null, pvpLabel:c.pvpLabel ?? null, possedee:!!c.possedee, duplicate:!!c.duplicate, currentStars:c.currentStars ?? null, nextStars:c.nextStars ?? null, copiesToSeven:c.copiesToSeven ?? null, evolution:c.evolution ?? null, eveilPossible:!!c.eveilPossible, gainDoublon:c.gainDoublon ?? null, gainEveil:c.gainEveil ?? null })) })),
+    bannieres: L.map(b => ({ serie: b.serie, souvenir: !!(b.souvenir || b.souvenirAussi), carte: b.meilleure?.carte || null, rarete: b.meilleure?.rarete || null, id: b.meilleure?.id || null, gain: b.meilleure?.gain ?? null, objectiveGain:b.objectiveGain??null, garantie: b.garantie, parX10: b.parX10, verdict: b.verdict || null, probabilitesVerifiees: b.probabilitesVerifiees ?? null, meilleurGain: b.meilleurGain ?? null, pity: pity(b), cartes: (b.cartes || []).filter(c => (c.gain ?? -Infinity) > BRUIT || c.duplicate && ((c.gain ?? -Infinity) > 0 || (c.gainEveil ?? -Infinity) > BRUIT) || ((c.pveRank != null && c.pveRank <= 5) || (c.pvpRank != null && c.pvpRank <= 5))).map(c => ({ id:c.id, carte:c.carte, rarete:c.rarete, gain:c.gain, objectiveGain:objectiveScore(c,goal), gainPve:c.gainPve ?? null, gainPvp:c.gainPvp ?? null, gainTour:c.gainTour ?? null, gainRaid:c.gainRaid ?? null, gainEveilTour:c.gainEveilTour ?? null, gainEveilRaid:c.gainEveilRaid ?? null, gainEveilPvp:c.gainEveilPvp ?? null, pveRank:c.pveRank ?? null, pveLabel:c.pveLabel ?? null, pvpRank:c.pvpRank ?? null, pvpLabel:c.pvpLabel ?? null, possedee:!!c.possedee, duplicate:!!c.duplicate, currentStars:c.currentStars ?? null, nextStars:c.nextStars ?? null, copiesToSeven:c.copiesToSeven ?? null, evolution:c.evolution ?? null, eveilPossible:!!c.eveilPossible, gainDoublon:c.gainDoublon ?? null, gainEveil:c.gainEveil ?? null })) })),
   };
 }
