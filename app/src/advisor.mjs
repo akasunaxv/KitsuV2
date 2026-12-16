@@ -20,7 +20,7 @@ export function* choices(G,t,stock,valid,eq={},options={}){
   const before=c.g[slot],used=new Set(t.flatMap((card,k)=>card.g.filter((_,j)=>k!==i||j!==slot).map(m=>m.stockId??m.uid)).filter(x=>x!=null).map(String));
   for(const def of G.GEAR.filter(m=>m.on))for(const r of [1,2,3]){
    const owned=stock.filter(m=>m.id===def.id&&m.r===r).sort((a,b)=>b.lv-a.lv),max=G.gearLvMax(r);
-   const levels=options.compact?[...new Set([max,...owned.map(m=>m.lv),...(before?.id===def.id&&before.r===r&&before.lv<max?[before.lv+1]:[])])].sort((a,b)=>a-b):Array.from({length:max+1},(_,lv)=>lv);
+   const levels=options.compact?[...new Set([max,...owned.flatMap(m=>[m.lv,...(m.lv<max?[m.lv+1]:[])]),...(before?.id===def.id&&before.r===r&&before.lv<max?[before.lv+1]:[])])].sort((a,b)=>a-b):Array.from({length:max+1},(_,lv)=>lv);
    for(const lv of levels){
     const eligible=owned.filter(m=>m.lv<=lv&&!used.has(String(m.uid)));
     const source=eligible.find(m=>String(m.uid)===String(before?.uid))||eligible.find(m=>!equipped.has(String(m.uid)))||eligible[0];
@@ -117,7 +117,7 @@ export function* adviseGlobal(G,contexts,stock,balance,eq={}){
    }
   }
  }
- const list=[...candidates.values()],screen=12,confirm=64,finalCount=128;
+ const list=[...candidates.values()],screen=8,confirm=32,finalCount=64;
  if(!list.length)return {rows:[],farm:[],plan:null,screen,confirm,blockedCount:0,contexts:contexts.map(c=>({mode:c.mode,label:c.label,team:c.team.map(x=>x.name)}))};
  const baseScreen=contexts.map(c=>c.measure(c.team,screen,801));
  let blockedCount=0;
