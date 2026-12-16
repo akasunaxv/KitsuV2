@@ -707,7 +707,10 @@ function draw(){
  });
 }
 new MutationObserver(()=>draw()).observe(root,{childList:true});
-document.getElementById('majCard').onclick=()=>navigate('sync');
+document.getElementById('majCard').onclick=e=>{
+ if(e.target.closest('button')&&!e.target.closest('button').dataset.scr&&MAJDISPO){send('download-release');return;}
+ navigate('sync');
+};
 window.addEventListener('message',e=>{
  if(e.source!==parent||!Array.isArray(e.data?.teams))return;
  const d=e.data;
@@ -728,7 +731,10 @@ window.addEventListener('message',e=>{
  window.v2Busy=d.busy;
  if(d.where)send(current());
  status=d.update||'Vérification en cours';
- document.getElementById('majS').textContent=status;
+ const label=document.getElementById('majS');
+ if(d.updatePhase==='idle'&&MAJDISPO){
+  label.textContent='Nouvelle version disponible · téléchargement manuel sur GitHub';
+ }else{label.textContent=status;}
 });
 window.v2status=()=>status;
 send('ready');
