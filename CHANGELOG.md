@@ -1,5 +1,10 @@
 ## 6.9.6
 
+- Campagne : résultats refondus par monde. Compositions réellement distinctes (identité canonique des cartes), classement selon la validation finale, spécialistes confirmés par monde/difficulté et numéros d’étape exacts.
+- Assistant de combat : filtres par difficulté, boss et seuil 3★, affichage de la meilleure équipe alternative et de ses modules par emplacement. Classements globaux et présélections internes retirés de la vue principale, données conservées.
+- Modules : tests de non-régression sur les deux emplacements, les exemplaires physiques uniques et les conflits décidés par le validateur natif propre au mode.
+- Les coûts et arbitrages d’amélioration restent centralisés dans le Sanctuaire.
+
 - Sanctuaire : remplacement du formulaire manuel par un conseiller automatique connecté à l’inventaire réel et aux équipes déjà calculées dans Campagne, Tour, Raids et Arène.
 - Recommandations globales : équipement, amélioration ou farm avec coûts et ressources manquantes exacts. Les transferts inconnus et les changements qui dégradent significativement une autre équipe suivie sont exclus.
 - Catalogue complet replié dans une section de référence ; il n’est plus présenté comme une liste de farm.

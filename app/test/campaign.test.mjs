@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {profile,completion,allowed} from '../src/campaign.mjs';
+import {profile,completion,allowed,lineupKey} from '../src/campaign.mjs';
 test('Six difficultés, uniquement les combats existants à trois étoiles',()=>{
  const map=[{f:[['a',1,'A',0,63],['b',2,'B',1,32]]}];
  const stats=completion(map,{a:3,'a@h':2,'a@xn':3,'b@n':3,'b@x':3,event:3});
@@ -49,4 +49,27 @@ test('La campagne retrouve le bonus de palier manquant et conserve un export exp
  const raw={owned:{1:1},rb:{n:8},lrx:[1]};
  assert.deepEqual(eveilDe(raw,G).champs(1),{aw:5,awakened:true});
  assert.equal(eveilDe({...raw,eveil:{aw:2}},G).aw,2);
+});
+
+test('Les compositions sont comparées par identité de carte, indépendamment de l’ordre et des formes',()=>{
+ const a=[{id:3},{id:1},{id:2}],b=[{id:2},{id:3},{id:1}];
+ assert.equal(lineupKey(a),lineupKey(b));
+ assert.equal(lineupKey([{id:101},{id:2},{id:3}],id=>id===101?1:id),lineupKey([{id:1},{id:3},{id:2}]));
+ assert.notEqual(lineupKey(a),lineupKey([{id:1},{id:2},{id:4}]));
+});
+test('Campagne : deux emplacements légaux sur une carte éveillée et exemplaires physiques uniques',()=>{
+ const placed=[];
+ const G={
+  gearPlace:(items,eq,id,slot,uid,slots)=>{placed.push({slot,slots});return slot>=slots;},
+  gearSlots:awakened=>awakened?2:1,
+  gearTeamClash:()=>false,
+  teamPowerSum:()=>3,
+  gearPower:()=>3
+ };
+ const team=[{id:1,awakened:true,g:[{id:'m',uid:11},{id:'m',uid:12}]},{id:2,g:[]},{id:3,g:[]}];
+ assert.equal(allowed(G,team,6),true);
+ assert.deepEqual(placed.map(x=>[x.slot,x.slots]),[[0,2],[1,2]]);
+ assert.equal(allowed(G,team.map((c,i)=>i===0?{...c,awakened:false}:c),6),false);
+ assert.equal(allowed(G,team.map((c,i)=>i===0?{...c,g:[{id:'m',uid:11},{id:'m',uid:11}]}:c),6),false);
+ assert.equal(allowed({...G,gearTeamClash:()=>true},team,6),false);
 });

@@ -8,6 +8,15 @@
 - [ ] Affichage séparé du plan abordable, des améliorations à farmer, des coûts et des ressources manquantes. Le catalogue est conservé en référence repliée.
 - [ ] Validation automatique complète sur Windows, tests unitaires et vérification de l’installateur à effectuer avant publication.
 
+## Campagne — résultats et décisions
+
+- Les compositions sont dédoublonnées par identité de carte, indépendamment de l'ordre et des formes d'une même carte. Le podium final est classé sur la validation commune, et le trio affiché correspond à la meilleure validation.
+- Les spécialistes confirmés sont regroupés par monde et difficulté, avec le numéro d'étape, le contrôle du trio principal et la solution équipée.
+- Le détail des combats devient un assistant filtrable : étape, difficulté, taux 3★, boss, alternative et modules par emplacement.
+- Les classements globaux et présélections internes ne sont plus affichés dans le rapport courant ; les données et calculs restent conservés.
+- Les emplacements sont lus depuis l'état réel d'éveil de la carte. Les conflits et doublons ne sont pas codés avec une règle universelle : ils sont contrôlés par les règles natives du mode. Des tests couvrent les deux emplacements, les exemplaires physiques et le filtrage des doublons.
+- Les résultats de campagne utilisent l'algorithme 6.9.6. Un nouveau calcul est nécessaire pour produire le rapport avec cette sélection canonique.
+
 ## Limites à garder visibles
 
 - Les résultats restent des simulations locales. Les modes sans calcul historique ne sont pas inventés : ils ne sont pas inclus dans le plan tant qu’aucune équipe de référence n’est disponible.

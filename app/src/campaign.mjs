@@ -47,6 +47,9 @@ export function summarize(rows,n){
 }
 const order=(a,b)=>b.points-a.points||b.safe-a.safe||b.wins-a.wins||a.cycles-b.cycles;
 const keyOf=t=>JSON.stringify(t);
+export function lineupKey(team,baseCardId=id=>id){
+ return team.map(c=>String(baseCardId(c.id)??c.id)).sort().join(',');
+}
 export function spread(rows,limit){
  const seen=new Set(),first=[],rest=[];
  for(const r of rows){
@@ -64,8 +67,8 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
  const catalog=G.GEAR.filter(m=>m.on).flatMap(m=>[1,2,3].map(r=>({id:m.id,r,lv:G.gearLvMax(r)})));
  const options=kind==='stock'?stock:kind==='farm'?catalog:[];
  const worlds=[],fingerprint=profile(SAVE);
- const manifest={algorithm:'6.9.5',pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000};
- const base=JSON.stringify(['auto-6.9.5',sigG,version,kind,cap,manifest.gear]);
+ const manifest={algorithm:'6.9.6',pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000};
+ const base=JSON.stringify(['auto-6.9.6',sigG,version,kind,cap,manifest.gear]);
  const index=new Map(),groups=new Map();
  for(const w of G.ALL_WORLDS)w.fights.forEach((f,i)=>index.set(f.id,{index:i,boss:!!f.boss,title:f.t||f.id}));
  const meta=f=>index.get(f.split('@')[0])||{index:0,boss:!!G.findFight(f)?.boss,title:f};
@@ -101,7 +104,7 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
   const kept=G.linkPlan(dressed.map(c=>c.id),Object.fromEntries(dressed.map(c=>[c.id,c.lk]))).kept;
   return dressed.map(c=>{
     const x=G.CHAR_BY_ID[c.id],lk=(kept[c.id]||[]).map(G.linkKey),prev=SAVE.lk?.[c.id]||[];
-    return {id:c.id,name:x.n,img:x.img,rarity:G.cardRarityForOwner(x,SAVE).name,lv:c.lv,stars:c.stars,awakened:!!c.awakened,slots:G.gearSlots(!!c.awakened),lk,
+    return {id:c.id,base:G.baseCardId?.(c.id)??c.id,name:x.n,img:x.img,rarity:G.cardRarityForOwner(x,SAVE).name,lv:c.lv,stars:c.stars,awakened:!!c.awakened,slots:G.gearSlots(!!c.awakened),lk,
      activate:lk.filter(l=>!prev.includes(l)),remove:prev.filter(l=>!lk.includes(l)),
      excluded:kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>x.uid===uid)).filter(m=>m&&!c.g?.some(x=>String(x.uid)===String(m.uid))).map(m=>G.GEAR_BY_ID[m.id]?.name||m.id):[],
      gear:(c.g||[]).map(g=>{
@@ -228,7 +231,7 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
   const runoff=close.length>1?await judge(close.map(r=>r.t),lists.flatMap(l=>sampleWorld(l,meta,width*3)),repeats*4,41000):close;
   const best=runoff[0].t,byDifficulty=[],details=[];
   // Distinct lineups, not several variants of the same three cards.
-  const teamKey=t=>t.map(c=>c.id).sort((a,b)=>a-b).join(',');
+  const teamKey=t=>lineupKey(t,id=>G.baseCardId?.(id)??id);
   const recommendations=[best],seenTeams=new Set([teamKey(best)]);
   for(const candidate of [...runoff,...refined,...screen]){
     const key=teamKey(candidate.t);
@@ -329,7 +332,8 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
    }
    upgrades.sort((a,b)=>b.delta-a.delta||a.shards-b.shards);
   }
-  worlds.push({upgrades,id:w.id,name:w.nom,cards:describe(best),...splitStats(details,n),byDifficulty,details,validatedPodium:validated.map(v=>({cards:describe(v.t),...summarize(v.rows,n)})),podium:refined.slice(0,3).map(ranking),runoff:runoff.map(ranking)});
+  const validatedPodium=validated.map(v=>({cards:describe(v.t),...summarize(v.rows,n)})).sort(order);
+  worlds.push({upgrades,id:w.id,name:w.nom,cards:validatedPodium[0]?.cards||describe(best),...splitStats(details,n),byDifficulty,details,validatedPodium,podium:refined.slice(0,3).map(ranking),runoff:runoff.map(ranking)});
  }
  return {scan,fingerprint,kind,n,tests,reused,worlds,manifest,global:globalFinal.slice(0,10).map(ranking),elapsedMs:Date.now()-started,peakKiB:process.resourceUsage().maxRSS};
 }

@@ -74,6 +74,7 @@ test('Raids et Arène • saisie des statistiques et contrôle des emplacements'
  const G={AWAKEN_MAX:5,gearSlots:on=>on?2:1,baseCardId:id=>id,GEAR:[{id:'a',on:true}],gearLvMax:()=>3,GEAR_RAR_NAME:{}};
  const full={lv:100,stars:7,awakened:true,aw:3};
  assert.equal(observed(G,1,full,['a/1/1']).stars,7);
+ assert.equal(observed({...G,GEAR:[{id:'a',on:true},{id:'b',on:true}]},1,full,['a/1/1','b/1/1']).g.length,2);
  assert.throws(()=>observed(G,1,{lv:100}));
  assert.throws(()=>observed(G,1,full,['a/1/4']));
  assert.throws(()=>observed(G,1,{},['a/1/1','a/1/2']));
@@ -91,4 +92,19 @@ test('Coach • ne prioriser que les spécialistes confirmés au seuil',()=>{
  assert.equal(guideChoices(plan)[0],plan.alternative);
  for(const patch of [{strong:false},{control:95},{alternative:{points:89}}])assert.equal(guideChoices({...plan,...patch})[0],plan.main);
  assert.deepEqual(guideChoices(null),[]);
+});
+
+test('Le conseiller explore chaque emplacement disponible et respecte le validateur propre au mode',()=>{
+ const G={GEAR:[{id:'a',on:true},{id:'b',on:true}],gearLvMax:()=>0,GEAR_RULES:{CRAFT:[1,1,1]},GEAR_RAR_NAME:{1:'Rare'}};
+ const team=[{id:1,slots:2,g:[{id:'a',r:1,lv:0,uid:1}]}];
+ const stock=[{id:'a',r:1,lv:0,uid:1},{id:'a',r:1,lv:0,uid:2},{id:'b',r:1,lv:0,uid:3}];
+ const permissive=[...choices(G,team,stock,()=>true)];
+ assert.ok(permissive.some(a=>a.slot===1&&a.item.id==='a'&&a.item.uid===2));
+ assert.ok(permissive.every(a=>a.slot<2));
+ assert.ok(permissive.every(a=>a.item.uid!==1||a.slot===0));
+ const restrictive=[...choices(G,team,stock,t=>new Set(t[0].g.map(m=>m.id)).size===t[0].g.length)];
+ assert.ok(!restrictive.some(a=>a.slot===1&&a.item.id==='a'));
+ assert.ok(restrictive.some(a=>a.slot===1&&a.item.id==='b'));
+ const single=[...choices(G,[{id:1,slots:1,g:[{id:'a',r:1,lv:0,uid:1}]}],stock,()=>true)];
+ assert.ok(single.every(a=>a.slot===0));
 });
