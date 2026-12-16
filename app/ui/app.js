@@ -1,5 +1,4 @@
 import {compatible} from '../src/signature.mjs';
-import {farmDays} from '../src/advisor.mjs';
 import {restoreModel} from '../src/learner.mjs';
 import { images } from "./showcase.js";
 const $ = (id) => document.getElementById(id),
@@ -63,6 +62,7 @@ $("nav").innerHTML = Object.entries(names)
 let page = "home",
   state = {},
   info,
+  profile,
   ready = false,
   busy = false,
   paused = false,
@@ -137,19 +137,18 @@ worker.onmessage = ({ data: d }) => {
     if (last.save) {
       save = last.save;
       historyList = last.historyList || [];
-      if(last.advice?.signature?.advisor==='6.9.5')advice=last.advice;
+      if(last.advice?.signature?.advisor==='6.9.6')advice=last.advice;
 
       worker.postMessage({ save, restore: true });
     } else worker.postMessage({ save: { owned: {} } });
   }
   if (d.info) {
     info = d.info;
+    profile = d.profile;
     error("");
     if (save) {
-      if(!compatible(advice?.signature,d.profile))advice=null;
-      if (!d.restore) {
-        historyList = historyList.filter(r=>compatible(r.signature,d.profile));
-      }
+      if(!compatible(advice?.signature,d.profile)||advice?.signature?.advisor!=='6.9.6')advice=null;
+      historyList = historyList.filter(r=>compatible(r.signature,d.profile));
       cache();
       if (!d.restore && api.seed)
         api
@@ -170,7 +169,7 @@ worker.onmessage = ({ data: d }) => {
       startTime = performance.now();
     }
     $("step").textContent =
-      (active.world || names[active.mode]) +
+      (active.advice ? "Sanctuaire" : active.world || names[active.mode]) +
       (queue.length ? " + " + queue.length + " mondes" : "") +
       " · " +
       step +
@@ -395,8 +394,28 @@ function home() {
 }
 const opt = (v, l) => '<option value="' + esc(v) + '">' + esc(l) + "</option>";
 let advice=null;
-const select67=(label,id,options)=>'<label>'+esc(label)+'<select id="'+id+'">'+options+'</select></label>';
-const triple67=(id,values)=>[0,1,2].map(i=>select67('Carte '+(i+1),id+i,opt('', 'Choisir')+values)).join('');
+function advisorContexts(){
+ const selected=new Map();
+ for(const [index,r] of historyList.entries()){
+  const o=r?.opt,team=r?.podium?.[0]?.t;
+  if(!o||!['campaign','tower','raid','arena'].includes(o.mode)||!Array.isArray(team)||team.length!==3)continue;
+  if(profile&&!compatible(r.signature,profile))continue;
+  const key=o.mode==='campaign'?'campaign|'+o.world:o.mode==='raid'?'raid|'+o.world+'|'+(o.players||3):o.mode;
+  const rank=o.mode==='campaign'?(o.nightmare?3:0)+Number(o.difficulty||0):index,old=selected.get(key);
+  if(!old||rank>old.rank||rank===old.rank&&index>old.index)selected.set(key,{r,rank,index});
+ }
+ const contexts=[...selected.values()].map(({r})=>{
+  const o=r.opt;
+  return {mode:o.mode,name:o.name||names[o.mode],ids:r.podium[0].t.map(c=>Number(c.id)),world:o.world,
+   difficulty:o.difficulty,nightmare:!!o.nightmare,players:o.players||3,target:o.target||0,
+   partners:o.partners,partnerStats:o.partnerStats,enemy:o.enemy,enemyStats:o.enemyStats,enemyGear:o.enemyGear};
+ });
+ if(!contexts.some(c=>c.mode==='campaign')&&Array.isArray(save?.team)){
+  const ids=save.team.map(x=>typeof x==='object'?x?.id:x).map(Number),world=info?.worlds?.find(w=>w.count>0);
+  if(ids.length===3&&new Set(ids).size===3&&world)contexts.push({mode:'campaign',name:'Équipe actuelle · Cauchemar Extrême',ids,world:world.id,difficulty:2,nightmare:true,players:3});
+ }
+ return contexts;
+}
 function attributes(prefix,i,arena){
  const id=prefix+i;
  const range=(n,start=0)=>Array.from({length:n},(_,k)=>opt(k+start,k+start)).join('');
@@ -457,39 +476,50 @@ function counterView(r){
  }).join('')+'</section>';
 }
 function workshop(){
- if(!info?.inventory)return '<section><h2>Conseiller du Sanctuaire</h2><p>Importe une sauvegarde contenant les modules pour mesurer les gains.</p></section>';
- const cards=info.cards.map(c=>opt(c.id,c.name)).join('');
- const sets=['Cauchemar Extrême','Cauchemar Difficile','Cauchemar Normal','Extrême','Difficile','Normal'].map((l,i)=>info.worlds.map(w=>opt('campaign/'+w.id+'/'+i,l+' · '+w.name)).join('')).join('')+
- opt('arena/','Arène · panel simulé')+opt('tower/','Tour · étages')+info.raids.flatMap(r=>[2,3].map(n=>opt('raid/'+r.id+'/'+n,r.name+' · '+n+' joueurs'))).join('');
- const balance=save.gear;
- let html='<section><h2>Plan du Sanctuaire</h2><p>'+esc(balance.shards??'Solde inconnu')+' éclats · '+esc(balance.frags??'Solde inconnu')+' fragments</p><div class="flex">'+triple67('ally',cards)+select67('Objectif','objective',sets)+'<button class="hot" id="run" '+(busy?'disabled':'')+'>Comparer</button></div><p>Potentiel 99/100. Compare tes équipements actuels avec les transferts, fabrications et améliorations possibles. Vérifie le déblocage du Sanctuaire en jeu.</p></section>';
- const rates=opt(0,'Inconnu')+[1,2,3,5,10,15,20,25,30,40,50,75,100,150,200,250,300,400,500,750,1000,1500,2000,3000,5000].map(v=>opt(v,v)).join('');
- html+='<details><summary>Protéger un deuxième trio et estimer le farm</summary><p>Un transfert depuis un donneur inconnu est exclu du plan. Si tu indiques son trio, les plans qui dégradent son résultat simulé sont écartés.</p><div class="flex">'+triple67('safe',cards)+select67('Objectif secondaire','secondMode',sets)+'</div><p>Rendements quotidiens observés, en cumulant les deux ressources le même jour.</p><div class="flex">'+select67('Éclats / jour','rateS',rates)+select67('Fragments / jour','rateF',rates)+'</div></details>';
+ if(!info?.inventory)return '<section><h2>Conseiller automatique</h2><p>Connecte le jeu ou importe une sauvegarde contenant ton inventaire du Sanctuaire.</p></section>';
+ const balance=save?.gear||{},contexts=advisorContexts();
+ const shards=Number.isFinite(balance.shards)?fmt(balance.shards):'Inconnu';
+ const frags=Number.isFinite(balance.frags)?fmt(balance.frags):'Inconnu';
+ let html='<section class="advisor-head"><div class="tag">◆ &nbsp; ANALYSE AUTOMATIQUE</div><h2>Conseiller du Sanctuaire</h2><p>Analyse les modules possédés, les équipes déjà calculées et les ressources réelles. Les transferts qui dégradent une autre équipe sont écartés.</p>'+
+  '<div class="advisor-stats"><div><small>Modules possédés</small><strong>'+fmt(info.inventory.length)+'</strong></div><div><small>Éclats disponibles</small><strong>'+shards+'</strong></div><div><small>Fragments disponibles</small><strong>'+frags+'</strong></div><div><small>Équipes analysables</small><strong>'+fmt(contexts.length)+'</strong></div></div>'+
+  '<div class="flex"><button class="hot" id="run" '+(busy||!contexts.length?'disabled':'')+'>Analyser tout mon inventaire</button><small>'+(contexts.length?contexts.length+' références issues de tes calculs sauvegardés.':'Aucune équipe de référence disponible.')+'</small></div>'+
+  (contexts.length?'':'<p>Fais au moins un calcul dans Campagne, Tour, Raids ou Arène. Ton équipe actuelle sera utilisée en secours pour la Campagne si elle est disponible.</p>')+
+  '<p class="dim">Aucune modification n’est appliquée au jeu : KitsuV2 prépare uniquement un plan à suivre.</p></section>';
  if(!advice)return html;
- const {plan,team,rows,screen,confirm,mode,total,opt:o}=advice;
- const delta=x=>(x>0?'+':'')+(mode==='tower'?x.toFixed(2)+' étages':(100*x).toFixed(2)+' pts');
- function protection(p){
-  if(!p)return '';
-  const effect=p.effect;
-  return (effect?' · Second trio '+(p.mode==='tower'?effect.delta.toFixed(2)+' étages':(100*effect.delta).toFixed(2)+' pts')+' / '+effect.n:'')+(p.blocked?' · Exclu · '+esc(p.reason):'');
+ const plan=advice.plan,rows=advice.rows||[],farm=advice.farm||[],used=advice.contexts||[];
+ function modeDelta(m){
+  return m.mode==='tower'?(m.delta>0?'+':'')+m.delta.toFixed(2)+' étages':(m.delta>0?'+':'')+(100*m.delta).toFixed(2)+' pts';
  }
- function action(a){
-  const m=a.item;
-  return '<div class="row"><span class="item r'+m.r+'">'+icon(m)+'</span><strong>'+esc(team[a.i].name)+' · '+(a.slot+1)+'<br>'+esc(m.name)+' · '+esc(m.grade)+' +'+m.lv+'</strong><small>'+
-   (a.craft?'Fabriquer':(a.owner&&+a.owner!==team[a.i].id?'Transférer depuis '+esc(info.cards.find(c=>c.id===+a.owner)?.name||a.owner)+' · ':'')+'Stock +'+a.from)+
-   ' · '+a.shards+' éclats · '+a.frags+' fragments'+(!a.room?' · sac plein':!a.affordable?' · budget insuffisant ou inconnu':'')+protection(a.protection)+'</small><b>'+
-   (a.effect?delta(a.effect.delta)+' / '+a.effect.n:delta(a.screen)+' / '+screen+' · préfiltre')+'</b></div>';
+ function action(a,kind){
+  const origin=a.craft?'À fabriquer':a.owner&&a.owner!==a.cardId?'Transférer depuis '+(a.ownerName||('carte '+a.owner)):a.from!=null?'Stock possédé · amélioration ou équipement':'À fabriquer';
+  const cost=fmt(a.shards)+' éclats · '+fmt(a.frags)+' fragments';
+  const missing='Manque '+(a.missingShards==null?'un solde connu':fmt(a.missingShards)+' éclats')+' · '+(a.missingFrags==null?'un solde connu':fmt(a.missingFrags)+' fragments');
+  const status=kind==='farm'?missing:cost;
+  return '<div class="row advisor-action"><span class="item r'+a.item.r+'">'+icon(a.item)+'</span><strong>'+esc(a.cardName)+' · emplacement '+(a.slot+1)+'<br>'+esc(a.item.name)+' · '+esc(a.item.grade)+' +'+a.item.lv+'</strong><small>'+esc(origin)+' · '+status+(a.room?'':' · sac plein')+'</small><b>'+(a.effect?pct(a.effect.score)+' impact':'À vérifier')+'</b></div>';
  }
- html+='<section><h2>'+esc(o.name)+'</h2><p>'+(advice.reusedSearch?'Résultat repris du cache · ':'')+fmt(total)+' simulations · '+rows.length+' variantes · '+confirm+' essais de confirmation par finaliste</p>'+mini67(team);
- if(advice.secondary)html+='<h3>Trio protégé · '+esc(o.secondary.name)+'</h3>'+mini67(advice.secondary);
- const farm=rows.filter(a=>a.room&&!a.affordable&&a.effect?.positive&&!a.protection?.blocked).slice(0,3);
- const gap=(cost,stock)=>Number.isFinite(stock)?Math.max(0,cost-stock):'inconnu';
- if(farm.length)html+='<details><summary>Objectifs de farm · gains individuels confirmés</summary>'+farm.map(a=>action(a)+'<p>Manque estimé · '+gap(a.shards,balance.shards)+' éclats · '+gap(a.frags,balance.frags)+' fragments · '+(farmDays(a,balance,o.rates)===null?'durée inconnue':farmDays(a,balance,o.rates)+' jours estimés')+'</p>').join('')+'</details>';
- if(plan)html+='<h2>Plan mesuré ensemble</h2>'+mini67(plan.team)+'<p>'+plan.shards+' éclats · '+plan.frags+' fragments · '+delta(plan.effect.delta)+' sur '+plan.effect.n+' essais indépendants · '+plan.effect.better+' meilleurs et '+plan.effect.worse+' moins bons'+protection(plan.protection)+'</p>'+plan.actions.map(action).join('');
- else html+='<h3>Conserve tes ressources</h3><p>Aucun plan abordable avec un gain suffisamment net sur les essais indépendants.</p>';
- return html+'<details><summary>Coûts et gains individuels · '+rows.length+'</summary><p>Les gains individuels ne s’additionnent pas. Les variantes du préfiltre restent incertaines.</p>'+rows.map(action).join('')+'</details></section>';
+ if(plan){
+  html+='<section><h2>Plan recommandé</h2><p>Plan complet re-testé sur '+fmt(advice.total||0)+' simulations. Impact relatif moyen : <strong>'+pct(plan.effect.score)+'</strong>. Budget total : '+fmt(plan.shards)+' éclats · '+fmt(plan.frags)+' fragments.</p>'+
+   plan.actions.map(a=>action(a,'plan')).join('')+
+   '<h3>Effet mesuré par mode</h3>'+plan.effect.modes.map(m=>'<div class="row"><strong>'+esc(names[m.mode]||m.mode)+'</strong><b>'+modeDelta(m)+'</b><small>'+esc(m.contexts.join(' · '))+'</small></div>').join('')+
+   '<p class="dim">Le plan n’est retenu que si son gain est confirmé et qu’aucune équipe suivie ne subit de baisse significative.</p></section>';
+ }else{
+  html+='<section><h2>Aucun achat immédiat validé</h2><p>Conserve tes ressources tant qu’aucune amélioration globale n’est confirmée sans dégrader une autre équipe.</p></section>';
+ }
+ if(farm.length){
+  html+='<section><h2>Priorités à farmer</h2><p>Ces améliorations ont un gain confirmé, mais ton solde actuel ne suffit pas.</p>'+farm.map(a=>action(a,'farm')).join('')+'</section>';
+ }
+ if(used.length){
+  html+='<details class="archive"><summary>Équipes et modes protégés · '+used.length+'</summary>'+
+   used.map(x=>'<div class="row"><strong>'+esc(names[x.mode]||x.mode)+'</strong><small>'+esc(x.label)+' · '+esc((x.team||[]).join(' / '))+'</small></div>').join('')+
+   '<p>'+fmt(advice.blockedCount||0)+' variantes écartées car elles étaient incompatibles ou risquaient de dégrader une autre équipe.</p></details>';
+ }
+ if(rows.length){
+  html+='<details class="archive"><summary>Autres améliorations confirmées · '+rows.length+'</summary><p>Les propositions sont classées par impact global mesuré. Les résultats restent des simulations locales.</p>'+rows.map(a=>action(a,a.affordable?'plan':'farm')).join('')+'</details>';
+ }else if(!farm.length){
+  html+='<p class="dim">Aucune amélioration suffisamment fiable n’a été trouvée dans les contextes disponibles.</p>';
+ }
+ return html;
 }
-
 function mode(m) {
   const r = results[m],
     camp = m === "campaign",
@@ -788,45 +818,14 @@ function render() {
       (info?.cards.map((c) => unit(c)).join("") ||
         '<button data-page="sync">Connecter le jeu</button>') +
       "</div>";
-  else
-    html =
-      "<h1>Modules</h1>"+workshop()+"<p>" +
-      (info?.inventory
-        ? "Stock issu du dernier import."
-        : "Inventaire inconnu. Les modules affichés viennent du catalogue.") +
-      " Coûts du niveau 0 au maximum, hors acquisition.</p><section>" +
-      (info?.catalog
-        .map(
-          (m) =>
-            '<div class="row"><button class="item r' +
-            m.r +
-            '" data-item="' +
-            m.id +
-            '" data-r="' +
-            m.r +
-            '">' +
-            icon(m) +
-            "</button><strong>" +
-            esc(m.name) +
-            "</strong>" +
-            esc(m.grade) +
-            " +" +
-            m.lv +
-            "<small>" +
-            m.shards +
-            " éclats · " +
-            m.frags +
-            " fragments</small><b>" +
-            ((info.inventory
-              ?.filter((x) => x.id === m.id && x.r === m.r)
-              .map((x) => "+" + x.lv)
-              .join(", ") ??
-              "—") ||
-              "À farmer") +
-            "</b></div>",
-        )
-        .join("") || "Chargement…") +
-      "</section>";
+  else {
+    const catalogue=info?.catalog?.map(m=>
+      '<div class="row"><button class="item r'+m.r+'" data-item="'+m.id+'" data-r="'+m.r+'">'+icon(m)+'</button><strong>'+esc(m.name)+'</strong>'+esc(m.grade)+' +'+m.lv+
+      '<small>'+fmt(m.shards)+' éclats · '+fmt(m.frags)+' fragments</small><b>'+((info.inventory?.filter(x=>x.id===m.id&&x.r===m.r).map(x=>'+'+x.lv).join(', ')||'À farmer'))+'</b></div>'
+    ).join('')||'Chargement…';
+    html='<h1>Modules</h1>'+workshop()+'<details class="archive"><summary>Catalogue complet des modules · '+fmt(info?.catalog?.length||0)+'</summary>'+
+     '<p>Référence des coûts uniquement : cette liste n’est pas une recommandation de farm.</p><section>'+catalogue+'</section></details>';
+  }
   $("body").innerHTML = html;
   if(page==='gear'&&advice){
    advice.opt.ids.forEach((v,i)=>$('ally'+i).value=v);
@@ -959,15 +958,9 @@ document.addEventListener("click", (e) => {
   }
   if (b.id === "run" && !busy) {
     if(page==='gear'){
-      const ids=[0,1,2].map(i=>+$('ally'+i).value);
-      if(ids.includes(0)||new Set(ids).size<3)return error('Sélectionne trois cartes différentes.');
-      function goal(field,ids){
-       const set=$(field).value,[mode,world,n]=set.split('/');
-       return {ids,mode,world,players:mode==='raid'?+n:3,nightmare:+n<3,difficulty:2-(+n%3||0),set,name:$(field).selectedOptions[0].textContent};
-      }
-      const other=[0,1,2].map(i=>+$('safe'+i).value);
-      if(other.some(Boolean)&&(other.includes(0)||new Set(other).size<3))return error('Complète les trois cartes du second trio ou laisse les champs vides.');
-      queue=[];run({advice:true,...goal('objective',ids),secondary:other.some(Boolean)?goal('secondMode',other):null,rates:{shards:+$('rateS').value,frags:+$('rateF').value}});
+      const contexts=advisorContexts();
+      if(!contexts.length)return error('Aucune équipe de référence. Lance un calcul dans Campagne, Tour, Raids ou Arène, puis relance le conseiller.');
+      queue=[];run({advice:true,name:'Conseiller automatique',contexts});
       return;
     }
     const idx = +($("diff")?.value || 0);
