@@ -1,3 +1,10 @@
+## 6.9.6
+
+- Sanctuaire : remplacement du formulaire manuel par un conseiller automatique connecté à l’inventaire réel et aux équipes déjà calculées dans Campagne, Tour, Raids et Arène.
+- Recommandations globales : équipement, amélioration ou farm avec coûts et ressources manquantes exacts. Les transferts inconnus et les changements qui dégradent significativement une autre équipe suivie sont exclus.
+- Catalogue complet replié dans une section de référence ; il n’est plus présenté comme une liste de farm.
+- Conservation de l’historique des calculs compatibles entre versions du conseiller. Les résultats anciens ne sont pas réutilisés comme résultats du nouvel algorithme.
+
 ## 6.9.5
 
 - Campagne : recherche des emplacements de modules supplémentaires, optimisation du stock par défaut, jusqu’à trois compositions distinctes validées sur les mêmes combats et tirages, affichage de chaque module et de son emplacement. Les anciennes analyses sont distinguées des résultats auto.
