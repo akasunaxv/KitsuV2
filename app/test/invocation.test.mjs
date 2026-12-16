@@ -131,8 +131,12 @@ test("Le plan XP ignore les rapports Campagne, Tour et Raid d'une ancienne colle
     },
   };
   const valide = plan({ G: null, S, campagne, tour: null, raid: null, conseils: null, jeu: null });
+  assert.equal(valide.collection, signature);
   assert.equal(valide.modes.some(m => m.cle === "campagne"), true);
   assert.equal(valide.cartes.length > 0, true);
+  const niveauActuel = plan({ G: null, S, campagne: { ...campagne, niveaux: "actuel" }, tour: null, raid: null, conseils: null, jeu: null });
+  assert.deepEqual(niveauActuel.modes, []);
+  assert.deepEqual(niveauActuel.cartes, []);
 
   const obsolete = plan({
     G: null,
