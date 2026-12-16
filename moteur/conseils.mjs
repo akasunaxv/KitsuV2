@@ -16,7 +16,7 @@ const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, R = { M: 
 const pool = await makePool(arg('fils') ? +arg('fils') : undefined);
 const PARTS = String(arg('parties', 'collectifs,xp,marche')).split(',');
 const sets = fightSets(G, B), BENCH = [...shuffle(sets.nmMulti, 3).slice(0, 70), ...shuffle(sets.nmBoss, 4).slice(0, 50)], QUICK = BENCH.filter((_, i) => i % 3 === 0);
-const nom = id => CH[id]?.n || String(id), noms = t => t.map(nom).join(' / '), baseCard = id => G.baseCardId?.(+id) ?? CH[+id]?.lrxBase ?? +id;
+const nom = id => CH[id]?.n || String(id), noms = t => t.map(nom).join(' / '), baseCard = id => +(G.baseCardId?.(+id) ?? CH[+id]?.lrxBase ?? id);
 // 5.62 : limite de puissance (V2) sur tous les trios essayes, Eveil (aw / awakened) sur chaque carte.
 const LIM = limitePuissance(G, SAVE), EV = eveilDe(SAVE, G, LIM), okT = t => LIM.ok(t);
 const isAwakened = id => EV.eveillee(id) || (SAVE.eveil?.cartes || []).some(x => baseCard(+x) === baseCard(id));
