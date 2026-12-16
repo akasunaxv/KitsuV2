@@ -784,7 +784,7 @@
   <section class="page" id="p-resultats">
     <div class="eyebrow">Analyses</div>
     <h1>Progresser</h1>
-    <p class="lead">Où mettre ton XP et tes gemmes maintenant. Trois réponses, dans l'ordre.</p>
+    <p class="lead">Deux décisions concrètes : quoi monter et quand invoquer.</p>
     <div id="syProg"><div class="card"><div class="muted">Chargement…</div></div></div>
     <details class="sy-det" id="resDet">
       <summary>Conseils complémentaires <span class="r">Collectifs, duos et marché</span></summary>
@@ -1248,25 +1248,65 @@ const nbFr = x => String(x).replace('.', ',');
 function planRender() {
   const j = PX.j; if (!j) return;
   if (j.err) return setH('syProg', '<div class="card"><h2>Progresser</h2><div class="muted">' + esc(j.err) + '</div></div>');
-  const iv = j.invocation;
+  const iv = j.invocation, c1 = (j.cartes || [])[0];
+  const fmt = x => x == null ? '-' : (x > 0 ? '+' : '') + nbFr(x);
+  const xpFmt = x => Math.max(0, Math.round(Number(x) || 0)).toLocaleString('fr-FR');
+  let h = '';
+
+  // Priorité XP : uniquement à partir des rapports natifs signés pour cette sauvegarde.
+  if (c1) {
+    const gains = Object.entries(c1.gains || {}).map(([k, g]) => {
+      const nom = { campagne: 'Campagne', tour: 'Tour', raid: 'Raid', arene: 'Arène' }[k] || k;
+      const valeur = k === 'campagne'
+        ? '+' + nbFr(g.v) + ' combat(s) Cauchemar sûrs à 3★'
+        : '+' + nbFr(g.v) + ' ' + esc(g.unite || '');
+      const detail = g.parDiff?.length
+        ? '<div class="x">' + g.parDiff.map(d => esc(d.d) + ' : +' + d.plus).join(' · ') + '</div>'
+        : '';
+      return '<div class="sy-row"><div><b>' + nom + ' : ' + valeur + '</b>' + detail + '</div></div>';
+    }).join('');
+    h += '<div class="card hot"><h2>1. Priorité XP</h2>' +
+      '<div class="hero" style="padding:6px 0 0">' + (c1.ids || []).map(id => pf(id, 'xl')).join('') +
+      '<div class="txt" style="flex:1;min-width:0"><div class="bigv">Monte ' + esc((c1.noms || []).join(' + ')) + ' au niveau 99</div>' +
+      '<div class="s">Niveau actuel : ' + (c1.niveaux || []).join(' / ') + '. Il reste <b style="color:var(--txt)">' + xpFmt(c1.xp) +
+      ' XP</b> (environ ' + Math.ceil((c1.xp || 0) / 10000).toLocaleString('fr-FR') + ' grands parchemins).</div>' +
+      '<div style="margin-top:10px">' + gains + '</div></div></div>' +
+      '<p class="muted" style="font-size:12px;margin:12px 0 0">Classement calculé avec les trios natifs encore possédés. Les rapports d’une ancienne collection ou d’un calcul qui n’est pas au niveau 99 sont ignorés.</p></div>';
+  } else {
+    const noms = { campagne: 'Campagne Cauchemar', tour: 'Tour de l’infini', raid: 'Raids' };
+    const manques = (j.manque || []).map(k => noms[k] || k);
+    const raison = manques.length
+      ? 'Résultats absents ou périmés : ' + manques.join(', ') + '.'
+      : 'Aucune montée ne débloque de progression supplémentaire mesurable avec les résultats disponibles.';
+    h += '<div class="card"><h2>1. Priorité XP</h2><div class="muted">' + raison +
+      ' Relance les calculs concernés avec ta sauvegarde actuelle et les cartes au niveau 99 pour obtenir une recommandation fiable.</div>' +
+      (manques.includes('Campagne Cauchemar') ? '<div style="margin-top:12px"><button class="ghost" onclick="go(&quot;campagne&quot;)">Ouvrir Campagne</button></div>' : '') +
+      '</div>';
+  }
+
   const runButton = label => '<button data-act="invocation" onclick="lancer(&quot;invocation&quot;)">' + label + '</button>';
   if (!iv?.mesure) {
-    return setH('syProg', '<div class="card hot"><h2>Choisir tes prochaines invocations</h2>' +
-      '<p class="muted">La mesure compare les cartes manquantes des bannières ouvertes à une équipe de référence issue de ton dernier calcul Campagne KitsuV2.</p>' +
-      '<div style="margin-top:12px">' + runButton('Mesurer les bannières') + '</div></div>');
+    h += '<div class="sp"></div><div class="card hot"><h2>2. Priorité d’invocation</h2>' +
+      '<p class="muted">Le moteur KitsuV2 compare les cartes manquantes des bannières ouvertes et le ticket LR à une référence simulée avec ta collection actuelle.</p>' +
+      '<div style="margin-top:12px">' + runButton('Mesurer les bannières') + '</div></div>';
+    setH('syProg', h); return;
   }
+
   const date = iv.date ? new Date(iv.date).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
-  const fmt = x => x == null ? '-' : (x > 0 ? '+' : '') + nbFr(x);
-  let h = '<div class="card hot"><h2>Priorité d’invocation <span class="r">' + (iv.aRefaire ? 'Mesure à actualiser' : 'Mesure du ' + date) + '</span></h2>';
+  h += '<div class="sp"></div><div class="card hot"><h2>2. Priorité d’invocation <span class="r">' +
+    (iv.aRefaire ? 'Mesure à actualiser' : 'Mesure du ' + date) + '</span></h2>';
+
   if (iv.aRefaire) {
-    h += '<p class="warnc">Cette mesure ne correspond plus à ta collection ou à ton palier, ou ne repose pas sur un rapport Campagne KitsuV2 actuel. Ne dépense pas tes gemmes avec ces anciens résultats.</p>' +
-      '<p class="muted">Lance d’abord un calcul Campagne KitsuV2 avec ta collection synchronisée, puis remesure les bannières.</p>' +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' + runButton('Remesurer les bannières') +
-      '<button class="ghost" onclick="go(&quot;campagne&quot;)">Ouvrir Campagne</button></div>';
+    h += '<p class="warnc">Cette mesure ne correspond plus à ta collection, à ton palier ou à une référence native valide. Ne dépense pas tes gemmes avec ces résultats.</p>' +
+      '<p class="muted">Relance la mesure avec ta sauvegarde synchronisée.</p><div style="margin-top:12px">' +
+      runButton('Remesurer les bannières') + '</div>';
   } else {
     const ch = iv.choix, c = ch?.carte;
-    h += '<p class="muted">Référence : ' + esc(iv.reference?.equipe || '-') + ' · moteur ' + esc(iv.version || '-') +
-      ' · ' + (iv.combats || 0) + ' combats Cauchemar · collection et palier vérifiés.</p>';
+    const origine = iv.reference?.origine === 'campagne'
+      ? 'rapport Campagne + simulation native'
+      : 'simulation native de ta collection';
+    h += '<p class="muted">Référence : ' + esc(iv.reference?.equipe || '-') + ' · ' + origine +
+      ' · moteur ' + esc(iv.version || '-') + ' · ' + (iv.combats || 0) + ' combats de référence. Collection et palier vérifiés.</p>';
     if (ch && ch.utile && c) {
       h += '<div class="grid g2" style="margin-top:12px">' +
         '<div class="tile"><div class="k">Bannière prioritaire</div><div class="v" style="font-size:17px">' +
@@ -1277,7 +1317,7 @@ function planRender() {
         esc(iv.gemmes?.txt || '') + '</div></div></div>';
     } else {
       h += '<div class="tile" style="margin-top:12px"><div class="k">Décision</div><div class="v" style="font-size:17px">Garde tes gemmes</div><div class="s">' +
-        esc(iv.gemmes?.txt || 'Aucune bannière ne présente de cible suffisamment intéressante.') + '</div></div>';
+        esc(iv.gemmes?.txt || 'Aucune bannière ouverte ne présente de cible suffisamment intéressante.') + '</div></div>';
     }
     const rows = (iv.bannieres || []).filter(b => b.carte && b.gain > (iv.bruit ?? 3));
     if (rows.length) {
@@ -1297,7 +1337,7 @@ function planRender() {
           pf(x.id) + ' ' + esc(x.carte) + ' <b class="okc" style="margin-left:6px">' + fmt(x.gain) +
           '</b></span>').join('') + '</div>';
     }
-    h += '<p class="muted" style="font-size:12px;margin-top:14px">Gain estimé = 3★ + ¼ des 2★, comparé à ton meilleur trio de référence. Les modules ne sont pas inclus dans cette mesure de cartes. Le pity donne une LR aléatoire du pool : son gain est une moyenne, pas une carte garantie précise.</p>' +
+    h += '<p class="muted" style="font-size:12px;margin-top:14px">Gain estimé = 3★ + ¼ des 2★. Les modules ne sont pas inclus. Le pity donne une LR aléatoire du pool : son gain est une moyenne, pas une carte garantie précise.</p>' +
       '<div style="margin-top:14px">' + runButton('Remesurer les bannières') + '</div>';
   }
   h += '</div>';
