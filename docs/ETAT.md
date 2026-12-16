@@ -1,11 +1,12 @@
-## Progresser — nettoyage et fiabilisation
+## Progresser — recommandations vérifiées
 
-- Retrait du score global « modèle parfait » et des classements historiques de trios : ils mélangeaient des rapports de générations différentes et faisaient doublon avec les pages Campagne, Tour et Raids.
-- Retrait de la recherche théorique « équipe idéale parmi toutes les cartes » : elle ne décrivait pas l'équipe réellement possédée et lançait une longue recherche séparée.
-- Conservation du conseil d'invocation, désormais bloqué si la collection, le palier ou le rapport Campagne KitsuV2 ne correspondent pas à la mesure.
-- Les cartes déjà possédées sont exclues des cibles de bannière et des suggestions de ticket LR, y compris lorsqu'une carte a été éveillée en version X.
-- Le trio de référence est reconstruit à partir du rapport Campagne natif dont l'empreinte correspond à la sauvegarde. Les résultats historiques ne peuvent plus autoriser une recommandation de dépense.
-- Les anciens fichiers locaux ne sont pas effacés : ils restent disponibles dans les données du PC, mais ne sont plus présentés comme des recommandations actuelles.
+- La page conserve deux actions compréhensibles : priorité XP et priorité d'invocation.
+- Le classement « équipe idéale parmi toutes les cartes » et les anciens classements globaux ont été retirés.
+- Les conseils de collectifs, XP, marché et souvenirs ne réutilisent plus les anciens trios historiques : ils utilisent les trios du dernier rapport Campagne natif et signé.
+- Le calcul de bannière et de ticket LR utilise le moteur natif sur la collection actuelle ; les cartes déjà possédées, y compris les cartes éveillées, sont exclues des cibles.
+- Les rapports Campagne, Tour et Raid portent maintenant l'empreinte de la sauvegarde. Le plan XP ignore les rapports d'une autre collection et les rapports qui ne sont pas calculés au niveau 99.
+- Le calcul historique « tirage » est retiré des conseils lancés par défaut ; le conseiller natif d'invocation le remplace.
+- Les tests couvrent les cartes éveillées, la référence native, les mesures d'invocation périmées et le rejet des rapports de progression obsolètes.
 
 ---
 
