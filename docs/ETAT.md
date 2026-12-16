@@ -1,3 +1,39 @@
+# Préparation 6.10.4
+
+- PR 14 : fusion des principaux parcours Campagne/Cauchemar/Arène et raccordement du Coach, correctifs de synchronisation.
+- Versions application, lockfile, scripts générés et version exécutée alignées sur 6.10.4.
+- CI des correctifs jusqu'au commit ba0e89d réussie. Validation finale 6.10.4 et tests en jeu sur collection réelle restent nécessaires.
+
+---
+
+# Synchronisation et mises à jour — correctif
+
+- Délai maximal de 15 secondes pour la vérification GitHub, avec retour à un état réessayable.
+- Version du Coach active distinguée de la dernière version détectée hors connexion ; lien vers le script correspondant exactement à l'application installée.
+- Message du Coach dans la barre latérale préservé indépendamment du statut de mise à jour de l'application.
+- Le script source et sa version d'exécution sont vérifiés dans la CI ; il faut toujours confirmer la mise à jour Tampermonkey et recharger le jeu.
+
+---
+
+# Raccordement du Coach au moteur natif
+
+- Les requêtes locales de classement des équipes et de confirmation Cauchemar utilisent désormais la fonction auto partagée. Les modules équipés du stock synchronisé sont intégrés aux trios admissibles ; absence d'inventaire signalée.
+- Les suites d'actions du conseil PC utilisent la même politique, avec graines appariées et prise en compte des K.O. observables. Le classement Arène du Coach utilise des duels natifs sur une présélection bornée (10 cartes, 4 tirages de sélection, 32 de confirmation), adversaire complet estimé au niveau 99 sans modules.
+- Le classement et les confirmations du Coach hors ligne, le conseil en direct (y compris Arène) et le worker navigateur embarquent maintenant la même fonction auto. Les anciennes tâches d'entraînement et les analyses spécialisées restent séparées : leurs scores ne sont pas assimilés aux scores auto. Aucun résultat de stock réel ni de performance en jeu n'est déclaré.
+
+---
+
+# Fusion des moteurs — branche de développement
+
+- Le parcours Campagne installé saute la course, les classements et les spécialistes historiques. La présélection est simulée avec la politique auto KitsuV2, puis le même moteur valide les trios, modules, collectifs et spécialistes.
+- Les précédents trios sont uniquement des candidats à revalider. Le format historique des étapes est projeté depuis les résultats auto, sous condition de reproduire les équipements ; aucun second calcul de classement.
+- Les clés de simulation auto existantes sont conservées ; les résultats historiques utilisant une autre politique ne sont pas assimilés aux scores auto. Le nettoyage automatique des anciens journaux est désactivé sur le nouveau parcours.
+- L’Arène native ne lance plus son ancien classement heuristique : les trios sont évalués par la recherche KitsuV2. Le journal de scores est inchangé.
+- Un test synthétique de bout en bout vérifie le balayage, la validation et la reprise sans nouveaux jobs.
+- La route historique autonome demeure pour les outils de diagnostic ; restent à unifier les autres actions historiques, le conseil en combat et les consommateurs des projections, ainsi qu'à tester le parcours réel et le coût complet. La fusion globale ne peut pas encore être déclarée terminée.
+
+---
+
 # État de KitsuV2 — 6.10.3
 
 - [x] PR 13 fusionnée : modules équipés conservés, UID tracés, diagnostic des places libres, échanges et optimisation des collectifs.

@@ -1,4 +1,4 @@
-function attach(updater,notify,packaged){
+function attach(updater,notify,packaged,{checkTimeout=15000}={}){
  let phase='idle',version='',pending=false;
  function show(next,update,extra={}){
   phase=next;notify({phase,update,availableVersion:version||null,progress:null,...extra});
@@ -27,7 +27,7 @@ function attach(updater,notify,packaged){
   if(phase==='error'||phase==='ready')return;
   const code=String(e?.code||'');
   const cause=/CHECKSUM|SIGNATURE/.test(code)?'Intégrité non vérifiée. Installation bloquée.':
-   code==='ENOSPC'?'Espace disque insuffisant.':phase==='installing'?'Installation interrompue.':'Mise à jour automatique impossible.';
+   code==='CHECK_TIMEOUT'?'Vérification trop longue ou GitHub inaccessible.':code==='ENOSPC'?'Espace disque insuffisant.':phase==='installing'?'Installation interrompue.':'Mise à jour automatique impossible.';
   show('error',cause+' Réessaie ou télécharge l’installateur depuis GitHub.');
  }
  updater.on('error',fail);
@@ -38,11 +38,16 @@ function attach(updater,notify,packaged){
    if(pending||!['idle','error'].includes(phase))return;
    pending=true;
    show('checking','Vérification en cours…',{notes:''});
+   let timer;
    try{
-    const result=await updater.checkForUpdates();
+    const request=Promise.resolve().then(()=>updater.checkForUpdates());
+    // Observe late download rejections even if the network check has timed out.
+    request.then(r=>r?.downloadPromise?.catch(()=>{}),()=>{});
+    const result=await Promise.race([request,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(Error('Vérification expirée'),{code:'CHECK_TIMEOUT'})),checkTimeout)})]);
+    clearTimeout(timer);
     if(result?.downloadPromise)await result.downloadPromise;
     if(phase==='checking'||phase==='download')fail();
-   }catch(e){fail(e)}finally{pending=false}
+   }catch(e){fail(e)}finally{clearTimeout(timer);pending=false}
   },
   install(){
    if(!packaged||phase!=='ready')return false;

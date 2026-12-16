@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KitsuV2 - conseiller de combat, d'equipe et de tirage
 // @namespace    https://github.com/akasunaxv/KitsuV2
-// @version      6.10.3
+// @version      6.10.4
 // @description  Coach manuel connecté au serveur local KitsuV2, avec conseils en Arène et en Raids
 // @match        https://kitsu.games/*
 // @match        https://*.kitsu.games/*
@@ -121,7 +121,7 @@
       //   Alt+K                      replie / deplie le dock (deplacable a la souris par sa barre)
 
       (() => {
-        if (window.KitsuAI && window.KitsuAI.__v === '6.10.1') return;
+        if (window.KitsuAI && window.KitsuAI.__v === '6.10.4') return;
         try { window.KitsuAI?.stop?.(); } catch {}
         const B = window.BattleCore;
         const COST = { basic: 10, skill: 25, ult: 20, rest: -45 };
@@ -720,6 +720,134 @@
           return res.sort((a, b) => b.mean - a.mean);
         };
         const modeName = st => st.__tower ? 'tour' : st.ai === 'nm' ? 'cauchemar' : hasBoss(st) ? 'boss' : 'normale';
+        function autoV2(G, st, pvp = false, choose = null, tactic = null) {
+  const B = G.BC;
+  let lost = false;
+  const check = (events) => {
+    if (events?.some((e) => e.t === "ko" && e.dst?.side === "ally"))
+      lost = true;
+  };
+  for (let i = 0; i < 2000 && !B.outcome(st); i++) {
+    const u = B.nextActor(st),
+      turn = B.startTurn(st, u);
+    check(turn.ev);
+    if (!u.alive || turn.skip || B.outcome(st)) {
+      B.skipTurn(u);
+      continue;
+    }
+    if (!pvp && u.side === "enemy") {
+      check(B.enemyAct(st, u));
+      continue;
+    }
+    const item = B.autoGear(st, u);
+    if (item) check(B.castGear(st, u, item.id, item.target));
+    if (B.outcome(st)) break;
+    const normal=choose && u.side==='ally'?choose(st,u):B.autoChoice(st,u),a=tactic?tactic(B,st,u,normal):normal;
+    check(
+      B.act(st, u, a.kind, B.needsTarget(u, a.kind) ? a.target : undefined),
+    );
+  }
+  const win = B.outcome(st) === "win";
+  return {
+    win,
+    ko: lost || B.allies(st).some(x=>!x.alive),
+    perfect:
+      win &&
+      !lost &&
+      st.cycle <= 8 &&
+      B.allies(st).filter((x) => x.alive).length === 3,
+    turns: st.cycle,
+  };
+}
+
+function validV2(G, t, cap, pvp = false) {
+  const ids = t.map((x) => x.id);
+  if (
+    new Set(t.map((x) => x.base)).size !== 3 ||
+    (pvp && G.pvpRoleOver(ids)) ||
+    G.teamPowerSum(ids) > cap
+  )
+    return false;
+  const items = [],
+    eq = {}, used = new Set();
+  for (const x of t)
+    for (const [i, m] of (x.g || []).entries()) {
+      const physical=m.stockId??m.uid;
+      if(physical!=null){const key=String(physical);if(used.has(key))return false;used.add(key)}
+      const uid = items.length + 1;
+      items.push({ ...m, uid });
+      if (G.gearPlace(items, eq, x.id, i, uid, x.slots)) return false;
+    }
+  return (
+    !G.gearTeamClash({ items, eq }, ids) &&
+    G.teamPowerSum(ids) + G.gearPower({ items, eq }, ids) <= cap
+  );
+}
+
+function starsOf(B,st,r,priorKO=false){
+ if(!r.win)return 0;
+ if(r.perfect&&!priorKO)return 3;
+ return Math.min(2,Math.max(1,3-B.allies(st).filter(u=>!u.alive).length));
+}
+function coachFight(G,auto,j){
+ const B=G.BC;let n=0,win=0,s2=0,s3=0;
+ const fight=G.EVENT_FIGHTS?.[j.fights[0]]||G.findFight(j.fights[0]);
+ if(!fight)throw Error('Combat inconnu.');
+ for(const seed of j.seeds){
+  const st=G.setupBattle(fight,j.team,seed).st,r=auto(G,st),stars=starsOf(B,st,r);
+  n++;win+=Number(r.win);s2+=Number(stars>=2);s3+=Number(stars===3);
+  if(j.strict&&stars!==3)break;
+ }
+ return {n,win,s2,s3};
+}
+function coachRoll(G,auto,j){
+ const B=G.BC;
+ return j.cands.map(c=>{
+  let n=0,win=0,s2=0,s3=0,hp=0;
+  for(let r=0;r<j.n;r++){
+   const st=JSON.parse(j.st),u=st.units.find(x=>x.key===j.key),target=st.units.find(x=>x.key===c.tgt);
+   if(!u?.alive||u.side!=='ally'||!B.legal(st,u,c.kind,target||null))break;
+   // Paired samples across candidate actions. The requested actor has already started its turn.
+   st.rng=B.seeded((j.seed+r*7919)>>>0);
+   const before=B.allies(st).some(x=>!x.alive);
+   const ev=B.act(st,u,c.kind,B.needsTarget(u,c.kind)?target:undefined);
+   const priorKO=before||!!ev?.some(e=>e.t==='ko'&&e.dst?.side==='ally')||B.allies(st).some(x=>!x.alive);
+   const result=auto(G,st,!!j.pvp),stars=starsOf(B,st,result,priorKO);
+   n++;win+=Number(result.win);s2+=Number(stars>=2);s3+=Number(stars===3);
+   if(result.win){const allies=B.allies(st),max=allies.reduce((a,x)=>a+x.maxHp,0);hp+=max?allies.reduce((a,x)=>a+(x.alive?Math.max(0,x.hp):0),0)/max:0}
+  }
+  return {i:c.i,n,win,s2,s3,hp};
+ });
+}
+// Use physical instances from the synchronized inventory only. Never invent gear.
+function coachTeam(G,save,team,valid,pvp=false){
+ if(!Array.isArray(team)||team.length!==3||!team.every(c=>Number.isSafeInteger(c.id)&&save.owned?.[c.id]>0))throw Error('Trio non possédé ou invalide.');
+ const cap=G.powerCap(save),ids=team.map(c=>c.id),plan=G.linkPlan(ids,save.lk||{}).kept;
+ const base=team.map(c=>({...c,base:G.baseCardId(c.id),slots:G.gearSlots(!!c.awakened),lk:(plan[c.id]||[]).map(G.linkKey),g:[]}));
+ if(!valid(G,base,cap,pvp))throw Error('Trio hors limite ou incompatible.');
+ if(!Array.isArray(save.gear?.items))return base;
+ const stock=G.gearState(structuredClone(save)),items=new Map(stock.items.map(m=>[String(m.uid),m]));
+ let out=base;
+ for(let k=0;k<3;k++)for(const uid of stock.eq?.[base[k].id]||[]){
+  const m=items.get(String(uid));if(!m||out[k].g.length>=out[k].slots)continue;
+  const next=out.map((c,i)=>i===k?{...c,g:[...c.g,{...m,stockId:m.uid}]}:c);
+  if(valid(G,next,cap,pvp))out=next;
+ }
+ return out;
+}
+
+        const nativeSpec=(ids,S)=>{try{return coachTeam(G,S,teamOf(ids,S),validV2)}catch{return null}};
+        const nativeLive=(st,key,arena)=>{
+          const u=st.units.find(x=>x.key===key);if(!u)return [];
+          const cl=cands(st,u);
+          const rows=coachRoll({BC:B},autoV2,{st:JSON.stringify(clone(st)),key,pvp:arena,n:12,seed:83021,cands:cl.map((c,i)=>({i,kind:c.kind,tgt:c.target?.key}))});
+          return rows.filter(r=>r.n>0).map(r=>({c:cl[r.i],n:r.n,v:r.win,w:r.win,s3n:r.s3,mean:arena?r.win/r.n:st.__tower?(r.win+.5*r.hp)/r.n:(r.s2+.5*r.s3+.2*r.win)/r.n,win:r.win/r.n})).sort((a,b)=>b.mean-a.mean);
+        };
+        const nativeTrial=(j,sd)=>{
+          const f=G.EVENT_FIGHTS?.[j.fid]||G.findFight(j.fid);
+          const st=G.setupBattle(f,j.team,sd).st,r=autoV2({BC:B},st),stars=starsOf(B,st,r);
+          return {st,win:r.win,three:stars===3,s:Number(stars>=2)};
+        };
         const playOut = (st, pol) => { for (let i = 0; i < 200; i++) { const u = step(st); if (!u) break; doAct(st, u, pol(st, u)); } return st; };
         const runScore = (f, ids, pol, seed, S, opt) => score(playOut(mk(f, ids, seed, S, opt), pol));
         const runWin = (f, ids, pol, seed, S, opt) => B.outcome(playOut(mk(f, ids, seed, S, opt), pol)) === 'win';
@@ -744,6 +872,11 @@
       const arenaActionValue = ${arenaActionValue.toString()};
       const arenaPolicy = ${arenaPolicy.toString()};
       const evalArena = ${evalArena.toString()};
+      const autoV2 = ${autoV2.toString()};
+      const starsOf = ${starsOf.toString()};
+      const coachRoll = ${coachRoll.toString()};
+      const nativeLive = ${nativeLive.toString()};
+      const nativeTrial = ${nativeTrial.toString()};
       const playOut = ${playOut.toString()};
       const clone = ${clone.toString()};
       const evalLive = ${evalLive.toString()};
@@ -753,17 +886,18 @@
         const d = e.data;
         try {
           if (d.init) { const m = await import(d.init); ${G0} ${B0} B = NS; if (!G || !B) throw new Error('moteur introuvable'); postMessage({ id: d.id, ok: true }); return; }
-          if (d.live) { const res = d.live.arena ? evalArena(d.live.st, d.live.key, d.W) : evalLive(d.live.st, d.live.key, smartPol(d.W)); postMessage({ id: d.id, ok: true, out: res.map(r => ({ kind: r.c.kind, tgt: r.c.target?.key ?? null, n: r.n, v: r.v, w: r.w, s3n: r.s3n, mean: r.mean, win: r.win })) }); return; }
+          if (d.live) { const res = nativeLive(d.live.st,d.live.key,d.live.arena); postMessage({ id: d.id, ok: true, out: res.map(r => ({ kind: r.c.kind, tgt: r.c.target?.key ?? null, n: r.n, v: r.v, w: r.w, s3n: r.s3n, mean: r.mean, win: r.win })) }); return; }
           const pol = smartPol(d.W), out = []; let tP = performance.now();
           for (const j of d.jobs) {
             if (performance.now() - tP > 15) { await pause(); tP = performance.now(); }
             let w = 0, s3 = 0, sc = 0;
             for (const sd of j.seeds) {
-              const f = G.findFight(j.fid); const st = playOut(G.setupBattle(f, j.team, sd).st, pol);
-              const win = B.outcome(st) === 'win';
-              const three = win && st.cycle <= 8 && B.allies(st).every(u => u.alive);
+              const trial=(j.native||j.strict)?nativeTrial(j,sd):null;
+              const st=trial?.st||playOut(G.setupBattle(G.findFight(j.fid),j.team,sd).st,pol);
+              const win=trial?trial.win:B.outcome(st)==='win';
+              const three=trial?trial.three:win&&st.cycle<=8&&B.allies(st).every(u=>u.alive);
               if (j.strict && !three) break;
-              if (!j.strict) sc += score(st);
+              if (!j.strict) sc += trial?trial.s:score(st);
               w += Number(win);
               s3 += Number(three);
               if (performance.now() - tP > 15) { await pause(); tP = performance.now(); }
@@ -798,11 +932,12 @@
           for (const j of jobs) {
             let w2 = 0, s3 = 0, sc = 0;
             for (const sd of j.seeds) {
-              const st = playOut(G.setupBattle(G.findFight(j.fid), j.team, sd).st, pol);
-              const win = B.outcome(st) === 'win';
-              const three = win && st.cycle <= 8 && B.allies(st).every(u => u.alive);
+              const trial=(j.native||j.strict)?nativeTrial(j,sd):null;
+              const st=trial?.st||playOut(G.setupBattle(G.findFight(j.fid),j.team,sd).st,pol);
+              const win=trial?trial.win:B.outcome(st)==='win';
+              const three=trial?trial.three:win&&st.cycle<=8&&B.allies(st).every(u=>u.alive);
               if (j.strict && !three) break;
-              if (!j.strict) sc += score(st);
+              if (!j.strict) sc += trial?trial.s:score(st);
               w2 += Number(win);
               s3 += Number(three);
               if (j.strict) await idle();
@@ -929,8 +1064,7 @@
         // n'est pas pret (il est lance en fond pour le tour suivant) ou ne repond pas en 3 s.
         const evalLiveA = async (st, key, W, arena = false) => {
           const t0 = performance.now(), u0 = st.units.find(x => x.key === key);
-          const makePolicy = () => arena ? arenaPolicy(W) : smartPol(W);
-          const sync = () => { const t = performance.now(), r = arena ? evalArena(st, key, W) : evalLive(st, key, makePolicy()); perfAdd(arena ? 'evalArena' : 'evalLive', performance.now() - t); return r; };
+          const sync = () => { const t = performance.now(), r = nativeLive(st,key,arena); perfAdd(arena ? 'evalArena' : 'evalLive', performance.now() - t); return r; };
           if (!worker) { if (worker === null) getWorker().catch(() => {}); return sync(); }
           const w = worker, id = ++wSeq; wBusy++; wUse = Date.now();
           let msg; try { msg = { id, W, live: { st: clone(st), key, arena } }; } catch { wBusy--; return sync(); }
@@ -1327,7 +1461,7 @@
         };
         const evScrolls = S => { const sc = S.ev?.sc || {}; return { n: (sc.s || 0) + (sc.m || 0) + (sc.l || 0), xp: (sc.s || 0) * 500 + (sc.m || 0) * 2500 + (sc.l || 0) * 10000, sc }; };
         const KitsuAI = {
-          __v: '6.10.1',
+          __v: '6.10.4',
           W: (() => { const d = { norm: W_NORM, boss: W_BOSS, nm: W_NM, tower: W_TOWER }, w = lsGet(LS.w, null); if (!w) return d; for (const k of Object.keys(d)) if (w[k]?.length === NF) d[k] = w[k]; return d; })(),
           _train: null,
 
@@ -1349,7 +1483,7 @@
             setTimeout(() => this.selfCheck().catch(() => {}), 15000);
             const lvSnap = () => { const S0 = save(), h = lsGet('kitsu_ai_lvhist', []); if (!h.length || Date.now() - h[h.length - 1].t > 6 * 3600000) { h.push({ t: Date.now(), lv: Object.fromEntries(Object.keys(S0.owned || {}).filter(id => ['E', 'L', 'M'].includes(window.CHAR_BY_ID?.[id]?.r)).map(id => [id, S0.lv?.[id]?.l || 1])) }); lsSet('kitsu_ai_lvhist', h.filter(x => Date.now() - x.t < 3 * 86400000).slice(-12)); } };
             lvSnap(); clearInterval(window.__kitsuLvT); window.__kitsuLvT = setInterval(lvSnap, 3600000);
-            return 'KitsuAI v6.10.1 actif';
+            return 'KitsuAI v6.10.4 actif';
           },
 
           // ---------- Bloc 2 : recompenses et plan de progression ----------
@@ -2834,6 +2968,7 @@
                 const strictCombat = !arena && !T.tower && isNightmareFight(T.f?.id || T.fid);
                 evalLiveA(st, a.key, this.W, arena).then(res => { try {
                   if (last !== sig) return;
+                  if(!res.length){box.textContent='Aucune action légale simulée';return;}
                   if (arena) {
                     if (!arenaTurnIsCurrent()) { last = ''; return; }
                     const legal = new Set(arenaActions().map(button => button.dataset.act));
@@ -2859,7 +2994,7 @@
                   cur = { me: a.key, kind: b0.kind, tgt: b0.target?.key, all: b0.kind !== 'rest' && b0.kind !== 'basic' && !b0.target && B.kitRole(a, b0.kind).aoe > 0, label: m0.name };
                   window.__kitsuArenaCoach = arena ? {
                     at: Date.now(), fightId, actor: a.name, action: b0.kind, shortcut, move: m0.name,
-                    target: b0.target?.name || '', reason: why(st, a, b0, res), description: m0.desc, source: 'coach-maison',
+                    target: b0.target?.name || '', reason: why(st, a, b0, res), description: m0.desc, source: 'kitsuv2-auto',
                     ranked: res.slice(0, 4).map(r => ({ action: r.c.kind, move: mv(a, r.c.kind).name, target: r.c.target?.name || '', score: +r.mean.toFixed(3), win: +r.win.toFixed(3), samples: r.n })),
                   } : null;
                   window.__kitsuArenaCoachState = arena ? { at: Date.now(), phase: 'conseil_pret', actor: a.name } : null;
@@ -2868,7 +3003,7 @@
                   const nm = c => mv(a, c.kind).name + (c.target ? ' sur ' + c.target.name : '');
                   const decisive = res.length > 1 && res[0].win - res[1].win >= 0.15;
                   const charging = B.foes(st, a).filter(e => e.charging).map(e => e.name);
-                  const pct = r => strictCombat ? Math.floor(100 * (r.s3n || 0) / r.n) : Math.round(calibrate(r.win) * 100);
+                  const pct = r => strictCombat ? Math.floor(100 * (r.s3n || 0) / r.n) : Math.round(r.win * 100);
                   box.innerHTML = `<div class="k-who"><b>${arena ? 'COACH ARÈNE · ' : ''}${a.name}</b> joue</div><div class="k-move">${shortcut ? shortcut + ' · ' : ''}${m0.name}${b0.target ? ` <i>→ ${b0.target.name}</i>` : ''}</div>`
                     + `<div class="k-chips">${arena ? '<span class="k-chip warn">Choisis ce coup, puis sa cible si nécessaire</span>' : ''}${decisive && !arena ? '<span class="k-chip hot">Coup décisif</span>' : ''}<span class="k-chip acc">${TAG[b0.kind]} · ${COSTS[b0.kind] ? COSTS[b0.kind] + ' END' : 'gratuit'}</span>${charging.length ? `<span class="k-chip warn">${charging.join(', ')} charge !</span>` : ''}</div>`
                     + `<div class="k-why">${why(st, a, b0, res)}</div><div class="k-desc">${m0.desc}</div>`
@@ -2892,7 +3027,7 @@
                       const changed = c1.kind !== b0.kind || (c1.target?.key ?? null) !== (b0.target?.key ?? null);
                       if (av) av.pc = { etat: changed ? 'change' : 'confirme', kind: c1.kind, tgt: c1.target?.key ?? null, label: mv(a, c1.kind).name, cible: c1.target?.name || null, s2: b.s2, s3: b.s3, win: b.win, hp: b.hp ?? null, tour: !!T.tower, sims: r.sims, ms: r.ms };
                       cur = { me: a.key, kind: c1.kind, tgt: c1.target?.key, all: c1.kind !== 'rest' && c1.kind !== 'basic' && !c1.target && B.kitRole(a, c1.kind).aoe > 0, label: mv(a, c1.kind).name };
-                      if (el) el.outerHTML = `<div id="kitsuPC" class="k-pc${changed ? ' chg' : ''}"><div class="t">Calcul du PC · ${changed ? 'change le conseil' : 'confirme'}<span>${r.sims} suites · ${r.ms} ms</span></div><b>${nm(c1)}</b> · ${T.tower && b.hp != null ? `victoire <b class="k-gold">${Math.round(b.win * 100)} %</b> · PV gardés ${Math.round(100 * b.hp / Math.max(0.01, b.win))} %` : `2+ étoiles <b class="k-gold">${Math.round(b.s2 * 100)} %</b> · 3 étoiles <b class="k-gold">${Math.round(b.s3 * 100)} %</b>`}${r.res[1] ? `<br><span class="k-mute">ensuite : ${nm(cl.find(c => c.kind === r.res[1].kind && (c.target?.key ?? null) === (r.res[1].tgt ?? null)) || { kind: r.res[1].kind })} (${Math.round(r.res[1].s2 * 100)} %)</span>` : ''}</div>`;
+                      if (el) el.outerHTML = `<div id="kitsuPC" class="k-pc${changed ? ' chg' : ''}"><div class="t">KitsuV2 auto · ${changed ? 'change le conseil' : 'confirme'}<span>${r.sims} suites · ${r.ms} ms</span></div><b>${nm(c1)}</b> · ${T.tower && b.hp != null ? `victoire <b class="k-gold">${Math.round(b.win * 100)} %</b> · PV gardés ${Math.round(100 * b.hp / Math.max(0.01, b.win))} %` : `2+ étoiles <b class="k-gold">${Math.round(b.s2 * 100)} %</b> · 3 étoiles <b class="k-gold">${Math.round(b.s3 * 100)} %</b>`}${r.res[1] ? `<br><span class="k-mute">ensuite : ${nm(cl.find(c => c.kind === r.res[1].kind && (c.target?.key ?? null) === (r.res[1].tgt ?? null)) || { kind: r.res[1].kind })} (${Math.round(r.res[1].s2 * 100)} %)</span>` : ''}</div>`;
                       // 5.19 : le coup affiche en grand suit le conseil du PC quand il le change (comme les contours).
                       if (changed) { const mvEl = box.querySelector('.k-move'); if (mvEl) mvEl.innerHTML = `${mv(a, c1.kind).name}${c1.target ? ` <i>→ ${c1.target.name}</i>` : ''}`; }
                     });
@@ -2909,7 +3044,7 @@
 
           // Ecran "Choisis tes cartes" : 120 trios de tes 10 meilleures cartes, simules contre ce combat.
           // Classement des trios pour un combat : en cache (par combat et niveaux de tes cartes), calcule par petits morceaux.
-          _teamKey(fid, S, base, liste) { return fid + '|' + (base ? base.join('.') + '|' : '') + (liste ? 'L' + liste.length + ':' + [...new Set(liste.flat())].sort((a, b) => a - b).map(id => id + ':' + Math.floor((S.lv?.[id]?.l || 1) / 3)).join(',') + '|' : '') + (lsGet('kitsu_ai_training', null)?.objectif?.equipe || []).join('.') + '|' + pool(10, S).map(id => id + ':' + Math.floor((S.lv?.[id]?.l || 1) / 3) + ':' + (S.stars?.[id] || 0)).join(','); },
+          _teamKey(fid, S, base, liste) { return 'auto-v2|' + JSON.stringify([S.gear,S.lk,S.eveil,S.rb]) + '|' + fid + '|' + (base ? base.join('.') + '|' : '') + (liste ? 'L' + liste.length + ':' + [...new Set(liste.flat())].sort((a, b) => a - b).map(id => id + ':' + Math.floor((S.lv?.[id]?.l || 1) / 3)).join(',') + '|' : '') + (lsGet('kitsu_ai_training', null)?.objectif?.equipe || []).join('.') + '|' + pool(10, S).map(id => id + ':' + Math.floor((S.lv?.[id]?.l || 1) / 3) + ':' + (S.stars?.[id] || 0)).join(','); },
           // base (5.37, farm) : cartes dont on essaie tous les trios, a la place de tes 10 plus fortes.
           // liste (5.59.1, farm) : trios precis a classer, a la place de tous les trios de base.
           async _rankTeams(fid, S = save(), base = null, liste = null) {
@@ -2937,8 +3072,8 @@
               for (const ids of x?.trios || []) { const k = ids.join('-'); calc.add(k); if (!list.some(t => t.slice().sort((a, b) => a - b).join('-') === k)) list.push(ids); } }
             // Calcul sur le PC (serveur local) : 24 tirages par trio au lieu de 8, sinon calcul dans le navigateur.
             let res = null;
-            if (localPC.ok) { const r = await localAsk('/equipes', { dom: domFile(), fid, equipes: list.map(t => teamOf(t, S)), W: this.W, seeds: 24 }, 15000); if (r?.res?.length === list.length) res = list.map((t, i) => ({ t, w: r.res[i].win / r.res[i].n, s: r.res[i].s2 / r.res[i].n, s3: r.res[i].s3 / r.res[i].n, pc: 1 })); }
-            if (!res) { const out = await simBatch(list.map(t => ({ fid, team: teamOf(t, S), seeds })), this.W); res = list.map((t, i) => ({ t, w: out[i].w / out[i].n, s: out[i].s / out[i].n, s3: out[i].s3 / out[i].n })); }
+            if (localPC.ok) { const r = await localAsk('/equipes', { dom: domFile(), fid, equipes: list.map(t => teamOf(t, S)), W: this.W, seeds: 24 }, 15000); if (r?.source==='kitsuv2-auto' && r.res?.length === list.length) res = list.flatMap((t,i)=>r.res[i].invalid||!r.res[i].n?[]:[{t,w:r.res[i].win/r.res[i].n,s:r.res[i].s2/r.res[i].n,s3:r.res[i].s3/r.res[i].n,pc:1}]); }
+            if (!res) { const legal=list.map(t=>({t,team:nativeSpec(t,S)})).filter(x=>x.team); const out=await simBatch(legal.map(x=>({fid,team:x.team,seeds,native:true})),this.W); res=legal.map(({t},i)=>({t,w:out[i].w/out[i].n,s:out[i].s/out[i].n,s3:out[i].s3/out[i].n})); }
             for (const r of res) { const k = r.t.slice().sort((a, b) => a - b).join('-'); if (calc.has(k)) r.calc = 1; if (exact && k === exact.k) r.exact = exact.p; }
             res.sort((a, b) => b.s3 - a.s3 || b.w - a.w || b.s - a.s);
             const c2 = lsGet('kitsu_ai_teams', {}); c2[key] = { t: Date.now(), res };
@@ -3137,11 +3272,10 @@
               if (usePC) {
                 const r = await localAsk('/equipes', { dom: domFile(), fid, equipes: specs, W: this.W,
                   strict: confirm ? 'confirmer' : 'filtrer' }, 25000);
-                if (r?.res?.length === rows.length) return r.res.map(x => x.n === seeds.length && x.s3 === seeds.length);
+                if (r?.source==='kitsuv2-auto' && r.res?.length === rows.length) return r.res.map(x => x.n === seeds.length && x.s3 === seeds.length);
                 usePC = false;
               }
-              const results = await simBatch(specs.map(team => ({ fid, team, seeds, strict: true })), this.W);
-              return results.map(x => x.n === seeds.length && x.s3 === seeds.length);
+              const jobs=rows.map(ids=>nativeSpec(ids,S)); const results=await simBatch(jobs.filter(Boolean).map(team=>({fid,team,seeds,strict:true,native:true})),this.W); let index=0; return jobs.map(team=>{if(!team)return false;const x=results[index++];return x.n===seeds.length&&x.s3===seeds.length});
             };
             while (active() && accepted.length < 5) {
               const batch = [];
@@ -3579,14 +3713,14 @@
             });
             button.addEventListener('click', async () => {
               const ids = selections.filter(select => select.value).map(select => Number(select.value));
-              if (!ids.length || new Set(ids).size !== ids.length) {
-                output.textContent = 'Sélectionne de une à trois cartes différentes.';
+              if (ids.length!==3 || new Set(ids).size !== ids.length) {
+                output.textContent = 'Sélectionne trois cartes différentes.';
                 return;
               }
               button.disabled = true;
               output.textContent = 'Analyse de ta collection…';
               try {
-                const result = await localAsk('/arene-contre', { ids }, 12000);
+                const result = await localAsk('/arene-contre', { ids }, 25000);
                 if (!result?.ranking?.length) {
                   output.textContent = result?.err || 'Ouvre KitsuV2 et vérifie que ta collection est synchronisée.';
                   return;
@@ -3594,10 +3728,10 @@
                 const list = document.createElement('ol');
                 for (const trio of result.ranking.slice(0, 3)) {
                   const row = document.createElement('li');
-                  row.textContent = trio.noms.join(' / ') + ' · ' + trio.score + ' pts';
+                  row.textContent = trio.noms.join(' / ') + ' · ' + trio.score + ' % de victoire (' + trio.wins + '/' + trio.n + ')';
                   list.appendChild(row);
                 }
-                output.replaceChildren(list, 'Niveaux adverses estimés à 99.');
+                output.replaceChildren(list, 'Analyse rapide : ' + result.trios + ' trios · adversaires estimés niveau 99 sans modules · ' + (result.inventoryKnown?'modules équipés synchronisés':'inventaire absent, simulation sans modules'));
               } finally { button.disabled = false; }
             });
             const update = () => {
@@ -3668,7 +3802,7 @@
     requestLocal(q, result => document.dispatchEvent(new CustomEvent('kitsuv2:local-response', {detail:JSON.stringify({id:q.id,...result})})));
   });
   // Détection indépendante du chargement du moteur dans la page du jeu.
-  const heartbeat = () => requestLocal({path:'/ping?v=6.10.1',timeout:4000}, () => {});
+  const heartbeat = () => requestLocal({path:'/ping?v=6.10.4',timeout:4000}, () => {});
   heartbeat();
   setInterval(heartbeat,30000);
   // Fin du relais KitsuV2.

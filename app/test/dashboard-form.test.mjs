@@ -48,6 +48,9 @@ test('La présélection historique ne relance pas les spécialistes du flux unif
  assert.ok(legacy.includes('selectionOnly: unifiedCampaign'));
  assert.ok(stages.includes('!o.selectionOnly && i0 < reste.length'));
  assert.ok(prepare.includes('trios: autoTeams'));
+ assert.ok(prepare.includes('nativeSelection:true'));
+ assert.ok(prepare.includes('Object.assign(out,projectCampaign(out))'));
+ assert.ok(prepare.includes('unifiedCampaign ? [] : nettoyerAnciens'));
 });
 
 test('La Campagne ne présente plus les archives et les anciens classements',()=>{

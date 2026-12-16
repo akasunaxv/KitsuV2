@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {profile,optimizationProfile,completion,allowed,lineupKey,distinctRank,validationSummary,optimizeEquipment} from '../src/campaign.mjs';
+import {profile,optimizationProfile,completion,allowed,lineupKey,distinctRank,validationSummary,optimizeEquipment,projectCampaign,finishCampaign} from '../src/campaign.mjs';
 test('Six difficultés, uniquement les combats existants à trois étoiles',()=>{
  const map=[{f:[['a',1,'A',0,63],['b',2,'B',1,32]]}];
  const stats=completion(map,{a:3,'a@h':2,'a@xn':3,'b@n':3,'b@x':3,event:3});
@@ -126,4 +126,44 @@ test('L’optimisation ne conserve pas un module qui dégrade le résultat',asyn
   compare:(a,b)=>b.points-a.points||b.wins-a.wins||a.cycles-b.cycles
  });
  assert.equal(result.team[0].g.length,0);
+});
+
+test('Le rapport de compatibilité est dérivé des résultats auto et ne promeut que les spécialistes confirmés',()=>{
+ const cards=[1,2,3].map(id=>({id})),alt=[4,5,6].map(id=>({id}));
+ const r=projectCampaign({difficultes:['normal'],modulesV2:{n:64,worlds:[{id:'w',cards,byDifficulty:[{k:0,alternatives:[alt]}],details:[
+  {f:'a@n',k:0,points:40,alternative:{choice:0,points:64,strong:true,rescue:true}},
+  {f:'b@n',k:0,points:57,alternative:{choice:0,points:64,strong:false,rescue:false}},
+  {f:'c@n',k:0,points:58}]}]}});
+ assert.equal(r.etages.source,'kitsuv2-auto');assert.equal(r.etages.conditionalLoadout,true);
+ assert.deepEqual(r.etages.trios,[[1,2,3],[4,5,6]]);
+ assert.deepEqual(r.etages.combats.map(x=>[x[2],x[3],x[6]]),[[1,100,1],[0,89,0],[0,90,0]]);
+ assert.equal(r.etages.resume[0].troisEtoilesSur,2);
+ assert.deepEqual(r.meilleurs,{});
+});
+
+test('Le parcours unifié ne demande que les jobs auto et reprend exactement ses simulations',async()=>{
+ const ids=[1,2,3,4],trios=[[1,2,4],[1,3,4],[2,3,4],[1,2,3]];
+ const G={GEAR:[],CHAR_BY_ID:Object.fromEntries(ids.map(id=>[id,{id,n:'Carte '+id}])),
+  ALL_WORLDS:[{id:'w',fights:[{id:'a',t:'A',boss:true},{id:'b',t:'B',boss:false}]}],
+  gearState:()=>({items:[],eq:{}}),gearSlots:()=>1,gearTeamClash:()=>false,teamPowerSum:()=>3,gearPower:()=>0,
+  linkPlan:ids=>({kept:Object.fromEntries(ids.map(id=>[id,[]])),active:[]}),linkKey:x=>x.id,baseCardId:id=>id,
+  cardRarityForOwner:()=>({name:'LR'}),findFight:f=>({id:f})};
+ const cache=new Map(),J={get:k=>cache.get(k),set:(k,v)=>cache.set(k,v),flush:()=>{}};
+ const {h53}=await import('../../moteur/lib/journal.mjs');
+ let calls=0;
+ const pool={runAll:async jobs=>{calls+=jobs.length;return jobs.map(j=>{
+   assert.ok(['survey','v2auto'].includes(j.type));
+   const good=!j.team.some(c=>c.id===4);
+   return j.type==='survey'?[good?20000:0,0,2000]:{points:good?j.count:0,wins:j.count,ko:0,late:0,cycles:j.count*2};
+ })}};
+ const args={G,SAVE:{owned:{1:1,2:1,3:1,4:1}},carte:id=>({id,lv:99,stars:0}),idsAll:ids,legal:()=>true,cap:99,pool,WA:{},
+  paquets:[[{f:['a@n','b@n']}]],mondeDe:new Map([['a@n','w'],['b@n','w']]),MONDES:[{id:'w',nom:'W'}],
+  out:{trios:4,eligibleCount:4,niveaux:'99',raretes:['LR']},J,h53,sigG:'synthetic',version:'synthetic',log:()=>{},check:async()=>{},
+  request:{kind:'off',mode:'quick',nativeSelection:true,practice:'reuse'},trios};
+ const first=await finishCampaign(args),before=calls;
+ assert.equal(first.scan.tested,4);assert.ok(first.tests>0);
+ assert.deepEqual(first.worlds[0].cards.map(c=>c.id),[1,2,3]);assert.equal(first.worlds[0].safe,2);
+ const second=await finishCampaign(args);
+ assert.equal(calls,before);assert.equal(second.tests,0);assert.ok(second.reused>0);
+ assert.deepEqual(second.worlds,first.worlds);
 });

@@ -161,7 +161,7 @@ export function spread(rows,limit){
  }
  return [...first.slice(0,Math.ceil(limit/2)),...[...first.slice(Math.ceil(limit/2)),...rest].sort(order)].slice(0,limit);
 }
-export async function finishCampaign({priorStudies=[],G,SAVE,carte,idsAll,legal,cap,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,check,request,trios}){
+export async function finishCampaign({priorStudies=[],priorTeams=[],G,SAVE,carte,idsAll,legal,cap,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,check,request,trios}){
  const started=Date.now(),kind=request?.kind||'off',n=[64,128,256].includes(request?.trials)?request.trials:64;
  const presets={wide:[6,10,3],quick:[4,6,2],deep:[9,12,4],night:[16,24,8],custom:[12,16,6]};
  const mode=Object.hasOwn(presets,request?.mode)?request.mode:'deep';
@@ -261,7 +261,8 @@ function variants(ids,offset){
    const dressed=G.v2Dress?G.v2Dress(t):t;
    return [JSON.stringify(dressed.map(c=>[c.id,c.lk||[],(c.g||[]).map(g=>[g.id,g.r,g.lv])])),dressed];
  })).values()];
- const leaders=Object.values(out.meilleurs||{}).flatMap(rows=>rows.slice(0,depth).map(r=>r.ids));
+ const owned=new Set(idsAll);
+ const leaders=request?.nativeSelection?priorTeams.filter(t=>Array.isArray(t)&&t.length===3&&new Set(t).size===3&&t.every(id=>owned.has(id))).map(t=>[...t].sort((a,b)=>a-b)):Object.values(out.meilleurs||{}).flatMap(rows=>rows.slice(0,depth).map(r=>r.ids));
  const count=Math.min(trios.length,depth*2);
  for(let i=0;i<count;i++)leaders.push(trios[Math.floor((i+.5)*trios.length/count)]);
  const byWorld=new Map(MONDES.map(w=>[w.id,paquets.map(()=>[])]));
@@ -272,14 +273,18 @@ function variants(ids,offset){
   group.set(row[2],(group.get(row[2])||0)+1);
  }
  let scan=null;
- if(mode==='wide'){
+ if(mode==='wide'||request?.nativeSelection){
   const fights=probes(paquets.map(ps=>ps.flatMap(p=>p.f)),meta);
   const scope=h53(JSON.stringify([base,fights,idsAll.map(id=>carte(id))]));
-  scan=await sweep({teams:legalTeams(idsAll,legal),fights,carte,pool,WA,log,total:out.eligibleCount,J,key:x=>h53('scan1'+scope+x),check});
+  const exhaustive=mode==='wide'&&!request?.selectionLimited;
+  const teams=exhaustive?legalTeams(idsAll,legal):(function*(){for(let i=0;i<trios.length;i++)yield trios[i]})();
+  scan=await sweep({teams,fights,carte,pool,WA,log,total:exhaustive?out.eligibleCount:trios.length,J,key:x=>h53('scan1'+scope+x),check});
   tests+=scan.tests;reused+=scan.reused;
   leaders.push(...scan.leaders);
  }
  const general=uniq([...new Map(leaders.map(t=>[t.join(),t])).values()].flatMap(variants));
+ if(request?.nativeSelection&&!general.length)throw Error('Aucun trio admissible après vérification des modules.');
+ if(request?.nativeSelection)manifest.algorithm='6.10.3-auto-selection-1';
  manifest.selection=h53(JSON.stringify(leaders));
  manifest.fights=h53(JSON.stringify([...byWorld]));
  const sampleAll=[...byWorld.values()].flatMap(ls=>ls.flatMap(l=>sampleWorld(l,meta,2)));
@@ -570,4 +575,38 @@ export function splitStats(rows,n){
   uncertain:rows.filter(r=>{const [a,b]=interval(r.points,n);return a<.9&&b>=.9}).length,
   robust:rows.filter(r=>interval(r.points,n)[0]>=.9).length,
   rescued:rows.filter(r=>r.points*10<n*9&&r.alternative?.points*10>=n*9&&(r.alternative.control==null||r.alternative.control*10<n*9)).length};
+}
+
+/** Compatibility projection, never a second ranking or a second simulation. */
+export function projectCampaign(report){
+ const data=report.modulesV2,n=data.n;
+ const trios=[],refs=new Map(),combats=[],planCounts=new Map(),infos={};
+ const ref=cards=>{
+  if(!Array.isArray(cards)||cards.length!==3)return -1;
+  const ids=cards.map(c=>c.id),key=ids.join(',');
+  if(!refs.has(key)){refs.set(key,trios.length);trios.push(ids)}
+  return refs.get(key);
+ };
+ const pct=points=>Math.floor(100*points/n);
+ for(const world of data.worlds){
+  const main=ref(world.cards);
+  for(const row of world.details){
+   if(main<0)continue;
+   const a=row.alternative,alt=a?.rescue&&a.strong&&a.points*10>=9*n?ref(world.byDifficulty.find(x=>x.k===row.k)?.alternatives?.[a.choice]):-1;
+   const best=alt>=0?alt:main,rate=pct(alt>=0?a.points:row.points);
+   const other=new Map();
+   if(row.points*10>=9*n)other.set(main,pct(row.points));
+   if(alt>=0)other.set(alt,Math.max(other.get(alt)||0,rate));
+   if(rate>=90)planCounts.set(best,(planCounts.get(best)||0)+1);
+   const base=row.f.split('@')[0];
+   infos[base]=[world.id,row.index??0,row.title||base,row.boss?1:0];
+   combats.push([row.f,row.k,best,rate,best,rate,alt>=0?1:0,null,base,[...other],null,0]);
+  }
+ }
+ const resume=(report.difficultes||[]).map((d,k)=>{
+  const rows=combats.filter(r=>r[1]===k);
+  return {difficulte:d,combats:rows.length,troisEtoilesSur:rows.filter(r=>r[3]>=90).length,specialistes:rows.filter(r=>r[6]).length,impossibles:rows.filter(r=>r[3]===0).length};
+ });
+ return {etages:{source:'kitsuv2-auto',conditionalLoadout:true,seuil:90,tirages:n,colonnes:['combat','difficulte','meilleurTrio','meilleur3e','trioDuPlan','plan3e','specialiste','script3e','combatDeBase','autres','pret','acquisJeu'],trios,combats,infos,resume,plan:[...planCounts].sort((a,b)=>b[1]-a[1]).map(([trio,combats])=>({trio,combats}))},
+  meilleurs:{},collectifs:[],legacySelectionOnly:false};
 }
