@@ -15,6 +15,7 @@ test('La Transcendance recommande cinq LR éligibles et une UR/SSR bonus',()=>{
   c3:{etages:E},
   tw:{trios:[{ids:[1,3,7],etageMoyen:120},{ids:[5,6,9],etageMoyen:100}]},
   owned:ids,
+  modes:[{mode:'raid',ids:[1,12,13]}],
   office:id=>id===10,
   classeDe:id=>id<=7?'LR':id===8?'UR':'SSR',
   lrx:id=>id<=7,
