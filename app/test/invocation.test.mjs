@@ -180,7 +180,7 @@ test("La priorité d'invocation conserve plusieurs cartes par bannière et leurs
       serie:"Bannière test",fin:now+10000,parX10:1,garantie:8,
       meilleure:{id:5,carte:"Cible PVE",rarete:"LR",gain:9,gainPve:12,pvpRank:1,pvpLabel:'Top 1 PVP global',equipePve:[1,2,5],equipePvp:[1,2,5]},
       cartes:[
-        {id:5,carte:"Cible PVE",rarete:"LR",gain:9,gainPve:12,gainPvp:6,equipePve:[1,2,5],equipePvp:[1,2,5]},
+        {id:5,carte:"Cible PVE",rarete:"LR",gain:9,gainPve:12,pvpRank:1,pvpLabel:'Top 1 PVP global',equipePve:[1,2,5],equipePvp:[1,2,5]},
         {id:6,carte:"Cible PVP",rarete:"MR",gain:7,gainPve:3,pvpRank:2,pvpLabel:'Top 2 PVP global',equipePve:[1,2,6],equipePvp:[1,2,6]},
       ],
     }],
