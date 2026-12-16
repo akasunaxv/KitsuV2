@@ -141,6 +141,7 @@ export function plan({ G, S, campagne, tour, raid, conseils, jeu, prive }) {
   });
 
   return {
+    collection: C.signature,
     t: now, score, poids: Object.fromEntries(L.map(m => [m.cle, m.poids])),
     modes: L.map(({ gain, manques, ...m }) => m), cartes, cible, bannieres, guetter: prive?.guetter || [], invocation: planInvocation({ S, conseils, jeu, now }),
     manque: ['campagne', 'tour', 'raid'].filter(k => !modes[k]),
