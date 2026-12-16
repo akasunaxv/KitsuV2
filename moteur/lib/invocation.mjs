@@ -54,6 +54,7 @@ export function nativeCampaignTeams(report, S, G, EV) {
     const fightId = row[0];
     // Best trio on this combat, all safe alternatives, and best trio already at level 99.
     add(row[2], row[3], fightId);
+    add(row[4], row[5], fightId);
     for (const pair of Array.isArray(row[9]) ? row[9] : []) {
       if (Array.isArray(pair)) add(pair[0], pair[1], fightId);
     }
