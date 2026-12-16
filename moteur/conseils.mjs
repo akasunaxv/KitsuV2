@@ -78,7 +78,7 @@ if (PARTS.includes('xp')) {
     const pts = paliers.map((L, i) => ({ niveau: L, xp: cum(L) - cum(l0), s2: pct(r[i].s2), s3: pct(r[i].s3), v: r[i].v }));
     const best = pts.slice(1).map(p => ({ ...p, parDixMille: Math.max(0, p.v - Math.max(pts[0].v, refR.v)) * 100 / Math.max(1, p.xp / 10000) })).sort((x, y) => y.parDixMille - x.parDixMille)[0];
     const fin = pts.at(-1), depasse = fin.v > refR.v + 0.01;
-    rows.push({ carte: nom(id), id, ids: t, rarete: R[CH[id].r], niveau: l0, equipe: noms(t), paliers: pts.map(({ v, ...p }) => ({ ...p, combats: combatsPour(p.xp) })), depasse, conseil: depasse && best ? { jusqua: best.niveau, xp: best.xp, combats: combatsPour(best.xp), gainParDixMille: +best.parDixMille.toFixed(2), s2: best.s2, s3: best.s3 } : null });
+    rows.push({ carte: nom(id), id, rarete: R[CH[id].r], niveau: l0, paliers: pts.map(({ v, ...p }) => ({ ...p, combats: combatsPour(p.xp) })), depasse, conseil: depasse && best ? { jusqua: best.niveau, xp: best.xp, combats: combatsPour(best.xp), gainParDixMille: +best.parDixMille.toFixed(2), s2: best.s2, s3: best.s3 } : null });
     log(`xp ${nom(id)} niv ${l0} dans ${noms(t)} : ${pts.map(p => `${p.niveau}:${p.s2}%`).join(' ')} (ref ${pct(refR.s2)}%)`);
   }
   out.xp = { xpParCombat: Math.round(xpCombat), reference: ref ? { ids: ref, equipe: noms(ref), s2: pct(refR.s2), s3: pct(refR.s3) } : null, cartes: rows.sort((a, b) => (b.conseil?.gainParDixMille || 0) - (a.conseil?.gainParDixMille || 0) || b.paliers.at(-1).s3 - a.paliers.at(-1).s3) };
@@ -148,7 +148,7 @@ if (PARTS.includes('marche') && SAVE.market && TEAMS.length) {
   const offres = [];
   for (const lot of M.mine || []) for (const f of lot.offers || []) {
     if (!CH[f.card]) continue; const v = await valeur(f.card, f.lv || 1), garde = utiles.has(lot.card);
-    offres.push({ donnes: nom(lot.card), donnesId: lot.card, recois: nom(f.card), recoisId: f.card, niveau: f.lv || 1, gain: v.gain, ids: v.ids, verdict: garde ? 'refuser : ta carte est dans une de tes meilleures equipes' : v.gain > 0.5 ? 'accepter' : 'sans interet pour tes equipes' });
+    offres.push({ donnes: nom(lot.card), donnesId: lot.card, recois: nom(f.card), recoisId: f.card, niveau: f.lv || 1, gain: v.gain, verdict: garde ? 'refuser : ta carte est dans une de tes meilleures equipes' : v.gain > 0.5 ? 'accepter' : 'sans interet pour tes equipes' });
   }
   // 5.66 : doublons pour monter a 7 etoiles une carte de tes meilleurs trios. Regle V2 lue dans le moteur : une copie recue
   // compte comme +1 copie, puis la fusion donne +1 etoile par copie (jamais les etoiles de la copie), plafond 7.
@@ -158,7 +158,7 @@ if (PARTS.includes('marche') && SAVE.market && TEAMS.length) {
     const ventes = (M.lots || []).filter(l => +l.card === id && l.mode !== 'exchange' && Number.isFinite(+l.price) && +l.price > 0).sort((a, b) => a.price - b.price);
     if (!ventes.length) continue; const st = stOf(id) || 0, pris = ventes.slice(0, 7 - st), cout = pris.reduce((a, l) => a + +l.price, 0), vise = st + pris.length;
     const t = TEAMS.find(x => x.includes(id)), r = (await evalTeams([mk(t, { stars: { [id]: vise } })]))[0], r0 = (await evalTeams([mk(t)]))[0];
-    doublons.push({ carte: nom(id), id, rarete: R[CH[id].r], etoiles: st, vise, copies: pris.length, enVente: ventes.length, cout, sept: vise >= 7, ids: t, gain: +(100 * (r.v - r0.v)).toFixed(1),
+    doublons.push({ carte: nom(id), id, rarete: R[CH[id].r], etoiles: st, vise, copies: pris.length, enVente: ventes.length, cout, sept: vise >= 7, gain: +(100 * (r.v - r0.v)).toFixed(1),
       lots: pris.map(l => ({ prix: +l.price, mode: l.mode, fin: l.ends || null })) });
   }
   doublons.sort((a, b) => (b.sept - a.sept) || (b.gain - a.gain) || (a.cout - b.cout));
@@ -166,7 +166,7 @@ if (PARTS.includes('marche') && SAVE.market && TEAMS.length) {
   const budget = { ki: Number.isFinite(+SAVE.ki) ? +SAVE.ki : null, rendusTranscendance: kiRendus };
   for (const l of lots) l.budgetOk = l.prix == null || budget.ki == null ? null : l.prix <= budget.ki;
   for (const d of doublons) d.budgetOk = budget.ki == null ? null : d.cout <= budget.ki;
-  out.marche = { doublons, budget, reference: { ids: baseTeam || null, equipe: baseTeam ? noms(baseTeam) : null, s2: pct(base.s2) }, lots: lots.map(l => ({ ...l, proposer: aDonner(CH[l.id].r) })), offres, total: (M.lots || []).length, pity: { ki: 2500, note: 'LR de la banniere garantie par le pity (50 tirages x10 a 50 Ki)' } };
+  out.marche = { doublons, budget, reference: { s2: pct(base.s2) }, lots: lots.map(({ ids, ...l }) => ({ ...l, proposer: aDonner(CH[l.id].r) })), offres, total: (M.lots || []).length, pity: { ki: 2500, note: 'LR de la banniere garantie par le pity (50 tirages x10 a 50 Ki)' } };
   log(`marche : ${(M.lots || []).length} lots, ${lots.length} cartes evaluees, meilleure ${lots[0]?.carte} (${lots[0]?.gain > 0 ? "+" : ""}${lots[0]?.gain}), ${offres.length} offre(s) recue(s)`);
 }
 // ---------- 5. Souvenirs (5.63) ----------
