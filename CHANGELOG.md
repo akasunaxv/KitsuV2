@@ -1,3 +1,9 @@
+## 6.9.5
+
+- Campagne : recherche des emplacements de modules supplémentaires, optimisation du stock par défaut, jusqu’à trois compositions distinctes validées sur les mêmes combats et tirages, affichage de chaque module et de son emplacement. Les anciennes analyses sont distinguées des résultats auto.
+- Tour, Raids, Arène et Sanctuaire : recherche et contrôle des emplacements, des exemplaires physiques et des conflits via le moteur natif. Un module légal n’est plus systématiquement écarté à cause d’un autre module incompatible.
+- Nouveaux tests de régression. Les éventuelles exceptions de cumul spécifiques aux modes restent à confirmer en jeu ; aucun contournement des règles natives. Les résultats existants ne sont pas recalculés automatiquement et les nouvelles validations prennent davantage de temps.
+
 ## 6.9.4
 
 - Tour, Raids et Arène : un seul formulaire de lancement par mode, avec les paramètres adaptés à la méthode sélectionnée. Suppression des encarts d’optimisation et de modules en double.
