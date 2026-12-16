@@ -154,7 +154,7 @@ worker.onmessage = ({ data: d }) => {
         api
           .seed(save)
           .catch(() => error("Copie initiale vers le panneau impossible."));
-      const recent=historyList.filter(r=>compatible(r.signature,d.profile));
+      const recent=historyList.filter(r=>sameCollection(r.signature,d.profile));
       results={};for(const r of recent)results[r.opt.mode]=r;
       share(recent.at(-1));
     }
