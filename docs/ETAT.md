@@ -1,3 +1,15 @@
+# État de KitsuV2 — 6.10.2
+
+- [x] Les trois correctifs Campagne ont été fusionnés dans main via la PR 11, sur la base de la 6.10.1.
+- [x] Tableau combat par combat et classement local redondants retirés ; carte, podium, Top 10 et graphiques conservés.
+- [x] Spécialistes regroupés par composition réellement identique, équipements et collectifs ; étapes et difficultés regroupées.
+- [x] Recherche de modules étendue aux emplacements légaux des meilleures équipes candidates ; journal du nombre de variantes et motif des emplacements libres.
+- [x] 11 contrôles ciblés réussis. CI Windows de la PR 11 réussie : npm ci, npm run lint, npm run release (incluant npm test) et moteur/tests-puissance.mjs.
+- [ ] Mesurer la durée avec un inventaire volumineux et valider l'affichage/les modules sur une sauvegarde réelle. Aucun résultat de collection réelle n'est déclaré.
+- [ ] Validation complète de l'installation 6.10.2 et du redémarrage sur le PC utilisateur après publication.
+
+---
+
 # État de KitsuV2 — 6.10.1
 
 - [x] Restauration persistante des stratégies acceptées par contexte. Tests de stockage pour Campagne dont Cauchemar, Tour, Raids et Arène. Journal Campagne invalidé par révision de stratégie, résultats automatiques conservés.
@@ -7,17 +19,6 @@
 - [ ] Reste de la checklist 6.10.0 ci-dessous, dont validation sur collection complète, généralisation hors échantillon et intégration Coach et AutoPilot en jeu. Aucun gain de taux de victoire déduit de ces tests.
 
 # État de KitsuV2 — 6.10.0
-
-## Ajustements Campagne demandés — branche dédiée
-
-- Le tableau « Ton trio, combat par combat » et son tableau par difficulté ont été retirés de l’interface. Les combats sous 90 % restent accessibles dans « Combats à corriger » ; les combats déjà validés en jeu ne sont plus étiquetés « Non simulé » dans ce tableau supprimé.
-- Les spécialistes confirmés sont regroupés par monde selon l’ordre des cartes, leurs modules et leurs collectifs. Une composition n’est affichée qu’une fois et liste toutes les étapes où elle a été confirmée.
-- La recherche de modules ne s’arrête plus à une seule case supplémentaire : elle teste séquentiellement les modules disponibles sur chaque emplacement légal des meilleures équipes candidates, avec les mêmes combats et graines pour comparer les variantes. Le nombre de variantes testées est ajouté à l’audit.
-- Les emplacements encore libres affichent le nombre et la raison déclarée : optimisation désactivée, inventaire équipé insuffisant ou absence de module retenu après contrôle des performances, des conflits et du plafond de puissance.
-- Des tests unitaires couvrent le remplissage contigu, le respect du plafond et le rejet d’un module qui dégrade le résultat. Des tests d’interface vérifient la suppression du tableau et le regroupement des spécialistes.
-- Validation restante avant fusion : exécuter toute la suite npm test et npm run lint, mesurer le temps du calcul avec un inventaire volumineux, puis contrôler le rendu et les modules sur une sauvegarde réelle. Aucun résultat de collection réelle n’est déclaré validé par cette branche.
-
----
 
 ## Contrôles du 16 décembre 2026
 

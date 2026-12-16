@@ -2,6 +2,13 @@
 
 [Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
 
+## 6.10.2
+
+- Campagne : retrait du tableau « Ton trio, combat par combat » et de l'ancien classement local redondant. La carte des mondes, les meilleurs trios, le podium global, le Top 10 et les graphiques sont conservés.
+- Diagnostic : affichage des combats sous 90 % sans solution confirmée. Les spécialistes ayant exactement le même trio, éveil, niveaux, étoiles, modules et collectifs sont regroupés ; leurs étapes et difficultés sont listées ensemble.
+- Modules : recherche séquentielle sur les emplacements légaux des meilleures équipes candidates, avec comptage des variantes testées. Les emplacements libres indiquent leur motif. La recherche reste approchée et ne prétend pas explorer toutes les permutations.
+- La restauration des générations et l'ADN introduits en 6.10.1 sont conservés.
+
 ## 6.10.1
 
 - Dans **Le modèle**, compare les générations des équipes compatibles. Le volet ADN présente les cartes, modules et collectifs du trio.
