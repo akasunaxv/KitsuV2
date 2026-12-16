@@ -136,7 +136,7 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
   const cards = best.selected.map(id => {
     const sans = new Set(final); sans.delete(id);
     const perte = gardes - compte(sans);
-    const tour = best.validTours.some(x => x.ids.map(Number).includes(id) && x.ids.every(y => final.has(+y)));
+    const tour = best.validTours.some(x => x.ids.map(Number).includes(id) && x.ids.every(y => final.has(+y))) || best.validModes.some(x=>x.mode==='tower'&&x.ids.includes(id)&&x.ids.every(y=>final.has(+y)));
     const raid=best.validModes.some(x=>x.mode==='raid'&&x.ids.includes(id)&&x.ids.every(y=>final.has(+y)));
     const arena=best.validModes.some(x=>x.mode==='arena'&&x.ids.includes(id)&&x.ids.every(y=>final.has(+y)));
     return { id, nom: nom(id), classe: classeDe(id), combats: perte, campagne: perte > 0, tour, raid, arena, devientLRX: true, bonus: false };
@@ -144,7 +144,7 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
   if (best.bonus != null) {
     const sans = new Set(final); sans.delete(best.bonus);
     const perte = gardes - compte(sans);
-    const tour = best.validTours.some(x => x.ids.map(Number).includes(best.bonus) && x.ids.every(y => final.has(+y)));
+    const tour = best.validTours.some(x => x.ids.map(Number).includes(best.bonus) && x.ids.every(y => final.has(+y))) || best.validModes.some(x=>x.mode==='tower'&&x.ids.includes(best.bonus)&&x.ids.every(y=>final.has(+y)));
     const raid=best.validModes.some(x=>x.mode==='raid'&&x.ids.includes(best.bonus)&&x.ids.every(y=>final.has(+y)));
     const arena=best.validModes.some(x=>x.mode==='arena'&&x.ids.includes(best.bonus)&&x.ids.every(y=>final.has(+y)));
     cards.push({ id: best.bonus, nom: nom(best.bonus), classe: classeDe(best.bonus), combats: perte, campagne: perte > 0, tour, raid, arena, devientLRX: false, bonus: true });
