@@ -143,7 +143,7 @@ else
       finally { polling = false; }
     };
     const coachTimer = setInterval(pollCoach, 5000);
-    app.on("will-quit", () => clearInterval(coachTimer));
+    app.on("will-quit", () => require("node:timers").clearInterval(coachTimer));
     app.on("will-quit", () => child?.kill());
     const {check,install}=require('./updater.cjs').attach(autoUpdater,notify,app.isPackaged);
     handle("check", check);
