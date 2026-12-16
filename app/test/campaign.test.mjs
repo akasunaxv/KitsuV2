@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {profile,optimizationProfile,completion,allowed,lineupKey,distinctRank,validationSummary,optimizeEquipment} from '../src/campaign.mjs';
+import {profile,optimizationProfile,completion,allowed,lineupKey,distinctRank,validationSummary,optimizeEquipment,projectCampaign} from '../src/campaign.mjs';
 test('Six difficultés, uniquement les combats existants à trois étoiles',()=>{
  const map=[{f:[['a',1,'A',0,63],['b',2,'B',1,32]]}];
  const stats=completion(map,{a:3,'a@h':2,'a@xn':3,'b@n':3,'b@x':3,event:3});
@@ -126,4 +126,17 @@ test('L’optimisation ne conserve pas un module qui dégrade le résultat',asyn
   compare:(a,b)=>b.points-a.points||b.wins-a.wins||a.cycles-b.cycles
  });
  assert.equal(result.team[0].g.length,0);
+});
+
+test('Le rapport de compatibilité est dérivé des résultats auto et ne promeut que les spécialistes confirmés',()=>{
+ const cards=[1,2,3].map(id=>({id})),alt=[4,5,6].map(id=>({id}));
+ const r=projectCampaign({difficultes:['normal'],modulesV2:{n:64,worlds:[{id:'w',cards,byDifficulty:[{k:0,alternatives:[alt]}],details:[
+  {f:'a@n',k:0,points:40,alternative:{choice:0,points:64,strong:true,rescue:true}},
+  {f:'b@n',k:0,points:57,alternative:{choice:0,points:64,strong:false,rescue:false}},
+  {f:'c@n',k:0,points:58}]}]}});
+ assert.equal(r.etages.source,'kitsuv2-auto');assert.equal(r.etages.conditionalLoadout,true);
+ assert.deepEqual(r.etages.trios,[[1,2,3],[4,5,6]]);
+ assert.deepEqual(r.etages.combats.map(x=>[x[2],x[3],x[6]]),[[1,100,1],[0,89,0],[0,90,0]]);
+ assert.equal(r.etages.resume[0].troisEtoilesSur,2);
+ assert.deepEqual(r.meilleurs,{});
 });

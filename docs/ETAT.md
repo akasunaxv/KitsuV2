@@ -1,3 +1,12 @@
+# Fusion des moteurs — branche de développement
+
+- Le parcours Campagne installé saute la course, les classements et les spécialistes historiques. La présélection est simulée avec la politique auto KitsuV2, puis le même moteur valide les trios, modules, collectifs et spécialistes.
+- Les précédents trios sont uniquement des candidats à revalider. Le format historique des étapes est projeté depuis les résultats auto, sous condition de reproduire les équipements ; aucun second calcul de classement.
+- Les clés de simulation auto existantes sont conservées ; les résultats historiques utilisant une autre politique ne sont pas assimilés aux scores auto. Le nettoyage automatique des anciens journaux est désactivé sur le nouveau parcours.
+- La route historique autonome demeure pour les outils de diagnostic ; restent à unifier les autres actions historiques, le conseil en combat et les consommateurs des projections, ainsi qu'à tester le parcours réel et le coût complet. La fusion globale ne peut pas encore être déclarée terminée.
+
+---
+
 # État de KitsuV2 — 6.10.3
 
 - [x] PR 13 fusionnée : modules équipés conservés, UID tracés, diagnostic des places libres, échanges et optimisation des collectifs.

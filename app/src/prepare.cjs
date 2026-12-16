@@ -114,7 +114,7 @@ function patch(name, from, to) {
 patch(
   "serveur.mjs",
   "KITSU_MOTEUR: here }",
-  "KITSU_MOTEUR: here, KITSU_GEAR: JSON.stringify(o.v2 || null).slice(0,4096), KITSU_GEAR_RB: String(o.palier ?? '') }",
+  "KITSU_MOTEUR: here, KITSU_GEAR: JSON.stringify(o.v2 || (action==='cauchemar3'?{kind:'off',mode:'deep'}:null)).slice(0,4096), KITSU_GEAR_RB: String(o.palier ?? '') }",
 );
 patch(
   "serveur.mjs",
@@ -196,7 +196,7 @@ patch("serveur.mjs","const p = D('resultats', f); if (!existsSync(p))",`const p 
           if(!sv || !data?.modulesV2 || data.modulesV2.fingerprint!==profileV2(sv) || data.version!==VER)return send(res,404,{err:'Calcul nécessaire pour cette collection'});
         }
         if (!existsSync(p))`);
-patch("cauchemar3.mjs","const PART_ON = !arg('sans-partage')", "const PART_ON = !G.v2Equipment && !arg('sans-partage')");
+patch("cauchemar3.mjs","const PART_ON = !arg('sans-partage')", "const PART_ON = !unifiedCampaign && !G.v2Equipment && !arg('sans-partage')");
 patch("cauchemar3.mjs","Object.keys(SAVE.owned || {}).map(Number).filter(id => RARETES", "Object.keys(SAVE.owned || {}).map(Number).filter(id => SAVE.owned[id]>0 && RARETES");
 patch("cauchemar3.mjs","const VALIDES = new Set(","const VALIDES = new Set("+"/* liste filtrée avant la course */");
 patch("cauchemar3.mjs","const paquets = DIFF.map",`const validKeys=new Set(camp.flatMap(f=>DIFF.map(([,s])=>f+s)));
@@ -287,6 +287,38 @@ patch('cauchemar3.mjs','alive = eliminer(alive, pi); entonnoir.push',`alive = el
   alive=reduceRace(alive,raceMode,pi,score,objsAvec([IMOY,2,1,0]));
   entonnoir.push`);
 patch('cauchemar3.mjs','raretes: RARETES, trios: T,','raretes: RARETES, trios: T, eligibleCount,');
+
+patch('cauchemar3.mjs',"const ANCIENS = nettoyerAnciens(D('cache'), 'cauchemar3-', FJ);","const ANCIENS = unifiedCampaign ? [] : nettoyerAnciens(D('cache'), 'cauchemar3-', FJ);");
+patch('cauchemar3.mjs','let alive = DIRECT ? [] : [...Array(T).keys()]; const entonnoir = [];',`
+if(unifiedCampaign){
+ const {finishCampaign,projectCampaign}=await import('./lib/campaign.mjs');
+ const {storeReport}=await import('./lib/report.mjs');
+ const request={...JSON.parse(process.env.KITSU_GEAR||'null'),nativeSelection:true,selectionLimited:!!arg('max-trios'),specialistsMinutes:+arg('budget-specialistes',60)};
+ const MONDES=G.ALL_WORLDS.filter(w=>w.id!=='halloween').map(w=>({id:w.id,nom:w.name||w.title||w.id}));
+ const mondeDe=new Map();
+ for(const w of G.ALL_WORLDS)for(const f of w.fights)for(const [,suffix] of DIFF)mondeDe.set(f.id+suffix,w.id);
+ let previous=null;
+ try{previous=JSON.parse(readFileSync(D('resultats',F3),'utf8'))}catch{/* premier calcul */}
+ const priorStudies=previous?.modulesV2?.worlds?.flatMap(w=>w.studies||[])||[];
+ const priorTeams=[SAVE.team,SAVE.pve?.team,...(previous?.modulesV2?.worlds||[]).map(w=>w.cards.map(c=>c.id)),...(previous?.modulesV2?.globalValidated||[]).map(w=>w.cards.map(c=>c.id))];
+ const out={version,signatureCombat:sigG,date:new Date().toISOString(),niveaux:NIV,cartes:IDS.length,raretes:RARETES,trios:T,eligibleCount,
+  puissance:LIM.actif?{plafond:LIM.plafond,transcendances:LIM.rb,palierChoisi:LIM.force,triosTotal:NTOT}:null,
+  eveil:EV.aw||0,combats:Object.fromEntries(DIFF.map(([d],i)=>[d,NCOMB[i]])),difficultes:DIFF.map(d=>d[0]),mondes:MONDES,
+  mode:'auto-unified',valides:VALIDES.size,partage:{coupe:'Politique auto KitsuV2 : scores historiques non interchangeables'}};
+ try{
+  if(!T)throw Error('Aucun trio admissible pour cette collection.');
+  log('Moteur KitsuV2 : présélection et validation automatiques, sans course historique');
+  out.modulesV2=await finishCampaign({priorStudies,priorTeams,G,SAVE,carte,trios,idsAll:IDS,legal:LIM.actif?LIM.okPositions(IDS):()=>true,cap:LIM.plafond,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,request,check:async()=>{if(PAUSE&&Date.now()-T0>PAUSE*60000)await pause()}});
+  Object.assign(out,projectCampaign(out));
+  out.duree=Math.round((Date.now()-T0)/1000);out.combatsSimules=out.modulesV2.tests;out.paquetsRepris=out.modulesV2.reused;
+  out.vitesse=Math.round(out.combatsSimules/Math.max(1,(Date.now()-T0)/1000));
+  J.flush();mkdirSync(D('resultats'),{recursive:true});storeReport(D('resultats',F3),out);
+  log('Calcul KitsuV2 terminé · '+out.combatsSimules+' essais nouveaux · '+out.paquetsRepris+' repris');
+ }finally{J.flush();eveil.fin();await pool.close()}
+ process.exit(0);
+}
+let alive = DIRECT ? [] : [...Array(T).keys()]; const entonnoir = [];`);
+
 patch('cauchemar3.mjs','const sigColl = h53(IDS.map(id => cleCarte(id)).join(\',\'));',`const sigColl = h53(IDS.map(id => cleCarte(id)).join(',')+(Number.isFinite(raceLimit(raceMode))?'|'+raceMode+'|'+h53(TRI.join(',')):''));
 `.trim());
 patch('cauchemar3.mjs',"const cands = [...new Set([...classes.slice(0, NCE).map(x => x.t), ...prets, ...scriptSet, ...(cur != null ? [cur] : [])])];",`const nbC=raceMode==='quick'?10:raceMode==='deep'?40:Infinity;
