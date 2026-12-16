@@ -823,7 +823,7 @@ window.addEventListener('message',e=>{
  label.textContent=window.v2status(label.textContent);
 });
 window.v2status=fallback=>{
- if(document.getElementById('majX')?.querySelector('[data-scr]'))return fallback||'Installe le Coach puis recharge kitsu.games.';
+ if(document.getElementById('majK')?.textContent==='Script à mettre à jour')return fallback||'Installe le Coach puis recharge kitsu.games.';
  return MAJDISPO&&status==='Application à jour'?'Nouvelle version disponible · téléchargement manuel sur GitHub':status||fallback;
 };
 send('ready');
