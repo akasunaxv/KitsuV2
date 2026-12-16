@@ -145,10 +145,19 @@ for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['syn
 }
 root.before(tools);
 let nativePending=false;
-const controls=new Map(), unified=new Map(), engineModes={cauchemar3:'campaign',tour:'tower',raid:'raid'};
+const controls=new Map(), rosters=new Map(), unified=new Map(), engineModes={cauchemar3:'campaign',tour:'tower',raid:'raid',arene:'arena'};
 function selector(section,mode,mount){
  const line=el('div','v2engine'),sel=el('select','');
- line.append(el('strong','','Modules'),sel,el('small','muted','Si le trio dépasse le plafond, il est simulé sans modules.'));
+ if(mode!=='all'){
+  const roster=el('select','');
+  roster.add(new Option('Ma collection','owned'));
+  roster.add(new Option('Tout le jeu · MR / LR-X / LR','global'));
+  roster.value=localStorage.getItem('kv2-roster-'+mode)||'owned';
+  roster.onchange=()=>localStorage.setItem('kv2-roster-'+mode,roster.value);
+  line.append(el('strong','','Collection'),roster);
+  rosters.set(mode,roster);
+ }
+ line.append(el('strong','','Modules'),sel,el('small','muted','La collection globale utilise le catalogue complet de modules à farmer.'));
  sel.add(new Option('Équipés dans la sauvegarde','equipped'));
  if(mode!=='all')sel.add(new Option('Trio conseillé','podium'));
  sel.add(new Option('Sans module','off'));
@@ -159,10 +168,14 @@ function selector(section,mode,mount){
  return line;
 }
 window.v2Loadout=action=>{
- if(action==='cauchemar3')return {kind:gear.value,trials:+trials.value,mode:profileMode.value,practice:practice.value,replay:scope67.value==='all'};
- const mode=engineModes[action]||'all',kind=controls.get(mode)?.value||'off';
+ if(action==='cauchemar3'){
+  const roster=campaignRoster.value;
+  return {kind:roster==='global'?'farm':gear.value,roster,trials:+trials.value,mode:profileMode.value,practice:practice.value,replay:scope67.value==='all'};
+ }
+ const mode=engineModes[action]||'all',roster=rosters.get(mode)?.value||'owned';
+ const kind=roster==='global'?'farm':controls.get(mode)?.value||'off';
  const cards=teams.find(t=>t.m===mode)?.cardsForEngine||[];
- return kind==='podium' ? {kind,cards} : {kind};
+ return kind==='podium' ? {kind,cards,roster} : {kind,roster};
 };
 const bar=selector(document.getElementById('p-calculs'),'all');
 const links=el('div','v2links');
@@ -199,6 +212,7 @@ for(const [m,id] of Object.entries(routes)){
  for(const child of [...form.children])if(child!==heading)compat.append(child);
  if(heading)heading.textContent='Lancer le calcul';
  form.append(note,host,footer,compat);
+ if(['tower','raid','arena'].includes(m))selector(section,m);
  if(m==='tower'){
    for(const id of ['twDet','twSy'])document.getElementById(id)?.remove();
    section.querySelector('.lead').textContent='Objectif de record ou de régularité. Les PV persistent entre les étages.';
@@ -316,7 +330,10 @@ function field(label,id,values){
  for(const [v,l] of values)s.add(new Option(l,v));
  const node=el('label','',label+' ');node.append(s);fields.append(node);return s;
 }
-const gear=field('Modules','v2gear',[['stock','Optimiser · possédés'],['equipped','Déjà équipés uniquement'],['farm','Optimiser · à farmer'],['off','Sans module']]);
+const campaignRoster=field('Collection','v2collection',[['owned','Ma collection'],['global','Tout le jeu · MR / LR-X / LR']]);
+ campaignRoster.value=localStorage.getItem('kv2-roster-campaign')||'owned';
+ campaignRoster.onchange=()=>{localStorage.setItem('kv2-roster-campaign',campaignRoster.value);hintText()};
+ const gear=field('Modules','v2gear',[['stock','Optimiser · possédés'],['equipped','Déjà équipés uniquement'],['farm','Optimiser · à farmer'],['off','Sans module']]);
  gear.value=localStorage.getItem('kv2-campaign-modules-695')||'stock';
 const trials=field('Essais par combat en finale','v2trials',[64,128,256].map(n=>[n,n]));
 const practice=field('Tactiques manuelles','v2practice',[['reuse','Conserver le modèle'],['train','Entraîner sous 90 %']]);
@@ -329,13 +346,13 @@ trials.value='64';
 const hint=el('p','muted');fields.after(hint);
 function hintText(){
  const n=CP.prev?.gearCount;
- hint.textContent=(n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(gear.value==='stock'||gear.value==='farm'?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+({wide:'Chaque trio autorisé passe un test auto court. Seuls les meilleurs et une sélection diversifiée passent en finale. Le temps peut être long.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course historique sans plafond de présélection.',custom:'Course historique sans plafond de présélection.'})[profileMode.value]+' Recherche approchée. Les alternatives peuvent prolonger la durée.';
+ hint.textContent=(campaignRoster.value==='global'?'Catalogue global MR / LR-X / LR · cartes absentes niveau 99, zéro étoile · modules du catalogue à farmer. ':n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(campaignRoster.value==='owned'&&(gear.value==='stock'||gear.value==='farm')?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+({wide:'Chaque trio autorisé passe un test auto court. Seuls les meilleurs et une sélection diversifiée passent en finale. Le temps peut être long.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course historique sans plafond de présélection.',custom:'Course historique sans plafond de présélection.'})[profileMode.value]+' Recherche approchée. Les alternatives peuvent prolonger la durée.';
 }
 gear.onchange=()=>{localStorage.setItem('kv2-campaign-modules-695',gear.value);hintText()};hintText();
 for(const field of [profileMode,trials,scope67])field.addEventListener('change',()=>campPrev(true));
 window.v2Check=()=>{
  const n=CP.prev?.gearCount;
- if((gear.value==='stock'&&!n)||(gear.value==='equipped'&&n==null)){
+ if(campaignRoster.value==='owned'&&((gear.value==='stock'&&!n)||(gear.value==='equipped'&&n==null))){
   toast('Inventaire absent ou vide. Actualise le coach, choisis À farmer ou Sans module.');return false;
  }
  return true;
