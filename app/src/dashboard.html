@@ -145,24 +145,38 @@ for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['syn
 }
 root.before(tools);
 let nativePending=false;
-const controls=new Map(), unified=new Map(), engineModes={cauchemar3:'campaign',tour:'tower',raid:'raid'};
+const controls=new Map(), rosters=new Map(), unified=new Map(), engineModes={cauchemar3:'campaign',tour:'tower',raid:'raid',arene:'arena'};
 function selector(section,mode,mount){
  const line=el('div','v2engine'),sel=el('select','');
- line.append(el('strong','','Modules'),sel,el('small','muted','Si le trio dépasse le plafond, il est simulé sans modules.'));
+ if(mode!=='all'){
+  const roster=el('select','');
+  roster.add(new Option('Ma collection','owned'));
+  roster.add(new Option('Tout le jeu · MR / LR-X / LR','global'));
+  roster.value=localStorage.getItem('kv2-roster-'+mode)||'owned';
+  roster.onchange=()=>{localStorage.setItem('kv2-roster-'+mode,roster.value);sel.disabled=roster.value==='global'};
+  line.append(el('strong','','Collection'),roster);
+  rosters.set(mode,roster);
+ }
+ line.append(el('strong','','Modules'),sel,el('small','muted','Global : MR / LR-X / LR uniquement · absentes niv. 99, 0 étoile · LR-X éveillées · modules à farmer.'));
  sel.add(new Option('Équipés dans la sauvegarde','equipped'));
  if(mode!=='all')sel.add(new Option('Trio conseillé','podium'));
  sel.add(new Option('Sans module','off'));
  sel.value=localStorage.getItem('kv2-'+mode)||'equipped';
+ sel.disabled=rosters.get(mode)?.value==='global';
  sel.onchange=()=>localStorage.setItem('kv2-'+mode,sel.value);
  controls.set(mode,sel);
  if(mount)mount.prepend(line);else section.querySelector('.lead').after(line);
  return line;
 }
 window.v2Loadout=action=>{
- if(action==='cauchemar3')return {kind:gear.value,trials:+trials.value,mode:profileMode.value,practice:practice.value,replay:scope67.value==='all'};
- const mode=engineModes[action]||'all',kind=controls.get(mode)?.value||'off';
+ if(action==='cauchemar3'){
+  const roster=campaignRoster.value;
+  return {kind:roster==='global'?'farm':gear.value,roster,trials:+trials.value,mode:profileMode.value,practice:practice.value,replay:scope67.value==='all'};
+ }
+ const mode=engineModes[action]||'all',roster=rosters.get(mode)?.value||'owned';
+ const kind=roster==='global'?'farm':controls.get(mode)?.value||'off';
  const cards=teams.find(t=>t.m===mode)?.cardsForEngine||[];
- return kind==='podium' ? {kind,cards} : {kind};
+ return kind==='podium' ? {kind,cards,roster} : {kind,roster};
 };
 const bar=selector(document.getElementById('p-calculs'),'all');
 const links=el('div','v2links');
@@ -199,6 +213,7 @@ for(const [m,id] of Object.entries(routes)){
  for(const child of [...form.children])if(child!==heading)compat.append(child);
  if(heading)heading.textContent='Lancer le calcul';
  form.append(note,host,footer,compat);
+ if(['tower','raid','arena'].includes(m))selector(section,m);
  if(m==='tower'){
    for(const id of ['twDet','twSy'])document.getElementById(id)?.remove();
    section.querySelector('.lead').textContent='Objectif de record ou de régularité. Les PV persistent entre les étages.';
@@ -260,7 +275,8 @@ async function restoreGeneration(request){
   if(request.mode==='campaign'){
    lastCampaign=null;await campCharger();refreshCampaign();
   }else{
-   const result=await api('/api/resultat?f=optimisation-'+request.mode+'.json');
+   const suffix=request.roster==='global'?'-global':'';
+   const result=await api('/api/resultat?f=optimisation-'+request.mode+suffix+'.json');
    projectModel(result);send({type:'native-result',result});
   }
   renderLab();toast('Génération '+request.generation+' restaurée · scores auto conservés');
@@ -278,24 +294,33 @@ setInterval(async()=>{
  if(active){nativeLabel.textContent=job.nom;nativeLine.textContent=job.lignes?.at(-1)||'Préparation…';}
  if(!E?.sauvegarde?.optimisationProfil||active||nativeReading)return;
  const preferred=current();
- const marker=[E.sauvegarde.optimisationProfil,E.moteur,job?.id,job?.fin].join('|');
- const m=[preferred,'tower','arena','raid'].find(x=>['arena','tower','raid'].includes(x)&&nativeSeen.get(x)!==marker);if(!m)return;
+ const modes=[preferred,'tower','arena','raid'].filter(x=>['arena','tower','raid'].includes(x));
+ const m=modes.find(x=>{
+  const scope=rosters.get(x)?.value||'owned',marker=[E.sauvegarde.optimisationProfil,E.moteur,job?.id,job?.fin,scope].join('|');
+  return nativeSeen.get(x+'|'+scope)!==marker;
+ });if(!m)return;
+ const scope=rosters.get(m)?.value||'owned',marker=[E.sauvegarde.optimisationProfil,E.moteur,job?.id,job?.fin,scope].join('|');
  nativeReading=true;
  try{
-  const result=await api('/api/resultat?f=optimisation-'+m+'.json');
-  if(result.fingerprint!==E.sauvegarde.optimisationProfil||result.version!==E.moteur)return;
+  const suffix=scope==='global'?'-global':'';
+  const result=await api('/api/resultat?f=optimisation-'+m+suffix+'.json');
+  if(result.fingerprint!==E.sauvegarde.optimisationProfil||result.version!==E.moteur||(result.rosterMode||'owned')!==scope)return;
   projectModel(result);send({type:'native-result',result});
- }catch{/* No completed native report for this mode yet. */}
- finally{nativeSeen.set(m,marker);nativeReading=false;}
+ }catch{/* No completed native report for this mode and collection yet. */}
+ finally{nativeSeen.set(m+'|'+scope,marker);nativeReading=false;}
 },1200);
 window.addEventListener('message',async e=>{
  if(e.source!==parent||!e.data?.nativeRun||nativePending)return;
  const opt=e.data.nativeRun;
- if(e.data.enqueue&&['arena','tower','raid'].includes(opt.mode))return dispatchQueue('add',{action:'optimisationV2',options:{options:opt}});
- if(!['arena','tower','raid'].includes(opt.mode)||E?.job&&!E.job.fin)return toast('Un calcul est déjà actif.');
+ if(!['arena','tower','raid'].includes(opt.mode))return;
+ const action=({arena:'arene',tower:'tour',raid:'raid'})[opt.mode],v2=window.v2Loadout?.(action)||{kind:'off',roster:'owned'};
+ const request={...opt,roster:v2.roster||'owned'};
+ if(request.roster==='global')request.gear='farm';
+ if(e.data.enqueue)return dispatchQueue('add',{action:'optimisationV2',options:{options:request,v2}});
+ if(E?.job&&!E.job.fin)return toast('Un calcul est déjà actif.');
  nativePending=true;
  for(const u of unified.values())u.refresh();
- try{await api('/api/lancer',{method:'POST',body:JSON.stringify({action:'optimisationV2',options:{options:opt}})});lastLog=-1;await refresh();toast('Calcul lancé · journal local actif');}
+ try{await api('/api/lancer',{method:'POST',body:JSON.stringify({action:'optimisationV2',options:{options:request,v2}})});lastLog=-1;await refresh();toast('Calcul lancé · journal local actif');}
  catch(err){toast(err.message)}
  finally{nativePending=false;for(const u of unified.values())u.refresh();}
 });
@@ -316,8 +341,12 @@ function field(label,id,values){
  for(const [v,l] of values)s.add(new Option(l,v));
  const node=el('label','',label+' ');node.append(s);fields.append(node);return s;
 }
-const gear=field('Modules','v2gear',[['stock','Optimiser · possédés'],['equipped','Déjà équipés uniquement'],['farm','Optimiser · à farmer'],['off','Sans module']]);
+const campaignRoster=field('Collection','v2collection',[['owned','Ma collection'],['global','Tout le jeu · MR / LR-X / LR']]);
+ campaignRoster.value=localStorage.getItem('kv2-roster-campaign')||'owned';
+ campaignRoster.onchange=()=>{localStorage.setItem('kv2-roster-campaign',campaignRoster.value);gear.disabled=campaignRoster.value==='global';hintText();lastCampaign=null;campCharger();refreshCampaign()};
+ const gear=field('Modules','v2gear',[['stock','Optimiser · possédés'],['equipped','Déjà équipés uniquement'],['farm','Optimiser · à farmer'],['off','Sans module']]);
  gear.value=localStorage.getItem('kv2-campaign-modules-695')||'stock';
+ gear.disabled=campaignRoster.value==='global';
 const trials=field('Essais par combat en finale','v2trials',[64,128,256].map(n=>[n,n]));
 const practice=field('Tactiques manuelles','v2practice',[['reuse','Conserver le modèle'],['train','Entraîner sous 90 %']]);
 const scope67=field('Périmètre','v2scope',[['remaining','Combats restants'],['all','Tous · inclure les 3★']]);
@@ -329,13 +358,13 @@ trials.value='64';
 const hint=el('p','muted');fields.after(hint);
 function hintText(){
  const n=CP.prev?.gearCount;
- hint.textContent=(n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(gear.value==='stock'||gear.value==='farm'?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+({wide:'Chaque trio autorisé passe un test auto court. Seuls les meilleurs et une sélection diversifiée passent en finale. Le temps peut être long.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course historique sans plafond de présélection.',custom:'Course historique sans plafond de présélection.'})[profileMode.value]+' Recherche approchée. Les alternatives peuvent prolonger la durée.';
+ hint.textContent=(campaignRoster.value==='global'?'Catalogue global MR / LR-X / LR · cartes absentes niveau 99, zéro étoile · LR-X simulées éveillées · modules du catalogue à farmer. ':n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(campaignRoster.value==='owned'&&(gear.value==='stock'||gear.value==='farm')?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+({wide:'Chaque trio autorisé passe un test auto court. Seuls les meilleurs et une sélection diversifiée passent en finale. Le temps peut être long.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course historique sans plafond de présélection.',custom:'Course historique sans plafond de présélection.'})[profileMode.value]+' Recherche approchée. Les alternatives peuvent prolonger la durée.';
 }
 gear.onchange=()=>{localStorage.setItem('kv2-campaign-modules-695',gear.value);hintText()};hintText();
 for(const field of [profileMode,trials,scope67])field.addEventListener('change',()=>campPrev(true));
 window.v2Check=()=>{
  const n=CP.prev?.gearCount;
- if((gear.value==='stock'&&!n)||(gear.value==='equipped'&&n==null)){
+ if(campaignRoster.value==='owned'&&((gear.value==='stock'&&!n)||(gear.value==='equipped'&&n==null))){
   toast('Inventaire absent ou vide. Actualise le coach, choisis À farmer ou Sans module.');return false;
  }
  return true;
@@ -666,7 +695,7 @@ function refreshCampaign(){
     block.append(button('Restaurer G'+h.generation,()=>{
      const pal=CHX.c3.pal,real=E?.sauvegarde?.rb?.n??CP.prev?.puissance?.palier;
      const tier=pal!=null&&pal!==''&&Number(pal)!==Number(real)?Number(pal):null;
-     restoreGeneration({mode:'campaign',world:w.id,k:x.k,stamp:x.stamp,date:CP.j.date,tier,generation:h.generation});
+     restoreGeneration({mode:'campaign',roster:campaignRoster.value,world:w.id,k:x.k,stamp:x.stamp,date:CP.j.date,tier,generation:h.generation});
     },'ghost'));
    }
    for(const h of x.history)block.append(el('small','muted','G'+h.generation+' · '+pct(h.candidate,1)+' / '+h.n+' essais · '+(h.accepted?'adoptée':'écartée')+'  '));
@@ -747,7 +776,7 @@ function renderLab(){
    if(h.accepted&&available)row.append(button('Restaurer G'+h.generation,()=>{
     const pal=CHX.c3.pal,real=E?.sauvegarde?.rb?.n??CP.prev?.puissance?.palier;
     const tier=pal!=null&&pal!==''&&Number(pal)!==Number(real)?Number(pal):null;
-    restoreGeneration({mode:x.mode,generation:h.generation,date:x.date,key:x.key,world:x.world,k:a.k,stamp:a.stamp,tier});
+    restoreGeneration({mode:x.mode,roster:rosters.get(x.mode)?.value||'owned',generation:h.generation,date:x.date,key:x.key,world:x.world,k:a.k,stamp:a.stamp,tier});
    },'ghost'));
    body.append(row);
   }

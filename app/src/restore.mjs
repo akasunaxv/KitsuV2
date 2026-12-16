@@ -11,10 +11,11 @@ export function restoreGeneration({dir,version,profile,request:q}){
  const campaign=q.mode==='campaign';
  if(!['tower','raid','arena','campaign'].includes(q.mode)||!Number.isSafeInteger(q.generation)||q.generation<1)throw Error('Génération incorrecte.');
  if(campaign&&q.tier!=null&&(!Number.isInteger(q.tier)||q.tier<0||q.tier>99))throw Error('Palier incorrect.');
- const name=campaign?'cauchemar3'+(q.tier==null?'':'-p'+q.tier):'optimisation-'+q.mode;
+ const suffix=q.roster==='global'?'-global':'';
+ const name=campaign?'cauchemar3'+suffix+(q.tier==null?'':'-p'+q.tier):'optimisation-'+q.mode+suffix;
  const file=join(dir,'resultats',name+'.json');
  const r=JSON.parse(readFileSync(file,'utf8'));
- if(!profile||r.version!==version||(campaign?r.modulesV2?.fingerprint:r.fingerprint)!==profile||
+ if(!profile||r.version!==version||(campaign?r.modulesV2?.fingerprint:r.fingerprint)!==profile||(r.rosterMode||'owned')!==(q.roster||'owned')||
     !r.date||r.date!==q.date)throw Error('Le résultat a changé. Recharge la page.');
  const generation=q.generation;
  let bank,bankFile;

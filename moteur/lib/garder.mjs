@@ -1,9 +1,8 @@
 // 5.69 : cartes a garder a la Transcendance (regles lues dans le moteur V2 le 28/11/2026) : gardees d'office (MR, LR-X,
 // editions, exclusives de raid), puis 5 cartes au choix et 1 UR ou SSR en bonus ; tout le reste est supprime.
-// Une carte seule ne sert a rien : on garde des trios entiers. Source : le calcul Campagne du palier suivant (plafond de
-// puissance de ce palier), colonne `autres` de etages (jusqu'a 7 trios surs a 3 etoiles par combat), et le calcul Tour du
-// meme palier (trios classes par etage moyen). Choix glouton par trio : a chaque pas, le trio sur dont les cartes manquantes
-// couvrent le plus de combats nouveaux par carte ajoutee, tant que les cartes tiennent dans 5 + 1 (UR ou SSR).
+// Une carte seule ne sert a rien : on privilegie les trios surs de Campagne et les podiums natifs Tour, Raid et Arene
+// compatibles avec le meme compte et le meme plafond. La presence dans les meilleurs trios globaux compte aussi, meme si
+// les coequipiers ne sont pas encore possedes. Selection incrementale : couverture de combats, modes, puis puissance.
 // Aucune simulation ici : un combat est garde s'il a un trio sur (>= seuil du calcul) dont les 3 cartes restent.
 
 // Gardees d'office (lu dans le moteur W-nys6m9, G.rebirthKeeps) : editions, exclusives de raid ou de Souvenirs, LR de base des
@@ -20,49 +19,158 @@ export const tient = (choix, classeDe, places = 5) => choix.length <= places || 
 
 // c3 : resultat cauchemar3 (avec etages) ; tw : resultat tour (ou null) ; owned : ids possedes ; office(id) : garde d'office ;
 // classeDe(id) : 'LR', 'UR', 'SSR', 'MR', 'LR-X'... ; places : 5 (REBIRTH.KEEP).
-export function cartesAGarder({ c3, tw = null, owned, office, classeDe, places = 5, nom = String, lrx = () => false }) {
-  const E = c3?.etages; if (!E?.combats?.length || !E.trios) return { err: 'calcul Campagne par combat absent' };
+export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classeDe, places = 5, nom = String, lrx = () => false, force = () => 0, base = id => id }) {
+  const E = c3?.etages;
+  if (!E?.combats?.length || !E.trios) return { err: 'calcul Campagne par combat absent' };
   const own = new Set(owned.map(Number)), off = new Set([...own].filter(office));
   const T = E.trios, seuil = E.seuil ?? 60, noms = (E.resume || []).map(r => r.difficulte);
-  // Combats et leurs trios surs (index dans T), trios dont toutes les cartes sont possedees.
-  const combats = E.combats.map(c => ({ d: c[1], surs: [...new Set([...(c[9] || []).filter(x => x[1] >= seuil).map(x => x[0]), ...(c[3] >= seuil && c[2] >= 0 ? [c[2]] : [])])].filter(t => t >= 0 && T[t].every(id => own.has(+id))) }));
-  const garde = set => combats.map(c => c.surs.some(t => T[t].every(id => set.has(+id))));
-  const compte = set => garde(set).filter(Boolean).length;
-  const tours = (tw?.trios || []).filter(x => x.ids?.every(id => own.has(+id))).sort((a, b) => (b.etageMoyen || 0) - (a.etageMoyen || 0));
-  const etage = set => { const t = tours.find(x => x.ids.every(id => set.has(+id))); return t ? t.etageMoyen : null; };
-  const avec = choix => new Set([...off, ...choix]);
-  // Glouton par trio (Campagne puis Tour pour departager).
-  let choix = [];
+  // Presence in safe reference teams also values an owned card when its best global teammates are not owned yet.
+  const metaPresence = new Map();
+  for (const combat of E.combats) {
+    const refs=[...new Set([...(combat[9]||[]).filter(x=>x[1]>=seuil).map(x=>x[0]),...(combat[3]>=seuil&&combat[2]>=0?[combat[2]]:[])])];
+    for (const t of refs) if (Array.isArray(T[t])) for (const id of T[t]) if (own.has(+id)) metaPresence.set(+id,(metaPresence.get(+id)||0)+1);
+  }
+  const combats = E.combats.map(c => ({
+    d: c[1],
+    surs: [...new Set([...(c[9] || []).filter(x => x[1] >= seuil).map(x => x[0]), ...(c[3] >= seuil && c[2] >= 0 ? [c[2]] : [])])]
+      .filter(t => t >= 0 && Array.isArray(T[t]) && T[t].every(id => own.has(+id))),
+  }));
   const tTous = [...new Set(combats.flatMap(c => c.surs))];
-  for (;;) {
-    const base = garde(avec(choix)), b0 = base.filter(Boolean).length; let best = null;
-    const essai = ids => { const manq = ids.map(Number).filter(id => !off.has(id) && !choix.includes(id)); if (!manq.length) return; const nv = [...choix, ...manq]; if (!tient(nv, classeDe, places)) return;
-      const s = avec(nv), gain = compte(s) - b0, et = etage(s) || 0, v = gain / manq.length + et / 1e4; if (gain <= 0 && !(et > (etage(avec(choix)) || 0))) return; if (!best || v > best.v) best = { v, nv }; };
-    for (const t of tTous) essai(T[t]);
-    for (const x of tours.slice(0, 50)) essai(x.ids);
-    if (!best) break; choix = best.nv;
+  const allTours = (tw?.trios || []).filter(x => x.ids?.length === 3);
+  const tours = allTours.filter(x => x.ids.every(id => own.has(+id))).sort((a, b) => (b.etageMoyen || 0) - (a.etageMoyen || 0));
+  const modeTeams = modes.filter(x => ['tower', 'raid', 'arena'].includes(x.mode) && x.ids?.length === 3);
+  const referenceTeams=new Map();
+  for(const x of allTours)referenceTeams.set('tower|'+x.ids.map(Number).sort((a,b)=>a-b).join(','),x);
+  for(const x of modeTeams)referenceTeams.set(x.mode+'|'+x.ids.map(Number).sort((a,b)=>a-b).join(','),x);
+  for(const x of referenceTeams.values())for(const id of x.ids)if(own.has(+id))metaPresence.set(+id,(metaPresence.get(+id)||0)+1);
+  const lrByBase = new Map();
+  for (const id of own) {
+    if (off.has(id) || classeDe(id) !== 'LR' || !lrx(id)) continue;
+    const key = base(id), previous = lrByBase.get(key);
+    if (previous == null || (metaPresence.get(id)||0)>(metaPresence.get(previous)||0) || ((metaPresence.get(id)||0)===(metaPresence.get(previous)||0) && (Number(force(id)) || 0) > (Number(force(previous)) || 0))) lrByBase.set(key, id);
   }
-  // Echanges d'une carte contre une autre tant que ca garde plus de combats (le glouton par trio peut se tromper d'une carte).
-  const candA = [...new Set(tTous.flatMap(t => T[t]).concat(tours.slice(0, 50).flatMap(x => x.ids)).map(Number))].filter(id => !off.has(id));
-  for (let tour = 0; tour < 20; tour++) {
-    const s0 = compte(avec(choix)), e0 = etage(avec(choix)) || 0; let mieux = null;
-    for (let i = 0; i < choix.length; i++) for (const c of candA) { if (choix.includes(c)) continue; const nv = choix.map((x, j) => j === i ? c : x); if (!tient(nv, classeDe, places)) continue;
-      const g = compte(avec(nv)), e = etage(avec(nv)) || 0; if (g > s0 || (g === s0 && e > e0)) { if (!mieux || g > mieux.g || (g === mieux.g && e > mieux.e)) mieux = { g, e, nv }; } }
-    if (!mieux) break; choix = mieux.nv;
+  const lr = new Set(lrByBase.values());
+  if (!lr.size) return { err: 'aucune LR pouvant devenir LR-X dans ta collection', office: [...off] };
+  const bonusPool = [...own].filter(id => !off.has(id) && BONUS.has(classeDe(id)));
+  const trioCombats = new Map();
+  for (let i = 0; i < combats.length; i++) for (const t of combats[i].surs) {
+    if (!trioCombats.has(t)) trioCombats.set(t, []);
+    trioCombats.get(t).push(i);
   }
-  // Places restantes : rien a gagner en combats ; on le dit (le joueur garde ce qu'il veut).
-  const final = avec(choix), total = combats.length, gardes = compte(final), tous = compte(own);
-  const parDiff = {}; garde(final).forEach((g, i) => { const d = combats[i].d; parDiff[d] ||= { combats: 0, gardes: 0, avecTout: 0 }; parDiff[d].combats++; if (g) parDiff[d].gardes++; });
-  garde(own).forEach((g, i) => { if (g) parDiff[combats[i].d].avecTout++; });
-  // Apport de chaque carte : combats perdus si on la retire ; meilleure carte de remplacement (un echange).
-  const cand = candA;
-  const cartes = choix.map(id => {
-    const sans = choix.filter(x => x !== id), perte = gardes - compte(avec(sans));
-    const tour = tours.some(x => x.ids.map(Number).includes(id) && x.ids.every(y => final.has(+y)));
-    let alt = null; for (const c of cand) { if (final.has(c)) continue; const nv = [...sans, c]; if (!tient(nv, classeDe, places)) continue; const g = compte(avec(nv)); if (!alt || g > alt.combats) alt = { id: c, nom: nom(c), combats: g, etage: etage(avec(nv)) }; }
-    return { id, nom: nom(id), classe: classeDe(id), combats: perte, campagne: perte > 0, tour, devientLRX: !!lrx(id), alternative: alt };
-  }).sort((a, b) => b.combats - a.combats);
-  const bonus = choix.length > places ? ([...cartes].reverse().find(c => BONUS.has(c.classe)) || null) : null;
-  return { seuil, places, office: [...off].map(id => ({ id, nom: nom(id), classe: classeDe(id) })), cartes, bonus: bonus?.id ?? null, libres: Math.max(0, places + 1 - choix.length),
-    campagne: { combats: total, gardes, avecTout: tous, parDiff, difficultes: noms }, tour: { avecTout: tours[0]?.etageMoyen ?? null, apres: etage(final) } };
+  const compatible = (ids, bonus) => ids.every(id => off.has(+id) || lr.has(+id) || (+id === bonus));
+  const frequencies = new Map();
+  for (const id of bonusPool) if (metaPresence.has(id)) frequencies.set(id,metaPresence.get(id));
+  const bonusCandidates = bonusPool.sort((a, b) =>
+    (frequencies.get(b) || 0) - (frequencies.get(a) || 0) ||
+    (Number(force(b)) || 0) - (Number(force(a)) || 0) || a - b).slice(0, 8);
+  if (!bonusCandidates.length) bonusCandidates.push(null);
+  const markCoverage = (set, validTrio, byCard, added, covered) => {
+    const candidates = new Set();
+    if (added) for (const id of added) for (const t of byCard.get(id) || []) candidates.add(t);
+    else for (const t of validTrio) candidates.add(t);
+    for (const t of candidates) {
+      if (!validTrio.has(t) || !T[t].every(id => set.has(+id))) continue;
+      for (const i of trioCombats.get(t) || []) covered[i] = 1;
+    }
+  };
+  const countCovered = covered => covered.reduce((n, x) => n + x, 0);
+  const modeScore = (set, validModes) => validModes.filter(x => x.ids.every(id => set.has(+id))).length;
+  const towerFloor = (set, validTours) => validTours.find(x => x.ids.every(id => set.has(+id)))?.etageMoyen ?? 0;
+  const build = bonus => {
+    const validTrio = new Set(tTous.filter(t => compatible(T[t], bonus)));
+    const validTours = allTours.filter(x => compatible(x.ids, bonus));
+    const validModes = modeTeams.filter(x => compatible(x.ids, bonus));
+    const byCard = new Map();
+    for (const t of validTrio) for (const id of T[t]) {
+      if (!byCard.has(+id)) byCard.set(+id, []);
+      byCard.get(+id).push(t);
+    }
+    const candidateTeams = new Map();
+    for (const t of validTrio) candidateTeams.set(T[t].map(Number).slice().sort((a,b)=>a-b).join(','), T[t].map(Number));
+    for (const x of [...validTours, ...validModes]) candidateTeams.set(x.ids.map(Number).slice().sort((a,b)=>a-b).join(','), x.ids.map(Number));
+    const selected = [], makeSet = list => new Set([...off, ...list, ...(bonus == null ? [] : [bonus])]);
+    let set = makeSet(selected), covered = new Uint8Array(combats.length);
+    markCoverage(set, validTrio, byCard, null, covered);
+    let current = countCovered(covered), modesKept = modeScore(set, validModes), floor = towerFloor(set, validTours);
+    const evaluateAdd = missing => {
+      const next = new Set(set); for (const id of missing) next.add(id);
+      const candidates = new Set();
+      for (const id of missing) for (const t of byCard.get(id) || []) candidates.add(t);
+      const newFights = new Set();
+      for (const t of candidates) {
+        if (!validTrio.has(t) || !T[t].every(id => next.has(+id)) || T[t].every(id => set.has(+id))) continue;
+        for (const i of trioCombats.get(t) || []) if (!covered[i]) newFights.add(i);
+      }
+      const nextModes = modeScore(next, validModes), nextFloor = towerFloor(next, validTours);
+      const gain = newFights.size, modeGain = nextModes - modesKept, floorGain = nextFloor - floor;
+      const strength = missing.reduce((n, id) => n + (Number(force(id)) || 0) + (metaPresence.get(id)||0)*1000, 0);
+      return { next, gain, nextModes, nextFloor, score: gain / missing.length + modeGain * 0.15 + floorGain / 100000 + strength / 1e9 };
+    };
+    while (selected.length < places) {
+      let best = null;
+      for (const ids of candidateTeams.values()) {
+        const missing = ids.filter(id => !set.has(+id));
+        if (!missing.length || missing.length > places - selected.length || missing.some(id => !lr.has(+id))) continue;
+        const trial = evaluateAdd(missing);
+        if (!(trial.gain > 0 || trial.nextModes > modesKept || trial.nextFloor > floor)) continue;
+        if (!best || trial.score > best.score) best = { ...trial, missing };
+      }
+      if (!best) {
+        for (const id of lr) {
+          if (selected.includes(id)) continue;
+          const trial = evaluateAdd([id]);
+          const score = trial.score + (Number(force(id)) || 0) / 1e9;
+          if (!best || score > best.score) best = { ...trial, missing: [id], score };
+        }
+      }
+      if (!best) break;
+      selected.push(...best.missing);
+      set = best.next;
+      markCoverage(set, validTrio, byCard, best.missing, covered);
+      current = countCovered(covered); modesKept = best.nextModes; floor = best.nextFloor;
+    }
+    return { bonus, selected, validTrio, validTours, validModes, set, covered, gardes: current, etage: floor, modes: modesKept };
+  };
+  const results = bonusCandidates.map(build).sort((a, b) =>
+    b.gardes - a.gardes || b.etage - a.etage || b.modes - a.modes ||
+    (Number(force(b.bonus)) || 0) - (Number(force(a.bonus)) || 0));
+  const best = results[0], final = best.set;
+  const garde = (set, validTrio = best.validTrio) => {
+    const covered = new Uint8Array(combats.length);
+    markCoverage(set, validTrio, new Map(), null, covered);
+    return covered;
+  };
+  const compte = set => countCovered(garde(set));
+  const allCovered = garde(own, new Set(tTous));
+  const tous = countCovered(allCovered), gardes = best.gardes, parDiff = {};
+  for (let i = 0; i < combats.length; i++) {
+    const d = combats[i].d;
+    parDiff[d] ||= { combats: 0, gardes: 0, avecTout: 0 };
+    parDiff[d].combats++;
+    if (best.covered[i]) parDiff[d].gardes++;
+    if (allCovered[i]) parDiff[d].avecTout++;
+  }
+  const cards = best.selected.map(id => {
+    const sans = new Set(final); sans.delete(id);
+    const perte = gardes - compte(sans);
+    const tour = best.validTours.some(x => x.ids.map(Number).includes(id) && x.ids.every(y => final.has(+y))) || best.validModes.some(x => x.mode === 'tower' && x.ids.includes(id) && x.ids.every(y => final.has(+y)));
+    const raid = best.validModes.some(x => x.mode === 'raid' && x.ids.includes(id) && x.ids.every(y => final.has(+y)));
+    const arena = best.validModes.some(x => x.mode === 'arena' && x.ids.includes(id) && x.ids.every(y => final.has(+y)));
+    return { id, nom: nom(id), classe: classeDe(id), combats: perte, globalPresence:metaPresence.get(id)||0, campagne: perte > 0, tour, raid, arena, devientLRX: true, bonus: false };
+  }).sort((a, b) => b.combats - a.combats || (Number(force(b.id)) || 0) - (Number(force(a.id)) || 0));
+  if (best.bonus != null) {
+    const sans = new Set(final); sans.delete(best.bonus);
+    const perte = gardes - compte(sans);
+    const tour = best.validTours.some(x => x.ids.map(Number).includes(best.bonus) && x.ids.every(y => final.has(+y))) || best.validModes.some(x => x.mode === 'tower' && x.ids.includes(best.bonus) && x.ids.every(y => final.has(+y)));
+    const raid = best.validModes.some(x => x.mode === 'raid' && x.ids.includes(best.bonus) && x.ids.every(y => final.has(+y)));
+    const arena = best.validModes.some(x => x.mode === 'arena' && x.ids.includes(best.bonus) && x.ids.every(y => final.has(+y)));
+    cards.push({ id: best.bonus, nom: nom(best.bonus), classe: classeDe(best.bonus), combats: perte, globalPresence:metaPresence.get(best.bonus)||0, campagne: perte > 0, tour, raid, arena, devientLRX: false, bonus: true });
+  }
+  return {
+    seuil, places, office: [...off].map(id => ({ id, nom: nom(id), classe: classeDe(id) })),
+    modesAnalyses:[...new Set(modeTeams.map(x=>x.mode))], cartes: cards, bonus: best.bonus, libres: Math.max(0, places - best.selected.length),
+    avertissement: best.selected.length < places ? 'Moins de cinq LR éligibles disponibles.' : null,
+    campagne: { combats: combats.length, gardes, avecTout: tous, parDiff, difficultes: noms },
+    tour: { avecTout: tours[0]?.etageMoyen ?? null, apres: best.etage || null },
+  };
 }

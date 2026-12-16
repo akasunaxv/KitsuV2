@@ -4,19 +4,30 @@ import {trainDuel} from './learner.mjs';
 import {recommend} from './opening.mjs';
 import { climb } from "./tower.mjs";
 import { playRaid } from "./raid.mjs";
-export function inspect(G, s) {
+function staticRosterRarity(card) {
+  if (card?.appearanceRarity === "MR") return "MR";
+  if (card?.appearanceRarity === "LR-X" || (card?.r === "M" && card?.awakenX)) return "LR-X";
+  if (card?.r === "M") return "LR";
+  return null;
+}
+
+export function rosterCards(G, s, roster = "owned") {
   if (!s?.owned || Array.isArray(s.owned) || typeof s.owned !== "object")
-    throw Error(
-      "Export sans collection. Utilise le bouton Enregistrer du guide.",
-    );
+    throw Error("Export sans collection. Utilise le bouton Enregistrer du guide.");
+  if (!["owned", "global"].includes(roster)) throw Error("Périmètre de collection invalide.");
+  const owned = new Set(Object.keys(s.owned).filter(id => s.owned[id] > 0).map(Number));
+  const ids = roster === "global" ? Object.keys(G.CHAR_BY_ID || {}).map(Number) : [...owned];
   const cards = [];
-  for (const key of Object.keys(s.owned)) {
-    const id = Number(key),
-      x = G.CHAR_BY_ID[id];
-    if (!x || !(s.owned[key] > 0)) continue;
-    const rarity = G.cardRarityForOwner(x, s).name;
+  for (const id of ids) {
+    const x = G.CHAR_BY_ID[id], has = owned.has(id);
+    if (!x || x.prototype || (roster === "owned" && !has)) continue;
+    let rarity = staticRosterRarity(x);
+    if (has) {
+      try { rarity = G.cardRarityForOwner(x, s)?.name || rarity; } catch {}
+    }
     if (!["MR", "LR-X", "LR"].includes(rarity)) continue;
-    const awakened = G.cardIsAwakened(s, id) || !!s.eveil?.cartes?.includes(id);
+    const awakened = has ? (G.cardIsAwakened(s, id) || !!s.eveil?.cartes?.includes(id)) : (roster==='global'&&rarity==='LR-X');
+    const level = has ? (s.lv?.[id]?.l || 1) : 99;
     cards.push({
       id,
       name: x.n,
@@ -26,12 +37,18 @@ export function inspect(G, s) {
       awakened,
       aw: s.eveil?.aw ?? G.withAwOf?.(s,[{id}])?.[0]?.aw ?? 0,
       slots: G.gearSlots(awakened),
-      stars: s.stars?.[id] || 0,
-      lv: awakened ? 100 : 99,
-      level: s.lv?.[id]?.l || 1,
+      stars: has ? (s.stars?.[id] || 0) : 0,
+      lv: has && awakened ? 100 : level,
+      level,
+      owned: has,
       power: G.cardPower(id),
     });
   }
+  return cards;
+}
+
+export function inspect(G, s, opt = {}) {
+  const cards = rosterCards(G, s, opt.roster || "owned");
   const catalog = G.GEAR.filter((m) => m.on).flatMap((m) =>
     [1, 2, 3].map((r) => {
       let shards = 0,
@@ -240,7 +257,7 @@ export function* search(G,s,opt,previous,peers=[],memo=null,seeds=[],proposals=[
  // Only restrict when both rosters are known. Keep engine ordering.
  const fixed=opt.mode==='arena'&&opt.enemy?.length===3&&opt.enemy.every(Boolean);
  if(!fixed&&opt.mode!=='tower')return yield* fullSearch(G,s,opt,previous,peers,memo,seeds,proposals);
- const ids=inspect(G,s).cards.map(c=>c.id);
+ const ids=inspect(G,s,opt).cards.map(c=>c.id);
  const restore=scopeLinks(G,fixed?ids.concat(opt.enemy):ids);
  try{return yield* fullSearch(G,s,opt,previous,peers,memo,seeds,proposals)}finally{restore()}
 }
@@ -285,7 +302,7 @@ export function partnerRoster(G,ids,players){
  return ids.map(id=>({id,lv:99,stars:0,g:[]}));
 }
 function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
-  const { cards, cap, catalog, inventory } = inspect(G, s),
+  const { cards, cap, catalog, inventory } = inspect(G, s, opt),
     list = scenes(G, {...opt,cap}),
     pvp = opt.mode === "arena";
   const partners=opt.mode==='raid'?partnerRoster(G,opt.partners,opt.players).map(({id},i)=>{

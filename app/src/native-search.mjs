@@ -13,8 +13,10 @@ import {readMemory,writeMemory} from './lib/team-memory-store.mjs';
 import {labels} from './lib/v2search/tactics.mjs';
 import {proposedTeams} from './lib/team-memory.mjs';
 const opt=JSON.parse(arg('options','{}'));
-if(!['tower','raid','arena'].includes(opt.mode)||![64,128,256].includes(opt.trials)||!['stock','equipped','farm','off'].includes(opt.gear))throw Error('Paramètres de calcul invalides.');
+if(!['tower','raid','arena'].includes(opt.mode)||![64,128,256].includes(opt.trials)||!['stock','equipped','farm','off'].includes(opt.gear)||!['owned','global',undefined].includes(opt.roster))throw Error('Paramètres de calcul invalides.');
 if(!SAVE.owned)throw Error('Synchronise ta collection avant de lancer un calcul.');
+opt.roster=opt.roster==='global'?'global':'owned';
+if(opt.roster==='global')opt.gear='farm';
 const eng=await loadEngine(),{G,version}=eng;
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const assets=path.join(engineDir(version),'assets'),engine=createHash('sha256');
@@ -30,8 +32,8 @@ const engineId=engine.digest('hex'),sourceId=source.digest('hex');
 const key=hash([engineId,sourceId,fingerprint,{...opt,practice:undefined}]);
 // Exact 6.9.8 score-only migration. Changes to the evaluator invalidate this allowance.
 const oldKey=sourceId==='1fa086133602336b4671b6f5dabf2a8c0f9c1268f7e64fc58b836df9c5ebdfee'?hash([engineId,'5607f1f2ea14be9b53e537954a4f9ccbf9a546b73651fe0d57400293625254e3',fingerprint,{...opt,practice:undefined}]):null;
-const modelKey=hash([engineId,sourceId,fingerprint,readFileSync(new URL('./lib/v2search/tactics.mjs',import.meta.url),'utf8')]);
-const memoryFile=D('data','equipes-'+hash([engineId,fingerprint])+'.json');
+const modelKey=hash([engineId,sourceId,fingerprint,opt.roster,readFileSync(new URL('./lib/v2search/tactics.mjs',import.meta.url),'utf8')]);
+const memoryFile=D('data','equipes-'+hash([engineId,fingerprint,opt.roster])+'.json');
 const memory=readMemory(memoryFile,engineId,fingerprint);
 const proposals=proposedTeams(memory,opt.mode,8);
 const bankFile=D('data','apprentissage-'+modelKey+'.json');
@@ -45,7 +47,7 @@ const memo={get:k=>{const x=J.get(hash([key,k]))??(oldKey?J.get(hash([oldKey,k])
 // Native search already evaluates every admissible trio; a currently equipped team is only a candidate.
 const seeds=[SAVE.team].filter(t=>Array.isArray(t)&&t.length===3&&new Set(t).size===3&&t.every(id=>SAVE.owned[id]>0));
 let previous;
-const file=D('resultats','optimisation-'+opt.mode+'.json');
+const file=D('resultats','optimisation-'+opt.mode+(opt.roster==='global'?'-global':'')+'.json');
 {
  try{
   const old=JSON.parse(readFileSync(file,'utf8'));
@@ -64,7 +66,7 @@ let last=0;
 try{
  for(let item=iter.next();;item=iter.next()){
   if(item.done){
-   const result={...item.value,modelKey,trainingSamples:memory.length,proposed:proposals.length,fingerprint,version,date:Date.now(),reused,analysisKey:key};
+   const result={...item.value,modelKey,trainingSamples:memory.length,proposed:proposals.length,fingerprint,version,date:Date.now(),reused,analysisKey:key,rosterMode:opt.roster};
    if(result.tactics)result.tactics.label=labels[result.tactics.active];
    mkdirSync(D('resultats'),{recursive:true});
    if(result.tactics||result.learned){

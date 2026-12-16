@@ -1,0 +1,172 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { collectionSignature, planInvocation, plan } from "../../moteur/lib/plan.mjs";
+import { isOwnedCard, nativeCampaignTeams } from "../../moteur/lib/invocation.mjs";
+
+const save = () => ({
+  owned: { 1: 1, 2: 1 },
+  lv: {},
+  stars: {},
+  lk: {},
+  rb: { n: 2 },
+  eveil: { aw: 1, cartes: [103] },
+  gear: {},
+  lrx: {},
+  cardAwakenings: {},
+  puissance: {},
+  pve: { stars: {} },
+});
+
+test("Une version éveillée X est reconnue comme une carte déjà possédée", () => {
+  const S = save();
+  const G = { baseCardId: id => ({ 101: 1, 103: 3 })[id] ?? id };
+  const EV = { eveillee: id => id === 103 };
+  assert.equal(isOwnedCard(G, S, EV, 101), true);
+  assert.equal(isOwnedCard(G, S, EV, 103), true);
+  assert.equal(isOwnedCard(G, S, EV, 4), false);
+});
+
+test("La référence de bannière vient du vrai rapport Campagne KitsuV2 à jour", () => {
+  const S = save();
+  const G = { baseCardId: id => ({ 101: 1, 103: 3 })[id] ?? id };
+  const EV = { eveillee: id => id === 103 };
+  const report = {
+    collection: collectionSignature(S),
+    niveaux: "99",
+    etages: {
+      trios: [[101, 2, 103], [1, 2, 4], [103, 2, 101]],
+      combats: [
+        ["fight-a@xn", 2, 0, 90, 0, 0, 0, 0, "fight-a", [[1, 88], [2, 84]], [2, 91], 0],
+        ["fight-b@xn", 2, 0, 86, 0, 0, 0, 0, "fight-b", [[2, 89]], [0, 87], 0],
+      ],
+    },
+  };
+  assert.deepEqual(nativeCampaignTeams(report, S, G, EV), [[101, 2, 103]]);
+  assert.deepEqual(nativeCampaignTeams({ ...report, collection: "stale" }, S, G, EV), []);
+  assert.deepEqual(nativeCampaignTeams({ ...report, niveaux: "actuels" }, S, G, EV), []);
+  assert.deepEqual(nativeCampaignTeams({ modulesV2: { fingerprint: collectionSignature(S), worlds: [] } }, S, G, EV), []);
+});
+test("Les conseils de gemmes sont bloqués après un changement de collection", () => {
+  const S = save(), now = 1000;
+  const invocation = {
+    collection: collectionSignature(S),
+    palier: 2,
+    version: "engine-test",
+    date: new Date(now).toISOString(),
+    bruit: 3,
+    reference: { source: "kitsuv2-auto", equipe: "A / B / C" },
+    bannieres: [{
+      serie: "Bannière test",
+      fin: now + 10000,
+      parX10: 1,
+      garantie: 5,
+      meilleure: { id: 5, carte: "Carte manquante", rarete: "LR", gain: 8.9, chanceX10: 2, equipe: [1, 2, 5] },
+    }],
+    ticketLR: { lr: 10, moyenne: 1, utiles: [] },
+  };
+  const jeu = { invoc: { ki: 5000, tickets: 0, cap: 10, multis: 0, ticketsLR: 0, ouvertes: [{ serie: "Bannière test" }], pity: { "Bannière test": 0 } } };
+  const current = planInvocation({ S, conseils: { invocation }, jeu, now });
+  assert.equal(current.aRefaire, false);
+  assert.equal(current.choix.serie, "Bannière test");
+  assert.equal(current.gemmes.verdict, "tirer");
+
+  const changed = { ...S, owned: { ...S.owned, 4: 1 } };
+  const stale = planInvocation({ S: changed, conseils: { invocation }, jeu, now });
+  assert.equal(stale.aRefaire, true);
+  assert.equal(stale.choix, null);
+  assert.equal(stale.gemmes.verdict, "garder");
+});
+
+test("Une référence historique ne peut jamais autoriser une dépense", () => {
+  const S = save(), now = 1000;
+  const invocation = {
+    collection: collectionSignature(S),
+    palier: 2,
+    reference: { source: "historique" },
+    bannieres: [{ serie: "Test", parX10: 10, garantie: 10, meilleure: { gain: 20, carte: "LR" } }],
+  };
+  const result = planInvocation({
+    S,
+    conseils: { invocation },
+    jeu: { invoc: { ki: 99999, ouvertes: [{ serie: "Test" }], pity: { Test: 0 } } },
+    now,
+  });
+  assert.equal(result.aRefaire, true);
+  assert.equal(result.gemmes.verdict, "garder");
+});
+
+test("Progresser ne présente plus les classements historiques ni l'équipe idéale théorique", () => {
+  const panel = readFileSync(new URL("../../moteur/panneau/index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(panel, /id="idlBox"|function idlRender|tabsNiv|tabsCat|id="rescat"|Vers le modèle parfait|Équipe idéale \(toutes les cartes du jeu\)/);
+  assert.match(panel, /Priorité XP/);
+  assert.match(panel, /Gain moyen du pity/);
+  assert.match(panel, /Remesurer les bannières/);
+});
+
+test("Le plan XP ignore les rapports Campagne, Tour et Raid d'une ancienne collection", () => {
+  const S = {
+    owned: { 1: 1, 2: 1, 3: 1 },
+    lv: {},
+    stars: {},
+    lk: {},
+    rb: { n: 2 },
+    eveil: { aw: 0, cartes: [] },
+    gear: {},
+    lrx: {},
+    cardAwakenings: {},
+    puissance: {},
+    pve: { stars: {} },
+  };
+  const signature = collectionSignature(S);
+  const campagne = {
+    collection: signature,
+    niveaux: "99",
+    etages: {
+      seuil: 60,
+      trios: [[1, 2, 3]],
+      resume: [{ difficulte: "normal" }],
+      colonnes: ["combat", "difficulte", "meilleurTrio", "meilleur3e", "trioDuPlan", "plan3e", "specialiste", "script3e", "combatDeBase", "autres", "pret", "acquisJeu"],
+      combats: [["fight@n", 0, 0, 90, 0, 80, 0, 0, "fight", [[0, 90]], [0, 90], 0]],
+    },
+  };
+  const valide = plan({ G: null, S, campagne, tour: null, raid: null, conseils: null, jeu: null });
+  assert.equal(valide.collection, signature);
+  assert.equal(valide.modes.some(m => m.cle === "campagne"), true);
+  assert.equal(valide.cartes.length > 0, true);
+  const niveauActuel = plan({ G: null, S, campagne: { ...campagne, niveaux: "actuel" }, tour: null, raid: null, conseils: null, jeu: null });
+  assert.deepEqual(niveauActuel.modes, []);
+  assert.deepEqual(niveauActuel.cartes, []);
+
+  const obsolete = plan({
+    G: null,
+    S,
+    campagne: { ...campagne, collection: "ancienne-collection" },
+    tour: { collection: "ancienne-collection", niveaux: "99", classement: [{ ids: [1, 2, 3], etageMoyen: 10 }] },
+    raid: { collection: "ancienne-collection", niveaux: "99", classement: [{ ids: [1, 2, 3], note: 99 }] },
+    conseils: null,
+    jeu: null,
+  });
+  assert.deepEqual(obsolete.modes, []);
+  assert.deepEqual(obsolete.cartes, []);
+});
+
+test("Le plan XP accepte Tour et Raid uniquement avec une empreinte de collection identique", () => {
+  const S = {
+    owned: { 1: 1, 2: 1, 3: 1 }, lv: {}, stars: {}, lk: {}, rb: { n: 2 },
+    eveil: { aw: 0, cartes: [] }, gear: {}, lrx: {}, cardAwakenings: {}, puissance: {}, pve: { stars: {} },
+  };
+  const signature = collectionSignature(S);
+  const tour = { collection: signature, niveaux: "99", classement: [{ ids: [1, 2, 3], etageMoyen: 120 }] };
+  const raid = { collection: signature, niveaux: "99", classement: [{ ids: [1, 2, 3], note: 95 }] };
+  const current = plan({ G: null, S, campagne: null, tour, raid, conseils: null, jeu: null });
+  assert.equal(current.modes.some(m => m.cle === "tour"), true);
+  assert.equal(current.modes.some(m => m.cle === "raid"), true);
+  const stale = plan({
+    G: null, S, campagne: null,
+    tour: { ...tour, collection: "stale" },
+    raid: { ...raid, collection: "stale" },
+    conseils: null, jeu: null,
+  });
+  assert.deepEqual(stale.modes, []);
+});

@@ -10,7 +10,7 @@ test('Un rapport complet conserve le trio principal, le classement commun et les
  gearState:()=>({items:[],eq:{}}),gearPlace:()=>false,gearSlots:()=>1,gearTeamClash:()=>false,teamPowerSum:()=>3,gearPower:()=>0,
  baseCardId:id=>id,linkPlan:()=>({kept:{},active:[]}),linkKey:x=>x,cardRarityForOwner:()=>({name:'LR'})};
  const cache=new Map(),calls=[];
- const args={G,SAVE:{owned:{1:1,2:1,3:1,4:1}},carte:id=>({id,lv:99,stars:0}),idsAll:ids,legal:()=>true,cap:62,
+ const args={G,SAVE:{owned:{1:1,2:1,3:1}},carte:id=>({id,lv:99,stars:0}),idsAll:ids,rosterMode:'global',legal:()=>true,cap:62,
  pool:{runAll:async jobs=>jobs.map(j=>{
   calls.push(j);
   const a=j.f.startsWith('a'),good=j.team.map(c=>c.id).join(',')===(a?'1,2,3':'2,3,4');
@@ -21,6 +21,7 @@ test('Un rapport complet conserve le trio principal, le classement commun et les
  J:{get:k=>cache.get(k),set:(k,v)=>cache.set(k,v),flush:()=>{}},h53:x=>String(x),sigG:'fixture',version:'fixture',log:()=>{},check:async()=>{},
  request:{kind:'off',trials:64,mode:'quick',specialistsMinutes:0},trios:teams};
  const result=await finishCampaign(args);
+ assert.equal(result.rosterMode,'global');
  assert.equal(result.worlds.length,2);
  for(const w of result.worlds){
   assert.equal(w.safe,2);

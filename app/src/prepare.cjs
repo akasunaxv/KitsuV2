@@ -191,13 +191,13 @@ patch("serveur.mjs","function prevision() {","import {profile as profileV2,optim
 patch("serveur.mjs","return { valides, cartes, puissance:", "return { ...completion(COMBATS_DIFF.carte,sv?.pve?.stars), profil:profileV2(sv), gearCount:sv?.gear?.items?.length??null, cartes, puissance:");
 patch("serveur.mjs","sauvegarde: sv ? { t: sv.t,", "sauvegarde: sv ? { profil:profileV2(sv), optimisationProfil:optimizationProfile(sv), t: sv.t,");
 patch("serveur.mjs","const p = D('resultats', f); if (!existsSync(p))",`const p = D('resultats', f);
-        if(/^cauchemar3(?:-p[0-9]+)?[.]json$/.test(f)){
+        if(/^cauchemar3(?:-global)?(?:-p[0-9]+)?[.]json$/.test(f)){
           const data=readJc(p),sv=readJc(D('data','sauvegarde.json'));
           if(!sv || !data?.modulesV2 || data.modulesV2.fingerprint!==profileV2(sv) || data.version!==VER)return send(res,404,{err:'Calcul nécessaire pour cette collection'});
         }
         if (!existsSync(p))`);
 patch("cauchemar3.mjs","const PART_ON = !arg('sans-partage')", "const PART_ON = !unifiedCampaign && !G.v2Equipment && !arg('sans-partage')");
-patch("cauchemar3.mjs","Object.keys(SAVE.owned || {}).map(Number).filter(id => RARETES", "Object.keys(SAVE.owned || {}).map(Number).filter(id => SAVE.owned[id]>0 && RARETES");
+// The source now filters positive owned counts and supports the global catalogue directly.
 patch("cauchemar3.mjs","const VALIDES = new Set(","const VALIDES = new Set("+"/* liste filtrée avant la course */");
 patch("cauchemar3.mjs","const paquets = DIFF.map",`const validKeys=new Set(camp.flatMap(f=>DIFF.map(([,s])=>f+s)));
 for(const f of VALIDES)try{if(!validKeys.has(f)||!G.findFight(f))VALIDES.delete(f)}catch{VALIDES.delete(f)}
@@ -221,7 +221,8 @@ patch("panneau/index.html","Tous les trios de tes cartes SSR, UR et LR sont essa
 patch("panneau/index.html","const o = {};\n  if (action === 'tout')","const o = {};\n  if(action==='cauchemar3' && window.v2Check && !window.v2Check())return;\n  if (action === 'tout')");
 patch("panneau/index.html","CP.j = await api('/api/resultat?f=cauchemar3.json')",`const pal=CHX.c3.pal, real=E?.sauvegarde?.rb?.n??CP.prev?.puissance?.palier;
  const suffix=pal!=null&&pal!==''&&Number(pal)!==Number(real)?'-p'+Number(pal):'';
- CP.j = await api('/api/resultat?f=cauchemar3'+suffix+'.json')`);
+ const prefix=window.v2Loadout?.('cauchemar3')?.roster==='global'?'cauchemar3-global':'cauchemar3';
+ CP.j = await api('/api/resultat?f='+prefix+suffix+'.json')`);
 patch("panneau/index.html","CHX[k].pal = v; chxSave(); chxMaj(k);","CHX[k].pal = v; chxSave(); chxMaj(k); if(k==='c3')campCharger();");
 patch("serveur.mjs","out.actuel = statsUnite(G, B, id, lv, stars); out.max = statsUnite(G, B, id, 99, stars);",`
     const kit={...(B.kitOf?.({id:+id})||B.KITS?.[id]||{})};
@@ -293,22 +294,24 @@ patch('cauchemar3.mjs','let alive = DIRECT ? [] : [...Array(T).keys()]; const en
 if(unifiedCampaign){
  const {finishCampaign,projectCampaign}=await import('./lib/campaign.mjs');
  const {storeReport}=await import('./lib/report.mjs');
- const request={...JSON.parse(process.env.KITSU_GEAR||'null'),nativeSelection:true,selectionLimited:!!arg('max-trios'),specialistsMinutes:+arg('budget-specialistes',60)};
+ const request={...GEAR_REQUEST,nativeSelection:true,selectionLimited:!!arg('max-trios'),specialistsMinutes:+arg('budget-specialistes',60)};
+ if(ROSTER_MODE==='global')request.kind='farm';
  const MONDES=G.ALL_WORLDS.filter(w=>w.id!=='halloween').map(w=>({id:w.id,nom:w.name||w.title||w.id}));
  const mondeDe=new Map();
  for(const w of G.ALL_WORLDS)for(const f of w.fights)for(const [,suffix] of DIFF)mondeDe.set(f.id+suffix,w.id);
  let previous=null;
  try{previous=JSON.parse(readFileSync(D('resultats',F3),'utf8'))}catch{/* premier calcul */}
- const priorStudies=previous?.modulesV2?.worlds?.flatMap(w=>w.studies||[])||[];
- const priorTeams=[SAVE.team,SAVE.pve?.team,...(previous?.modulesV2?.worlds||[]).map(w=>w.cards.map(c=>c.id)),...(previous?.modulesV2?.globalValidated||[]).map(w=>w.cards.map(c=>c.id))];
- const out={version,signatureCombat:sigG,date:new Date().toISOString(),niveaux:NIV,cartes:IDS.length,raretes:RARETES,trios:T,eligibleCount,
+ const previousScope=previous?.rosterMode||'owned',compatiblePrevious=previousScope===ROSTER_MODE;
+ const priorStudies=compatiblePrevious?(previous?.modulesV2?.worlds?.flatMap(w=>w.studies||[])||[]):[];
+ const priorTeams=[SAVE.team,SAVE.pve?.team,...(compatiblePrevious?(previous?.modulesV2?.worlds||[]).map(w=>w.cards.map(c=>c.id)):[]),...(compatiblePrevious?(previous?.modulesV2?.globalValidated||[]).map(w=>w.cards.map(c=>c.id)):[])];
+ const out={version,signatureCombat:sigG,date:new Date().toISOString(),niveaux:NIV,rosterMode:ROSTER_MODE,cartes:IDS.length,raretes:RARETES,trios:T,eligibleCount,
   puissance:LIM.actif?{plafond:LIM.plafond,transcendances:LIM.rb,palierChoisi:LIM.force,triosTotal:NTOT}:null,
   eveil:EV.aw||0,combats:Object.fromEntries(DIFF.map(([d],i)=>[d,NCOMB[i]])),difficultes:DIFF.map(d=>d[0]),mondes:MONDES,
   mode:'auto-unified',valides:VALIDES.size,partage:{coupe:'Politique auto KitsuV2 : scores historiques non interchangeables'}};
  try{
   if(!T)throw Error('Aucun trio admissible pour cette collection.');
   log('Moteur KitsuV2 : présélection et validation automatiques, sans course historique');
-  out.modulesV2=await finishCampaign({priorStudies,priorTeams,G,SAVE,carte,trios,idsAll:IDS,legal:LIM.actif?LIM.okPositions(IDS):()=>true,cap:LIM.plafond,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,request,check:async()=>{if(PAUSE&&Date.now()-T0>PAUSE*60000)await pause()}});
+  out.modulesV2=await finishCampaign({priorStudies,priorTeams,G,SAVE,carte,trios,idsAll:IDS,legal:legalPosition,cap:LIM.plafond,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,request,rosterMode:ROSTER_MODE,check:async()=>{if(PAUSE&&Date.now()-T0>PAUSE*60000)await pause()}});
   Object.assign(out,projectCampaign(out));
   out.duree=Math.round((Date.now()-T0)/1000);out.combatsSimules=out.modulesV2.tests;out.paquetsRepris=out.modulesV2.reused;
   out.vitesse=Math.round(out.combatsSimules/Math.max(1,(Date.now()-T0)/1000));

@@ -10,7 +10,14 @@
 // Score = moyenne ponderee (Campagne 1, Tour 1, Arene 1, Raid 1/2) des modes disponibles.
 // Une « montee » = une carte (ou les 2-3 cartes qui ne servent qu'ensemble) a mettre au 99 ; points gagnes / XP = classement.
 
+import { createHash } from 'node:crypto';
 import { limitePuissance } from './puissance.mjs';
+
+// Same collection fingerprint as the native KitsuV2 campaign engine.
+export function collectionSignature(S) {
+  if (!S?.owned) return null;
+  return createHash('sha256').update(JSON.stringify([S.owned,S.lv,S.stars,S.lk,S.rb?.n,S.eveil,S.gear,S.lrx,S.cardAwakenings,S.puissance,S.pve?.stars])).digest('hex');
+}
 export const POIDS = { campagne: 1, tour: 1, arene: 1, raid: 0.5 };
 const CAUCHEMAR = ['normal', 'difficile', 'extreme'];
 
@@ -36,7 +43,7 @@ export function modeTrios({ cle: k, nom, unite, source = 'public', trios, niveau
 
 // Campagne Cauchemar N/D/E : combat par combat (etages de cauchemar3.json).
 export function modeCampagne(c3, C) {
-  const e = c3?.etages; if (!e?.combats?.length) return null;
+  const e = c3?.etages; if (!e?.combats?.length || c3?.collection !== C.signature || c3?.niveaux !== '99') return null;
   const seuil = e.seuil ?? 60, tous99 = c3.niveaux !== '99';
   const diffs = (e.resume || []).map(r => r.difficulte);
   const viseDi = new Set(diffs.map((d, i) => CAUCHEMAR.includes(d) ? i : -1).filter(i => i >= 0));
@@ -71,6 +78,7 @@ export function contexte(G, S) {
   const need = k => { try { const x = G?.XP_NEED?.(k); if (Number.isFinite(x)) return x; } catch {} return Math.floor(30 * k ** 1.35); };
   const lv = id => S?.lv?.[id]?.l || 1;
   const C = {
+    signature: collectionSignature(S),
     possede: id => !!S?.owned?.[id], lv, au99: id => lv(id) >= 99,
     // 5.62 : trio accepte par la limite de puissance de la V2 (tes Transcendances) ; un calcul d'avant la V2 peut en proposer d'autres.
     accepte: (() => { try { const L = G ? limitePuissance(G, S, { transcendance: null }) : null; return L ? L.ok : () => true; } catch { return () => true; } })(),
@@ -87,9 +95,9 @@ export function contexte(G, S) {
 export function plan({ G, S, campagne, tour, raid, conseils, jeu, prive }) {
   const C = contexte(G, S), modes = {};
   const mc = modeCampagne(campagne, C); if (mc) modes.campagne = mc;
-  const mt = tour && modeTrios({ cle: 'tour', nom: 'Tour', unite: 'étages', niveaux: tour.niveaux, trios: (tour.classement?.length ? tour.classement : tour.trios || []).map(t => ({ ids: t.ids, v: t.etageMoyen })) }, C); if (mt) modes.tour = mt;
-  const mr = raid && modeTrios({ cle: 'raid', nom: 'Raid', unite: '%', niveaux: raid.niveaux, trios: [...(raid.classement || []), ...(raid.premierTour || [])].map(t => ({ ids: t.ids, v: t.note })) }, C); if (mr) modes.raid = mr;
-  for (const m of prive?.modes || []) { const x = m.gain ? m : modeTrios(m, C); if (x) modes[x.cle] = x; }
+  const mt = tour?.collection === C.signature && tour?.niveaux === '99' ? modeTrios({ cle: 'tour', nom: 'Tour', unite: 'étages', niveaux: tour.niveaux, trios: (tour.classement?.length ? tour.classement : tour.trios || []).map(t => ({ ids: t.ids, v: t.etageMoyen })) }, C) : null; if (mt) modes.tour = mt;
+  const mr = raid?.collection === C.signature && raid?.niveaux === '99' ? modeTrios({ cle: 'raid', nom: 'Raid', unite: '%', niveaux: raid.niveaux, trios: [...(raid.classement || []), ...(raid.premierTour || [])].map(t => ({ ids: t.ids, v: t.note })) }, C) : null; if (mr) modes.raid = mr;
+  for (const m of (prive?.collection === C.signature ? prive.modes || [] : [])) { const x = m.gain ? m : modeTrios(m, C); if (x) modes[x.cle] = x; }
   const L = Object.values(modes), W = L.reduce((a, m) => a + m.poids, 0) || 1;
   const score = r1(L.reduce((a, m) => a + m.poids * m.pct, 0) / W);
 
@@ -122,7 +130,7 @@ export function plan({ G, S, campagne, tour, raid, conseils, jeu, prive }) {
   const cible = n1 ? { id: idC, nom: C.nom(idC), niveau: C.lv(idC), xp: n1.xp, avec: n1.ids.filter(id => id !== idC).map(C.nom), raison: raison(n1) + ' au niveau 99' } : null;
 
   // Bannieres ouvertes (envoyees par le script) : valeur de leurs cartes pour tes modes.
-  const now = Date.now(), tir = new Map((conseils?.tirage || []).map(b => [b.banniere, b]));
+  const now = Date.now(), tir = new Map((conseils?.collection === C.signature ? conseils.tirage || [] : []).map(b => [b.banniere, b]));
   const bannieres = (jeu?.bannieres || []).filter(b => !b.fin || b.fin > now).map(b => {
     const t = tir.get(b.serie), pv = prive?.bannieres?.[b.serie] || [], ids = new Set([...(t?.cartes || []).map(c => c.id), ...pv.map(c => c.id)]);
     const cs = [...ids].filter(Boolean).map(id => { const c = t?.cartes?.find(x => x.id === id), p = pv.find(x => x.id === id);
@@ -133,6 +141,7 @@ export function plan({ G, S, campagne, tour, raid, conseils, jeu, prive }) {
   });
 
   return {
+    collection: C.signature,
     t: now, score, poids: Object.fromEntries(L.map(m => [m.cle, m.poids])),
     modes: L.map(({ gain, manques, ...m }) => m), cartes, cible, bannieres, guetter: prive?.guetter || [], invocation: planInvocation({ S, conseils, jeu, now }),
     manque: ['campagne', 'tour', 'raid'].filter(k => !modes[k]),
@@ -150,25 +159,31 @@ export function planInvocation({ S, conseils, jeu, now = Date.now() }) {
   const palier = Number.isInteger(S?.rb?.n) ? S.rb.n : 0;
   const ki = iv?.ki ?? S?.ki ?? null, tickets = iv?.tickets ?? null, cap = iv?.cap ?? 10, multis = iv?.multis ?? 0, ticketsLR = iv?.ticketsLR ?? S?.ticketsLR ?? 0;
   if (!inv) return { mesure: false, etat: { ki, tickets, cap, multis, ticketsLR } };
+
+  // Never advise spending from an old collection, old Transcendence tier, or a historical baseline.
+  const aRefaire = inv.palier !== palier || inv.collection !== collectionSignature(S) || inv.reference?.source !== 'kitsuv2-auto';
   const ouv = Array.isArray(iv?.ouvertes) ? iv.ouvertes : null;
   const ouverte = b => ouv ? ouv.some(o => o.serie === b.serie && (!b.souvenir || o.souvenir)) : (b.souvenir || !b.fin || b.fin > now);
-  const L = (inv.bannieres || []).filter(ouverte), pity = b => +(iv?.pity?.[b.serie] ?? 0) || 0;
-  const choix = L[0] || null, utile = !!choix && choix.parX10 > 0 && (choix.meilleure?.gain ?? 0) > 0;
+  const L = (aRefaire ? [] : inv.bannieres || []).filter(ouverte), pity = b => +(iv?.pity?.[b.serie] ?? 0) || 0;
+  const fiables = L.filter(b => b.parX10 > 0 && (b.meilleure?.gain ?? 0) > BRUIT);
+  const choix = fiables[0] || L[0] || null, utile = !!choix && fiables.includes(choix);
   const etapes = [];
-  if (choix && multis > 0) etapes.push({ quoi: 'offerte', n: multis, txt: `Multi-invocation ×10 offerte (${multis})` });
-  if (choix && tickets != null && tickets >= 10) etapes.push({ quoi: 'tickets', fois: Math.floor(tickets / 10), txt: `Tickets d'invocation en ×10, ${Math.floor(tickets / 10)} fois (${tickets} à ${tickets % 10})` });
-  // Gemmes : seulement si la LR garantie par la pity bat ton trio au-dela du bruit de mesure, et si tu peux aller jusqu'a la pity.
+  if (choix && multis > 0) etapes.push({ quoi: 'offerte', n: multis, txt: 'Multi-invocation ×10 offerte (' + multis + ')' });
+  if (choix && tickets != null && tickets >= 10) etapes.push({ quoi: 'tickets', fois: Math.floor(tickets / 10), txt: 'Tickets d\'invocation en ×10, ' + Math.floor(tickets / 10) + ' fois (' + tickets + ' à ' + (tickets % 10) + ')' });
   const manque = choix ? Math.max(0, 50 - pity(choix) - etapes.reduce((a, e) => a + (e.quoi === 'offerte' ? e.n : e.quoi === 'tickets' ? e.fois : 0), 0)) : 50;
-  const prix = manque * 50, tirer = !!choix && choix.garantie > BRUIT && ki != null && ki >= prix + RESERVE_GEMMES;
-  const gemmes = tirer ? { verdict: 'tirer', fois: manque, prix, txt: `Gemmes en ×10 jusqu'à la pity : ${manque} fois (${prix} gemmes)` }
-    : { verdict: 'garder', txt: !choix ? 'Garde tes gemmes' : choix.garantie > BRUIT ? `Garde tes gemmes : il en faut ${prix + RESERVE_GEMMES} pour aller jusqu'à la pity` : `Garde tes gemmes : aucune LR de bannière ne bat ton trio de plus de ${BRUIT} points` };
+  const prix = manque * 50, tirer = !aRefaire && utile && choix.garantie > BRUIT && ki != null && ki >= prix + RESERVE_GEMMES;
+  const gemmes = aRefaire
+    ? { verdict: 'garder', txt: 'Mesure périmée : relance le calcul avec ta collection actuelle avant de dépenser.' }
+    : tirer
+      ? { verdict: 'tirer', fois: manque, prix, txt: 'Gemmes en ×10 jusqu\'à la pity : ' + manque + ' fois (' + prix + ' gemmes)' }
+      : { verdict: 'garder', txt: !choix ? 'Aucune bannière ouverte : garde tes gemmes' : !utile ? 'Aucune carte manquante ne dépasse le bruit de mesure de ' + BRUIT + ' points : garde tes gemmes' : choix.garantie > BRUIT ? 'Garde tes gemmes : il en faut ' + (prix + RESERVE_GEMMES) + ' pour aller jusqu\'à la pity' : 'Garde tes gemmes : le gain moyen du pity ne dépasse pas ' + BRUIT + ' points' };
   const tl = inv.ticketLR || null;
   return {
-    mesure: true, date: inv.date, aRefaire: inv.palier !== palier, palier: inv.palier, plafond: inv.plafond, combats: inv.combats, bruit: inv.bruit ?? BRUIT, reference: inv.reference,
+    mesure: true, date: inv.date, version: inv.version || null, aRefaire, palier: inv.palier, plafond: inv.plafond, combats: inv.combats, bruit: inv.bruit ?? BRUIT, reference: inv.reference,
     etat: { ki, tickets, cap, multis, ticketsLR },
     choix: choix && { serie: choix.serie, index: choix.index, souvenir: !!(choix.souvenir || choix.souvenirAussi), carte: choix.meilleure ? { id: choix.meilleure.id, nom: choix.meilleure.carte, rarete: choix.meilleure.rarete, gain: choix.meilleure.gain, chanceX10: choix.meilleure.chanceX10, equipe: choix.meilleure.equipe } : null, garantie: choix.garantie, pity: pity(choix), utile },
     etapes, gemmes,
-    ticketLR: tl && { n: ticketsLR, moyenne: tl.moyenne, lr: tl.lr, utiles: (tl.utiles || []).slice(0, 8), txt: ticketsLR > 0 ? `Ticket LR : quand tu veux (LR au hasard sur ${tl.lr}, ${(tl.utiles || []).length} utiles pour toi)` : null },
+    ticketLR: tl && { n: ticketsLR, moyenne: tl.moyenne, lr: tl.lr, utiles: (tl.utiles || []).slice(0, 8), txt: ticketsLR > 0 ? 'Ticket LR : quand tu veux (LR au hasard sur ' + tl.lr + ', ' + (tl.utiles || []).length + ' utiles pour toi)' : null },
     bannieres: L.slice(0, 20).map(b => ({ serie: b.serie, souvenir: !!(b.souvenir || b.souvenirAussi), carte: b.meilleure?.carte || null, rarete: b.meilleure?.rarete || null, id: b.meilleure?.id || null, gain: b.meilleure?.gain ?? null, garantie: b.garantie, parX10: b.parX10, pity: pity(b) })),
   };
 }

@@ -1,3 +1,15 @@
+## Progresser — recommandations vérifiées
+
+- La page conserve deux actions compréhensibles : priorité XP et priorité d'invocation.
+- Le classement « équipe idéale parmi toutes les cartes » et les anciens classements globaux ont été retirés.
+- Les conseils de collectifs, XP, marché et souvenirs ne réutilisent plus les anciens trios historiques : ils utilisent les trios du dernier rapport Campagne natif et signé.
+- Le calcul de bannière et de ticket LR utilise le moteur natif sur la collection actuelle ; les cartes déjà possédées, y compris les cartes éveillées, sont exclues des cibles.
+- Les rapports Campagne, Tour et Raid portent maintenant l'empreinte de la sauvegarde. Le plan XP ignore les rapports d'une autre collection et les rapports qui ne sont pas calculés au niveau 99.
+- Le calcul historique « tirage » est retiré des conseils lancés par défaut ; le conseiller natif d'invocation le remplace.
+- Les tests couvrent les cartes éveillées, la référence native, les mesures d'invocation périmées et le rejet des rapports de progression obsolètes.
+
+---
+
 # Préparation 6.10.4
 
 - PR 14 : fusion des principaux parcours Campagne/Cauchemar/Arène et raccordement du Coach, correctifs de synchronisation.

@@ -3,15 +3,17 @@
 //   duos qui marchent le mieux ensemble. Objectif : 3 etoiles (note = 3 etoiles + 2 etoiles / 4), en Cauchemar Extreme.
 //   marche : lots du marche qui valent une offre d'echange, offres recues a accepter ou non.
 //   invocation (5.70) : banniere a ouvrir (normales et Souvenirs) et valeur d'un ticket LR, avec tes cartes possedees.
-//   node conseils.mjs [--parties collectifs,xp,tirage,duos,marche] [--fils 10]
+//   node conseils.mjs [--parties collectifs,xp,duos,marche,invocation] [--fils 10]
 import { loadEngine } from './lib/charger.mjs';
 import { makePool } from './lib/pool.mjs';
 import { dir as D } from './lib/chemins.mjs';
-import { readJ, arg, log, SAVE, POIDS, W0, WA, DERNIER, lvOf, stOf, topTeams, fightSets, shuffle, ecrire } from './lib/commun.mjs';
+import { readJ, arg, log, SAVE, POIDS, W0, WA, lvOf, stOf, fightSets, shuffle, ecrire } from './lib/commun.mjs';
 import { limitePuissance, decrireLimite, eveilDe } from './lib/puissance.mjs';
+import { collectionSignature } from './lib/plan.mjs';
+import { isOwnedCard, nativeCampaignTeams } from './lib/invocation.mjs';
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, R = { M: 'LR', L: 'UR', E: 'SSR' };
 const pool = await makePool(arg('fils') ? +arg('fils') : undefined);
-const PARTS = String(arg('parties', 'collectifs,xp,tirage,duos,marche')).split(',');
+const PARTS = String(arg('parties', 'collectifs,xp,duos,marche')).split(',');
 const sets = fightSets(G, B), BENCH = [...shuffle(sets.nmMulti, 3).slice(0, 70), ...shuffle(sets.nmBoss, 4).slice(0, 50)], QUICK = BENCH.filter((_, i) => i % 3 === 0);
 const nom = id => CH[id]?.n || String(id), noms = t => t.map(nom).join(' / ');
 // 5.62 : limite de puissance (V2) sur tous les trios essayes, Eveil (aw / awakened) sur chaque carte.
@@ -20,9 +22,12 @@ const mk = (ids, o = {}) => ids.map(id => ({ id, lv: o.lv?.[id] ?? lvOf(id), sta
 const W = WA;
 const evalTeams = async (teams, fl = BENCH, seeds = [1, 2]) => { const r = await pool.runAll(teams.flatMap(t => fl.map(f => ({ team: t, fights: [f], seeds }))), W, { stop2: true }, 12); const per = fl.length; return teams.map((_, k) => { const x = r.slice(k * per, (k + 1) * per), n = x.reduce((a, y) => a + y.n, 0); const s2 = x.reduce((a, y) => a + y.s2, 0) / n, s3 = x.reduce((a, y) => a + y.s3, 0) / n; return { s2, s3, v: s3 + 0.25 * s2 }; }); };
 const pct = x => +(100 * x).toFixed(1);
-const out = { version, date: new Date().toISOString(), combats: BENCH.length, puissance: LIM.actif ? { plafond: LIM.plafond, transcendances: LIM.rb } : null };
+const out = { version, date: new Date().toISOString(), collection: collectionSignature(SAVE), combats: BENCH.length, puissance: LIM.actif ? { plafond: LIM.plafond, transcendances: LIM.rb } : null };
 // 5.70 : seulement les trios que tu possedes encore (apres une Transcendance, dernier.json garde les anciens).
-const TEAMS = topTeams(['cauchemar_multi', 'cauchemar_boss', 'cauchemar'], 3).filter(okT).filter(t => !SAVE.owned || t.every(id => SAVE.owned[id]));
+const possede = id => isOwnedCard(G, SAVE, EV, id);
+const NATIVE_TEAMS = nativeCampaignTeams(readJ(D('resultats', 'cauchemar3.json')), SAVE, G, EV).filter(okT);
+// Les recommandations d'équipe ne réutilisent jamais les anciens classements : uniquement les trios du rapport natif signé.
+const TEAMS = NATIVE_TEAMS;
 log(decrireLimite(LIM));
 const own = Object.keys(SAVE.owned || {}).map(Number).filter(id => ['M', 'L', 'E'].includes(CH[id]?.r));
 log(`moteur ${version}, ${pool.n} fils, ${BENCH.length} combats de reference (Cauchemar Extreme : plusieurs ennemis et boss)`);
@@ -78,7 +83,7 @@ if (PARTS.includes('xp')) {
   out.xp = { xpParCombat: Math.round(xpCombat), reference: ref ? { ids: ref, equipe: noms(ref), s2: pct(refR.s2), s3: pct(refR.s3) } : null, cartes: rows.sort((a, b) => (b.conseil?.gainParDixMille || 0) - (a.conseil?.gainParDixMille || 0) || b.paliers.at(-1).s3 - a.paliers.at(-1).s3) };
 }
 // ---------- 3. Valeur des cartes des bannieres ouvertes ----------
-if (PARTS.includes('tirage')) {
+if (PARTS.includes('tirage') && TEAMS.length) {
   const now = Date.now(), bans = (G.BANNERS || []).filter(b => b.until > now && (b.opens || b.from || 0) <= now);
   const byName = n => Object.values(CH).find(c => c.n === n)?.id;
   const baseTeam = TEAMS[0], base = baseTeam ? (await evalTeams([mk(baseTeam)]))[0] : { v: 0, s2: 0, s3: 0 };
@@ -106,7 +111,7 @@ if (PARTS.includes('tirage')) {
 }
 // ---------- 5. Marche (echanges carte contre carte) : lots qui valent une offre, offres recues ----------
 // Valeur d'une carte pour toi : gain de ton meilleur trio quand elle y entre (a son niveau), sur les combats de reference.
-if (PARTS.includes('marche') && SAVE.market) {
+if (PARTS.includes('marche') && SAVE.market && TEAMS.length) {
   const baseTeam = TEAMS[0], base = baseTeam ? (await evalTeams([mk(baseTeam)]))[0] : { v: 0, s2: 0, s3: 0 };
   const top8 = [...new Set(TEAMS.flat())].concat(own.slice().sort((a, b) => (CH[b].atk + CH[b].def) - (CH[a].atk + CH[a].def))).filter((x, i, a) => a.indexOf(x) === i).slice(0, 8)
   // 5.62 : avec la limite de puissance, une LR ne va plus avec deux LR : on ajoute tes 4 meilleures UR / SSR pour les paires.
@@ -165,9 +170,7 @@ if (PARTS.includes('marche') && SAVE.market) {
 }
 // ---------- 4. Duos ----------
 if (PARTS.includes('duos')) {
-  const m = DERNIER?.modes?.actuel || {}, freq = {};
-  for (const c of Object.values(m)) for (const x of c.top || []) for (const id of x.ids) freq[id] = (freq[id] || 0) + 1;
-  const pick = [...new Set([...Object.keys(freq).map(Number).sort((a, b) => freq[b] - freq[a]), ...own.sort((a, b) => (CH[b].atk + CH[b].def) - (CH[a].atk + CH[a].def))])].filter(id => SAVE.owned?.[id] || !SAVE.owned).slice(0, 14);
+  const pick = [...new Set([...NATIVE_TEAMS.flat(), ...own.slice().sort((a, b) => (CH[b].atk + CH[b].def) - (CH[a].atk + CH[a].def))])].filter(possede).slice(0, 14);
   const tr = []; for (let a = 0; a < pick.length; a++) for (let b = a + 1; b < pick.length; b++) for (let c = b + 1; c < pick.length; c++) if (okT([pick[a], pick[b], pick[c]])) tr.push([pick[a], pick[b], pick[c]]);
   const r = await evalTeams(tr.map(t => mk(t)), QUICK, [1]);
   const sc = tr.map((t, i) => ({ t, v: r[i].v })), moy = sc.reduce((a, x) => a + x.v, 0) / sc.length, pairs = {};
@@ -182,7 +185,7 @@ if (PARTS.includes('duos')) {
 // donne une LR du pool, jamais la MR. Les bannieres sont donc classees par la meilleure LR du pool, la MR est montree a part.
 // Chaque carte des bannieres (MR, LR, UR) est mesuree comme pour les bannieres ouvertes : meilleur trio avec elle au niveau 99
 // (ou une etoile de plus si tu l'as deja), sous le plafond du palier vise (--transcendance, 1 par defaut depuis le panneau).
-if (PARTS.includes('souvenirs')) {
+if (PARTS.includes('souvenirs') && TEAMS.length) {
   const MB = Array.isArray(G.MEMORY_BANNERS) ? G.MEMORY_BANNERS : [];
   const byName = n => Object.values(CH).find(c => c.n === n)?.id;
   const baseTeam = TEAMS[0], base = baseTeam ? (await evalTeams([mk(baseTeam)]))[0] : { v: 0, s2: 0, s3: 0 };
@@ -221,8 +224,9 @@ if (PARTS.includes('invocation')) {
   const now = Date.now(), up = typeof G.BANNER_UP === 'number' ? G.BANNER_UP : 0.5, tauxMR = (G.MEMORY_MR_RATE ?? 0.01) / 100;
   const force = id => (CH[id].atk || 0) + (CH[id].def || 0) + (CH[id].hp || 0) / 10;
   const mine = Object.keys(SAVE.owned || {}).map(Number).filter(id => CH[id] && ['M', 'L', 'E'].includes(CH[id].r));
-  // Cartes de reference : celles de tes meilleurs trios encore possedees, puis les plus fortes (12 au plus : 66 paires).
-  const ref = [...new Set(TEAMS.flat().filter(id => SAVE.owned?.[id]))];
+  // Cartes de reference : trios du rapport Campagne natif, completes par tes cartes possedees les plus fortes.
+  // La reference est ensuite entierement re-simulee avec le moteur actuel ; aucun score historique n'est reutilise.
+  const ref = [...new Set(NATIVE_TEAMS.flat().filter(possede))].slice(0, 12);
   for (const id of mine.slice().sort((a, b) => force(b) - force(a))) { if (ref.length >= 12) break; if (!ref.includes(id)) ref.push(id); }
   const lv99 = id => EV.niveauMax(id), mk99 = (ids, o = {}) => mk(ids, { ...o, lv: Object.fromEntries(ids.map(id => [id, o.lv?.[id] ?? lv99(id)])) });
   const meilleur = async (trios, o) => { if (!trios.length) return null; const q = await evalTeams(trios.map(t => mk99(t, o)), QUICK, [1]); const ord = q.map((r, i) => [r.v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3); const fin = await evalTeams(ord.map(([, i]) => mk99(trios[i], o))); const k = fin.map((r, j) => [r.v, j]).sort((a, b) => b[0] - a[0])[0][1]; return { t: trios[ord[k][1]], ...fin[k] }; };
@@ -233,7 +237,7 @@ if (PARTS.includes('invocation')) {
   const vu = new Map();
   const valeur = async id => {
     if (vu.has(id)) return vu.get(id); let r;
-    if (SAVE.owned?.[id]) { const x = await meilleur(tri.filter(t => t.includes(id)), { stars: { [id]: Math.min(7, stOf(id) + 1) } }); r = { possedee: true, ids: x?.t || null, equipe: x ? noms(x.t) : null, s3: x ? pct(x.s3) : null, gain: x ? +(100 * (x.v - base.v)).toFixed(1) : null }; }
+    if (possede(id)) { const x = await meilleur(tri.filter(t => t.includes(id)), { stars: { [id]: Math.min(7, stOf(id) + 1) } }); r = { possedee: true, ids: x?.t || null, equipe: x ? noms(x.t) : null, s3: x ? pct(x.s3) : null, gain: x ? +(100 * (x.v - base.v)).toFixed(1) : null }; }
     else { const x = await meilleur(pairs.filter(p => !p.includes(id)).map(p => [id, ...p]).filter(okT)); r = { possedee: false, ids: x?.t || null, equipe: x ? noms(x.t) : null, s3: x ? pct(x.s3) : null, gain: x ? +(100 * (x.v - base.v)).toFixed(1) : null }; }
     vu.set(id, r); return r;
   };
@@ -248,7 +252,7 @@ if (PARTS.includes('invocation')) {
     const ur = Object.values(CH).filter(c => c.r === 'L' && !c.awakenX && !c.memoryExclusive && !c.raidExclusive && (b.pool?.L ? b.pool.L.includes(c.n) && memeSerie(c, b) : c.s === b.s?.id && (!c.special || c.special.banner === b.series))).map(c => c.id);
     const mr = souv || b.mr ? Object.values(CH).filter(c => c.memoryExclusive && c.s === (b.from || b.s?.id)).map(c => c.id).slice(0, 1) : [];
     const cartes = [];
-    for (const [ids, rar, p1] of [[lr, 'LR', 0.004 * up / Math.max(1, lr.length)], [ur, 'UR', 0.01 * up / Math.max(1, ur.length)], [mr, 'MR', tauxMR]]) for (const id of ids) cartes.push({ id, carte: nom(id), rarete: rar, chanceX10: +(100 * (1 - (1 - p1) ** 10)).toFixed(3), ...(await valeur(id)) });
+    for (const [ids, rar, p1] of [[lr, 'LR', 0.004 * up / Math.max(1, lr.length)], [ur, 'UR', 0.01 * up / Math.max(1, ur.length)], [mr, 'MR', tauxMR]]) for (const id of ids) if (!possede(id)) cartes.push({ id, carte: nom(id), rarete: rar, chanceX10: +(100 * (1 - (1 - p1) ** 10)).toFixed(3), ...(await valeur(id)) });
     cartes.sort((x, y) => (y.gain ?? -99) - (x.gain ?? -99));
     const gl = cartes.filter(c => c.rarete === 'LR').map(c => Math.max(0, c.gain ?? 0)), garantie = gl.length ? gl.reduce((a, x) => a + x, 0) / gl.length : 0;
     // Valeur d'un x10 : chaque carte vedette (chance x gain si positif) + la LR garantie au 50e x10.
@@ -259,13 +263,19 @@ if (PARTS.includes('invocation')) {
   bannieres.sort((x, y) => y.parX10 - x.parX10 || (y.meilleure?.gain ?? -99) - (x.meilleure?.gain ?? -99));
   // Ticket LR : une LR au hasard parmi toutes celles qu'on peut obtenir (l'interface du jeu n'en propose pas d'autre).
   const toutes = Object.values(CH).filter(c => c.r === 'M' && !c.awakenX && !c.memoryExclusive && !c.raidExclusive && c.appearanceRarity !== 'MR' && c.appearanceRarity !== 'LR-X' && (() => { try { return typeof G.obtainable !== 'function' || G.obtainable(c, now); } catch { return true; } })());
-  const tl = []; for (const c of toutes) tl.push({ id: c.id, carte: c.n, ...(await valeur(c.id)) });
-  const utiles = tl.filter(x => (x.gain ?? 0) > 3).sort((a, b) => b.gain - a.gain);
+  const tl = []; for (const c of toutes) tl.push(possede(c.id) ? { id: c.id, carte: c.n, possedee: true, gain: 0, equipe: null } : { id: c.id, carte: c.n, ...(await valeur(c.id)) });
+  const utiles = tl.filter(x => !x.possedee && (x.gain ?? 0) > 3).sort((a, b) => b.gain - a.gain);
   const ticketLR = { lr: tl.length, moyenne: +(tl.reduce((a, x) => a + Math.max(0, x.gain ?? 0), 0) / Math.max(1, tl.length)).toFixed(2), utiles: utiles.map(({ id, carte, gain, equipe }) => ({ id, carte, gain, equipe })) };
   log(`invocation : ticket LR, ${tl.length} LR, gain moyen ${ticketLR.moyenne}, ${utiles.length} utiles`);
   out.invocation = { date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, bruit: 3, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
-    reference: base.t ? { ids: base.t, equipe: noms(base.t), s3: pct(base.s3), s2: pct(base.s2) } : null, bannieres, ticketLR };
+    reference: base.t ? { ids: base.t, equipe: noms(base.t), s3: pct(base.s3), s2: pct(base.s2), source: 'kitsuv2-auto', origine: NATIVE_TEAMS.length ? 'campagne' : 'simulation-collection' } : { source: 'indisponible' }, collection: collectionSignature(SAVE), bannieres, ticketLR };
 }
+// Ne jamais fusionner des recommandations calculées sur une ancienne collection.
 let ancien = {}; try { ancien = readJ(D('resultats', 'conseils-ia.json')) || {}; } catch {}
+if (ancien.collection !== out.collection) ancien = {};
+// L'ancien tableau de tirage est remplacé par le conseiller natif d'invocation.
+if (!PARTS.includes('tirage') || !TEAMS.length) out.tirage = [];
+if (PARTS.includes('marche') && (!SAVE.market || !TEAMS.length)) out.marche = null;
+if (PARTS.includes('souvenirs') && !TEAMS.length) out.souvenirs = null;
 ecrire('conseils-ia.json', { ...ancien, ...out });
 log('termine, resultats dans resultats/conseils-ia.json'); await pool.close(); process.exit(0);
