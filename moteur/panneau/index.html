@@ -1248,7 +1248,7 @@ function renderCons() {
 function renderRes() { renderCons(); }
 // ---------- plan d'XP et de banniere (5.21) : /api/plan, tous les modes, sans simulation ----------
 const PX = { j: null, t: 0 };
-async function planCharger(force) { if (!force && Date.now() - PX.t < 60000) return; PX.t = Date.now(); try { PX.j = await api('/api/plan'); } catch (e) { PX.j = { err: e.message }; } planRender(); renderCons(); }
+async function planCharger(force) { if (!force && Date.now() - PX.t < 5000) return; PX.t = Date.now(); try { PX.j = await api('/api/plan'); } catch (e) { PX.j = { err: e.message }; } planRender(); renderCons(); }
 const nbFr = x => String(x).replace('.', ',');
 function planRender() {
   const j = PX.j; if (!j) return;
