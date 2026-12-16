@@ -137,3 +137,31 @@ export function bannerValue(cards,pityPool,rateKnown=false) {
     ?cards.reduce((a,c)=>a+c.chanceX10/100*Math.max(0,c.gain),0):null;
   return {complete,guarantee,expected};
 }
+
+// Only propose a collective when the native engine confirms it is active in a legal trio.
+// Missing cards refer to collection ownership, not cards merely absent from the current trio.
+export function collectiveUnlocks(G, S, teams, allowed, limit=80) {
+  const owned=ownedBaseIds(G,S), found=new Map(), links=G.LINKS||[];
+  for(const team of teams){
+    if(team.length!==3||!allowed(team))continue;
+    const active=new Set(G.activeLinks(team).map(G.linkKey));
+    const bases=new Set(team.map(id=>cardBaseId(G,id)));
+    for(const l of links){
+      const ids=[...new Set((l.ids||[]).map(Number))].filter(id=>G.CHAR_BY_ID[id]&&!G.CHAR_BY_ID[id].prototype);
+      const key=G.linkKey(l);
+      if(active.has(key)||!ids.some(id=>bases.has(cardBaseId(G,id))))continue;
+      for(const id of ids){
+        if(bases.has(cardBaseId(G,id)))continue;
+        for(let slot=0;slot<3;slot++){
+          const next=team.map((x,i)=>i===slot?id:x);
+          if(new Set(next.map(x=>cardBaseId(G,x))).size!==3||!allowed(next))continue;
+          if(!G.activeLinks(next).some(x=>G.linkKey(x)===key))continue;
+          const missing=next.filter(x=>!owned.has(cardBaseId(G,x)));
+          const k=key+'|'+team.join(',')+'|'+next.join(',');
+          if(!found.has(k))found.set(k,{key,name:l.name,stat:l.stat,bonus:typeof G.linkPct==='function'?G.linkPct(l,next):l.pct,before:team.slice(),after:next,missing,replaced:team[slot],added:id});
+        }
+      }
+    }
+  }
+  return [...found.values()].sort((a,b)=>a.missing.length-b.missing.length||b.bonus-a.bonus||a.key.localeCompare(b.key)).slice(0,limit);
+}
