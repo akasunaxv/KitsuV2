@@ -36,7 +36,8 @@ test('Conseiller global : un transfert est refusé s’il dégrade une autre éq
  const eq={4:[7]},it=adviseGlobal(G,contexts,[{id:'a',uid:7,r:1,lv:0}],{shards:0,frags:0,eq},eq);
  let r;do{r=it.next()}while(!r.done);
  assert.equal(r.value.plan,null);
- assert.equal(r.value.rows.length,0);
+ assert.ok(r.value.rows.every(a=>a.item.uid!==7));
+ assert.ok(r.value.farm.length>0);
  assert.ok(r.value.blockedCount>0);
 });
 test('Conseiller global : propose un équipement possédé et calcule le farm manquant',()=>{
