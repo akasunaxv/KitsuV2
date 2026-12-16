@@ -1231,7 +1231,7 @@ function renderCons() {
     const X=C.equipes||{};
     const table=(title,rows,kind,status)=>`<div class="card" style="margin-top:12px"><h3>${title}</h3>${rows?.length?`<table><tr><th>#</th><th>Composition (3 cartes)</th><th class="n">${kind==='pve'?'2+ étoiles':'Score indicatif'}</th><th class="n">${kind==='pve'?'3 étoiles':'Rôles'}</th></tr>`+rows.map((t,i)=>`<tr><td>${i+1}</td><td>${equipeHTML(t.ids||[],1)}</td><td class="n"><b>${kind==='pve'?(t.s2+' %'):t.score+' pts'}</b></td><td class="n">${kind==='pve'?(t.s3+' %'):[t.support?'Soutien':'',t.control?'Contrôle':''].filter(Boolean).join(' · ')||'—'}</td></tr>`).join('')+`</table>`:'<p class="muted">'+esc(status||'Aucun résultat disponible.')+'</p>'}</div>`;
     h += table('PVE · Ta collection',X.pveCollection,'pve',X.pveCollectionStatus);
-    h += table('PVE · Catalogue global MR / LR-X / LR (niveau 99)',X.pveGlobal,'pve',X.pveGlobalStatus);
+    h += table('PVE · Catalogue global MR / LR-X / LR (possédées à leur niveau, autres au 99)',X.pveGlobal,'pve',X.pveGlobalStatus);
     h += table('PVP · Ta collection',X.pvpCollection,'pvp','Lance « Analyser ma collection » dans Arène.');
     h += table('PVP · Catalogue global MR / LR-X / LR (niveau 99)',X.pvpGlobal,'pvp','Lance le calcul Équipes PVE/PVP pour actualiser le catalogue.');
     h += `<p class="muted" style="margin-top:10px">${esc(X.pvpNote||'Le score PVP est indicatif, pas un taux de victoire.')} Catalogue : ${X.catalogue?.total||0} cartes analysées, ${X.catalogue?.selection||0} présélectionnées pour la recherche PVE globale.</p>`;
