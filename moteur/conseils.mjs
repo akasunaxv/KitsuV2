@@ -213,7 +213,7 @@ if (PARTS.includes('souvenirs') && TEAMS.length) {
 if (PARTS.includes('invocation')) {
   const now = Date.now(), up = typeof G.BANNER_UP === 'number' ? G.BANNER_UP : 0.5, tauxMR = (G.MEMORY_MR_RATE ?? 0.01) / 100;
   const force = id => (CH[id].atk || 0) + (CH[id].def || 0) + (CH[id].hp || 0) / 10;
-  const mine = Object.keys(SAVE.owned || {}).map(Number).filter(id => CH[id] && ['M', 'L', 'E'].includes(CH[id].r));
+  const mine = [...new Set([...Object.keys(SAVE.owned || {}).map(Number), ...(SAVE.eveil?.cartes || []).map(Number)])].filter(id => CH[id] && ['M', 'L', 'E'].includes(CH[id].r));
   // Cartes de reference : trios du rapport Campagne natif, completes par tes cartes possedees les plus fortes.
   // La reference est ensuite entierement re-simulee avec le moteur actuel ; aucun score historique n'est reutilise.
   const pveGlobalReport=readJ(D('resultats',nomResultat('cauchemar3-global',LIM)));
