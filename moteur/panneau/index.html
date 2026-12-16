@@ -1732,8 +1732,8 @@ function planRender() {
     const rows = (iv.bannieres || []).flatMap(b => (b.cartes?.length ? b.cartes : (b.carte ? [b] : [])).filter(c => c.gain > (iv.bruit ?? 3) || (c.pveRank != null && c.pveRank <= 5) || (c.pvpRank != null && c.pvpRank <= 5)).map(c => ({ ...b, ...c })));
     if (rows.length) {
       h += '<h3 style="margin-top:18px">Cartes intéressantes dans les bannières ouvertes</h3>' +
-        '<table><tr><th>Bannière</th><th>Carte manquante</th><th class="n">Gain PVE estimé</th><th>PVE global</th><th>PVP global</th><th class="n">Gain moyen du pity</th><th class="n">Pity</th></tr>' +
         '<p class="muted">Le gain PVE est une estimation comparative avec les cartes de ta collection. Les tags PVE/PVP globaux proviennent des podiums natifs, avec les modules pris en compte.</p>' +
+        '<table><tr><th>Bannière</th><th>Carte manquante</th><th class="n">Gain PVE estimé</th><th>PVE global</th><th>PVP global</th><th class="n">Gain moyen du pity</th><th class="n">Pity</th></tr>' +
         rows.map(b => '<tr><td>' + esc((b.souvenir ? 'Souvenirs ' : '') + b.serie) + '</td><td>' +
           (b.id ? pf(b.id) + ' ' : '') + esc(b.carte) + ' <span class="muted">' + esc(b.rarete || '') +
           '</span>' + (b.equipePve?.length ? '<div class="muted" style="font-size:11px">PVE : ' + esc(b.equipePve.map(id=>carte(id).n).join(' / ')) + '</div>' : '') +
