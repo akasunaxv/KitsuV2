@@ -3,6 +3,7 @@ on:
   pull_request:
   push:
     branches: [main, refonte/v6, feature/multi-mode-learning]
+    paths-ignore: ['docs/**', '.github/workflows/download.yml', 'tools/download-check.cjs', '.github/workflows/release.yml']
   workflow_dispatch:
 permissions:
   contents: read
