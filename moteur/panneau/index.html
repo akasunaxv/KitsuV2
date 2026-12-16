@@ -1737,6 +1737,16 @@ function planRender() {
       h += '<p class="muted" style="margin-top:16px">Aucune carte ou progression de doublon des bannières ouvertes ne dépasse le seuil de mesure de ' +
         (iv.bruit ?? 3) + ' points. Ne farm pas une bannière juste parce qu’elle est ouverte.</p>';
     }
+    if(iv.adaptStats){
+      const a=iv.adaptStats;
+      h+='<p class="muted">Recherche adaptative : '+a.screened+' candidats présélectionnés · '+a.refined+' affinés · '+a.tuned+' optimisations de modules · '+a.validated+' mesures indépendantes. Les scores de présélection ne sont pas utilisés comme résultats finaux.</p>';
+    }
+    if(iv.catalogue?.cartes?.length){
+      const cat=iv.catalogue;
+      const val=(v,rank)=>v==null?'Non mesuré':fmt(v)+(rank?' (#'+rank+')':'');
+      h+='<details style="margin-top:16px"><summary><b>Catalogue MR / LR-X / LR — '+cat.mesurees+'/'+cat.total+' cartes mesurées</b></summary><p class="muted">Classement du gain personnel par mode, uniquement entre cartes manquantes mesurées. Doublons et projections d’éveil distincts ; aucune note inventée pour les cartes non testées.</p><table><tr><th>Carte</th><th>Rareté</th><th>État</th><th>Campagne</th><th>Arène</th><th>Tour</th><th>Raid</th></tr>'+
+        cat.cartes.map(x=>'<tr><td>'+pf(x.id)+' '+esc(x.carte)+'</td><td>'+esc(x.rarete)+'</td><td>'+(x.duplicate?'Doublon':x.possedee?'Possédée':'À obtenir')+(x.projection?'<div class="muted">Éveil projeté séparément</div>':'')+'</td>'+['gainPve','gainPvp','gainTour','gainRaid'].map(k=>'<td>'+val(x[k],x.rangs?.[k])+(x.projection?.[k]!=null?'<div class="muted">Éveil : '+fmt(x.projection[k])+'</div>':'')+'</td>').join('')+'</tr>').join('')+'</table></details>';
+    }
     if (iv.ticketLR?.utiles?.length) {
       h += '<p style="margin-top:14px"><b>Cartes utiles pour ton ticket LR</b></p><div>' +
         iv.ticketLR.utiles.map(x => '<span class="sy-row" style="display:inline-flex;margin:0 10px 6px 0">' +
