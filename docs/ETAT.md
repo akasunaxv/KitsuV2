@@ -12,7 +12,9 @@
 - Le trio principal de Campagne est choisi sur la couverture à 90 % de la validation commune, avant de calculer les spécialistes, diagnostics et améliorations.
 - Carte des mondes reconstruite depuis les résultats auto, avec les archives historiques conservées séparément.
 - Arène : analyse rapide historique par défaut ; arrêt direct du worker des optimisations, sans rechargement du panneau.
-- Le passage des optimisations avancées dans la file et le journal natifs reste à terminer.
+- Les optimisations Tour/Raids/Arène passent par le serveur local et son ordonnanceur. Les évaluations terminées sont journalisées par empreinte du moteur, de la collection, des paramètres et des sources. Arrêt via la commande native ; relance avec les mêmes paramètres pour reprendre les évaluations.
+- L'analyse rapide historique de l'Arène reste disponible par défaut et ses équipes servent de référence à la recherche approfondie. Les scores heuristiques ne sont pas des taux de victoire. Le premier balayage de la simulation générale reste approché.
+- La reprise des ouvertures et de l'apprentissage en cours de duel, la fusion intégrale du podium global, des exports et de tous les modes restent à terminer. Les tests Windows doivent passer avant publication.
 
 ## Campagne — résultats et décisions
 

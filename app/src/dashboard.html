@@ -129,6 +129,7 @@ for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['syn
  tools.append(button(label,()=>navigate(page)));
 }
 root.before(tools);
+let nativePending=false;
 const controls=new Map(), unified=new Map(), engineModes={cauchemar3:'campaign',tour:'tower',raid:'raid'};
 function selector(section,mode,mount){
  const line=el('div','v2engine'),sel=el('select','');
@@ -173,8 +174,8 @@ for(const [m,id] of Object.entries(routes)){
  original.style.display='none';
  if(m!=='arena')selector(section,m,legacy);
  const method=el('select','');
- method.add(new Option(m==='arena'?'Analyse globale de la collection':'Recherche complète · journal et niveaux réels','complete'));
- method.add(new Option(m==='arena'?'Duel et adversaires personnalisés':'Optimisation des trios et modules · sélection ciblée','optimized'));
+ method.add(new Option(m==='arena'?'Analyse rapide de la collection':'Recherche complète · journal et niveaux réels','complete'));
+ method.add(new Option(m==='arena'?'Simulation approfondie · adversaires et modules':'Optimisation des trios et modules · sélection ciblée','optimized'));
  const pref='kv2-method-'+m;
  method.value=localStorage.getItem(pref+'-696')||'complete';
  if(!method.value)method.value='complete';
@@ -191,9 +192,9 @@ for(const [m,id] of Object.entries(routes)){
  const refresh=()=>{
    const optimized=method.value==='optimized';
    legacy.hidden=optimized;host.hidden=!optimized;
-   note.textContent=optimized?'Recherche ciblée avec les paramètres ci-dessous. Les résultats de cette méthode restent distincts des analyses complètes.':'Recherche complète avec les options du moteur historique.';
+   note.textContent=optimized?'Simulation approfondie · même file de calcul et journal local. Le premier balayage est approché.':'Recherche complète avec les options du moteur historique.';
    const run=shadow.querySelector('#run');
-   launch.disabled=!!window.v2Busy||!!(E?.job&&!E.job.fin)||(optimized?(!run||run.disabled):original.disabled);
+   launch.disabled=!!window.v2Busy||nativePending||!!(E?.job&&!E.job.fin)||(optimized?(!run||run.disabled):original.disabled);
  };
  method.onchange=()=>{localStorage.setItem(pref+'-696',method.value);refresh()};
  if(job)job.before(row,note,legacy,host,footer);else form.append(row,note,legacy,host,footer);
@@ -234,7 +235,40 @@ function display(d){
  shadow.replaceChildren(el('style','',css+(unified.has(d.page)?' section:first-of-type{background:none;border:0;padding:0;box-shadow:none} .tag{display:none}':'')),tmp.content);
  unified.get(d.page)?.refresh();
 }
-setInterval(()=>{for(const u of unified.values())u.refresh()},500);
+const nativeSeen=new Map();
+const nativeProgress=el('div','card');
+nativeProgress.hidden=true;
+const nativeLabel=el('strong',''),nativeLine=el('p','muted');
+nativeProgress.append(el('h2','','Calcul en cours'),nativeLabel,nativeLine,button('Arrêter',async()=>{try{await api('/api/arreter',{method:'POST'});refresh()}catch(e){toast(e.message)}},'ghost'),button('Journal',()=>{location.hash='journal'},'ghost'),el('p','muted','Les lots terminés sont conservés dans le journal. Relance le même calcul pour les reprendre.'));
+document.querySelector('main').prepend(nativeProgress);
+let nativeReading=false;
+setInterval(async()=>{
+ for(const u of unified.values())u.refresh();
+ const job=E?.job,active=job?.action==='optimisationV2'&&!job.fin;
+ nativeProgress.hidden=!active;
+ if(active){nativeLabel.textContent=job.nom;nativeLine.textContent=job.lignes?.at(-1)||'Préparation…';}
+ if(!E?.sauvegarde?.optimisationProfil||active||nativeReading)return;
+ const m=current();if(!['arena','tower','raid'].includes(m))return;
+ const marker=[E.sauvegarde.optimisationProfil,E.moteur,job?.id,job?.fin].join('|');
+ if(nativeSeen.get(m)===marker)return;
+ nativeReading=true;
+ try{
+  const result=await api('/api/resultat?f=optimisation-'+m+'.json');
+  if(result.fingerprint!==E.sauvegarde.optimisationProfil||result.version!==E.moteur)return;
+  send({type:'native-result',result});
+ }catch{/* No completed native report for this mode yet. */}
+ finally{nativeSeen.set(m,marker);nativeReading=false;}
+},1200);
+window.addEventListener('message',async e=>{
+ if(e.source!==parent||!e.data?.nativeRun||nativePending)return;
+ const opt=e.data.nativeRun;
+ if(!['arena','tower','raid'].includes(opt.mode)||E?.job&&!E.job.fin)return toast('Un calcul est déjà actif.');
+ nativePending=true;
+ for(const u of unified.values())u.refresh();
+ try{await api('/api/lancer',{method:'POST',body:JSON.stringify({action:'optimisationV2',options:{options:opt}})});lastLog=-1;await refresh();toast('Calcul lancé · journal local actif');}
+ catch(err){toast(err.message)}
+ finally{nativePending=false;for(const u of unified.values())u.refresh();}
+});
 const current=()=>Object.keys(routes).find(m=>routes[m]===(location.hash.slice(1)||'accueil'))||'home';
 window.addEventListener('hashchange',()=>send(current()));
 let teams=[],sig='',status='';

@@ -18,3 +18,13 @@ test("Tour, raids et arène utilisent leurs formulaires existants", () => {
   assert.ok(source.includes("shadow.querySelector('#run')?.click()"));
   assert.ok(source.includes("if(unified.has(d.page))run.style.display='none'"));
 });
+
+test("Les optimisations avancées passent par la file native et disposent d’un arrêt",()=>{
+ assert.ok(source.includes("action:'optimisationV2'"));
+ assert.ok(source.includes("api('/api/arreter'"));
+ assert.ok(source.includes("journal local actif"));
+});
+test("La carte des mondes utilise exclusivement les résultats auto validés",()=>{
+ assert.ok(source.includes("function campaignMap(data,onChoose)"));
+ assert.ok(source.includes("w.details.filter(r=>r.k===+select.value)"));
+});

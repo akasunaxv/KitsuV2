@@ -159,7 +159,7 @@ const workerMessage = ({ data: d }) => {
       results={};for(const r of recent)results[r.opt.mode]=r;
       share(recent.at(-1));
     }
-    render();
+    render();flushNativeResults();
   }
   if (d.progress) {
     const { step, i, max, total } = d.progress;
@@ -195,6 +195,14 @@ const workerMessage = ({ data: d }) => {
           " pour cette étape"
         : "Estimation en cours");
   }
+  if(d.nativeResult){
+    const r=d.nativeResult;
+    if(!compatible(r.signature,profile))return;
+    if(results[r.opt.mode]?.date===r.date)return;
+    results[r.opt.mode]=r;
+    historyList=historyList.filter(x=>x.opt.mode!==r.opt.mode||x.opt.name!==r.opt.name||x.signature?.settings!==r.signature.settings);
+    historyList.push(r);cache();share(r);if(!busy)render();return;
+  }
   if (d.result) {
     const r = d.result;
     if(r.opt.advice){advice=r;cache();stop();return}
@@ -220,9 +228,15 @@ function cancelWorker(){
  worker=new Worker("./worker.js",{type:"module"});bindWorker();stop();
  if(engineFiles)worker.postMessage({files:engineFiles});
 }
+const pendingNativeResults=new Map();
+function flushNativeResults(){
+ if(!ready||busy||!save||!profile)return;
+ for(const [mode,result] of pendingNativeResults){worker.postMessage({nativeResult:result});pendingNativeResults.delete(mode);}
+}
 let pendingCoachSave;
 api.onCollection(s => { pendingCoachSave = s; });
 setInterval(() => {
+  flushNativeResults();
   if (!pendingCoachSave || !ready || busy) return;
   const next = pendingCoachSave;
   pendingCoachSave = null;
@@ -987,6 +1001,12 @@ document.addEventListener("click", (e) => {
   }
 });
 function run(opt) {
+  if(panelReady&&['arena','tower','raid'].includes(opt.mode)&&!opt.advice){
+    panel.contentWindow.postMessage({nativeRun:opt},originPanel);
+    if($('run'))$('run').disabled=false;
+    sendPanel();
+    return;
+  }
   active = opt;
   busy = true;
   paused = false;
@@ -1130,6 +1150,11 @@ window.addEventListener("message", (e) => {
     }
     b.click();
     if (b.id === "run") sendPanel();
+    return;
+  }
+  if(msg?.type==='native-result'&&['arena','tower','raid'].includes(msg.result?.opt?.mode)){
+    pendingNativeResults.set(msg.result.opt.mode,msg.result);
+    flushNativeResults();
     return;
   }
   if (msg === "import-file") {

@@ -1,7 +1,7 @@
 ## 6.9.6
 
 - Campagne : carte des mondes basée sur les résultats auto et sélection du trio principal avant les diagnostics et spécialistes.
-- Arène : retour à l’analyse rapide historique par défaut et arrêt direct des calculs avancés.
+- Optimisations Tour, Raids et Arène : tâches du serveur local, arrêt natif, journal de reprise des évaluations compatibles. Analyse rapide historique de l’Arène disponible par défaut ; ses équipes servent de références à la recherche approfondie.
 
 - Campagne : résultats refondus par monde. Compositions réellement distinctes (identité canonique des cartes), classement selon la validation finale, spécialistes confirmés par monde/difficulté et numéros d’étape exacts.
 - Assistant de combat : filtres par difficulté, boss et seuil 3★, affichage de la meilleure équipe alternative et de ses modules par emplacement. Classements globaux et présélections internes retirés de la vue principale, données conservées.
