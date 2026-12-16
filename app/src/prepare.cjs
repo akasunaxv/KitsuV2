@@ -432,7 +432,7 @@ patch('lib/charger.mjs',"const MEMO_V = '/*kitsuai-memo-collectifs v1*/';",`impo
 const MEMO_V = '/*kitsuv2-index-v2*/';`);
 patch('lib/charger.mjs',"const m = memoriserCollectifs(readFileSync(path.join(dir, 'assets', dom), 'utf8'));",`const m = memoriserCollectifs(fastV2.specialize(readFileSync(path.join(dir, 'assets', dom), 'utf8')));`);
 
-for(const name of ['tactics.mjs','team-memory.mjs','team-memory-store.mjs'])fs.copyFileSync(path.join(__dirname,name),path.join(filesRoot,'lib',name));
+for(const name of ['tactics.mjs','paired.mjs','team-memory.mjs','team-memory-store.mjs'])fs.copyFileSync(path.join(__dirname,name),path.join(filesRoot,'lib',name));
 
 patch('lib/charger.mjs',"if (existsSync(f) && readFileSync(f, 'utf8').startsWith(MEMO_V)) return path.basename(f);","// Only reuse a byte-identical local derivative.");
 patch('lib/charger.mjs',"const tmp = f + '.' + Math.random()", "if (existsSync(f) && readFileSync(f, 'utf8')===m.code) return path.basename(f);\n    const tmp = f + '.' + Math.random()");
