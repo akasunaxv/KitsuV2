@@ -12,6 +12,7 @@ import { arg, log, SAVE, lvOf, stOf, ecrire } from './lib/commun.mjs';
 import { GROUPES, tirages, RAIDS } from './lib/raid.mjs';
 import { garderEveille } from './lib/eveil.mjs';
 import { limitePuissance, decrireLimite, eveilDe } from './lib/puissance.mjs';
+import { collectionSignature } from './lib/plan.mjs';
 
 const { G, version } = await loadEngine(); const CH = G.CHAR_BY_ID;
 // 5.62 : limite de puissance (V2) sur les trios et Eveil (aw / awakened, niveau 100) sur les cartes.
@@ -74,7 +75,7 @@ fin.slice(0, 5).forEach((x, i) => log(`  ${i + 1}. ${x.equipe.join(' / ')} : ${x
 const parRaid = Object.fromEntries(LISTE.map(R => [R.id, { nom: R.nom, serie: R.serie, top: [...fin].sort((a, b) => b.parRaid[R.id] - a.parRaid[R.id]).slice(0, 5).map(x => ({ ids: x.ids, equipe: x.equipe, victoire: x.parRaid[R.id] })) }]));
 if (LISTE.length > 1) for (const [, R] of Object.entries(parRaid)) log(`  ${R.nom} : ${R.top[0].equipe.join(' / ')} ${R.top[0].victoire} %`);
 if (act) log(`  ton equipe : ${act.equipe.join(' / ')} : ${act.note} %`);
-const out = { version, date: new Date().toISOString(), niveaux: NIV, minNiveau: MIN, cartes: IDS.length, trios: tr.length, tirages: N, raids, duree: Math.round((Date.now() - T0) / 1000),
+const out = { version, collection: collectionSignature(SAVE), date: new Date().toISOString(), niveaux: NIV, minNiveau: MIN, cartes: IDS.length, trios: tr.length, tirages: N, raids, duree: Math.round((Date.now() - T0) / 1000),
   vitesse: Math.round(raids / Math.max(1, (Date.now() - T0) / 1000)), groupes: GROUPES.map(g => ({ id: g.id, nom: g.nom, raretes: g.r, niveau: g.lv })), joueurs: TAILLES,
   raid: LISTE.length > 1 ? 'tous' : LISTE[0].id, raidsCalcules: LISTE, parRaid, limite: LIM.actif ? LIM.plafond : null,
   classement: fin, equipeActuelle: act, premierTour: pre.slice(0, 40).map(x => ({ ids: x.t, note: +(100 * x.note).toFixed(1) })) };
