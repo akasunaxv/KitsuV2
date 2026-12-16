@@ -193,7 +193,7 @@ export function invocationCatalogue(cards, measure, rarity, owned, baseId) {
     const parent=rarity(c)==='LR-X'?measure.get(baseId(c.id)):null;
     const values=Object.fromEntries(modes.map(k=>[k,Number.isFinite(r?.[k])?r[k]:null]));
     const projection=r?.projectionOnly&&r.projection&&modes.some(k=>Number.isFinite(r.projection[k]))?r.projection:parent&&Number.isFinite(parent.gainEveil)?{gainPve:parent.gainEveil,gainPvp:parent.gainEveilPvp??null,gainTour:parent.gainEveilTour??null,gainRaid:parent.gainEveilRaid??null}:null;
-    return {id:c.id,carte:c.n,rarete:rarity(c),possedee:owned(c.id),duplicate:!!r?.duplicate,...values,projection,mesuree:modes.some(k=>values[k]!=null),projectionMesuree:!!projection,rangs:{},rangsEveil:{}};
+    return {id:c.id,carte:c.n,rarete:rarity(c),possedee:owned(c.id),duplicate:!!r?.duplicate,...values,globalRanks:{gainPve:r?.pveRank??null,gainPvp:r?.pvpRank??null},globalFresh:{gainPve:!!r?.pveGlobalFresh,gainPvp:!!r?.pvpGlobalFresh},projection,mesuree:modes.some(k=>values[k]!=null),projectionMesuree:!!projection,rangs:{},rangsEveil:{}};
   });
   for(const mode of modes){
     const ranked=rows.filter(r=>Number.isFinite(r[mode])&&!r.duplicate).sort((a,b)=>b[mode]-a[mode]||a.id-b.id);
