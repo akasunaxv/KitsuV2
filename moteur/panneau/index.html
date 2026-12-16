@@ -2674,7 +2674,7 @@ function colRender() {
   const counts=all.reduce((a,x)=>(a[x.r]=(a[x.r]||0)+1,a),{MR:0,'LR-X':0,LR:0});
   const q=sansAcc(COL_Q.trim()),own=COL.j?.owned||{};
   const list=all.filter(x=>(COL_RARITY==='all'||x.r===COL_RARITY)&&(!q||sansAcc(x.name+' '+x.series).includes(q)))
-    .sort((a,b)=>({MR:0,'LR-X':1,LR:2}[a.r]-({MR:0,'LR-X':1,LR:2}[b.r])||a.series.localeCompare(b.series,'fr')||a.name.localeCompare(b.name,'fr'));
+    .sort((a,b)=>({MR:0,'LR-X':1,LR:2}[a.r]-({MR:0,'LR-X':1,LR:2}[b.r])||a.series.localeCompare(b.series,'fr')||a.name.localeCompare(b.name,'fr')));
   const tiles=list.map(x=>{
     const possessed=!!COL.j&&Object.prototype.hasOwnProperty.call(own,x.id)&&Number(own[x.id])>0;
     const state=!COL.j?'Sauvegarde non importée':possessed?`Possédée · Niv. ${COL.j.lv?.[x.id]||1} · ${COL.j.stars?.[x.id]||0}★`:'Non possédée';
