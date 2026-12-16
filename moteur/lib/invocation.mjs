@@ -33,10 +33,11 @@ export function nativeCampaignTeams(report, S, G, EV) {
   ) return [];
 
   const owned = ownedBaseIds(G, S), stats = new Map();
+  const seuil = Number.isFinite(Number(data.seuil)) ? Number(data.seuil) : 60;
   const add = (trioIndex, score, fightId) => {
     const ids = data.trios[Number(trioIndex)];
     const p = Number(score);
-    if (!Array.isArray(ids) || ids.length !== 3 || !Number.isFinite(p) || p < 0 || p > 100) return;
+    if (!Array.isArray(ids) || ids.length !== 3 || !Number.isFinite(p) || p < seuil || p > 100) return;
     const bases = ids.map(id => cardBaseId(G, id));
     if (new Set(bases).size !== 3 || !bases.every(id => owned.has(id))) return;
     const key = bases.slice().sort((a, b) => a - b).join(',');
