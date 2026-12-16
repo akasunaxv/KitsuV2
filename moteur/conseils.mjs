@@ -293,9 +293,9 @@ if (PARTS.includes('invocation')) {
   bannieres.sort((x, y) => y.parX10 - x.parX10 || y.garantie - x.garantie || (y.meilleurGain ?? -99) - (x.meilleurGain ?? -99));
   // Ticket LR : une LR au hasard parmi toutes celles qu'on peut obtenir (l'interface du jeu n'en propose pas d'autre).
   const toutes = Object.values(CH).filter(c => c.r === 'M' && !c.awakenX && !c.memoryExclusive && !c.raidExclusive && c.appearanceRarity !== 'MR' && c.appearanceRarity !== 'LR-X' && (() => { try { return typeof G.obtainable !== 'function' || G.obtainable(c, now); } catch { return true; } })());
-  const tl = []; for (const c of toutes) tl.push(possede(c.id) ? { id: c.id, carte: c.n, possedee: true, gain: 0 } : { id: c.id, carte: c.n, ...(await valeur(c.id)) });
-  const utiles = tl.filter(x => !x.possedee && (x.gain ?? 0) > 3).sort((a, b) => b.gain - a.gain);
-  const ticketLR = { lr: tl.length, moyenne: +(tl.reduce((a, x) => a + Math.max(0, x.gain ?? 0), 0) / Math.max(1, tl.length)).toFixed(2), utiles: utiles.map(({ id, carte, gain }) => ({ id, carte, gain })) };
+  const tl = []; for (const c of toutes) tl.push({ id: c.id, carte: c.n, ...(await valeur(c.id)) });
+  const utiles = tl.filter(x => (x.gain ?? 0) > 3).sort((a, b) => b.gain - a.gain);
+  const ticketLR = { lr: tl.length, moyenne: +(tl.reduce((a, x) => a + Math.max(0, x.gain ?? 0), 0) / Math.max(1, tl.length)).toFixed(2), utiles: utiles.map(({ id, carte, gain, possedee, evolution, gainEveil }) => ({ id, carte, gain, possedee, evolution, gainEveil })) };
   log(`invocation : ticket LR, ${tl.length} LR, gain moyen ${ticketLR.moyenne}, ${utiles.length} utiles`);
   out.invocation = { date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, bruit: 3, partenaires: ref.length, compositionsTestees: tri.length, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
     reference: base.t ? { s3: pct(base.s3), s2: pct(base.s2), source: 'kitsuv2-auto', origine: NATIVE_TEAMS.length ? 'campagne' : 'simulation-collection' } : { source: 'indisponible' }, collection: collectionSignature(SAVE), bannieres, ticketLR };
