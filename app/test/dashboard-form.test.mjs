@@ -26,7 +26,7 @@ test("Les optimisations avancées passent par la file native et disposent d’un
 });
 test("La carte des mondes utilise exclusivement les résultats auto validés",()=>{
  assert.ok(source.includes("function campaignMap(data,onChoose)"));
- assert.ok(source.includes("w.details.filter(r=>r.k===+select.value)"));
+ assert.ok(source.includes("w.details.filter(r=>r.k===selected)"));
 });
 
 test('Les recommandations, graphiques et exports utilisent les validations équipées',()=>{
@@ -44,4 +44,21 @@ test('La présélection historique ne relance pas les spécialistes du flux unif
  assert.ok(legacy.includes('selectionOnly: unifiedCampaign'));
  assert.ok(stages.includes('!o.selectionOnly && i0 < reste.length'));
  assert.ok(prepare.includes('trios: autoTeams'));
+});
+
+test('La Campagne ne présente plus les archives et les anciens classements',()=>{
+ assert.ok(source.includes('historical.hidden=true'));
+ assert.ok(source.includes('oldWorlds.hidden=true'));
+ assert.ok(source.includes('result.before(shared)'));
+ assert.ok(source.includes('syCampRender=actualCampaignProgress'));
+ assert.ok(source.includes('!Array.isArray(data.globalValidated)'));
+ assert.ok(source.includes('result.append(extra,unifiedGlobal(data),audit)'));
+ assert.ok(source.includes('kvPlanTable'));
+ assert.ok(source.includes('Non simulé'));
+});
+test('Le bouton de mise à jour ouvre le téléchargement de secours dans le navigateur',()=>{
+ const ui=readFileSync(new URL('../ui/app.js',import.meta.url),'utf8');
+ assert.ok(source.includes("send('download-release')"));
+ assert.ok(ui.includes('msg === "download-release"'));
+ assert.ok(ui.includes('api.releases()'));
 });
