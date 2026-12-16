@@ -1733,8 +1733,8 @@ function planRender() {
     if (iv.ticketLR?.utiles?.length) {
       h += '<p style="margin-top:14px"><b>Cartes utiles pour ton ticket LR</b></p><div>' +
         iv.ticketLR.utiles.map(x => '<span class="sy-row" style="display:inline-flex;margin:0 10px 6px 0">' +
-          pf(x.id) + ' ' + esc(x.carte) + ' <b class="okc" style="margin-left:6px">' + fmt(x.gain) +
-          '</b></span>').join('') + '</div>';
+          pf(x.id) + ' ' + esc(x.carte) + (x.possedee ? ' · doublon ' + esc(x.evolution || '') : '') + ' <b class="okc" style="margin-left:6px">' + fmt(x.gain) +
+          '</b>' + (x.gainEveil != null ? ' · éveil ' + fmt(x.gainEveil) : '') + '</span>').join('') + '</div>';
     }
     h += '<p class="muted" style="font-size:12px;margin-top:14px">Gain PVE estimé = 3★ + ¼ des 2★ sur un trio au niveau maximal ; ce calcul rapide n'inclut pas les modules. Les podiums globaux PVE/PVP proviennent des moteurs natifs et tiennent compte des modules. Le pity donne une LR aléatoire du pool : son gain est une moyenne, pas une carte garantie précise.</p>' +
       '<div style="margin-top:14px">' + runButton('Remesurer les bannières') + '</div>';
