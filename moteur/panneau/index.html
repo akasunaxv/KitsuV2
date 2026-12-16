@@ -1234,6 +1234,7 @@ function renderCons() {
     h += table('PVE · Catalogue global MR / LR-X / LR (possédées à leur niveau, autres au 99)',X.pveGlobal,'pve',X.pveGlobalStatus);
     h += table('PVP · Ta collection',X.pvpCollection,'pvp','Lance « Analyser ma collection » dans Arène.');
     h += table('PVP · Catalogue global MR / LR-X / LR (niveau 99)',X.pvpGlobal,'pvp','Lance le calcul Équipes PVE/PVP pour actualiser le catalogue.');
+    h += `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px"><button onclick="lancer('optimisationV2',false,{roster:'owned'})">Calculer PVP · Ma collection</button><button class="ghost" onclick="lancer('optimisationV2',false,{roster:'global'})">Calculer PVP · Catalogue MR / LR-X / LR</button></div>`;
     h += `<p class="muted" style="margin-top:10px">${esc(X.pvpNote||'Le score PVP est indicatif, pas un taux de victoire.')} Catalogue : ${X.catalogue?.total||0} cartes analysées, ${X.catalogue?.selection||0} présélectionnées pour la recherche PVE globale.</p>`;
   }
   if (consTab === 'marche') {
@@ -1427,7 +1428,7 @@ if (APP) { APP.surMaj(s => { MAJ = s; renderMaj(); }); APP.etat().then(s => { MA
 setTimeout(renderMaj, 1500); setInterval(renderMaj, 600e3);
 
 // ---------- actions ----------
-async function lancer(action, confirme) {
+async function lancer(action, confirme, extra = {}) {
   const o = {};
   if (action === 'tout') Object.assign(o, { niveaux: $('o_niv').value, tirages: +$('o_tir').value, cartes: +$('o_car').value });
   if (action === 'entrainer') Object.assign(o, { types: [['nm', 'o_tnm'], ['boss', 'o_tbo'], ['norm', 'o_tno'], ['tour', 'o_ttw']].filter(([, i]) => $(i).checked).map(([k]) => k).join(','), generations: +$('o_gen').value });
@@ -1446,6 +1447,7 @@ async function lancer(action, confirme) {
     if (!confirme && est && est.total >= 3 * 3600) return avantLancer(action, est, k);
   }
   if (action === 'souvenirs' && GP?.palSouv != null) o.palier = GP.palSouv;
+  if (action === 'optimisationV2') { const roster = extra.roster === 'global' ? 'global' : 'owned'; o.v2 = { roster }; o.options = { mode: 'arena', trials: 128, gear: roster === 'global' ? 'farm' : 'equipped', roster }; }
   if (action === 'raid') o.niveaux = $('o_rdniv').value;
   if (action === 'imitation') o.combats = +$('o_nim').value;
   if (action === 'complet' && !E?.sauvegarde && !confirm("Aucune sauvegarde importée : l'analyse portera sur toutes les cartes du jeu. Continuer ?")) return;
