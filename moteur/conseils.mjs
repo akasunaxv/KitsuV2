@@ -274,7 +274,7 @@ if (PARTS.includes('invocation')) {
 let ancien = {}; try { ancien = readJ(D('resultats', 'conseils-ia.json')) || {}; } catch {}
 if (ancien.collection !== out.collection) ancien = {};
 // L'ancien tableau de tirage est remplacé par le conseiller natif d'invocation.
-if (!PARTS.includes('tirage')) out.tirage = [];
+if (!PARTS.includes('tirage') || !TEAMS.length) out.tirage = [];
 if (PARTS.includes('marche') && (!SAVE.market || !TEAMS.length)) out.marche = null;
 if (PARTS.includes('souvenirs') && !TEAMS.length) out.souvenirs = null;
 ecrire('conseils-ia.json', { ...ancien, ...out });
