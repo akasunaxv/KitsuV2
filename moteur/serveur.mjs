@@ -1,5 +1,6 @@
 import { analyserArene } from './lib/arene.mjs';
 import { validateSnapshot } from './lib/sync-save.mjs';
+import { createScriptPresence } from './lib/script-presence.mjs';
 // KitsuV2, panneau local et serveur du conseil en combat.
 // - http://127.0.0.1:47123/        panneau (etat, analyses, entrainement, resultats, sauvegarde, journal)
 // - POST /conseil                  conseil en combat demande par le script (anticipation sur tous les coeurs)
@@ -54,7 +55,8 @@ const readJ = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch {
 const jCache = new Map();
 let ALB = { S: null, v: null, j: null };
 const readJc = f => { let st; try { st = statSync(f); } catch { jCache.delete(f); return null; } const c = jCache.get(f), k = st.mtimeMs + ':' + st.size; if (c && c.k === k) return c.v; const v = readJ(f); jCache.set(f, { k, v }); return v; };
-let scriptVu = null, jeu = null;
+const scriptsVus = createScriptPresence();
+let jeu = null;
 // ---------- plan d'XP et de banniere (5.21) : tous les modes, a partir des resultats deja calcules, sans simulation ----------
 // Le script prive (extension) peut ajouter sa part : Tour exacte, Arene, cartes a guetter (EXT.planPrive). Sans lui : public seul.
 // 5.70 : plan d'invocation pour le script (banniere conseillee, ordre de paiement, LR utiles du ticket LR et de la boutique).
@@ -205,7 +207,7 @@ function calculConseille() {
   return out;
 }
 const scriptFile = () => [path.join(CODE, '..', 'kitsu_ai.user.js'), path.join(CODE, 'kitsu_ai.user.js')].find(f => existsSync(f));
-function scriptInfo() { const f = scriptFile(); if (!f) return { trouve: false, vu: scriptVu }; const t = readFileSync(f, 'utf8'); return { trouve: true, version: (t.match(/@version\s+(\S+)/) || [])[1], taille: t.length, lignes: t.split('\n').length, vu: scriptVu, url: 'https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js' }; }
+function scriptInfo() { const f = scriptFile(); if (!f) return { trouve: false, vu: scriptsVus.current() }; const t = readFileSync(f, 'utf8'); return { trouve: true, version: (t.match(/@version\s+(\S+)/) || [])[1], taille: t.length, lignes: t.split('\n').length, vu: scriptsVus.current(), url: 'https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js' }; }
 
 // ---------- Raid (5.20) : conseil du tour et meilleur trio au salon, demandes par le script ----------
 // Tour : l'etat du combat lu par le script (celui que la page affiche), son siege, les actions deja prevues par les partenaires.
@@ -436,7 +438,11 @@ http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') return send(res, 204, '', 'text/plain', CORS);
     if (EXT?.route && await EXT.route({ req, res, u, send, body, ENG, CORS, own, say, D })) return;
     // Pour le script du jeu
-    if (u.pathname === '/ping') { if (u.searchParams.get('v')) scriptVu = { v: u.searchParams.get('v'), t: Date.now() }; } if (u.pathname === '/ping') return send(res, 200, { ok: true, version: VER, dom: MAN.dom, fils: NPOOL, poidsT: readJ(D('data', 'poids.json'))?.t || 0, scriptVu }, 'application/json', CORS);
+    if (u.pathname === '/ping') {
+      const versionScript = u.searchParams.get('v');
+      if (versionScript) scriptsVus.record(versionScript);
+      return send(res, 200, { ok: true, version: VER, dom: MAN.dom, fils: NPOOL, poidsT: readJ(D('data', 'poids.json'))?.t || 0, scriptVu: scriptsVus.current() }, 'application/json', CORS);
+    }
     if (u.pathname === '/poids') { const p = readJ(D('data', 'poids.json')); return send(res, p ? 200 : 404, p || {}, 'application/json', CORS); }
     const duScript = req.headers['x-kitsu-script'] === '1';
     if (['/sauvegarde', '/equipes', '/jeu', '/raid', '/arene-contre'].includes(u.pathname) && req.method === 'POST' && !duScript) return send(res, 403, { err: 'reserve au script KitsuV2' }, 'application/json', CORS);
