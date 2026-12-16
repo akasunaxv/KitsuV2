@@ -1,9 +1,9 @@
 // Conseils de choix de cartes, calcules avec le moteur du jeu sur tes cartes :
 //   collectifs (les 6 a cocher), plan d'XP (quelle carte monter, jusqu'ou), valeur des cartes des bannieres ouvertes,
-//   compositions completes de 3 cartes, en PVE et PVP. Les scores PVP sont des estimations comparatives du moteur.
+//   valeur individuelle des cartes et priorite des bannieres selon leur apport PVE/PVP.
 //   marche : lots du marche qui valent une offre d'echange, offres recues a accepter ou non.
 //   invocation (5.70) : banniere a ouvrir (normales et Souvenirs) et valeur d'un ticket LR, avec tes cartes possedees.
-//   node conseils.mjs [--parties collectifs,xp,equipes,marche,invocation] [--fils 10]
+//   node conseils.mjs [--parties collectifs,xp,marche,invocation] [--fils 10]
 import { loadEngine } from './lib/charger.mjs';
 import { makePool } from './lib/pool.mjs';
 import { dir as D } from './lib/chemins.mjs';
@@ -11,11 +11,10 @@ import { readJ, arg, log, SAVE, POIDS, W0, WA, lvOf, stOf, fightSets, shuffle, e
 import { limitePuissance, decrireLimite, eveilDe, classeRarete, nomResultat } from './lib/puissance.mjs';
 import { collectionSignature } from './lib/plan.mjs';
 import { isOwnedCard, nativeCampaignTeams } from './lib/invocation.mjs';
-import { catalogueArene } from './lib/arene.mjs';
 import { optimizationProfile, profile as campaignProfile } from './lib/campaign.mjs';
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, R = { M: 'LR', L: 'UR', E: 'SSR' };
 const pool = await makePool(arg('fils') ? +arg('fils') : undefined);
-const PARTS = String(arg('parties', 'collectifs,xp,equipes,marche')).split(',');
+const PARTS = String(arg('parties', 'collectifs,xp,marche')).split(',');
 const sets = fightSets(G, B), BENCH = [...shuffle(sets.nmMulti, 3).slice(0, 70), ...shuffle(sets.nmBoss, 4).slice(0, 50)], QUICK = BENCH.filter((_, i) => i % 3 === 0);
 const nom = id => CH[id]?.n || String(id), noms = t => t.map(nom).join(' / ');
 // 5.62 : limite de puissance (V2) sur tous les trios essayes, Eveil (aw / awakened) sur chaque carte.
@@ -28,7 +27,7 @@ const out = { version, date: new Date().toISOString(), collection: collectionSig
 // 5.70 : seulement les trios que tu possedes encore (apres une Transcendance, dernier.json garde les anciens).
 const possede = id => isOwnedCard(G, SAVE, EV, id);
 const NATIVE_TEAMS = nativeCampaignTeams(readJ(D('resultats', nomResultat('cauchemar3', LIM))), SAVE, G, EV).filter(okT);
-// Les recommandations d'équipe ne réutilisent jamais les anciens classements : uniquement les trios du rapport natif signé.
+// Les rapports natifs Campaign restent utilisés en interne pour mesurer la valeur individuelle des cartes.
 const TEAMS = NATIVE_TEAMS;
 log(decrireLimite(LIM));
 const own = Object.keys(SAVE.owned || {}).map(Number).filter(id => ['M', 'L', 'E'].includes(CH[id]?.r));
@@ -170,50 +169,6 @@ if (PARTS.includes('marche') && SAVE.market && TEAMS.length) {
   out.marche = { doublons, budget, reference: { ids: baseTeam || null, equipe: baseTeam ? noms(baseTeam) : null, s2: pct(base.s2) }, lots: lots.map(l => ({ ...l, proposer: aDonner(CH[l.id].r) })), offres, total: (M.lots || []).length, pity: { ki: 2500, note: 'LR de la banniere garantie par le pity (50 tirages x10 a 50 Ki)' } };
   log(`marche : ${(M.lots || []).length} lots, ${lots.length} cartes evaluees, meilleure ${lots[0]?.carte} (${lots[0]?.gain > 0 ? "+" : ""}${lots[0]?.gain}), ${offres.length} offre(s) recue(s)`);
 }
-// ---------- 4. Equipes completes PVE / PVP : rapports natifs, catalogue complet et modules ----------
-if (PARTS.includes('equipes')) {
-  const globalIds = catalogueArene(G), profile = optimizationProfile(SAVE);
-  const reportTeams = report => {
-    const rows=Object.values(report?.meilleurs||{}).flat().filter(x=>Array.isArray(x.ids)&&x.ids.length===3);
-    const unique=new Map();
-    for(const row of rows){
-      const ids=row.ids.map(Number),key=ids.map(id=>G.baseCardId?.(id)??id).sort((a,b)=>a-b).join(',');
-      const diffs=Array.isArray(row.parDifficulte)?row.parDifficulte:[];
-      const s3=diffs.length?diffs.reduce((n,x)=>n+(Number(x.troisEtoiles)||0),0)/diffs.length:Number(row.troisEtoiles)||0;
-      const s2=diffs.length?diffs.reduce((n,x)=>n+(Number(x.deuxEtoiles)||0),0)/diffs.length:0;
-      const item={ids,noms:noms(ids),s2:+s2.toFixed(1),s3:+s3.toFixed(1),score:+s3.toFixed(2)};
-      if(!unique.has(key)||item.s3>unique.get(key).s3)unique.set(key,item);
-    }
-    return [...unique.values()].sort((a,b)=>b.s3-a.s3).slice(0,5);
-  };
-  const reportOwned=readJ(D('resultats',nomResultat('cauchemar3',LIM)));
-  const reportGlobal=readJ(D('resultats',nomResultat('cauchemar3-global',LIM)));
-  const reportValid=(r,globalMode)=>!!r&&r.collection===out.collection&&r.version===version&&r.modulesV2?.fingerprint===campaignProfile(SAVE)&&
-    (globalMode?(r.niveaux==='mixte'&&['MR','LR-X','LR'].every(x=>(r.raretes||[]).includes(x))):['99','actuel'].includes(r.niveaux));
-  const pveCollection=reportValid(reportOwned,false)?reportTeams(reportOwned):[];
-  const pveGlobal=reportValid(reportGlobal,true)?reportTeams(reportGlobal):[];
-  const arenaOwned=readJ(D('resultats','optimisation-arena.json'));
-  const arenaGlobal=readJ(D('resultats','optimisation-arena-global.json'));
-  const arenaValid=(r,roster)=>!!r&&r.version===version&&r.fingerprint===profile&&r.rosterMode===roster&&Array.isArray(r.podium);
-  const pvpRows=report=>(report?.podium||[]).slice(0,5).map((row,i)=>{
-    const cards=Array.isArray(row.t)?row.t:[];
-    const ids=cards.map(x=>Number(x.id)).filter(id=>CH[id]);
-    return {ids,noms:noms(ids),score:Number(row.score??row.points??row.value)||0,modules:cards.reduce((n,x)=>n+(x.g?.length||0),0),gear:cards.map(x=>({id:Number(x.id),items:(x.g||[]).map(m=>m.name||String(m.id))}))};
-  }).filter(x=>x.ids.length===3);
-  const pvpCollection=arenaValid(arenaOwned,'owned')?pvpRows(arenaOwned):[];
-  const pvpGlobal=arenaValid(arenaGlobal,'global')?pvpRows(arenaGlobal):[];
-  out.equipes={
-    pveCollection,pveGlobal,
-    pveCollectionStatus:pveCollection.length?'Rapport natif Campagne à jour · modules synchronisés':'Lance la Campagne avec ta collection et active les modules dans le calcul.',
-    pveGlobalStatus:pveGlobal.length?'Rapport natif global à jour · modules du catalogue optimisés':'Lance la Campagne en global MR / LR-X / LR avec les modules du catalogue à farmer.',
-    pvpCollection,pvpGlobal,
-    pvpCollectionStatus:pvpCollection.length?'Optimisation Arène native à jour':'Lance l’optimisation Arène avec ta collection et tout le stock de modules possédés.',
-    pvpGlobalStatus:pvpGlobal.length?'Optimisation Arène globale à jour':'Lance l’optimisation Arène en global MR / LR-X / LR (modules du catalogue).',
-    pvpNote:'Classement issu du moteur natif Arène. Les modules affichés sont ceux réellement utilisés par le calcul ; en global, le moteur peut choisir dans le catalogue à farmer.',
-    catalogue:{total:globalIds.length,raretes:['MR','LR-X','LR'],source:'moteur natif'},
-  };
-  log(`équipes : PVE ${pveCollection.length} personnelles / ${pveGlobal.length} globales ; PVP ${pvpCollection.length} personnelles / ${pvpGlobal.length} globales, ${globalIds.length} cartes MR/LR-X/LR dans le catalogue`);
-}
 // ---------- 5. Souvenirs (5.63) ----------
 // Apres une Transcendance, 7 jours de bannieres Souvenirs (G.MEMORY_BANNERS). Regle du jeu : la MR sort a 0,01 % par carte
 // (MEMORY_MR_RATE est en pourcent), une LR, UR ou SSR sur deux vient du pool de la banniere, pity 50 (+1 par x10, x10 = 50 Ki)
@@ -293,16 +248,16 @@ if (PARTS.includes('invocation')) {
     const cand = pairs.filter(p => !p.includes(id)).map(p => [id, ...p]).filter(t => new Set(t.map(x=>G.baseCardId?.(x)??x)).size===3&&okT(t));
     if (possede(id)) {
       const x = await meilleur(tri.filter(t => t.includes(id)), { stars: { [id]: Math.min(7, stOf(id) + 1) } });
-      r = { possedee: true, ids: x?.t || null, equipe: x ? noms(x.t) : null, s3: x ? pct(x.s3) : null, gainPve: x ? +(100 * (x.v - base.v)).toFixed(1) : null, gainPvp: null, gain: x ? +(100 * (x.v - base.v)).toFixed(1) : null };
+      r = { possedee: true,  s3: x ? pct(x.s3) : null, gainPve: x ? +(100 * (x.v - base.v)).toFixed(1) : null, gainPvp: null, gain: x ? +(100 * (x.v - base.v)).toFixed(1) : null };
     } else {
       const x = await meilleur(cand);
       const pve = pveGlobalTeams.find(t=>t.ids.includes(id)) || null, pv = pvpGlobalTeams.find(t=>t.ids.includes(id)) || null;
       const gainPve = x ? +(100 * (x.v - base.v)).toFixed(1) : null;
-      r = { possedee: false, ids: x?.t || pve?.ids || pv?.ids || null, equipe: x ? noms(x.t) : pve ? noms(pve.ids) : pv ? noms(pv.ids) : null,
+      r = { possedee: false, 
         s3: x ? pct(x.s3) : null, gainPve, pveRank:pve?.rank??null,
         pveLabel:pve?'Top '+pve.rank+' PVE global':pveGlobalFresh?'Hors du top 5 PVE global':'Analyse PVE globale à lancer',
         pvpRank:pv?.rank??null,pvpLabel:pv?'Top '+pv.rank+' PVP global':pvpGlobalFresh?'Hors du podium PVP global':'Analyse PVP globale à lancer',
-        equipePve:x?.t||pve?.ids||null,equipePvp:pv?.ids||null,scorePvp:pv?.score??null,gain:gainPve };
+        scorePvp:pv?.score??null,gain:gainPve };
     }
     vu.set(id, r); return r;
   };
