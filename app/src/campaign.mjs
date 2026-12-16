@@ -22,6 +22,35 @@ export function completion(map,stars={}){
  }
  return {valides,total,done};
 }
+export async function optimizeEquipment(team,options,{slots,valid,evaluate,compare}){
+ let current=team.map(c=>({...c,g:[...(c.g||[])]})),tested=0;
+ const gearCount=t=>t.reduce((n,c)=>n+(c.g||[]).length,0);
+ const signature=t=>JSON.stringify(t.map(c=>[c.id,(c.g||[]).map(m=>[m.id,m.r,m.lv,m.stockId??m.uid??null])]));
+ for(let k=0;k<current.length;k++){
+  const maximum=Math.max(0,Number(slots(current[k]))||0);
+  for(let slot=0;slot<maximum;slot++){
+   const existing=current[k].g||[];
+   if(slot>existing.length)break;
+   const candidates=[current],seen=new Set([signature(current)]);
+   for(const item of options){
+    const gear=[...existing];
+    if(slot===gear.length)gear.push(item);else gear[slot]=item;
+    const next=current.map((c,i)=>i===k?{...c,g:gear}:{...c,g:[...(c.g||[])]});
+    if(!valid(next))continue;
+    const key=signature(next);
+    if(seen.has(key))continue;
+    seen.add(key);candidates.push(next);
+   }
+   if(candidates.length===1){if(slot===existing.length)break;continue;}
+   const ranked=await evaluate(candidates,k,slot);
+   tested+=candidates.length-1;
+   const best=[...(ranked||[])].sort((a,b)=>compare(a,b)||gearCount(b.t)-gearCount(a.t))[0];
+   if(best?.t)current=best.t.map(c=>({...c,g:[...(c.g||[])]}));
+   if((current[k].g||[]).length<=slot)break;
+  }
+ }
+ return {team:current,tested};
+}
 export function allowed(G,t,cap){
  const ids=t.map(x=>x.id),items=[],eq={},used=new Set();
  for(const c of t)for(const [i,m] of (c.g||[]).entries()){
@@ -130,17 +159,19 @@ export async function finishCampaign({priorStudies=[],G,SAVE,carte,idsAll,legal,
   const kept=G.linkPlan(dressed.map(c=>c.id),Object.fromEntries(dressed.map(c=>[c.id,c.lk]))).kept;
   return dressed.map(c=>{
     const x=G.CHAR_BY_ID[c.id],lk=(kept[c.id]||[]).map(G.linkKey),prev=SAVE.lk?.[c.id]||[];
-    return {id:c.id,base:G.baseCardId?.(c.id)??c.id,name:x.n,img:x.img,rarity:G.cardRarityForOwner(x,SAVE).name,lv:c.lv,stars:c.stars,awakened:!!c.awakened,slots:G.gearSlots(!!c.awakened),lk,
+    const slots=G.gearSlots(!!c.awakened),gear=(c.g||[]);
+    const gearNote=gear.length>=slots?null:kind==='off'?'Optimisation des modules désactivée':kind==='equipped'?'Aucun autre module déjà équipé compatible (emplacement, conflit ou plafond de puissance)':!options.length?'Aucun module disponible dans le stock':'Aucun module supplémentaire retenu après vérification des performances, des conflits et du plafond de puissance';
+    return {id:c.id,base:G.baseCardId?.(c.id)??c.id,name:x.n,img:x.img,rarity:G.cardRarityForOwner(x,SAVE).name,lv:c.lv,stars:c.stars,awakened:!!c.awakened,slots,gearNote,lk,
      activate:lk.filter(l=>!prev.includes(l)),remove:prev.filter(l=>!lk.includes(l)),
-     excluded:kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>x.uid===uid)).filter(m=>m&&!c.g?.some(x=>String(x.uid)===String(m.uid))).map(m=>G.GEAR_BY_ID[m.id]?.name||m.id):[],
-     gear:(c.g||[]).map(g=>{
+     excluded:kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>x.uid===uid)).filter(m=>m&&!gear.some(x=>String(x.uid)===String(m.uid))).map(m=>G.GEAR_BY_ID[m.id]?.name||m.id):[],
+     gear:gear.map(g=>{
       const def=G.GEAR.find(m=>m.id===g.id);let shards=0,frags=0;
       for(let lv=0;lv<g.lv;lv++){shards+=G.gearUpCost({r:g.r,lv});frags+=G.gearUpFrags({r:g.r,lv})}
       return {id:g.id,name:def?.name||g.id,r:g.r,grade:G.GEAR_RAR_NAME[g.r],lv:g.lv,desc:def?.desc?.[g.r-1],shards,frags};
      })};
   });
- }
- function variants(ids,offset){
+}
+function variants(ids,offset){
    if(ids?.length!==3||!ids.every(id=>SAVE.owned[id]>0))return [];
    const t=ids.map(id=>({...carte(id),g:[]}));
    if(!allowed(G,t,cap))return [];
@@ -213,21 +244,26 @@ export async function finishCampaign({priorStudies=[],G,SAVE,carte,idsAll,legal,
   const initial=await judge(candidates,sample,repeats,23000);
   const shortlist=spread(initial,depth).map(r=>r.t);
   const expanded=[...shortlist];
-  for(const t of shortlist.slice(0,mode==='quick'?2:4)){
+  const tune=shortlist.slice(0,mode==='quick'?2:4);
+  for(const t of tune){
     const plan=G.linkPlan(t.map(c=>c.id),{});
     for(const stat of ['atk','spd','def','hp','crit']){
       const alt=t.map(c=>({...c,lk:plan.active.filter(l=>l.ids.includes(G.baseCardId(c.id))).sort((a,b)=>Number(b.stat===stat)-Number(a.stat===stat)).slice(0,G.LINK_CAP||6).map(G.linkKey)}));
       expanded.push(alt);
     }
-    for(let k=0;k<3;k++)for(let slot=0;slot<G.gearSlots(!!t[k].awakened)&&slot<=t[k].g.length;slot++){
-      const seen=new Set();
-      for(const m of options){
-       const id=[m.id,m.r,m.lv].join();
-       if(seen.has(id))continue;
-       const next=t.map(c=>({...c,g:[...c.g]}));next[k].g[slot]=m;
-       if(allowed(G,next,cap)){seen.add(id);expanded.push(next)}
-      }
-    }
+  }
+  let moduleCandidatesTested=0,moduleTeamsTuned=0;
+  if(options.length){
+   for(const [i,t] of tune.entries()){
+    const tuned=await optimizeEquipment(t,options,{
+     slots:c=>G.gearSlots(!!c.awakened),
+     valid:c=>allowed(G,c,cap),
+     evaluate:(variants,k,slot)=>judge(uniq(variants),sample,repeats,25000+i*1000+k*10+slot),
+     compare:order
+    });
+    expanded.push(tuned.team);
+    moduleCandidatesTested+=tuned.tested;moduleTeamsTuned++;
+   }
   }
   const screen=await judge(uniq(expanded),sample,repeats,23000);
   let finalists=spread(screen,depth).map(r=>r.t);
@@ -418,7 +454,7 @@ export async function finishCampaign({priorStudies=[],G,SAVE,carte,idsAll,legal,
   const [b]=await judge([w.team],w.fights,count,141000,'smart');
   if(a&&b)comparisons.push({id:w.id,name:w.name,n:count,auto:validationSummary(a.rows,count,fullMeta),smart:validationSummary(b.rows,count,fullMeta)});
  }
- return {scan,fingerprint,kind,n,tests,reused,worlds,manifest,global:globalFinal.slice(0,10).map(ranking),globalValidated,globalSample:common.length,comparisons,specialistElapsed,specialistBudget,elapsedMs:Date.now()-started,peakKiB:process.resourceUsage().maxRSS};
+ return {scan,fingerprint,kind,n,tests,reused,worlds,manifest,global:globalFinal.slice(0,10).map(ranking),globalValidated,globalSample:common.length,comparisons,specialistElapsed,specialistBudget,moduleCandidatesTested,moduleTeamsTuned,elapsedMs:Date.now()-started,peakKiB:process.resourceUsage().maxRSS};
 }
 
 // Wilson score interval for a fixed-size validation, per fight.
