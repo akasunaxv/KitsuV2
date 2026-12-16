@@ -389,56 +389,53 @@ function lineup(cards){
    chip.append(el('small','', 'Module '+(i+1)),el('b','',g.name+' · '+g.grade+' +'+g.lv));
    modules.append(chip);
   }
-  if(!(c.gear||[]).length)modules.append(el('small','muted','Aucun module retenu · '+(c.slots??0)+' emplacement(s) disponible(s)'));
+  const missing=Math.max(0,(c.slots||0)-(c.gear||[]).length);
+  if(missing)modules.append(el('small','muted',missing+' emplacement(s) libre(s) · '+(c.gearNote||'Aucun module supplémentaire retenu.')));
   info.append(modules);btn.append(portrait,info);row.append(btn);
  }
  return row;
 }
-function validatedTeams(w){
- const box=el('div','kvStats'),unique=new Map();
- for(const row of w.validatedPodium||[]){
-  const key=(row.cards||[]).map(c=>String(c.base??c.id)).sort().join(',');
-  const previous=unique.get(key);
-  if(!previous||row.points>previous.points||(row.points===previous.points&&row.safe>previous.safe))unique.set(key,row);
- }
- const rows=[...unique.values()].sort((a,b)=>b.safe-a.safe||b.points-a.points||b.wins-a.wins||a.cycles-b.cycles);
- if(!rows.length){box.append(el('p','muted','Aucune composition distincte validée pour ce monde.'));return box;}
- box.append(el('h3','','Compositions réellement distinctes · '+rows.length),el('p','muted','Chaque équipe est comparée sur les mêmes combats et les mêmes tirages. Le classement suit les résultats de validation, pas l’ordre de présélection.'));
- rows.forEach((r,i)=>{
-  const line=el('div','kvRank'),label=el('div','kvRankLabel'),metric=el('div','kvRankMetric');
-  label.append(el('strong','',i===0?'Meilleure validation':'Alternative '+i),el('small','muted',i===0?'Équipe recommandée':'Composition différente'));
-  metric.append(el('strong','',r.safe+' / '+r.total+' au seuil'),el('small','muted',pct(r.points,r.attempts)+' de 3★ · '+pct(r.wins,r.attempts)+' victoires'));
-  line.append(label,lineup(r.cards),metric);box.append(line);
- });
- return box;
+function specialistKey(cards){
+ return JSON.stringify((cards||[]).map(c=>[
+  c.id,[...(c.lk||[])].sort(),(c.gear||[]).map(g=>[g.id,g.r,g.lv])
+ ]));
 }
 function specialistsPanel(data){
- const all=data.worlds.flatMap(w=>w.details.filter(r=>r.alternative?.rescue).map(r=>({w,r,alt:w.byDifficulty.find(x=>x.k===r.k)?.alternatives?.[r.alternative.choice]})).filter(x=>x.alt));
- if(!all.length)return null;
- const box=el('details','kvMore kvSpecialists');
- box.append(el('summary','','Spécialistes confirmés · '+all.length+' combats'),el('p','muted','Une équipe de remplacement a atteint le seuil de 3★ et a été confirmée face à l’équipe principale sur les mêmes tirages.'));
- let first=true;
- for(const w of data.worlds){
-  const entries=all.filter(x=>x.w.id===w.id);
-  if(!entries.length)continue;
-  const world=el('details','kvWorldGroup');world.open=first;first=false;
-  world.append(el('summary','',w.name+' · '+entries.length+' combats'));
-  for(let k=0;k<diffNames.length;k++){
-   const group=entries.filter(x=>x.r.k===k).sort((a,b)=>(a.r.index??999999)-(b.r.index??999999));
-   if(!group.length)continue;
-   const section=el('div','kvDifficultyGroup');
-   section.append(el('h4','',diffNames[k]+' · '+group.length+' combats'));
-   for(const {r,alt} of group){
-    const a=r.alternative,card=el('article','kvSpecialistCard'),head=el('div','kvSpecialistHead');
-    const stage=Number.isInteger(r.index)?'Étape '+(r.index+1):'Étape non identifiée';
-    const delta=a.points-a.control;
-    head.append(el('strong','',stage+' · '+r.title),el('span','kvPill','Confirmé'));
-    card.append(head,el('p','muted','Équipe principale '+a.control+'/'+data.n+' → spécialiste '+a.points+'/'+data.n+' à 3★ · '+(delta>=0?'+':'')+delta+' réussite(s)'),lineup(alt));
-    section.append(card);
-   }
-   world.append(section);
+ const worlds=data.worlds.map(w=>{
+  const groups=new Map();
+  for(const r of w.details){
+   if(!r.alternative?.rescue)continue;
+   const cards=w.byDifficulty.find(x=>x.k===r.k)?.alternatives?.[r.alternative.choice];
+   if(!cards?.length)continue;
+   const key=specialistKey(cards);
+   if(!groups.has(key))groups.set(key,{cards,rows:[]});
+   groups.get(key).rows.push({k:r.k,index:r.index,title:r.title,boss:r.boss,control:r.alternative.control,points:r.alternative.points});
   }
-  box.append(world);
+  return {world:w,groups:[...groups.values()].sort((a,b)=>b.rows.length-a.rows.length)};
+ }).filter(x=>x.groups.length);
+ if(!worlds.length)return null;
+ const count=worlds.reduce((n,w)=>n+w.groups.length,0),combats=worlds.reduce((n,w)=>n+w.groups.reduce((m,g)=>m+g.rows.length,0),0);
+ const box=el('details','kvMore kvSpecialists');
+ box.append(el('summary','','Spécialistes confirmés · '+count+' compositions · '+combats+' combats'),
+  el('p','muted','Les spécialistes identiques sont regroupés par composition, modules et collectifs. Chaque équipe n’est affichée qu’une fois, avec toutes les étapes où elle a été confirmée.'));
+ for(const {world,groups} of worlds){
+  const section=el('details','kvWorldGroup');section.open=worlds.length===1;
+  section.append(el('summary','',world.name+' · '+groups.length+' compositions · '+groups.reduce((n,g)=>n+g.rows.length,0)+' combats'));
+  for(const group of groups){
+   const card=el('article','kvSpecialistCard'),head=el('div','kvSpecialistHead');
+   head.append(el('strong','',group.rows.length+' combat'+(group.rows.length>1?'s':'')+' · même composition et mêmes modules'),el('span','kvPill','Confirmé'));
+   card.append(head,lineup(group.cards));
+   const steps=el('details','kvMore'),list=el('div','kvSpecialistSteps');
+   steps.append(el('summary','', 'Étapes concernées · '+group.rows.length));
+   group.rows.sort((a,b)=>a.k-b.k||(a.index??999999)-(b.index??999999));
+   for(const r of group.rows){
+    const stage=Number.isInteger(r.index)?'Étape '+(r.index+1):'Étape non identifiée';
+    const delta=r.points-r.control;
+    list.append(el('p','muted',(r.boss?'◆ Boss · ':'')+diffNames[r.k]+' · '+stage+' · '+r.title+' · '+r.control+'/'+data.n+' → '+r.points+'/'+data.n+' 3★ ('+(delta>=0?'+':'')+delta+')'));
+   }
+   steps.append(list);card.append(steps);section.append(card);
+  }
+  box.append(section);
  }
  return box;
 }
@@ -482,7 +479,7 @@ function diagnostics(w,data){
  z.append(el('p','muted','Les coûts, transferts et priorités de farm sont centralisés dans le Sanctuaire afin d’éviter les recommandations contradictoires entre modes.'));
  const details=el('details','kvMore kvDetails');
  const problemCount=w.details.filter(r=>r.points*10<data.n*9).length;
- details.append(el('summary','', 'Assistant des combats · '+problemCount+' combats sous 90 %'));
+ details.append(el('summary','', 'Combats à corriger · '+problemCount+' sous 90 %'));
  const filters=el('div','kvLine'),mode=el('select',''),focus=el('select',''),list=el('div','kvRows');
  mode.add(new Option('Toutes les difficultés',''));
  for(const d of w.byDifficulty)mode.add(new Option(diffNames[d.k],d.k));
@@ -539,47 +536,6 @@ function campaignMap(data,onChoose){
  }
  for(const k of available){const b=button(diffNames[k],()=>{selected=k;renderMap()},'ghost');b.dataset.k=String(k);filters.append(b);}
  renderMap();return card;
-}
-function planRows(w,data){
- const box=el('div','kvMore');
- box.append(el('h2','','Ton trio, combat par combat · '+w.name),el('p','muted','Trio équipé du moteur KitsuV2 · '+data.n+' essais par combat. Seules les alternatives confirmées sont proposées. Les étapes non simulées ne sont pas des échecs.'));
- const controls=el('div','kvLine'),mode=el('select',''),filter=el('select',''),list=el('div','kvPlanScroll');
- const available=w.byDifficulty.map(d=>d.k).sort((a,b)=>a-b);
- if(available.some(k=>k<3))mode.add(new Option('Cauchemar','night'));
- if(available.some(k=>k>=3))mode.add(new Option('Campagne','normal'));
- for(const [v,l] of [['all','Toutes les étapes simulées'],['changes','Changements d’équipe'],['weak','Combats sous 90 %']])filter.add(new Option(l,v));
- controls.append(mode,filter);box.append(controls,list);
- function renderPlan(){
-  list.replaceChildren();
-  const ks=available.filter(k=>mode.value==='night'?k<3:k>=3),stages=new Map();
-  for(const r of w.details.filter(r=>ks.includes(r.k)).sort((a,b)=>a.index-b.index)){
-   const key=Number.isInteger(r.index)?String(r.index):'unknown:'+r.title;
-   if(!stages.has(key))stages.set(key,new Map());stages.get(key).set(r.k,r);
-  }
-  const table=el('table','kvPlanTable'),head=el('thead',''),hr=el('tr','');
-  hr.append(el('th','','Combat'));for(const k of ks)hr.append(el('th','',diffNames[k]));head.append(hr);table.append(head);
-  const body=el('tbody','');table.append(body);
-  const alternative=r=>r?.alternative?.rescue&&w.byDifficulty.find(d=>d.k===r.k)?.alternatives?.[r.alternative.choice];
-  for(const row of stages.values()){
-   const values=[...row.values()];
-   if(filter.value==='changes'&&!values.some(alternative))continue;
-   if(filter.value==='weak'&&!values.some(r=>(alternative(r)?r.alternative.points:r.points)*10<9*data.n))continue;
-   const first=values[0],tr=el('tr','');tr.append(el('td','',(Number.isInteger(first.index)?(first.index+1)+' · ':'')+first.title));
-   for(const k of ks){
-    const r=row.get(k),td=el('td','');tr.append(td);
-    if(!r){td.append(el('span','muted','Non simulé'));continue;}
-    const alt=alternative(r),points=alt?r.alternative.points:r.points;
-    td.className=alt?'kvChange':points*10<9*data.n?'kvWeak':'';
-    const details=el('details',''),label=el('summary','',alt?'Changer de trio':'Trio de base');
-    details.append(label);
-    details.ontoggle=()=>{if(details.open&&details.children.length===1)details.append(lineup(alt||w.cards));};
-    td.append(el('b','',pct(points,data.n)),details);
-   }
-   body.append(tr);
-  }
-  if(!body.children.length)list.append(el('p','muted','Aucun combat dans ce filtre.'));else list.append(table);
- }
- mode.onchange=filter.onchange=renderPlan;renderPlan();return box;
 }
 function unifiedGlobal(data){
  const box=el('div','kvMore'),rows=data.globalValidated||[];
@@ -680,8 +636,9 @@ function refreshCampaign(){
    for(const [i,g] of (c.gear||[]).entries()){
     const b=button((i+1)+' · +'+g.lv,()=>explain(c,g),'v2gear');b.title=g.name+' · '+g.grade;b.style.border='1px solid '+['','#558ded','#b879ff','#ffc958'][g.r];b.prepend(img('/img/sanct/relics/'+g.id+'.webp',g.name));u.append(b);
    }
-   if(!c.gear?.length)u.append(el('small','muted','Aucun module retenu'));
-   if(c.slots!=null)u.append(el('small','muted',(c.gear?.length||0)+' / '+c.slots+' emplacements'));units.append(u);
+   const missing=Math.max(0,(c.slots||0)-(c.gear||[]).length);
+   if(c.slots!=null)u.append(el('small','muted',(c.gear?.length||0)+' / '+c.slots+' emplacements'));
+   if(missing)u.append(el('small','muted',missing+' libre(s) · '+(c.gearNote||'Aucun module supplémentaire retenu.')));units.append(u);
   }
  if(w.studies?.length){
   const block=el('details','kvMore');block.open=true;
@@ -699,7 +656,7 @@ function refreshCampaign(){
   const bar=el('progress','');bar.max=w.total;bar.value=w.safe;
   summary.append(el('strong','',w.safe+' / '+w.total+' combats au seuil'),bar,el('p','muted','Au moins 90 % de 3★ en auto, sans K.O. en 8 tours maximum. Les combats déjà validés sont exclus.'));
   for(const d of w.byDifficulty)summary.append(el('div','',['Cauchemar normal','Cauchemar difficile','Cauchemar extrême','Normal','Difficile','Extrême'][d.k]+' · '+d.safe+' / '+d.total));
-  view.replaceChildren(units,summary);extra.replaceChildren(planRows(w,data),validatedTeams(w),diagnostics(w,data));
+  view.replaceChildren(units,summary);extra.replaceChildren(diagnostics(w,data));
  }
  for(const w of data.worlds)list.append(button(w.name,()=>choose(w)));
  choose(data.worlds[0]);
