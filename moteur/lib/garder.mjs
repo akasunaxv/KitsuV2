@@ -1,9 +1,8 @@
 // 5.69 : cartes a garder a la Transcendance (regles lues dans le moteur V2 le 28/11/2026) : gardees d'office (MR, LR-X,
 // editions, exclusives de raid), puis 5 cartes au choix et 1 UR ou SSR en bonus ; tout le reste est supprime.
-// Une carte seule ne sert a rien : on garde des trios entiers. Source : le calcul Campagne du palier suivant (plafond de
-// puissance de ce palier), colonne `autres` de etages (jusqu'a 7 trios surs a 3 etoiles par combat), et le calcul Tour du
-// meme palier (trios classes par etage moyen). Choix glouton par trio : a chaque pas, le trio sur dont les cartes manquantes
-// couvrent le plus de combats nouveaux par carte ajoutee, tant que les cartes tiennent dans 5 + 1 (UR ou SSR).
+// Une carte seule ne sert a rien : on privilegie les trios surs de Campagne et les podiums natifs Tour, Raid et Arene
+// compatibles avec le meme compte et le meme plafond. La presence dans les meilleurs trios globaux compte aussi, meme si
+// les coequipiers ne sont pas encore possedes. Selection incrementale : couverture de combats, modes, puis puissance.
 // Aucune simulation ici : un combat est garde s'il a un trio sur (>= seuil du calcul) dont les 3 cartes restent.
 
 // Gardees d'office (lu dans le moteur W-nys6m9, G.rebirthKeeps) : editions, exclusives de raid ou de Souvenirs, LR de base des
