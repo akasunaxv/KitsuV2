@@ -672,12 +672,12 @@
   <section class="page" id="p-arene0">
     <div class="eyebrow">Modes de jeu</div>
     <h1>Arène</h1>
-    <p class="lead">Le script public conseille tes actions pendant les combats d’Arène. Il reste en lecture seule : tu gardes la main sur chaque clic.</p>
+    <p class="lead">Le script public conseille tes actions pendant les combats d’Arène. L’analyse compare aussi ton équipe actuelle au catalogue global MR, LR-X et LR. Les scores sont des estimations comparatives, pas des taux de victoire garantis.</p>
     <div class="card"><h3>Conseil en direct</h3><div class="muted">Ouvre un combat d’Arène sur kitsu.games : le coup conseillé et les options classées s’affichent dans le panneau du jeu. Les pourcentages sont indicatifs : la simulation ne prédit pas les décisions humaines de l’adversaire.</div></div>
     <div class="sp"></div>
     <div class="card">
       <h3>Ma meilleure équipe</h3>
-      <p class="muted">Classe les trios de ta collection aux niveaux actuels, face à des cartes de référence.</p>
+      <p class="muted">Compare les meilleurs trios de ta collection à ceux du catalogue complet MR / LR-X / LR. Le classement global est théorique, au niveau 99 (LR-X éveillées), sous ton plafond de puissance.</p>
       <button data-act="arene">Analyser ma collection</button>
       <div id="areneResultat" class="muted" style="margin-top:12px">Aucune analyse lancée.</div>
     </div>
@@ -1142,9 +1142,13 @@ async function afficherAnalyseArene(job) {
     const resultat = await api('/api/arene');
     areneDernierCalcul = id;
     if (!resultat.ranking?.length) { bloc.textContent = 'Aucune analyse lancée.'; return; }
-    bloc.innerHTML = '<ol>' + resultat.ranking.map(trio =>
-      '<li><b>' + trio.noms.map(esc).join(' / ') + '</b> · ' + fmt(trio.score) + ' pts</li>'
-    ).join('') + '</ol>' + resultat.cartes + ' cartes · ' + resultat.trios + ' trios évalués. Le score compare les équipes.';
+    const liste = rows => '<ol>' + rows.map(trio => '<li><b>' + trio.noms.map(esc).join(' / ') + '</b> · ' + fmt(trio.score) + ' pts</li>').join('') + '</ol>';
+    const global = resultat.global;
+    bloc.innerHTML = '<h4>Ta collection actuelle</h4>' + liste(resultat.ranking || []) +
+      '<div class="muted">' + resultat.cartes + ' cartes · ' + resultat.trios + ' trios évalués</div>' +
+      (global?.ranking?.length ? '<h4 style="margin-top:16px">Meilleurs trios du jeu — MR / LR-X / LR</h4>' + liste(global.ranking) +
+      '<div class="muted">' + global.cartes + ' cartes du catalogue évaluées · toutes niveau 99, LR-X éveillées</div>' : '') +
+      '<p class="muted" style="margin-top:10px">Score de confrontation calculé à partir des previews du moteur et de rôles (soin, bouclier, contrôle). Ce n’est pas une simulation complète 3 contre 3 ni un taux de victoire PvP réel.</p>';
   } catch { bloc.textContent = 'Résultats indisponibles.'; }
 }
 async function refresh() {
