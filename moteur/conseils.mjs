@@ -13,7 +13,7 @@ import { collectionSignature } from './lib/plan.mjs';
 import { isOwnedCard, nativeCampaignTeams } from './lib/invocation.mjs';
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, R = { M: 'LR', L: 'UR', E: 'SSR' };
 const pool = await makePool(arg('fils') ? +arg('fils') : undefined);
-const PARTS = String(arg('parties', 'collectifs,xp,tirage,duos,marche')).split(',');
+const PARTS = String(arg('parties', 'collectifs,xp,duos,marche')).split(',');
 const sets = fightSets(G, B), BENCH = [...shuffle(sets.nmMulti, 3).slice(0, 70), ...shuffle(sets.nmBoss, 4).slice(0, 50)], QUICK = BENCH.filter((_, i) => i % 3 === 0);
 const nom = id => CH[id]?.n || String(id), noms = t => t.map(nom).join(' / ');
 // 5.62 : limite de puissance (V2) sur tous les trios essayes, Eveil (aw / awakened) sur chaque carte.
@@ -22,14 +22,12 @@ const mk = (ids, o = {}) => ids.map(id => ({ id, lv: o.lv?.[id] ?? lvOf(id), sta
 const W = WA;
 const evalTeams = async (teams, fl = BENCH, seeds = [1, 2]) => { const r = await pool.runAll(teams.flatMap(t => fl.map(f => ({ team: t, fights: [f], seeds }))), W, { stop2: true }, 12); const per = fl.length; return teams.map((_, k) => { const x = r.slice(k * per, (k + 1) * per), n = x.reduce((a, y) => a + y.n, 0); const s2 = x.reduce((a, y) => a + y.s2, 0) / n, s3 = x.reduce((a, y) => a + y.s3, 0) / n; return { s2, s3, v: s3 + 0.25 * s2 }; }); };
 const pct = x => +(100 * x).toFixed(1);
-const out = { version, date: new Date().toISOString(), combats: BENCH.length, puissance: LIM.actif ? { plafond: LIM.plafond, transcendances: LIM.rb } : null };
+const out = { version, date: new Date().toISOString(), collection: collectionSignature(SAVE), combats: BENCH.length, puissance: LIM.actif ? { plafond: LIM.plafond, transcendances: LIM.rb } : null };
 // 5.70 : seulement les trios que tu possedes encore (apres une Transcendance, dernier.json garde les anciens).
 const possede = id => isOwnedCard(G, SAVE, EV, id);
 const NATIVE_TEAMS = nativeCampaignTeams(readJ(D('resultats', 'cauchemar3.json')), SAVE, G, EV).filter(okT);
-const ANCIENNES_TEAMS = topTeams(['cauchemar_multi', 'cauchemar_boss', 'cauchemar'], 3).filter(okT).filter(t => t.every(possede));
-// Priorité aux vrais trios du dernier rapport Campagne, puis aux anciens classements encore possédés.
-// Sans rapport natif actuel, la référence reste historique et le système bloque toute recommandation de dépense.
-const TEAMS = [...new Map([...NATIVE_TEAMS, ...ANCIENNES_TEAMS].map(t => [t.slice().sort((a, b) => a - b).join(','), t])).values()];
+// Les recommandations d'équipe ne réutilisent jamais les anciens classements : uniquement les trios du rapport natif signé.
+const TEAMS = NATIVE_TEAMS;
 log(decrireLimite(LIM));
 const own = Object.keys(SAVE.owned || {}).map(Number).filter(id => ['M', 'L', 'E'].includes(CH[id]?.r));
 log(`moteur ${version}, ${pool.n} fils, ${BENCH.length} combats de reference (Cauchemar Extreme : plusieurs ennemis et boss)`);
@@ -85,7 +83,7 @@ if (PARTS.includes('xp')) {
   out.xp = { xpParCombat: Math.round(xpCombat), reference: ref ? { ids: ref, equipe: noms(ref), s2: pct(refR.s2), s3: pct(refR.s3) } : null, cartes: rows.sort((a, b) => (b.conseil?.gainParDixMille || 0) - (a.conseil?.gainParDixMille || 0) || b.paliers.at(-1).s3 - a.paliers.at(-1).s3) };
 }
 // ---------- 3. Valeur des cartes des bannieres ouvertes ----------
-if (PARTS.includes('tirage')) {
+if (PARTS.includes('tirage') && TEAMS.length) {
   const now = Date.now(), bans = (G.BANNERS || []).filter(b => b.until > now && (b.opens || b.from || 0) <= now);
   const byName = n => Object.values(CH).find(c => c.n === n)?.id;
   const baseTeam = TEAMS[0], base = baseTeam ? (await evalTeams([mk(baseTeam)]))[0] : { v: 0, s2: 0, s3: 0 };
@@ -113,7 +111,7 @@ if (PARTS.includes('tirage')) {
 }
 // ---------- 5. Marche (echanges carte contre carte) : lots qui valent une offre, offres recues ----------
 // Valeur d'une carte pour toi : gain de ton meilleur trio quand elle y entre (a son niveau), sur les combats de reference.
-if (PARTS.includes('marche') && SAVE.market) {
+if (PARTS.includes('marche') && SAVE.market && TEAMS.length) {
   const baseTeam = TEAMS[0], base = baseTeam ? (await evalTeams([mk(baseTeam)]))[0] : { v: 0, s2: 0, s3: 0 };
   const top8 = [...new Set(TEAMS.flat())].concat(own.slice().sort((a, b) => (CH[b].atk + CH[b].def) - (CH[a].atk + CH[a].def))).filter((x, i, a) => a.indexOf(x) === i).slice(0, 8)
   // 5.62 : avec la limite de puissance, une LR ne va plus avec deux LR : on ajoute tes 4 meilleures UR / SSR pour les paires.
@@ -187,7 +185,7 @@ if (PARTS.includes('duos')) {
 // donne une LR du pool, jamais la MR. Les bannieres sont donc classees par la meilleure LR du pool, la MR est montree a part.
 // Chaque carte des bannieres (MR, LR, UR) est mesuree comme pour les bannieres ouvertes : meilleur trio avec elle au niveau 99
 // (ou une etoile de plus si tu l'as deja), sous le plafond du palier vise (--transcendance, 1 par defaut depuis le panneau).
-if (PARTS.includes('souvenirs')) {
+if (PARTS.includes('souvenirs') && TEAMS.length) {
   const MB = Array.isArray(G.MEMORY_BANNERS) ? G.MEMORY_BANNERS : [];
   const byName = n => Object.values(CH).find(c => c.n === n)?.id;
   const baseTeam = TEAMS[0], base = baseTeam ? (await evalTeams([mk(baseTeam)]))[0] : { v: 0, s2: 0, s3: 0 };
@@ -270,7 +268,7 @@ if (PARTS.includes('invocation')) {
   const ticketLR = { lr: tl.length, moyenne: +(tl.reduce((a, x) => a + Math.max(0, x.gain ?? 0), 0) / Math.max(1, tl.length)).toFixed(2), utiles: utiles.map(({ id, carte, gain, equipe }) => ({ id, carte, gain, equipe })) };
   log(`invocation : ticket LR, ${tl.length} LR, gain moyen ${ticketLR.moyenne}, ${utiles.length} utiles`);
   out.invocation = { date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, bruit: 3, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
-    reference: base.t ? { ids: base.t, equipe: noms(base.t), s3: pct(base.s3), s2: pct(base.s2), source: 'kitsuv2-auto' } : { source: 'indisponible' }, collection: collectionSignature(SAVE), bannieres, ticketLR };
+    reference: base.t ? { ids: base.t, equipe: noms(base.t), s3: pct(base.s3), s2: pct(base.s2), source: 'kitsuv2-auto', origine: NATIVE_TEAMS.length ? 'campagne' : 'simulation-collection' } : { source: 'indisponible' }, collection: collectionSignature(SAVE), bannieres, ticketLR };
 }
 let ancien = {}; try { ancien = readJ(D('resultats', 'conseils-ia.json')) || {}; } catch {}
 ecrire('conseils-ia.json', { ...ancien, ...out });
