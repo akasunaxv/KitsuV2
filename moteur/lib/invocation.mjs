@@ -21,20 +21,52 @@ export function isOwnedCard(G, S, EV, id, owned = ownedBaseIds(G, S)) {
   return !!S?.owned?.[id] || owned.has(cardBaseId(G, id)) || !!EV?.eveillee?.(+id);
 }
 
-// Only use native campaign teams when the report belongs to this exact collection snapshot.
+// Read the real native campaign report: etages.trios and etages.combats.
+// A report from another collection, or a run at current levels, is not a valid baseline for level-99 pulls.
 export function nativeCampaignTeams(report, S, G, EV) {
-  const data = report?.modulesV2;
-  if (!data || data.fingerprint !== collectionSignature(S) || !Array.isArray(data.worlds)) return [];
-  const owned = ownedBaseIds(G, S), seen = new Set(), teams = [];
-  const score = w => w.total > 0 ? w.safe / w.total : w.attempts > 0 ? w.points / w.attempts : 0;
-  for (const world of [...data.worlds].sort((a, b) => score(b) - score(a) || (b.points || 0) - (a.points || 0))) {
-    const ids = (world.cards || []).map(c => +c.id);
+  const data = report?.etages;
+  if (
+    report?.collection !== collectionSignature(S) ||
+    report?.niveaux !== '99' ||
+    !Array.isArray(data?.trios) ||
+    !Array.isArray(data?.combats)
+  ) return [];
+
+  const owned = ownedBaseIds(G, S), stats = new Map();
+  const add = (trioIndex, score, fightId) => {
+    const ids = data.trios[Number(trioIndex)];
+    const p = Number(score);
+    if (!Array.isArray(ids) || ids.length !== 3 || !Number.isFinite(p) || p < 0 || p > 100) return;
     const bases = ids.map(id => cardBaseId(G, id));
-    if (ids.length !== 3 || new Set(bases).size !== 3 || !bases.every(id => owned.has(id))) continue;
+    if (new Set(bases).size !== 3 || !bases.every(id => owned.has(id))) return;
     const key = bases.slice().sort((a, b) => a - b).join(',');
-    if (seen.has(key)) continue;
-    seen.add(key);
-    teams.push(ids);
+    let item = stats.get(key);
+    if (!item) {
+      item = { ids: ids.map(Number), fights: new Map() };
+      stats.set(key, item);
+    }
+    const fight = String(fightId ?? stats.size);
+    item.fights.set(fight, Math.max(item.fights.get(fight) ?? -1, p));
+  };
+
+  for (const row of data.combats) {
+    if (!Array.isArray(row)) continue;
+    const fightId = row[0];
+    // Best trio on this combat, all safe alternatives, and best trio already at level 99.
+    add(row[2], row[3], fightId);
+    for (const pair of Array.isArray(row[9]) ? row[9] : []) {
+      if (Array.isArray(pair)) add(pair[0], pair[1], fightId);
+    }
+    if (Array.isArray(row[10])) add(row[10][0], row[10][1], fightId);
   }
-  return teams;
+
+  return [...stats.values()]
+    .map(x => ({
+      ids: x.ids,
+      average: [...x.fights.values()].reduce((a, b) => a + b, 0) / Math.max(1, x.fights.size),
+      coverage: x.fights.size,
+    }))
+    .sort((a, b) => b.average - a.average || b.coverage - a.coverage)
+    .slice(0, 8)
+    .map(x => x.ids);
 }
