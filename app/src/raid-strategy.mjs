@@ -57,13 +57,13 @@ export function planSiege(G, s, seat, R, opt = {}) {
     else if (vise && f.kind === 'epitaph' && !casse) garde = 'marquee par Epitaph : son attaque serait effacee';
     else if (f.kind === 'cloud' && !casse) garde = 'Nuage mortel sans Ruptures';
     else if ((s.mold?.[u.key]?.stacks || 0) >= 2) garde = 'retire une charge de Moisissure';
-    else if (u.hp < u.maxHp * 0.35 && (f.kind === 'assault' || f.kind === 'cloud')) garde = 'PV bas avant un assaut';
+    else if (u.hp < u.maxHp * (opt.guardAt??0.35) && (f.kind === 'assault' || f.kind === 'cloud')) garde = 'PV bas avant un assaut';
     if (garde) { out.push({ unit: u.key, kind: 'guard', why: garde }); continue; }
     const en = cibles(s, seat), fx = en.filter(x => x.key.startsWith('fixture-')).sort((a, b) => a.hp - b.hp), tgt = (fx[0] || en[0])?.key;
     if (!tgt) { out.push({ unit: u.key, kind: 'guard', why: 'aucune cible ce tour' }); continue; }
     let best = null, bd = 0;
     for (const kind of ['ult', 'skill', 'basic']) {
-      const c = COUT[kind]; if (e < c || (kind !== 'basic' && e - c < 10)) continue; // garde 10 pour une Rupture
+      const c = COUT[kind]; if (e < c || (kind !== 'basic' && e - c < (opt.keep??10))) continue; // garde 10 pour une Rupture
       if (kind === vole) continue; // vole par Chrollo : la carte echouerait et perdrait 20 % de ses PV
       let d = null; try { d = G.previewRaidDamage(s, { unit: u.key, kind, target: tgt }); } catch {}
       if (d != null && d > bd) { bd = d; best = { unit: u.key, kind, target: tgt, why: (fx[0] && tgt === fx[0].key ? 'casse ta fissure' : 'frappe') + ' (~' + Math.round(d) + ')', degats: Math.round(d) }; }

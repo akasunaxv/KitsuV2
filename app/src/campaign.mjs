@@ -1,3 +1,4 @@
+import {train,move,labels} from './tactics.mjs';
 import {mutations} from './rescue.mjs';
 import {legalTeams,probes,sweep} from './sweep.mjs';
 import {createHash} from 'node:crypto';
@@ -82,7 +83,7 @@ export function spread(rows,limit){
  }
  return [...first.slice(0,Math.ceil(limit/2)),...[...first.slice(Math.ceil(limit/2)),...rest].sort(order)].slice(0,limit);
 }
-export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,check,request,trios}){
+export async function finishCampaign({priorStudies=[],G,SAVE,carte,idsAll,legal,cap,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,check,request,trios}){
  const started=Date.now(),kind=request?.kind||'off',n=[64,128,256].includes(request?.trials)?request.trials:64;
  const presets={wide:[6,10,3],quick:[4,6,2],deep:[9,12,4],night:[16,24,8],custom:[12,16,6]};
  const mode=Object.hasOwn(presets,request?.mode)?request.mode:'deep';
@@ -365,7 +366,39 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
    upgrades.sort((a,b)=>b.delta-a.delta||a.shards-b.shards);
   }
   const validatedPodium=validated.map(v=>({cards:describe(v.t),...summarize(v.rows,n)})).sort((a,b)=>b.safe-a.safe||order(a,b));
-  worlds.push({upgrades,id:w.id,name:w.nom,cards:describe(best),...splitStats(details,n),byDifficulty,details,validatedPodium,podium:refined.slice(0,3).map(ranking),runoff:runoff.map(ranking)});
+  const studies=[];
+  for(const [k,l] of lists.entries()){
+    if(!l.length)continue;
+    const mode=k<3?'nightmare':'campaign';
+    const weak=details.filter(x=>x.k===k&&x.points*10<9*n).map(x=>x.f);
+    const focus=weak.length?weak:l;
+    const stamp=h53(JSON.stringify(['practice1',base,fingerprint,best,focus,k]));
+    let previous=priorStudies.find(p=>p.stamp===stamp);
+    const checkpoint='study-'+stamp+'-'+((previous?.generation||0)+1);
+    let restored=null;
+    try{restored=JSON.parse(J.get(checkpoint)||'null')}catch{/* incomplete */}
+    if(request?.practice==='train'&&weak.length&&restored)previous=restored;
+    else if(request?.practice==='train'&&weak.length){
+     log('Tactiques · '+w.nom+' · difficulté '+k+' · '+weak.length+' combats sous le seuil');
+     const {auto}=await import('./auto.mjs');
+     const scenarios=focus.map(id=>G.findFight(id));
+     const evaluate=(rule,seed,i,validation)=>{
+       const count=validation?192:32;
+       const pos=scenarios.length<=count?i%scenarios.length:Math.floor((i+(validation ? .73 : .29))*scenarios.length/count);
+       return +auto(G,G.setupBattle(scenarios[pos],best,seed).st,false,null,rule==='auto'?null:(...args)=>move(...args,rule)).perfect;
+     };
+     const peers=worlds.flatMap(x=>x.studies||[]).concat(studies);
+     const study=train({mode,team:best,previous,peers,evaluate});
+     for(let state=study.next();;state=study.next()){
+      if(state.done){previous=state.value;break}
+      if(state.value.i===state.value.max)await check();
+     }
+     tests+=previous.record.total;
+     J.set(checkpoint,JSON.stringify(previous));J.flush();
+    }
+    if(previous)studies.push({...previous,stamp,k,weak:weak.length,label:labels[previous.active]});
+  }
+  worlds.push({...(studies.length?{studies}:{}),upgrades,id:w.id,name:w.nom,cards:describe(best),...splitStats(details,n),byDifficulty,details,validatedPodium,podium:refined.slice(0,3).map(ranking),runoff:runoff.map(ranking)});
  }
  // Compare distinct candidates on one shared stratified panel, with separate final seeds.
  log('Classement commun · validation équipée');

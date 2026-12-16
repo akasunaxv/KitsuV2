@@ -1,3 +1,27 @@
+# État de KitsuV2 — 6.10.0
+
+## Contrôles du 16 décembre 2026
+
+Branche feature/multi-mode-learning issue du commit a483097. La liste ci-dessous complète les checklists des versions précédentes. Les cases validées concernent le parcours indiqué.
+
+- [x] Anciennes vues de résultats débranchées du panneau intégré. Campagne, carte, tableau, Tour, Raids, Arène, Calculs et Synchronisation contrôlés dans Chromium avec pont Electron simulé, moteur vérifié et collection synthétique. Ajout Tour à la file contrôlé. Les paramètres et anciens journaux restent sur disque.
+- [x] Sélection manuelle par mode. Six règles initiales puis quatre priorisées selon les résultats de trios similaires. Signaux de cartes, paires, collectifs et modules. Le code des règles est fixe. Le sélecteur apprend leur valeur relative. Les priorités de Tour et de Raid ne changent jamais le score auto affiché.
+- [x] Contrôle apparié sur de nouveaux tirages des mêmes situations. 32 essais de présélection et 192 de validation par règle testée, 5 et 32 en Tour. Adoption si le gain moyen dépasse 1,96 erreur standard et si au moins cinq tirages gagnent, contre le témoin et le modèle actif. Cette règle empirique ne garantit aucune généralisation. Les 12 dernières évaluations restent consultables. Les 24 derniers contextes locaux Tour, Raids et Arène sont isolés par empreintes.
+- [x] Deux générations exécutées en local sur un sous-ensemble de sauvegarde hors réseau. Au second lancement, les classements de Tour, Raid et duel ont requis zéro nouvelle simulation de classement. L’entraînement consomme des essais supplémentaires. Campagne ciblée avec reprise des observations, contrôle des conseils à part du classement.
+- [x] Tests Linux avec Node 24, préparation appliquée deux fois, ESLint, 85 tests applicatifs et 61 tests du moteur. Test Windows et artefacts à vérifier sur la CI du commit avant publication.
+- [x] Banc public via node tools/bench.mjs DOSSIER_DES_RESSOURCES 12 wide. Moteur D8kWxcsn, 3 fils, 455 trios, 72 combats et 97 861 simulations nouvelles. Un passage froid par version, 49,944 s puis 48,604 s. Reprise 2,439 s puis 2,519 s. Pic RSS 1 341 232 puis 1 392 772 Kio. Empreinte identique 69a0f43925ba5720ca860748937e540ba51f1da406dfa3a8b044065a9b1a3527. Différence trop faible pour conclure à une accélération générale. Index des effets réservé à l’empreinte exacte. Toute copie dérivée du moteur est comparée octet par octet avant réutilisation.
+- [x] Téléchargement complet sans requêtes partielles. Vérification native conservée, gestion des erreurs, annulation et nouvel essai. La CI vérifie l’installateur précédent par SHA-256, le manifeste par SHA-512 et le démarrage après migration.
+
+## À poursuivre
+
+- [ ] Valider le téléchargement dans l’application Windows sur le canal publié, le retour arrière automatique et les migrations de sauvegardes réelles. Ne jamais valider automatiquement une nouvelle empreinte.
+- [ ] Campagne, Cauchemar et Sanctuaire sur inventaire synchronisé complet. Renforcer le classement sur les combats sous 90 %, comparer les deux bilans à paramètres identiques et mesurer la consommation mémoire à grande échelle.
+- [ ] Unifier aussi les politiques héritées de présélection, d’entraînement et de conseil. Achever le modèle vivant et la restauration interactive intermode. Mesurer la généralisation sur des adversaires et équipes jamais vus. Le partage de propositions de trios concerne les calculs natifs Tour, Raids et Arène.
+- [ ] Contrôler les bonus observés en PvP, les collectifs de raid, les partenaires réels et les contres en partie. Contrôler le Coach et l’AutoPilot en session autorisée, arrêt, reprise et spécialistes équipés inclus.
+- [ ] Comparer les autres écrans aux références et terminer les rubriques du cahier initial. Les vérifications locales ci-dessus ne couvrent pas les guides, événements, guilde, albums et progression dans leur intégralité.
+
+---
+
 # État de KitsuV2 — 6.9.8 (candidat à publication)
 
 ## Rapport Campagne et mises à jour

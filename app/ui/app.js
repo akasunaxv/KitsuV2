@@ -1,3 +1,4 @@
+import {labels as tacticsLabels} from '../src/tactics.mjs';
 import {compatible,sameCollection} from '../src/signature.mjs';
 import {restoreModel} from '../src/learner.mjs';
 import { images } from "./showcase.js";
@@ -155,7 +156,7 @@ const workerMessage = ({ data: d }) => {
         api
           .seed(save)
           .catch(() => error("Copie initiale vers le panneau impossible."));
-      const recent=historyList.filter(r=>sameCollection(r.signature,d.profile));
+      const recent=historyList.filter(r=>compatible(r.signature,d.profile)&&r.signature?.advisor==='6.9.5');
       results={};for(const r of recent)results[r.opt.mode]=r;
       share(recent.at(-1));
     }
@@ -543,6 +544,14 @@ function workshop(){
  }
  return html;
 }
+function tacticsView(t){
+ if(!t)return '';
+ const tower=t.mode==='tower',value=n=>tower?n.toFixed(2)+' étages':pct(n),r=t.record;
+ return '<section><h2>Modèle · '+esc(tacticsLabels[t.active])+'</h2><p>Conseil manuel · génération '+t.generation+' · '+fmt(r.total)+' simulations · '+r.n+' essais de validation. Les résultats du podium restent inchangés.</p>'+
+ [['Référence',r.baseline],['Précédente',r.incumbent],['Candidate',r.candidate]].map(([label,v])=>'<div class="row"><strong>'+label+'</strong><progress max="'+(tower?400:1)+'" value="'+v+'"></progress><b>'+value(v)+'</b></div>').join('')+
+ '<details><summary>Historique et paramètres appris</summary>'+t.history.map(x=>'<p>G'+x.generation+' · '+esc(tacticsLabels[x.pick])+' · '+value(x.candidate)+' · '+(x.accepted?'retenue':'écartée')+'</p>').join('')+
+ '<p>'+r.features.length+' caractéristiques du trio · gains à l’entraînement</p>'+Object.entries(r.samples).map(([k,v])=>'<p>'+esc(tacticsLabels[k])+' · '+value(v.delta)+' sur '+v.n+' essais</p>').join('')+'</details></section>';
+}
 function mode(m) {
   const r = results[m],
     camp = m === "campaign",
@@ -574,6 +583,7 @@ function mode(m) {
           .join("") +
         "</select></label>"
       : "") +
+    (raid||m==='tower'?select67('Tactiques manuelles','practice',opt('reuse','Conserver le modèle')+opt('train','Entraîner sur le premier trio')):'')+
     ('<label>Modules<select id="gear">' +
       (info?.inventory ? opt("stock", "Optimiser · possédés")+opt("equipped","Déjà équipés uniquement") : "") +
       opt("farm", "À farmer") +
@@ -598,9 +608,9 @@ function mode(m) {
     (!r
       ? '<div class="single">' + showcase(m, modes.indexOf(m)) + "</div>"
       : "") +
-    historyPanel(m) +
+
     (r
-      ? podium(r)
+      ? podium(r)+tacticsView(r.tactics)+(r.proposed?'<p>'+r.proposed+' trios proposés par la mémoire de '+r.trainingSamples+' contextes · validation par simulation.</p>':'')
       : '<section class="hero"><div><div class="tag">◆ &nbsp; ' +
         (save ? "Collection locale" : "Premiers pas") +
         "</div><h2>" +
@@ -618,30 +628,6 @@ function mode(m) {
         " →</button></div>" +
 
         "</section>")
-  );
-}
-function historyPanel(m) {
-  const list = historyList.filter((r) => r.opt.mode === m && r.signature?.advisor==='6.9.5');
-  if (!list.length) return "";
-  return (
-    '<details class="archive"><summary>Historique · ' +
-    list.length +
-    " résultats</summary>" +
-    list
-      .map(
-        (r) =>
-          '<div class="row"><strong>' +
-          esc(r.opt.name) +
-          "</strong><small>" +
-          r.opt.trials +
-          " essais</small>" +
-          metric(r.podium[0], m) +
-          '<button data-history="' +
-          historyList.indexOf(r) +
-          '">Afficher</button></div>',
-      )
-      .join("") +
-    "</details>"
   );
 }
 function impacts(r) {
@@ -804,6 +790,7 @@ function share(r) {
       " · " +
       (r.opt.mode === "campaign" ? "couverture 3★" : "simulation locale"),
   ];
+  if(r.tactics)lines.push('Conseil manuel · '+tacticsLabels[r.tactics.active]+' · génération '+r.tactics.generation);
   if(r.learned){
    const ally=r.counters[0].t,enemy=x.rows[0].enemies;
    lines.push('Contre simulé · '+ally.map(c=>c.name).join(' / '));
@@ -851,6 +838,7 @@ function render() {
   }
   $("body").innerHTML = html;
   const prior = results[page]?.opt;
+  if($('practice'))$('practice').value=prior?.practice?'train':'reuse';
   if(page==='arena'&&prior?.enemy)prior.enemy.forEach((v,i)=>{$('enemy'+i).value=v||'';$('eg'+i).value=prior.enemyGear[i]});
   if (prior) {
     writeStats('foe',prior.enemyStats);writeStats('mate',prior.partnerStats);
@@ -919,13 +907,10 @@ document.addEventListener("click", (e) => {
       ),
     );
   if (d.card) {
-    const c = (
-      d.rank.startsWith("show-")
-        ? (results[d.rank.slice(5)]?.podium[0]).t
-        : d.rank !== ""
-          ? results[page].podium[+d.rank].t
-          : info.cards
-    ).find((x) => x.id === +d.card);
+    const rank=d.rank||'',id=Number(d.card);
+    const roster=rank.startsWith('show-')?results[rank.slice(5)]?.podium?.[0]?.t:rank?results[page]?.podium?.[+rank]?.t:null;
+    const c=roster?.find(x=>x.id===id)||info?.cards?.find(x=>x.id===id);
+    if(!c)return error('Fiche indisponible pour cette carte.');
     return show(
       "<h2>" +
         esc(c.name) +
@@ -973,7 +958,7 @@ document.addEventListener("click", (e) => {
     }
     const idx = +($("diff")?.value || 0);
     active = {
-      mode: page,
+      mode: page,practice:$('practice')?.value==='train',
       ...(page==='raid'?{partnerStats:Array.from({length:3*(+$('players').value-1)},(_,i)=>readStats('mate',i)),partners:Array.from({length:3*(+$('players').value-1)},(_,i)=>+$('partner'+(1+Math.floor(i/3))+'_'+i%3).value)}:{}),
       ...(page==='arena'?{enemyStats:[0,1,2].map(i=>readStats('foe',i)),enemy:[0,1,2].map(i=>+$('enemy'+i).value),enemyGear:[0,1,2].map(i=>$('eg'+i).value)}:{}),
       world: $("world")?.value,
@@ -1000,9 +985,10 @@ document.addEventListener("click", (e) => {
     run(queue.shift());
   }
 });
+let enqueueNative=false;
 function run(opt) {
   if(panelReady&&['arena','tower','raid'].includes(opt.mode)&&!opt.advice){
-    panel.contentWindow.postMessage({nativeRun:opt},originPanel);
+    panel.contentWindow.postMessage({nativeRun:opt,enqueue:enqueueNative},originPanel);
     if($('run'))$('run').disabled=false;
     sendPanel();
     return;
@@ -1019,6 +1005,7 @@ function run(opt) {
   $("eta").textContent = "";
   const previous=active.advice?[advice]:historyList.filter(x=>x.opt.mode===active.mode&&x.opt.name===active.name);
   const peers=active.mode==='arena'&&active.enemy?.every(Boolean)?historyList.filter(x=>x.learned?.active).slice(-12).map(x=>({signature:x.signature,policy:x.learned.policy})):[];
+    if(active.practice)for(const x of historyList.filter(r=>r.tactics&&r.opt.mode===active.mode).slice(-12))peers.push({signature:x.signature,tactics:x.tactics});
   worker.postMessage({start:active,previous,peers});
 }
 const panel = $("panel");
@@ -1150,7 +1137,8 @@ window.addEventListener("message", (e) => {
         field.value = value;
       }
     }
-    b.click();
+    enqueueNative=b.id==='run'&&msg.enqueue===true;
+    try{b.click()}finally{enqueueNative=false}
     if (b.id === "run") sendPanel();
     return;
   }

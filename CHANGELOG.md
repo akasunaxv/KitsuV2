@@ -1,3 +1,11 @@
+## 6.10.0
+
+- Tour, Raids et Arène utilisent le même parcours de calcul équipé. Les archives de travail restent locales. La carte et le tableau de Campagne restent disponibles.
+- Choisis **Tactiques manuelles** pour comparer les priorités d’action en Tour ou en Raid, ou cibler les combats sous 90 % en Campagne et en Cauchemar. Le modèle garde la stratégie active si la candidate ne dépasse pas aussi le témoin sur de nouveaux tirages. Les taux auto gardent leur sens.
+- La file permet d’ajouter et réordonner les calculs des trois modes. Les fiches retrouvent les modules du meilleur trio calculé. Le Coach distingue les suggestions manuelles.
+- Téléchargement complet de l’installateur avec contrôle d’intégrité natif. Le bouton d’installation attend la confirmation du téléchargement.
+- Recherche approchée. Les partenaires et ennemis restent à renseigner. Aucune garantie de résultat en jeu. Les limites et protocoles figurent dans docs/ETAT.md.
+
 ## 6.9.8
 
 - Campagne : retrait des archives de l'interface, progression réelle séparée des prédictions, carte des mondes et tableau à trois difficultés issus de la validation commune.

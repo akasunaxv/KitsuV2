@@ -1,8 +1,11 @@
 function attach(updater,notify,packaged){
- let phase='idle',version='';
+ let phase='idle',version='',pending=false;
  function show(next,update,extra={}){
   phase=next;notify({phase,update,availableVersion:version||null,progress:null,...extra});
  }
+ // GitHub assets may not support byte ranges. Keep native SHA-512 verification.
+ updater.disableDifferentialDownload=true;
+ updater.disableWebInstaller=true;
  updater.autoDownload=true;
  updater.autoInstallOnAppQuit=true;
  updater.on('update-available',i=>{
@@ -20,23 +23,31 @@ function attach(updater,notify,packaged){
   version=i.version;
   show('ready','v'+version+' prête · installation à la fermeture',{progress:100});
  });
- const fail=()=>show('error','Mise à jour automatique impossible. Réessaie ou télécharge l’installateur depuis GitHub.');
+ function fail(e){
+  if(phase==='error'||phase==='ready')return;
+  const code=String(e?.code||'');
+  const cause=/CHECKSUM|SIGNATURE/.test(code)?'Intégrité non vérifiée. Installation bloquée.':
+   code==='ENOSPC'?'Espace disque insuffisant.':phase==='installing'?'Installation interrompue.':'Mise à jour automatique impossible.';
+  show('error',cause+' Réessaie ou télécharge l’installateur depuis GitHub.');
+ }
  updater.on('error',fail);
+ updater.on('update-cancelled',fail);
  return {
   async check(){
    if(!packaged)return show('idle','Développement local');
-   if(!['idle','error'].includes(phase))return;
+   if(pending||!['idle','error'].includes(phase))return;
+   pending=true;
    show('checking','Vérification en cours…',{notes:''});
    try{
     const result=await updater.checkForUpdates();
     if(result?.downloadPromise)await result.downloadPromise;
     if(phase==='checking'||phase==='download')fail();
-   }catch{if(phase!=='ready')fail()}
+   }catch(e){fail(e)}finally{pending=false}
   },
   install(){
    if(!packaged||phase!=='ready')return false;
    show('installing','Installation de la v'+version+'…');
-   try{updater.quitAndInstall(false,true);return true}catch{fail();return false}
+   try{updater.quitAndInstall(false,true);return phase==='installing'}catch(e){fail(e);return false}
   }
  };
 }

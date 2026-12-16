@@ -135,6 +135,11 @@ const button=(txt,fn,cls='')=>{let b=el('button',cls,txt);b.onclick=fn;return b}
 const tools=el('div','');tools.id='v2tools';
 const routes={campaign:'campagne',tower:'tour',arena:'arene0',raid:'raid',gear:'sanctuaire',cards:'collectionv2',sync:'synchrov2',home:'accueil'};
 const navigate=m=>{if(routes[m])location.hash=routes[m]};
+window.v2RouteJob=action=>{
+ const mode=({tour:'tower',raid:'raid',arene:'arena'})[action];
+ if(!mode)return false;
+ navigate(mode);return true;
+};
 const sidebar=document.querySelector('#nav .grp:nth-of-type(3)');
 const hosts={};
 for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['sync','Synchronisation']]){
@@ -164,7 +169,7 @@ function selector(section,mode,mount){
  return line;
 }
 window.v2Loadout=action=>{
- if(action==='cauchemar3')return {kind:gear.value,trials:+trials.value,mode:profileMode.value,replay:scope67.value==='all'};
+ if(action==='cauchemar3')return {kind:gear.value,trials:+trials.value,mode:profileMode.value,practice:practice.value,replay:scope67.value==='all'};
  const mode=engineModes[action]||'all',kind=controls.get(mode)?.value||'off';
  const cards=teams.find(t=>t.m===mode)?.cardsForEngine||[];
  return kind==='podium' ? {kind,cards} : {kind};
@@ -186,38 +191,33 @@ for(const [m,id] of Object.entries(routes)){
  const original=section.querySelector('[data-act="'+action+'"]');
  const form=original?.closest('.card');
  if(!form)throw Error('Formulaire absent : '+m);
- const legacy=el('div','kvLegacy');
  const heading=form.querySelector('h2,h3');
- const job=form.querySelector('#twJob,#rdJob,#areneResultat');
- for(const child of [...form.children])if(child!==heading&&child!==job)legacy.append(child);
- if(heading)heading.firstChild.textContent='Lancer le calcul ';
- original.style.display='none';
- if(m!=='arena')selector(section,m,legacy);
- const method=el('select','');
- method.add(new Option(m==='arena'?'Analyse rapide de la collection':'Recherche complète · journal et niveaux réels','complete'));
- method.add(new Option(m==='arena'?'Simulation approfondie · adversaires et modules':'Optimisation des trios et modules · sélection ciblée','optimized'));
- const pref='kv2-method-'+m;
- method.value=localStorage.getItem(pref+'-696')||'complete';
- if(!method.value)method.value='complete';
- const methodLabel=el('label','','Méthode ');
- methodLabel.append(method);
- const row=el('div','row');row.append(methodLabel);
+ const note=el('p','muted','Classement sur simulations locales · recherche approchée · configurations équipées.');
  const launch=button('Lancer le calcul',()=>{
-   if(launch.disabled)return;
-   if(method.value==='complete'){original.click();return;}
-   shadow.querySelector('#run')?.click();
+   if(!launch.disabled)shadow.querySelector('#run')?.click();
  },'big');
- const footer=el('div','row lance');footer.style.justifyContent='flex-end';footer.append(launch);
- const note=el('p','muted');
+ const footer=el('div','row lance');footer.style.justifyContent='flex-end';footer.append(button('Ajouter à la file',()=>{
+   const run=shadow.querySelector('#run');if(!run||run.disabled)return;
+   send({type:'button',page:m,action:'run',enqueue:true,index:Number(run.dataset.v2Index),fields:Object.fromEntries([...shadow.querySelectorAll('select')].map(x=>[x.id,x.value]))});
+ },'ghost'),launch);
  const refresh=()=>{
-   const optimized=method.value==='optimized';
-   legacy.hidden=optimized;host.hidden=!optimized;
-   note.textContent=optimized?'Simulation approfondie · même file de calcul et journal local. Le premier balayage est approché.':'Recherche complète avec les options du moteur historique.';
    const run=shadow.querySelector('#run');
-   launch.disabled=!!window.v2Busy||nativePending||!!(E?.job&&!E.job.fin)||(optimized?(!run||run.disabled):original.disabled);
+   launch.disabled=!!window.v2Busy||nativePending||!!(E?.job&&!E.job.fin)||!run||run.disabled;
  };
- method.onchange=()=>{localStorage.setItem(pref+'-696',method.value);refresh()};
- if(job)job.before(row,note,legacy,host,footer);else form.append(row,note,legacy,host,footer);
+ // Keep settings nodes addressable for old save readers without mounting their reports.
+ const compat=el('div','');compat.hidden=true;compat.style.display='none';
+ for(const child of [...form.children])if(child!==heading)compat.append(child);
+ if(heading)heading.textContent='Lancer le calcul';
+ form.append(note,host,footer,compat);
+ if(m==='tower'){
+   for(const id of ['twDet','twSy'])document.getElementById(id)?.remove();
+   section.querySelector('.lead').textContent='Objectif de record ou de régularité. Les PV persistent entre les étages.';
+ }
+ if(m==='raid'){
+   document.getElementById('rdBody')?.remove();
+   section.querySelector('.lead').textContent='Boss du moteur actif · groupe de deux ou trois joueurs.';
+ }
+ if(m==='arena')document.getElementById('areneResultat')?.remove();
  unified.set(m,{refresh});
  refresh();
  }
@@ -268,9 +268,9 @@ setInterval(async()=>{
  nativeProgress.hidden=!active;
  if(active){nativeLabel.textContent=job.nom;nativeLine.textContent=job.lignes?.at(-1)||'Préparation…';}
  if(!E?.sauvegarde?.optimisationProfil||active||nativeReading)return;
- const m=current();if(!['arena','tower','raid'].includes(m))return;
+ const preferred=current();
  const marker=[E.sauvegarde.optimisationProfil,E.moteur,job?.id,job?.fin].join('|');
- if(nativeSeen.get(m)===marker)return;
+ const m=[preferred,'tower','arena','raid'].find(x=>['arena','tower','raid'].includes(x)&&nativeSeen.get(x)!==marker);if(!m)return;
  nativeReading=true;
  try{
   const result=await api('/api/resultat?f=optimisation-'+m+'.json');
@@ -282,6 +282,7 @@ setInterval(async()=>{
 window.addEventListener('message',async e=>{
  if(e.source!==parent||!e.data?.nativeRun||nativePending)return;
  const opt=e.data.nativeRun;
+ if(e.data.enqueue&&['arena','tower','raid'].includes(opt.mode))return dispatchQueue('add',{action:'optimisationV2',options:{options:opt}});
  if(!['arena','tower','raid'].includes(opt.mode)||E?.job&&!E.job.fin)return toast('Un calcul est déjà actif.');
  nativePending=true;
  for(const u of unified.values())u.refresh();
@@ -309,6 +310,7 @@ function field(label,id,values){
 const gear=field('Modules','v2gear',[['stock','Optimiser · possédés'],['equipped','Déjà équipés uniquement'],['farm','Optimiser · à farmer'],['off','Sans module']]);
  gear.value=localStorage.getItem('kv2-campaign-modules-695')||'stock';
 const trials=field('Essais par combat en finale','v2trials',[64,128,256].map(n=>[n,n]));
+const practice=field('Tactiques manuelles','v2practice',[['reuse','Conserver le modèle'],['train','Entraîner sous 90 %']]);
 const scope67=field('Périmètre','v2scope',[['remaining','Combats restants'],['all','Tous · inclure les 3★']]);
 const profileMode=field('Recherche','v2profile',[['quick','Rapide'],['wide','Tous les trios · auto'],['deep','Approfondie'],['night','Nocturne'],['custom','Personnalisée']]);
 profileMode.value='quick';
@@ -330,8 +332,8 @@ window.v2Check=()=>{
  return true;
 };
 const queuePanel=el('div','card'),queueSelect=el('select',''),queueRows=el('div',''),queueState=el('p','muted');
-const queueNames={cauchemar3:'Campagne',tour:'Tour',raid:'Raids',entrainer:'Entraîner le modèle',equipes:'IA par équipe',imitation:'Imitation',conseils:'Conseils',diagnostic3:'Diagnostic',bench:'Mesurer la vitesse'};
-for(const [id,title] of Object.entries(queueNames))queueSelect.add(new Option(title,id));
+const queueNames={optimisationV2:'Optimisation des trios',cauchemar3:'Campagne',tour:'Tour',raid:'Raids',entrainer:'Entraîner le modèle',equipes:'IA par équipe',imitation:'Imitation',conseils:'Conseils',diagnostic3:'Diagnostic',bench:'Mesurer la vitesse'};
+for(const [id,title] of Object.entries(queueNames))if(!['optimisationV2','tour','raid'].includes(id))queueSelect.add(new Option(title,id));
 async function dispatchQueue(op,args={}){
  if(window.v2Busy&&op==='run')return toast('Un autre calcul est actif.');
  try{const state=await api('/api/attente',{method:'POST',body:JSON.stringify({op,...args})});renderQueue(state);refresh()}catch(e){toast(e.message)}
@@ -343,7 +345,7 @@ function renderQueue(state){
  lastQueue=JSON.stringify(state);queueRows.replaceChildren();
  queueState.textContent=(state.running?'Active':'En attente')+' · '+state.items.length+' tâches restantes · '+(state.error||'paramètres mémorisés à l’ajout');
  state.items.forEach((action,index)=>{
-  const row=el('div','kvLine');row.append(el('strong','',(index+1)+' · '+queueNames[action]),button('Retirer',()=>dispatchQueue('remove',{index}),'ghost'));queueRows.append(row);
+  const row=el('div','kvLine');row.append(el('strong','',(index+1)+' · '+queueNames[action]),...(index?[button('↑',()=>dispatchQueue('move',{index,to:index-1}),'ghost')]:[]),...(index+1<state.items.length?[button('↓',()=>dispatchQueue('move',{index,to:index+1}),'ghost')]:[]),button('Retirer',()=>dispatchQueue('remove',{index}),'ghost'));queueRows.append(row);
  });
 }
 const buttons=el('div','kvLine');
@@ -355,8 +357,8 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
  // Preserve the legacy DOM and saved data for compatibility, but never display its predictions.
  const historical=document.getElementById('c3Det'),shared=document.getElementById('c3base');
  if(shared)result.before(shared);
- if(historical){historical.open=false;historical.hidden=true;}
- const oldWorlds=document.getElementById('c3Mondes');if(oldWorlds)oldWorlds.hidden=true;
+ if(historical)historical.remove();
+ const oldWorlds=document.getElementById('c3Mondes');if(oldWorlds)oldWorlds.remove();
  function actualCampaignProgress(){
   const target=document.getElementById('c3Sy');if(!target)return;
   const C=syCamp(),panel=el('div','card hot');
@@ -681,6 +683,19 @@ function refreshCampaign(){
    if(!c.gear?.length)u.append(el('small','muted','Aucun module retenu'));
    if(c.slots!=null)u.append(el('small','muted',(c.gear?.length||0)+' / '+c.slots+' emplacements'));units.append(u);
   }
+ if(w.studies?.length){
+  const block=el('details','kvMore');block.open=true;
+  block.append(el('summary','','Tactiques · combats sous 90 %'),el('p','muted','Conseils manuels. Les taux auto restent inchangés. Validation sur de nouveaux tirages des mêmes combats.'));
+  for(const x of w.studies){
+   const r=x.record;
+   block.append(el('h3','',diffNames[x.k]+' · '+x.label),el('p','muted',x.weak+' combats ciblés · génération '+x.generation+' · '+r.total+' simulations'));
+   for(const [label,value] of [['Auto',r.baseline],['Précédente',r.incumbent],['Candidate',r.candidate]]){
+    const row=el('div','kvLine'),bar=el('progress','');bar.max=1;bar.value=value;row.append(el('b','',label),bar,el('span','',pct(value,1)));block.append(row);
+   }
+   for(const h of x.history)block.append(el('small','muted','G'+h.generation+' · '+pct(h.candidate,1)+' / '+h.n+' essais · '+(h.accepted?'adoptée':'écartée')+'  '));
+  }
+  summary.append(block);
+ }
   const bar=el('progress','');bar.max=w.total;bar.value=w.safe;
   summary.append(el('strong','',w.safe+' / '+w.total+' combats au seuil'),bar,el('p','muted','Au moins 90 % de 3★ en auto, sans K.O. en 8 tours maximum. Les combats déjà validés sont exclus.'));
   for(const d of w.byDifficulty)summary.append(el('div','',['Cauchemar normal','Cauchemar difficile','Cauchemar extrême','Normal','Difficile','Extrême'][d.k]+' · '+d.safe+' / '+d.total));
@@ -697,8 +712,22 @@ function draw(){
  root.querySelectorAll('.v2strip').forEach(n=>n.remove());
  anchors.forEach((a,i)=>{
  const t=i===0&&selectedWorld?worldTeam(selectedWorld):teams[i];
+ const sub=a.querySelector('.s');
+ if(sub){
+   sub.replaceChildren();
+   if(t.personal){
+    sub.append(el('b','',(i===0?t.label+' · ':'Simulation · ')+t.metric));
+    const icons=el('div','kvLine');
+    for(const c of t.cards)for(const g of c.gear||[]){
+     const icon=img('/img/sanct/relics/'+g.id+'.webp',g.name);
+     icon.title=c.name+' · '+g.name+' +'+g.lv;icon.style.cssText='width:24px;height:24px';icons.append(icon);
+    }
+    if(icons.childElementCount)sub.append(icons);
+   }else sub.textContent='Calcul nécessaire';
+ }
+ if(i===3)a.href='#arene0';
  let bg=a.querySelector('.ph');
- if((!bg||bg.dataset.local)&&t.personal){
+ if(t.personal){
    bg?.remove();bg=el('div','ph');bg.dataset.local='1';
    for(const c of t.cards)bg.append(img(c.img,c.name));a.prepend(bg);
  }
@@ -720,7 +749,7 @@ document.getElementById('majCard').onclick=e=>{
 document.getElementById('btnUpd')?.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();navigate('sync');},true);
 window.addEventListener('message',e=>{
  if(e.source!==parent||!Array.isArray(e.data?.teams))return;
- const d=e.data;
+ const d=e.data;window.v2Teams=d.teams;
  if(['accueil','calculs','campagne'].includes(d.where)) location.hash=d.where;
  const next=JSON.stringify(d.teams);
  if(next!==sig){sig=next;teams=d.teams;draw();

@@ -1,4 +1,4 @@
-const supported=new Set(['bench','tour','raid','cauchemar3','entrainer','equipes','imitation','conseils','diagnostic3']);
+const supported=new Set(['optimisationV2','bench','tour','raid','cauchemar3','entrainer','equipes','imitation','conseils','diagnostic3']);
 export function queue({read,save,busy,start,profile}){
  let items=read()||[],running=false,error='';
  const state=()=>({items:items.map(x=>x.action),running,error});
@@ -12,10 +12,12 @@ export function queue({read,save,busy,start,profile}){
    start(item.action,item.options);persist(items.slice(1));
   }catch(e){running=false;error=e.message}
  }
- function command({op,action,options={},index}){
+ function command({op,action,options={},index,to}){
   if(op==='add'){
-   if(!supported.has(action)||items.length>=24||JSON.stringify(options).length>4096)throw Error('Action ou paramètres invalides');
+   if(!supported.has(action)||items.length>=24||JSON.stringify(options).length>(action==='optimisationV2'?12000:4096))throw Error('Action ou paramètres invalides');
    persist([...items,{action,options,profile:profile()}]);
+  }else if(op==='move'&&Number.isInteger(index)&&Number.isInteger(to)&&index>=0&&index<items.length&&to>=0&&to<items.length){
+   const next=items.slice();next.splice(to,0,...next.splice(index,1));persist(next);
   }else if(op==='remove'&&Number.isInteger(index)&&index>=0&&index<items.length)persist(items.filter((_,i)=>i!==index));
   else if(op==='pause')running=false;
   else if(op==='run'){running=true;error='';pump()}

@@ -1,3 +1,4 @@
+import {train,move} from './tactics.mjs';
 import {observed} from './roster.mjs';
 import {trainDuel} from './learner.mjs';
 import {adviseGlobal} from './advisor.mjs';
@@ -102,7 +103,7 @@ export function valid(G, t, cap, pvp = false) {
     G.teamPowerSum(ids) + G.gearPower({ items, eq }, ids) <= cap
   );
 }
-export function auto(G, st, pvp = false, choose = null) {
+export function auto(G, st, pvp = false, choose = null, tactic = null) {
   const B = G.BC;
   let lost = false;
   const check = (events) => {
@@ -124,7 +125,7 @@ export function auto(G, st, pvp = false, choose = null) {
     const item = B.autoGear(st, u);
     if (item) check(B.castGear(st, u, item.id, item.target));
     if (B.outcome(st)) break;
-    const a = choose && u.side === 'ally' ? choose(st,u) : B.autoChoice(st, u);
+    const normal=choose && u.side==='ally'?choose(st,u):B.autoChoice(st,u),a=tactic?tactic(B,st,u,normal):normal;
     check(
       B.act(st, u, a.kind, B.needsTarget(u, a.kind) ? a.target : undefined),
     );
@@ -232,18 +233,24 @@ export function scopeLinks(G,ids){
  return ()=>{G.LINKS.splice(0,G.LINKS.length,...original)};
 }
 
-export function* search(G,s,opt,previous,peers=[],memo=null,seeds=[]){
+export function* search(G,s,opt,previous,peers=[],memo=null,seeds=[],proposals=[]){
  // Only restrict when both rosters are known. Keep engine ordering.
  const fixed=opt.mode==='arena'&&opt.enemy?.length===3&&opt.enemy.every(Boolean);
- if(!fixed&&opt.mode!=='tower')return yield* fullSearch(G,s,opt,previous,peers,memo,seeds);
+ if(!fixed&&opt.mode!=='tower')return yield* fullSearch(G,s,opt,previous,peers,memo,seeds,proposals);
  const ids=inspect(G,s).cards.map(c=>c.id);
  const restore=scopeLinks(G,fixed?ids.concat(opt.enemy):ids);
- try{return yield* fullSearch(G,s,opt,previous,peers,memo,seeds)}finally{restore()}
+ try{return yield* fullSearch(G,s,opt,previous,peers,memo,seeds,proposals)}finally{restore()}
 }
 
-function* fullSearch(G,s,opt,previous,peers,memo,seeds){
+function* fullSearch(G,s,opt,previous,peers,memo,seeds,proposals){
  const retrain=opt.mode==='arena'&&opt.enemy?.every(Boolean)&&opt.enemy.length===3;
- const r=previous|| (yield* rank(G,s,opt,memo,seeds));
+ const r=previous|| (yield* rank(G,s,opt,memo,seeds,proposals));
+ const prior=peers.find(x=>x.sameContext);
+ if(prior?.team===JSON.stringify(retrain?r.counters[0].t:r.podium[0].t)){
+   if(prior.learned)r.learned=prior.learned;
+   if(prior.tactics)r.tactics=prior.tactics;
+ }
+ peers=peers.filter(x=>!x.sameContext);
  if(retrain){
   const c=r.counters[0],opponent=scenes(G,{...opt,cap:G.powerCap(s)})[0];
   const iter=trainDuel(seed=>duel(G,c.t,opponent.team,seed),st=>auto(G,st,true),G.BC,r.learned,peers);
@@ -252,7 +259,17 @@ function* fullSearch(G,s,opt,previous,peers,memo,seeds){
    yield a.value;
   }
  }
- return {...r,reusedSearch:!!previous};
+ if(opt.practice&&['raid','tower'].includes(opt.mode)){
+  const team=r.podium[0].t;
+  const partners=opt.mode==='raid'?partnerRoster(G,opt.partners,opt.players).map(({id},i)=>{
+    const stats=opt.partnerStats?.[i];return observed(G,id,stats,[stats?.first,stats?.second]);
+  }):[];
+  const evaluate=(rule,seed)=>opt.mode==='raid'?+playRaid(G,team,opt.world,seed,false,opt.players,partners,rule):
+   climb(G,G.BC,team,seed,rule==='auto'?null:(...args)=>move(...args,rule));
+  const tactics=yield* train({mode:opt.mode,team,previous:r.tactics,peers:peers.map(p=>p.tactics).filter(Boolean),evaluate});
+  return {...r,opt,tactics,reusedSearch:!!previous};
+ }
+ return {...r,opt,reusedSearch:!!previous};
 }
 export function regularity(floors){
  const sorted=[...floors].sort((a,b)=>a-b);
@@ -264,7 +281,7 @@ export function partnerRoster(G,ids,players){
    new Set(ids.map(id=>G.baseCardId(id))).size!==ids.length)throw Error('Complète les trios partenaires sans doublon ou laisse toutes les cartes vides.');
  return ids.map(id=>({id,lv:99,stars:0,g:[]}));
 }
-function* rank(G, s, opt, memo, seeds=[]) {
+function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
   const { cards, cap, catalog, inventory } = inspect(G, s),
     list = scenes(G, {...opt,cap}),
     pvp = opt.mode === "arena";
@@ -313,6 +330,7 @@ function* rank(G, s, opt, memo, seeds=[]) {
   try {
     let count = 0,
       total = 0;
+    const learnedIds=new Set(proposals.map(ids=>[...ids].sort((a,b)=>a-b).join())),extras=[];
     const pool = [],
       n = cards.length;
     function grade(t, num, offset, final = false, scene = null) {
@@ -430,6 +448,7 @@ function* rank(G, s, opt, memo, seeds=[]) {
             if(order(trial,tested)<0)tested=trial;
           }
         }
+        if(learnedIds.has([...ids].sort((a,b)=>a-b).join()))extras.push(tested);
         pool.push(tested);
         if (pool.length > 256) {
           pool.sort(order);
@@ -442,6 +461,8 @@ function* rank(G, s, opt, memo, seeds=[]) {
     if (!pool.length) throw Error("Aucun trio valide dans cette collection.");
     const short = pool.sort(order).slice(0, 48),
       tuned = [];
+    // Never evict a normal finalist to admit a historical challenger.
+    for(const x of extras)if(!short.includes(x))short.push(x);
     for (const [i, x] of short.entries()) {
       let best = grade(x.t, opt.mode === "tower" ? 3 : 32, 2);
       const replanned=G.linkPlan(x.t.map(c=>c.id),{}).kept;

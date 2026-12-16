@@ -1,4 +1,4 @@
-export function climb(G, B, team, seed) {
+export function climb(G, B, team, seed, tactic=null) {
   let units = team;
   for (let floor = 1; floor <= 400; floor++) {
     const { st } = G.setupTower(floor, units, seed + floor * 7919);
@@ -18,7 +18,7 @@ export function climb(G, B, team, seed) {
       const use = B.autoGear(st, unit);
       if (use) B.castGear(st, unit, use.id, use.target);
       if (B.outcome(st)) break;
-      const move = B.autoChoice(st, unit);
+      const usual=B.autoChoice(st,unit),move=tactic?tactic(B,st,unit,usual):usual;
       B.act(
         st,
         unit,

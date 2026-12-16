@@ -13,8 +13,8 @@ test("Tour, raids et arène utilisent leurs formulaires existants", () => {
   for (const action of ["tour", "raid", "arene"])
     assert.ok(panel.includes('data-act="' + action + '"'));
   assert.doesNotMatch(source, /Optimiser le trio et ses modules|Modules du calcul historique/);
-  assert.ok(source.includes("legacy.hidden=optimized;host.hidden=!optimized;"));
-  assert.ok(source.includes("original.click();return;"));
+  assert.doesNotMatch(source,/kv2-method-|legacy.hidden=optimized/);
+  assert.ok(!source.includes("original.click();return;"));
   assert.ok(source.includes("shadow.querySelector('#run')?.click()"));
   assert.ok(source.includes("if(unified.has(d.page))run.style.display='none'"));
 });
@@ -47,8 +47,8 @@ test('La présélection historique ne relance pas les spécialistes du flux unif
 });
 
 test('La Campagne ne présente plus les archives et les anciens classements',()=>{
- assert.ok(source.includes('historical.hidden=true'));
- assert.ok(source.includes('oldWorlds.hidden=true'));
+ assert.ok(source.includes('historical.remove()'));
+ assert.ok(source.includes('oldWorlds.remove()'));
  assert.ok(source.includes('result.before(shared)'));
  assert.ok(source.includes('syCampRender=actualCampaignProgress'));
  assert.ok(source.includes('!Array.isArray(data.globalValidated)'));

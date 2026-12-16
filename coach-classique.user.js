@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         KitsuV2 - conseiller de combat, d'equipe et de tirage
 // @namespace    https://github.com/akasunaxv/KitsuV2
-// @version      6.9.8
+// @version      6.10.0
 // @description  Coach manuel connecté au serveur local KitsuV2, avec conseils en Arène et en Raids
 // @match        https://kitsu.games/*
 // @match        https://*.kitsu.games/*
 // @run-at       document-start
+// @noframes
 // @homepageURL  https://github.com/akasunaxv/KitsuV2
 // @updateURL    https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js
 // @downloadURL  https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js
@@ -15,6 +16,7 @@
 // ==/UserScript==
 
 (function () {
+  if (location.origin !== 'https://kitsu.games' || window.top !== window.self) return;
   function kitsuMain() {
     console.log('KitsuAI : script charge, attente du jeu...');
     // L'Arène en direct transporte son état par WebSocket. Le script injecté
@@ -119,7 +121,7 @@
       //   Alt+K                      replie / deplie le dock (deplacable a la souris par sa barre)
 
       (() => {
-        if (window.KitsuAI && window.KitsuAI.__v === '6.9.8') return;
+        if (window.KitsuAI && window.KitsuAI.__v === '6.10.0') return;
         try { window.KitsuAI?.stop?.(); } catch {}
         const B = window.BattleCore;
         const COST = { basic: 10, skill: 25, ult: 20, rest: -45 };
@@ -828,14 +830,27 @@
         // Rien d'autre ne sort : uniquement l'etat du combat en cours, vers ta propre machine.
         const localPC = { connected: false, ok: false, fils: 0, msg: '', t: 0 };
         let localSeq = 0; const localWait = {};
-        window.addEventListener('message', e => { const d = e.data; if (e.source !== window || e.origin !== location.origin || !d || !d.kitsuLocalRes) return; const w = localWait[d.kitsuLocalRes]; if (w) { delete localWait[d.kitsuLocalRes]; w(d.ok ? d.data : null); } });
-        const localAsk = (path, body, timeout = 3000) => new Promise(res => { const id = ++localSeq; localWait[id] = res; window.postMessage({ kitsuLocalReq: { id, path, body, timeout } }, location.origin); setTimeout(() => { if (localWait[id]) { delete localWait[id]; res(null); } }, timeout + 500); });
+        document.addEventListener('kitsuv2:local-response', e => {
+          try {
+            const d = JSON.parse(e.detail), w = localWait[d.id];
+            if (w) { delete localWait[d.id]; w(d); }
+          } catch {}
+        });
+        const localAsk = (path, body, timeout = 3000) => new Promise(res => {
+          const id = ++localSeq;
+          localWait[id] = d => {
+            localPC.transportError = d.ok ? '' : d.error || 'Réponse locale invalide';
+            res(d.ok ? d.data : null);
+          };
+          document.dispatchEvent(new CustomEvent('kitsuv2:local-request', { detail: JSON.stringify({id,path,body,timeout}) }));
+          setTimeout(() => { if (localWait[id]) { delete localWait[id]; localPC.transportError = 'Relais Tampermonkey sans réponse'; res(null); } }, timeout + 1000);
+        });
         // Nom du fichier du moteur du jeu (comme le manifeste du moteur local depuis 5.61), compare par le serveur du PC.
         const domFile = () => MOTEUR?.file || (assetUrl(/\/assets\/dom-[^/]+\.js$/) || '').split('/').pop();
         const localPing = async () => {
-          try { await trouveMoteur(); } catch {}
-          const r = await localAsk('/ping?v=' + encodeURIComponent(window.KitsuAI?.__v || ''), null, 1500); localPC.t = Date.now(); localPC.connected = !!r?.ok; localPC.ok = localPC.connected && (!r.dom || r.dom === domFile()); localPC.fils = r?.fils || 0;
-          localPC.msg = r?.ok && r.dom && r.dom !== domFile() ? 'moteur du PC pas a jour : panneau KitsuAI, « Mettre a jour » puis « Recharger le moteur »' : r?.ok ? '' : 'non lance';
+          const r = await localAsk('/ping?v=' + encodeURIComponent(window.KitsuAI?.__v || ''), null, 4000);
+          if (r?.ok) try { await trouveMoteur(); } catch {} localPC.t = Date.now(); localPC.connected = !!r?.ok; localPC.ok = localPC.connected && (!r.dom || r.dom === domFile()); localPC.fils = r?.fils || 0;
+          localPC.msg = r?.ok && r.dom && r.dom !== domFile() ? 'moteur du PC pas a jour : panneau KitsuV2, « Mettre a jour » puis « Recharger le moteur »' : r?.ok ? '' : localPC.transportError || 'Serveur local inaccessible';
           // Reglages de l'IA entraines sur le PC (panneau local) : adoptes s'ils sont plus recents.
           if (localPC.ok && r.poidsT && r.poidsT > (lsGet('kitsu_ai_wLocalT', 0) || 0)) {
             const p = await localAsk('/poids', null, 2000), K = window.KitsuAI;
@@ -848,12 +863,21 @@
           return localPC.ok;
         };
         // Sauvegarde automatique (a chaque changement de collection, sinon toutes les 30 min) et etat du jeu pour les alertes.
-        let lastSaveSig = '', lastSaveT = 0;
-        const localSync = async () => {
-          if (!localPC.connected || !window.KitsuAI || !G) return;
+        let lastSaveSig = '', lastSaveT = 0, syncing = false;
+        const localSync = async (force = false) => {
+          if (!localPC.connected || !window.KitsuAI || syncing) return false;
+          syncing = true;
           try {
-            const S = save(), sig = JSON.stringify([Object.keys(S.owned || {}).length, Object.values(S.lv || {}).reduce((a, x) => a + (x?.l || 0), 0), Object.values(S.stars || {}).reduce((a, x) => a + x, 0), (S.pve?.team || []).join(),S.gear?.items,S.gear?.eq,S.gear?.shards,S.gear?.frags]);
-            if (sig !== lastSaveSig || Date.now() - lastSaveT > 30 * 60000) { const d = await window.KitsuAI.exportData(); const r = await localAsk('/sauvegarde', d, 4000); if (r?.ok) { lastSaveSig = sig; lastSaveT = Date.now(); } }
+            const S = save(), sig = JSON.stringify([S.owned,S.lv,S.stars,S.pve?.team,S.pve?.stars,S.lk,S.rb,S.gear,S.lrx,S.cardAwakenings,S.eveil,S.tower?.best]);
+            if (!S.owned || !S.lv || !Object.keys(S.owned).length) return false;
+            if (force || sig !== lastSaveSig || Date.now() - lastSaveT > 30 * 60000) {
+              const d = await window.KitsuAI.exportData();
+              if (!d?.owned || !Object.keys(d.owned).length) return false;
+              const r = await localAsk('/sauvegarde', d, 8000);
+              if (!r?.ok) return false;
+              lastSaveSig = sig; lastSaveT = Date.now();
+            }
+            if (!G) return true;
             const now = Date.now(); let en = null; try { en = { v: G.energy(S, now).v, max: G.enMax(S, now) }; } catch {}
             const gd = lsGet('kitsu_ai_guild', null), evr = lsGet('kitsu_ai_events', null)?.combats || [];
             const evs = openEvents(now).map(e => ({ titre: e.banner?.series || e.title, fin: e.banner?.until || null, reste: evr.filter(r => r.evId === e.id && !r.fait && !S.ev?.clear?.[r.id] && r.kind !== 'farm').length }));
@@ -864,9 +888,12 @@
             // chaque minute sur l'ecran des bannieres (5.70.1 : une mesure toute fraiche du launcher est vue tout de suite).
             const pxT = lsGet('kitsu_ai_planxp', null)?.t || 0, surBan = /^#(invocation|boosters|lr)(\/|$)/.test(location.hash);
             if (Date.now() - pxT > (surBan ? 50000 : 10 * 60000)) { const p = await localAsk('/plan', null, 4000); if (p && !p.err) lsSet('kitsu_ai_planxp', { t: Date.now(), cible: p.cible || null, suite: Array.isArray(p.suite) ? p.suite : [], marche: Array.isArray(p.marche) ? p.marche : [], garder: p.garder && Array.isArray(p.garder.ids) ? p.garder : null, invocation: p.invocation?.mesure ? p.invocation : null }); }
-          } catch (e) { health.err('synchro PC : ' + e.message); }
+            return true;
+          } catch (e) { health.err('synchro PC : ' + e.message); return false; }
+          finally { syncing = false; }
         };
-        setTimeout(() => { localPing().then(localSync); setInterval(() => localPing().then(localSync), 60000); }, 5000);
+        const syncTick = async () => { try { await localPing(); await localSync(); } catch (e) { health.err('synchro PC : ' + e.message); } };
+        setTimeout(() => { syncTick(); setInterval(syncTick, 30000); }, 1000);
         const TAG = { basic: 'Attaque', skill: 'Technique', ult: 'Ultime', rest: 'Repos' };
         const COSTS = { basic: 10, skill: 25, ult: 20, rest: 0 }, IDX = { basic: 0, skill: 1, ult: 2 };
         const mv = (u, k) => {
@@ -975,10 +1002,10 @@
         const ui = () => {
           if (!document.getElementById('kitsuAdvCss')) {
             const s = document.createElement('style'); s.id = 'kitsuAdvCss';
-            s.textContent = '.kitsu-tgt{outline:3px solid #ff7a2f!important;outline-offset:3px;border-radius:12px;box-shadow:0 0 0 7px rgba(8,9,12,.55)!important}'
-              + '.kitsu-all{outline:2px dashed #ff7a2f!important;outline-offset:3px;border-radius:12px}'
+            s.textContent = '.kitsu-tgt{outline:3px solid #ff3155!important;outline-offset:3px;border-radius:12px;box-shadow:0 0 0 7px rgba(8,9,12,.55)!important}'
+              + '.kitsu-all{outline:2px dashed #ff3155!important;outline-offset:3px;border-radius:12px}'
               + '.kitsu-me{outline:2px solid #2fd27a!important;outline-offset:3px;border-radius:12px}'
-              + '.kitsu-btn{outline:3px solid #ff7a2f!important;outline-offset:2px;box-shadow:0 0 0 6px rgba(8,9,12,.55)!important;border-radius:10px}'
+              + '.kitsu-btn{outline:3px solid #ff3155!important;outline-offset:2px;box-shadow:0 0 0 6px rgba(8,9,12,.55)!important;border-radius:10px}'
               // 5.19 : le script prive donne un conseil exact (Tour, Campagne, arene) -> ses contours bleus seuls, pas deux conseils a l'ecran.
               // 5.53 : aucun orange quand le script prive a pris le combat (data-kar-avis, pose aussi pendant qu'il calcule et pendant
               // le tour adverse), ni au debut d'un combat tant qu'il ne l'a pas pris ou rendu : le jeu affiche le combat (.unit) mais le
@@ -987,20 +1014,20 @@
               + ['html[data-kar-coup]', 'html[data-kar-avis]', 'html[data-kar-pret]:not([data-kitsu-public]):not([data-kar-libre]):has(.unit[data-unit])'].map(a => a.replace('html', 'html:not([data-kitsu-arena-coach])')).map(a => `${a} .kitsu-tgt:not(.kAr-tgt),${a} .kitsu-all:not(.kAr-tgt),${a} .kitsu-btn:not(.kAr-btn),${a} .kitsu-me{outline:none!important;box-shadow:none!important}${a} #kitsuBadge{display:none!important}`).join('')
               // En Arène, le coach maison doit rester visible même si le pont
               // privé pose ses attributs de calcul/avis sur le document.
-              + '.kitsu-panel{position:fixed;right:12px;z-index:2147483647;background:rgba(12,14,19,.96);color:#f2ede6;font:12.5px/1.45 "Segoe UI",system-ui,sans-serif;padding:9px 12px 10px 13px;border:1px solid #262a33;border-radius:10px;min-width:230px;max-width:340px;pointer-events:none;display:none;box-shadow:inset 3px 0 0 var(--k-acc,#ff7a2f)}'
+              + '.kitsu-panel{position:fixed;right:12px;z-index:2147483647;background:rgba(12,14,19,.96);color:#f2ede6;font:12.5px/1.45 "Segoe UI",system-ui,sans-serif;padding:9px 12px 10px 13px;border:1px solid #262a33;border-radius:10px;min-width:230px;max-width:340px;pointer-events:none;display:none;box-shadow:inset 3px 0 0 var(--k-acc,#ff3155)}'
               + '#kitsuAdv{top:70px}#kitsuTeam,#kitsuPull{bottom:90px;font-size:12px;--k-acc:#2fd27a}#kitsuPull{--k-acc:#ffc24a}'
               + '#kitsuToast{top:12px;left:50%;right:auto;transform:translateX(-50%);font-size:12px}'
-              + '#kitsuBadge{position:fixed;z-index:2147483647;pointer-events:none;background:#ff7a2f;color:#140a04;font:italic 700 13px/1.25 "Bahnschrift SemiBold Condensed","Bahnschrift Condensed",Bahnschrift,"Arial Narrow",system-ui,sans-serif;letter-spacing:.6px;text-transform:uppercase;padding:2px 9px 2px 8px;border-radius:5px 5px 5px 0;display:none;transform:translate(-50%,-125%);white-space:nowrap}'
+              + '#kitsuBadge{position:fixed;z-index:2147483647;pointer-events:none;background:#ff3155;color:#140a04;font:italic 700 13px/1.25 "Bahnschrift SemiBold Condensed","Bahnschrift Condensed",Bahnschrift,"Arial Narrow",system-ui,sans-serif;letter-spacing:.6px;text-transform:uppercase;padding:2px 9px 2px 8px;border-radius:5px 5px 5px 0;display:none;transform:translate(-50%,-125%);white-space:nowrap}'
               + '.k-ttl{font:italic 700 16px/1.1 "Bahnschrift SemiBold Condensed","Bahnschrift Condensed",Bahnschrift,"Arial Narrow",system-ui,sans-serif;letter-spacing:.3px;text-transform:uppercase;color:#f2ede6;margin:0 0 5px}'
-              + '.k-tt{font:italic 700 14px/1.2 "Bahnschrift SemiBold Condensed","Bahnschrift Condensed",Bahnschrift,"Arial Narrow",system-ui,sans-serif;letter-spacing:.3px;text-transform:uppercase;color:#ff7a2f}'
+              + '.k-tt{font:italic 700 14px/1.2 "Bahnschrift SemiBold Condensed","Bahnschrift Condensed",Bahnschrift,"Arial Narrow",system-ui,sans-serif;letter-spacing:.3px;text-transform:uppercase;color:#ff3155}'
               + '.k-who{font:600 11px/1.3 "Segoe UI",system-ui,sans-serif;letter-spacing:.7px;text-transform:uppercase;color:#9199a6}.k-who b{color:#f2ede6}'
-              + '.k-move{font:italic 700 24px/1.05 "Bahnschrift SemiBold Condensed","Bahnschrift Condensed",Bahnschrift,"Arial Narrow",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.2px;margin:3px 0 2px;color:#f2ede6}.k-move i{font-style:inherit;color:var(--k-acc,#ff7a2f)}'
+              + '.k-move{font:italic 700 24px/1.05 "Bahnschrift SemiBold Condensed","Bahnschrift Condensed",Bahnschrift,"Arial Narrow",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.2px;margin:3px 0 2px;color:#f2ede6}.k-move i{font-style:inherit;color:var(--k-acc,#ff3155)}'
               + '.k-chips{display:flex;gap:5px;flex-wrap:wrap;margin:5px 0 7px}.k-chip{white-space:nowrap;font:700 10px/1.5 system-ui,sans-serif;letter-spacing:.5px;text-transform:uppercase;padding:1px 7px;border-radius:999px;background:#1b1f28;color:#c9ced8;border:1px solid #2a2f3a}'
-              + '.k-chip.hot{background:#ff4436;color:#fff;border-color:#ff4436}.k-chip.acc{color:#ff7a2f;border-color:#5a2f17;background:#22140c}.k-chip.ok{color:#2fd27a;border-color:#1f4d34;background:#0f2219}.k-chip.warn{color:#ff5f6d;border-color:#5a1f26;background:#22100f}'
+              + '.k-chip.hot{background:#ff4436;color:#fff;border-color:#ff4436}.k-chip.acc{color:#ff3155;border-color:#5a2f17;background:#22140c}.k-chip.ok{color:#2fd27a;border-color:#1f4d34;background:#0f2219}.k-chip.warn{color:#ff5f6d;border-color:#5a1f26;background:#22100f}'
               + '.k-why{font-size:12px;color:#c7ccd6;border-left:2px solid #2a2f3a;padding:1px 0 1px 8px;margin:2px 0 6px}.k-desc{font-size:11px;color:#9199a6;margin:0 0 4px}'
               + '.k-sec{display:flex;justify-content:space-between;font:700 10px/1.4 system-ui,sans-serif;letter-spacing:1.1px;text-transform:uppercase;color:#9199a6;margin:8px 0 3px}'
               + '.k-row{display:grid;grid-template-columns:14px 1fr auto;column-gap:6px;align-items:center;padding:2px 0}.k-row .n{font-weight:700;font-size:11px;color:#9199a6}.k-row .l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.k-row .p{font-weight:700;color:#ffc24a;text-align:right;white-space:nowrap}.k-row .p small{color:#9199a6;font-weight:500;font-size:10.5px;margin-left:3px}'
-              + '.k-row .k-sub{grid-column:2/4;font-size:11px;color:#9199a6}.k-bar{grid-column:2/4;height:3px;border-radius:2px;background:#1d2029;overflow:hidden;margin:1px 0}.k-bar b{display:block;height:100%;background:var(--k-acc,#ff7a2f)}.k-row.k-dim{opacity:.72}.k-row:not(.k-dim) .l{font-weight:700}'
+              + '.k-row .k-sub{grid-column:2/4;font-size:11px;color:#9199a6}.k-bar{grid-column:2/4;height:3px;border-radius:2px;background:#1d2029;overflow:hidden;margin:1px 0}.k-bar b{display:block;height:100%;background:var(--k-acc,#ff3155)}.k-row.k-dim{opacity:.72}.k-row:not(.k-dim) .l{font-weight:700}'
               + '.k-pc{margin:6px 0 4px;padding:6px 8px;border-radius:7px;background:#0f1a14;border:1px solid #1f4d34;font-size:12px}.k-pc.chg{background:#1f1a0c;border-color:#5a4718}.k-pc .t{display:flex;justify-content:space-between;gap:6px;font:700 10px/1.5 system-ui,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:#2fd27a}.k-pc.chg .t{color:#ffc24a}.k-pc .t span{color:#9199a6;font-weight:600;letter-spacing:.2px;text-transform:none}'
               + '.k-foot{display:flex;gap:4px 10px;flex-wrap:wrap;font-size:11px;color:#9199a6;border-top:1px solid #1c1f27;margin-top:8px;padding-top:6px}.k-foot b{color:#d6dae2;font-weight:600}.k-mute{color:#9199a6}.k-gold{color:#ffc24a}.k-warn{color:#ff5f6d;font-weight:600}'
               + '.k-gd{font:italic 700 13px/1.3 "Bahnschrift SemiBold Condensed","Bahnschrift Condensed",Bahnschrift,"Arial Narrow",system-ui,sans-serif;letter-spacing:.8px;text-transform:uppercase;background:#fff;color:#0b0c10;border-radius:999px;padding:1px 9px;margin-right:7px}';
@@ -1300,7 +1327,7 @@
         };
         const evScrolls = S => { const sc = S.ev?.sc || {}; return { n: (sc.s || 0) + (sc.m || 0) + (sc.l || 0), xp: (sc.s || 0) * 500 + (sc.m || 0) * 2500 + (sc.l || 0) * 10000, sc }; };
         const KitsuAI = {
-          __v: '6.9.8',
+          __v: '6.10.0',
           W: (() => { const d = { norm: W_NORM, boss: W_BOSS, nm: W_NM, tower: W_TOWER }, w = lsGet(LS.w, null); if (!w) return d; for (const k of Object.keys(d)) if (w[k]?.length === NF) d[k] = w[k]; return d; })(),
           _train: null,
 
@@ -1322,7 +1349,7 @@
             setTimeout(() => this.selfCheck().catch(() => {}), 15000);
             const lvSnap = () => { const S0 = save(), h = lsGet('kitsu_ai_lvhist', []); if (!h.length || Date.now() - h[h.length - 1].t > 6 * 3600000) { h.push({ t: Date.now(), lv: Object.fromEntries(Object.keys(S0.owned || {}).filter(id => ['E', 'L', 'M'].includes(window.CHAR_BY_ID?.[id]?.r)).map(id => [id, S0.lv?.[id]?.l || 1])) }); lsSet('kitsu_ai_lvhist', h.filter(x => Date.now() - x.t < 3 * 86400000).slice(-12)); } };
             lvSnap(); clearInterval(window.__kitsuLvT); window.__kitsuLvT = setInterval(lvSnap, 3600000);
-            return 'KitsuAI v6.9.8 actif';
+            return 'KitsuAI v6.10.0 actif';
           },
 
           // ---------- Bloc 2 : recompenses et plan de progression ----------
@@ -1698,7 +1725,8 @@
               const T = this._train, tm = lsGet('kitsu_ai_teams', {});
               const rows = [
                 ['Script', 'v' + this.__v],
-                ['Calcul du PC (serveur local)', localPC.ok ? `connecte (${localPC.fils} fils)` : (localPC.msg || 'non lance') + ' : lance l\'application KitsuV2'],
+                ['Calcul du PC (serveur local)', localPC.ok ? `Connecté (${localPC.fils} fils)` : (localPC.msg || 'Connexion en cours')],
+                ['Synchronisation collection', lastSaveT ? age(lastSaveT) : 'Pas encore confirmée'],
                 ['Jeu', `${v.dom || '?'} · ${v.fights || '?'} combats · ${v.chars || '?'} cartes`],
                 ['Calcul en fil separe', worker ? 'actif' : worker === false ? 'indisponible (fil principal)' : 'pas encore lance'],
                 ['Plan', age(lsGet('kitsu_ai_plan', null)?.t)],
@@ -1713,15 +1741,21 @@
                 ['Boutons du jeu', (() => { const c = lsGet('kitsu_ai_selfcheck', null); return !c ? 'pas encore verifie' : c.manquants.length ? `<span style="color:#ff5f6d">${c.manquants.length} introuvable(s)</span>` : `${c.total - c.nonCharges.length}/${c.total} presents`; })()],
                 ...(() => { const by = {}; for (const g of log) { if (!g.preds?.length) continue; const m = /^ev-salle/.test(g.f) ? 'Salle' : /^ev-/.test(g.f) ? 'Evenement' : /@x?n$|@hn$/.test(g.f) ? 'Cauchemar' : /@x$/.test(g.f) ? 'Extreme' : /@h$/.test(g.f) ? 'Difficile' : 'Normal'; const b = by[m] ||= { n: 0, p: 0, w: 0 }; b.n++; b.p += g.preds[0]; if (g.result === 'win') b.w++; } return Object.entries(by).map(([m, b]) => ['Calibration ' + m, `prevu ${Math.round(b.p / b.n * 100)} % · reel ${Math.round(b.w / b.n * 100)} % (${b.n})`]); })(),
               ];
-              hp.innerHTML = `<div class="k-ttl">Sante de KitsuAI</div>`
+              hp.innerHTML = `<div class="k-ttl">Santé de KitsuV2</div>`
                 + rows.map(([k, x]) => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><span style="opacity:.7">${k}</span><span>${x}</span></div>`).join('')
                 + (health.errors.length ? `<div style="margin-top:6px;color:#ff5f6d;font-size:11px">${health.errors.slice(0, 4).map(e => `${age(e.t)} : ${e.m}`).join('<br>')}</div>` : '<div style="margin-top:6px;color:#2fd27a;font-size:11px">Aucune erreur recente</div>')
                 + `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><span id="kitsuRecalc" style="cursor:pointer;background:#1b1f28;padding:3px 8px;border-radius:6px;font-size:11px">Tout recalculer</span>`
-                + `<span id="kitsuExpBtn" style="cursor:pointer;background:#1d3a5a;padding:3px 8px;border-radius:6px;font-size:11px">Exporter pour le moteur local</span>`
+                + `<span id="kitsuSyncBtn" style="cursor:pointer;background:#8c1831;padding:3px 8px;border-radius:6px;font-size:11px">Synchroniser maintenant</span><span id="kitsuExpBtn" style="cursor:pointer;background:#1d3a5a;padding:3px 8px;border-radius:6px;font-size:11px">Exporter JSON (secours)</span>`
                 + `<span id="kitsuRepBtn" style="cursor:pointer;background:#5a2f17;padding:3px 8px;border-radius:6px;font-size:11px">Signaler (copie l'ecran)</span>`
                 + `<span id="kitsuEnBtn" style="cursor:pointer;background:${lsGet('kitsu_ai_enAlert', null) === true ? '#1f4d34' : '#1b1f28'};padding:3px 8px;border-radius:6px;font-size:11px">Alerte energie pleine : ${lsGet('kitsu_ai_enAlert', null) === true ? (('Notification' in window && Notification.permission === 'granted') ? 'active' : 'autorisation bloquee') : 'activer'}</span></div>`;
-              document.getElementById('kitsuExpBtn').onclick = async () => { await this.exportMoteur(); toast('<b class="k-tt">sauvegarde.json telechargee</b><br>Glisse-la dans le panneau KitsuAI (zone « Ta sauvegarde »).', 8000); };
-              document.getElementById('kitsuRepBtn').onclick = () => { this.signal(); toast('<b class="k-tt">Rapport copie</b><br>Colle-le dans ta conversation avec Claude (Ctrl+V).', 7000); };
+              document.getElementById('kitsuSyncBtn').onclick = async () => {
+                await localPing();
+                const ok = await localSync(true);
+                toast(ok ? 'Collection synchronisée avec KitsuV2' : 'Synchronisation non confirmée : ' + (localPC.transportError || localPC.msg || 'réessaie'), 6000);
+                render();
+              };
+              document.getElementById('kitsuExpBtn').onclick = async () => { await this.exportMoteur(); toast('Sauvegarde JSON de secours téléchargée.', 4000); };
+              document.getElementById('kitsuRepBtn').onclick = () => { this.signal(); toast('<b class="k-tt">Rapport copie</b><br>Conserve ce rapport pour le diagnostic KitsuV2.', 7000); };
               document.getElementById('kitsuEnBtn').onclick = () => { const on = lsGet('kitsu_ai_enAlert', null) === true; this.energyAlert(!on); render(); };
               document.getElementById('kitsuRecalc').onclick = async () => {
                 for (const k of ['kitsu_ai_plan', 'kitsu_ai_teams', 'kitsu_ai_training', 'kitsu_ai_walls', LS.pulls, 'kitsu_ai_shop', 'kitsu_ai_gw', 'kitsu_ai_road']) localStorage.removeItem(k);
@@ -1740,14 +1774,14 @@
             if (document.getElementById('kitsuDock')) return;
             const css = document.createElement('style'); css.id = 'kitsuDockCss';
             const tabs = [['adv', 'Combat', 'kitsuAdv'], ['team', 'Équipe', 'kitsuTeam'], ['plan', 'Plan', 'kitsuPlan'], ['road', 'Roadmap', 'kitsuRoad'], ['pull', 'Tirage', 'kitsuPull'], ['future', 'Avenir', 'kitsuFuture'], ['health', 'Santé', 'kitsuHealth']];
-            css.textContent = '#kitsuDock{position:fixed;z-index:2147483646;box-sizing:border-box;width:min(340px,calc(100vw - 16px));background:rgba(12,14,19,.96);color:#f2ede6;font:12.5px/1.45 "Segoe UI",system-ui,sans-serif;border:1px solid #262a33;border-radius:10px;box-shadow:inset 3px 0 0 #ff7a2f}'
+            css.textContent = '#kitsuDock{position:fixed;z-index:2147483646;box-sizing:border-box;width:min(340px,calc(100vw - 16px));background:rgba(12,14,19,.96);color:#f2ede6;font:12.5px/1.45 "Segoe UI",system-ui,sans-serif;border:1px solid #262a33;border-radius:10px;box-shadow:inset 3px 0 0 #ff3155}'
               + '#kitsuDockHead{display:flex;align-items:center;gap:7px;padding:7px 10px 6px 13px;cursor:move;border-bottom:1px solid #1c1f27;user-select:none}#kitsuDockHead svg{width:15px;height:15px;flex:none}'
-              + '#kitsuDockHead .kd-b{font:700 12px/1 "Bahnschrift SemiBold Condensed","Bahnschrift Condensed",Bahnschrift,"Arial Narrow",system-ui,sans-serif;letter-spacing:1.6px;text-transform:uppercase}#kitsuDockHead .kd-b em{font-style:normal;color:#ff7a2f}'
+              + '#kitsuDockHead .kd-b{font:700 12px/1 "Bahnschrift SemiBold Condensed","Bahnschrift Condensed",Bahnschrift,"Arial Narrow",system-ui,sans-serif;letter-spacing:1.6px;text-transform:uppercase}#kitsuDockHead .kd-b em{font-style:normal;color:#ff3155}'
               + '#kitsuDockCtx{font:600 10.5px/1.3 system-ui,sans-serif;letter-spacing:.7px;text-transform:uppercase;color:#9199a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}#kitsuDockCtx .k-chip{margin-left:4px}'
               + '#kitsuDockPc{margin-left:auto;font:600 11px system-ui,sans-serif;color:#9199a6;white-space:nowrap}#kitsuDockPc::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#4b5160;margin-right:4px;vertical-align:1px}#kitsuDockPc.on::before{background:#2fd27a}'
               + '#kitsuDockMin{cursor:pointer;color:#9199a6;font:700 14px/1 system-ui;padding:0 2px 0 4px}'
               + '#kitsuDockTabs{display:flex;padding:0 6px 0 9px;border-bottom:1px solid #1c1f27}'
-              + '.kd-tab{position:relative;font:600 11px/1.3 system-ui,sans-serif;color:#9199a6;padding:6px 5px 5px;cursor:pointer}.kd-tab.on{color:#f2ede6}.kd-tab.on::after{content:"";position:absolute;left:5px;right:5px;bottom:-1px;height:2px;background:#ff7a2f}.kd-tab.rel::before{content:"";position:absolute;top:4px;right:1px;width:5px;height:5px;border-radius:50%;background:#2fd27a}'
+              + '.kd-tab{position:relative;font:600 11px/1.3 system-ui,sans-serif;color:#9199a6;padding:6px 5px 5px;cursor:pointer}.kd-tab.on{color:#f2ede6}.kd-tab.on::after{content:"";position:absolute;left:5px;right:5px;bottom:-1px;height:2px;background:#ff3155}.kd-tab.rel::before{content:"";position:absolute;top:4px;right:1px;width:5px;height:5px;border-radius:50%;background:#2fd27a}'
               + '#kitsuDockBody{padding:9px 12px 10px 13px;max-height:62vh;overflow:auto}#kitsuDock.min #kitsuDockBody,#kitsuDock.min #kitsuDockTabs{display:none}'
               // 5.19 : conseil exact du script prive en cours -> le dock se replie sur une ligne (clic sur la ligne : tout voir).
               // 5.36 : cadre unique. Le script prive (0.25+) installe son conseil dans #kitsuPriv, en tete du dock : un seul cadre,
@@ -1760,7 +1794,7 @@
               + tabs.map(([k, , id]) => `#kitsuDock:not([data-tab="${k}"]) #${id}{display:none!important}`).join('');
             document.head.appendChild(css);
             const d = document.createElement('div'); d.id = 'kitsuDock';
-            d.innerHTML = `<div id="kitsuDockHead"><svg viewBox="0 0 16 16"><path d="M1 2l4.2 3.4h5.6L15 2l-1.4 7L8 14.5 2.4 9z" fill="#ff7a2f"/><path d="M5.3 8.2l1.6.9M10.7 8.2l-1.6.9" stroke="#0c0e13" stroke-width="1.3" stroke-linecap="round"/></svg><span class="kd-b">Kitsu<em>AI</em></span><span id="kitsuDockCtx"></span><span id="kitsuDockPc">PC</span><span id="kitsuDockMin" title="Alt+K">–</span></div><div id="kitsuDockTabs">${tabs.map(([k, n]) => `<span class="kd-tab" data-kd="${k}">${n}</span>`).join('')}</div><div id="kitsuDockBody"><div id="kitsuPriv"></div></div>`;
+            d.innerHTML = `<div id="kitsuDockHead"><svg viewBox="0 0 16 16"><path d="M1 2l4.2 3.4h5.6L15 2l-1.4 7L8 14.5 2.4 9z" fill="#ff3155"/><path d="M5.3 8.2l1.6.9M10.7 8.2l-1.6.9" stroke="#0c0e13" stroke-width="1.3" stroke-linecap="round"/></svg><span class="kd-b">Kitsu<em>V2</em></span><span id="kitsuDockCtx"></span><span id="kitsuDockPc">PC</span><span id="kitsuDockMin" title="Alt+K">–</span></div><div id="kitsuDockTabs">${tabs.map(([k, n]) => `<span class="kd-tab" data-kd="${k}">${n}</span>`).join('')}</div><div id="kitsuDockBody"><div id="kitsuPriv"></div></div>`;
             document.body.appendChild(d);
             const saved = lsGet('kitsu_ai_dock', {});
             const pos = { right: 12, top: 110, min: false, ...saved };
@@ -1835,7 +1869,7 @@
             if (!on) { clr(); pill?.remove(); lsSet('kitsu_ai_guide', false); return 'guide desactive'; }
             lsSet('kitsu_ai_guide', true);
             ui();
-            if (!document.getElementById('kitsuGuideCss')) { const s = document.createElement('style'); s.id = 'kitsuGuideCss'; s.textContent = '.kitsu-guide{outline:3px solid #fff!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(8,9,12,.55)!important;border-radius:12px;animation:kitsuPulse 1.2s ease-in-out 3}@keyframes kitsuPulse{50%{outline-color:#ff7a2f}}.kitsu-add{outline:3px solid #2fd27a!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(8,9,12,.55)!important;border-radius:12px}.kitsu-rm{outline:3px solid #ff4436!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(8,9,12,.55)!important;border-radius:12px}'; document.head.appendChild(s); }
+            if (!document.getElementById('kitsuGuideCss')) { const s = document.createElement('style'); s.id = 'kitsuGuideCss'; s.textContent = '.kitsu-guide{outline:3px solid #fff!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(8,9,12,.55)!important;border-radius:12px;animation:kitsuPulse 1.2s ease-in-out 3}@keyframes kitsuPulse{50%{outline-color:#ff3155}}.kitsu-add{outline:3px solid #2fd27a!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(8,9,12,.55)!important;border-radius:12px}.kitsu-rm{outline:3px solid #ff4436!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(8,9,12,.55)!important;border-radius:12px}'; document.head.appendChild(s); }
             if (!pill) { pill = document.createElement('div'); pill.id = 'kitsuGuide'; pill.className = 'kitsu-panel'; document.body.appendChild(pill); }
             // Sous la barre de navigation du jeu (sinon elle cache les onglets du haut).
             { const nav = [...document.querySelectorAll('header,nav,.topbar,#topbar')].find(e => e.offsetParent && e.getBoundingClientRect().top < 5); const top = nav ? Math.round(nav.getBoundingClientRect().bottom) + 8 : 72; pill.style.cssText = `top:${top}px;left:50%;right:auto;transform:translateX(-50%);font-size:12.5px;display:block;text-align:center;max-width:560px;border-radius:999px;padding:5px 14px 5px 6px;box-shadow:none`; }
@@ -1913,7 +1947,7 @@
               // 5.58 : tourne aussi onglet cache (demande d'Adrien du 21/11)
               try {
                 const T = liveBattle();
-                if (T && !T.over) { clr(); pill.innerHTML = '<span class="k-gd">Guide</span>combat en cours : suis le panneau KitsuAI'; return; }
+                if (T && !T.over) { clr(); pill.innerHTML = '<span class="k-gd">Guide</span>combat en cours : suis le panneau KitsuV2'; return; }
                 // Verification anti-robot du jeu : c'est a toi de la faire, le guide ne pointe rien.
                 if ([...document.querySelectorAll('h2,h3,b,strong,p')].some(e => /Petite v[ée]rification/i.test(e.textContent || '') && vis(e))) return mark(null, 'verification du jeu : coche la case toi-meme, puis continue', 'botcheck');
                 { const sk = [...document.querySelectorAll('#skipAll')].find(vis); if (sk) return mark(sk, 'invocation : clique sur « Tout passer » (ou touche la carte pour la retourner)', 'skipall'); const h = document.getElementById('tpHelp'); if (vis(h) && /Touche/i.test(h.innerText || '')) { const c = [...document.querySelectorAll('.tp-card')].find(vis); if (c) return mark(c, 'touche la carte pour la retourner (ou « Tout passer »)', 'tpcard'); } }
@@ -2631,17 +2665,17 @@
             let pn = document.getElementById('kitsuPlan');
             if (!pn) { pn = document.createElement('div'); pn.id = 'kitsuPlan'; pn.className = 'kitsu-panel'; pn.style.cssText = 'bottom:90px;font-size:12px'; document.body.appendChild(pn); }
             // 5.59 : case « Focus Campagne par difficulte » et bandeau des 6 etapes (combats sortis a 3 etoiles / total).
-            const sw = on => `<span style="width:30px;height:16px;border-radius:9px;background:${on ? '#ff7a2f' : '#2a2d38'};border:1px solid ${on ? '#ff7a2f' : '#3a3f50'};position:relative;flex:none"><span style="position:absolute;top:2px;left:${on ? 16 : 2}px;width:10px;height:10px;border-radius:50%;background:${on ? '#111' : '#7d8494'}"></span></span>`;
+            const sw = on => `<span style="width:30px;height:16px;border-radius:9px;background:${on ? '#ff3155' : '#2a2d38'};border:1px solid ${on ? '#ff3155' : '#3a3f50'};position:relative;flex:none"><span style="position:absolute;top:2px;left:${on ? 16 : 2}px;width:10px;height:10px;border-radius:50%;background:${on ? '#111' : '#7d8494'}"></span></span>`;
             const fcOpt = () => { const on = focusOn();
                   return `<div style="margin-top:6px;border-top:1px solid #262a33;padding-top:6px"><div id="kitsuFcOpt" style="display:flex;align-items:center;gap:8px;cursor:pointer">${sw(on)}<span>Focus Campagne par difficulté</span></div>`
                     + `<div style="opacity:.6;margin-top:3px">${on ? 'Une difficulté est passée quand il n\'y reste que des murs ; ils reviennent dès qu\'ils sont sûrs.' : 'Cochée : toutes les Normal d\'abord, puis Difficile, Extrême, puis Cauchemar N, D, E.'}</div></div>`; };
             const fcSteps = (P, S) => { const c = diffCompte(S), k = focusStep(P?.combats, S);
-                  return `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:3px;margin:7px 0 2px">` + c.map((x, i) => { const done = x.total && x.trois >= x.total, cur = i === k, bd = cur ? '#ff7a2f' : done ? '#24563a' : '#2c3040', bg = cur ? '#2a1a10' : done ? '#122219' : '#151821', col = cur ? '#ff7a2f' : done ? '#3ccf7a' : '#e7e9ee';
+                  return `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:3px;margin:7px 0 2px">` + c.map((x, i) => { const done = x.total && x.trois >= x.total, cur = i === k, bd = cur ? '#ff3155' : done ? '#24563a' : '#2c3040', bg = cur ? '#2a1a10' : done ? '#122219' : '#151821', col = cur ? '#ff3155' : done ? '#3ccf7a' : '#e7e9ee';
                     return `<div title="${DIFF_NOM[i]} : ${x.trois}/${x.total} à 3 étoiles${!done && k > i ? ' (il ne reste que des murs)' : ''}" style="border:1px solid ${bd};background:${bg};border-radius:4px;padding:3px 1px;text-align:center;font-size:10px;line-height:1.25;color:#8a91a0${i > 2 ? ';font-style:italic' : ''}"><b style="display:block;font-size:11px;color:${col}">${DIFF_NOM[i].replace('Cauchemar ', 'C. ')}</b>${x.trois}/${x.total}</div>`; }).join('') + '</div>'; };
             // 5.49.1 : case « Me proposer la Tour », visible dans l'onglet Plan partout (pas seulement sur la carte de l'Aventure).
             const twOpt = P => { const tw = KitsuAI._karTour() || P?.tour, on = lsGet('kitsu_ai_tourGuide', false) === true, best = save().tower?.best || 0, et = tw ? String(Math.round(10 * tw.etage) / 10).replace('.', ',') : '';
                   return `<div style="margin-top:6px;border-top:1px solid #262a33;padding-top:6px">${tw ? `Tour : ${tw.equipe.map(short).join(', ')}, étage ~${et}${best ? ` (record ${best})` : ''}` : 'Tour de l\'infini'}`
-                    + `<div id="kitsuTwOpt" style="display:flex;align-items:center;gap:8px;margin-top:5px;cursor:pointer"><span style="width:30px;height:16px;border-radius:9px;background:${on ? '#ff7a2f' : '#2a2d38'};border:1px solid ${on ? '#ff7a2f' : '#3a3f50'};position:relative;flex:none"><span style="position:absolute;top:2px;left:${on ? 16 : 2}px;width:10px;height:10px;border-radius:50%;background:${on ? '#111' : '#7d8494'}"></span></span><span>Me proposer la Tour dans le guide</span></div>`
+                    + `<div id="kitsuTwOpt" style="display:flex;align-items:center;gap:8px;margin-top:5px;cursor:pointer"><span style="width:30px;height:16px;border-radius:9px;background:${on ? '#ff3155' : '#2a2d38'};border:1px solid ${on ? '#ff3155' : '#3a3f50'};position:relative;flex:none"><span style="position:absolute;top:2px;left:${on ? 16 : 2}px;width:10px;height:10px;border-radius:50%;background:${on ? '#111' : '#7d8494'}"></span></span><span>Me proposer la Tour dans le guide</span></div>`
                     + `<div style="opacity:.6;margin-top:3px">Cochée : la Tour revient seulement après la Campagne, et seulement si la prévision dépasse vraiment ton record.</div></div>`; };
             let busy = false, shownAt = 0, horsCarte = 0;
             const brancher = () => { const opt = document.getElementById('kitsuTwOpt'); if (opt) opt.onclick = () => { lsSet('kitsu_ai_tourGuide', lsGet('kitsu_ai_tourGuide', false) !== true); shownAt = 0; horsCarte = 0; };
@@ -2716,7 +2750,7 @@
               arenaDiagUiSig = sig;
               box.style.display = 'block'; box.style.pointerEvents = 'auto';
               const waiting = !Number(d.anchors);
-              box.innerHTML = `<div class="k-who"><b>COACH ARÈNE</b> · lecture seule</div><div class="k-move" style="font-size:18px">${waiting ? 'En attente du combat' : 'Combat en cours de détection'}</div><div class="k-why">${waiting ? 'Lance un combat Arène : le coach affichera le conseil à ton tour.' : 'Aucune action ne sera jouée. Je n’affiche pas de faux conseil tant que l’état du combat n’est pas lisible.'}</div><div class="k-desc">Ancres ${Number(d.anchors)||0} · React ${Number(d.reactRoots)||0} · états ${Number(d.stateCandidates)||0} · API ${Number(d.apiFrames)||0} · WS ${Number(d.socketFrames)||0} · chemin ${String(d.apiPath || d.apiPaths?.[0] || '—').replace(/[<>&]/g, '')}</div><button type="button" data-kitsu-arena-diag style="pointer-events:auto;cursor:pointer;margin-top:8px;padding:6px 9px;border:1px solid #ff7a2f;border-radius:6px;background:#22140c;color:#ffb27b;font-weight:700">COPIER LE DIAGNOSTIC</button>`;
+              box.innerHTML = `<div class="k-who"><b>COACH ARÈNE</b> · lecture seule</div><div class="k-move" style="font-size:18px">${waiting ? 'En attente du combat' : 'Combat en cours de détection'}</div><div class="k-why">${waiting ? 'Lance un combat Arène : le coach affichera le conseil à ton tour.' : 'Aucune action ne sera jouée. Je n’affiche pas de faux conseil tant que l’état du combat n’est pas lisible.'}</div><div class="k-desc">Ancres ${Number(d.anchors)||0} · React ${Number(d.reactRoots)||0} · états ${Number(d.stateCandidates)||0} · API ${Number(d.apiFrames)||0} · WS ${Number(d.socketFrames)||0} · chemin ${String(d.apiPath || d.apiPaths?.[0] || '—').replace(/[<>&]/g, '')}</div><button type="button" data-kitsu-arena-diag style="pointer-events:auto;cursor:pointer;margin-top:8px;padding:6px 9px;border:1px solid #ff3155;border-radius:6px;background:#22140c;color:#ffb27b;font-weight:700">COPIER LE DIAGNOSTIC</button>`;
               box.querySelector('[data-kitsu-arena-diag]')?.addEventListener('click', async () => {
                 const payload = JSON.stringify({ version: window.KitsuAI?.__v, url: location.hash, diagnostics: window.__kitsuArenaDiagnostics || null, phase: window.__kitsuArenaCoachState?.phase }, null, 2);
                 try { await navigator.clipboard.writeText(payload); const b = box.querySelector('[data-kitsu-arena-diag]'); if (b) b.textContent = 'DIAGNOSTIC COPIÉ'; }
@@ -3222,9 +3256,9 @@
                   : xpBetter || (pickXp.length && pick.s3 >= 0.95) ? `3 etoiles ${Math.round(pick.s3 * 100)} % et fait monter ${pickXp.map(short).join(', ')}` : `la plus sure : 3 etoiles ${Math.round(pick.s3 * 100)} %`;
                 const same = (a, b) => a.length === b.length && a.every(id => b.includes(id));
                 const rows = res.slice(0, 5); if (exR && !rows.includes(exR)) rows.unshift(exR); if (cur && !rows.some(r => same(r.t, team))) rows.push({ t: team, ...cur, mine: true });
-                const tag = r => { const x = r.t.filter(id => xw[id]); return (x.length ? ` <span style="color:#ff7a2f;font-size:11px">XP : ${x.map(short).join(', ')}</span>` : '') + (r.calc ? ' <span style="color:#ffc24a;font-size:11px">calcul Campagne</span>' : '') + (r.exact != null ? ` <span style="color:#7cc4ff;font-size:11px">exact ${Math.round(r.exact * 100)} %</span>` : ''); };
+                const tag = r => { const x = r.t.filter(id => xw[id]); return (x.length ? ` <span style="color:#ff3155;font-size:11px">XP : ${x.map(short).join(', ')}</span>` : '') + (r.calc ? ' <span style="color:#ffc24a;font-size:11px">calcul Campagne</span>' : '') + (r.exact != null ? ` <span style="color:#7cc4ff;font-size:11px">exact ${Math.round(r.exact * 100)} %</span>` : ''); };
                 tb.innerHTML = `<div class="k-ttl">Equipe pour « ${W.f.t} »${W.f.boss ? ' (boss)' : ''}</div>`
-                  + `<div style="margin-bottom:6px;padding:5px 7px;border:1px solid ${pickXp.length ? '#ff7a2f' : '#2fd27a'};border-radius:6px"><b style="color:${pickXp.length ? '#ff7a2f' : '#2fd27a'}">A jouer : ${pick.t.map(short).join(', ')}</b>${same(pick.t, team) ? ' (ton equipe)' : ''}<br><span style="font-size:11px;opacity:.85">${why}</span></div>`
+                  + `<div style="margin-bottom:6px;padding:5px 7px;border:1px solid ${pickXp.length ? '#ff3155' : '#2fd27a'};border-radius:6px"><b style="color:${pickXp.length ? '#ff3155' : '#2fd27a'}">A jouer : ${pick.t.map(short).join(', ')}</b>${same(pick.t, team) ? ' (ton equipe)' : ''}<br><span style="font-size:11px;opacity:.85">${why}</span></div>`
                   + rows.map((r, k) => `<div style="opacity:${same(r.t, pick.t) ? 1 : .75}">${same(r.t, pick.t) ? '<b>&gt; ' : ''}${r.mine ? 'Ton equipe' : k + 1 + '.'} ${r.t.map(short).join(', ')}${same(r.t, pick.t) ? '</b>' : ''} <span style="color:${r.s3 >= 0.95 ? '#ffc24a' : '#ff5f6d'}">3 etoiles ${Math.round(r.s3 * 100)} %</span>${tag(r)}</div>`).join('')
                   + (!keep && cur ? `<div style="margin-top:6px;color:#ff5f6d">Ton equipe : 3 etoiles ${Math.round(cur.s3 * 100)} % seulement</div>` : '')
                   + `<div style="margin-top:4px;opacity:.55;font-size:11px">Classement : 3 etoiles d'abord (32 simulations), puis les cartes a faire monter${tie > 1 ? ` · ${tie} trios a egalite` : ''}</div>`;
@@ -3239,6 +3273,7 @@
                     const box=document.createElement('details'),head=document.createElement('summary');
                     head.textContent=(plan.rescue&&p===plan.alternative?'Spécialiste confirmé':label)+' · '+p.points+'/'+plan.n+' à 3★ · équipement simulé';
                     box.append(head);
+                    if(p===plan.main&&plan.tactic){const note=document.createElement('p');note.textContent='Conseil manuel · '+plan.tactic;box.append(note);}
                     for(const c of p.team){
                       const line=document.createElement('div');
                       line.textContent=short(c.id)+' · niv. '+c.level+' · '+(c.gear.join(', ')||'sans module')+' · '+c.links.map(x=>String(x).split('|').pop()).join(', ');
@@ -3407,10 +3442,10 @@
             if (!document.getElementById('kitsuRaidCss')) {
               const c = document.createElement('style'); c.id = 'kitsuRaidCss';
               c.textContent = '#kitsuRaid{top:70px;max-width:330px}'
-                + '.kitsu-rr{outline:3px solid #2fd27a!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(8,9,12,.55)!important}.kitsu-rg{outline:3px solid #ff7a2f!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(8,9,12,.55)!important}'
-                + '.kitsu-ra{outline:2px dashed #ff7a2f!important;outline-offset:3px}.kitsu-rp{outline:3px solid #2fd27a!important;outline-offset:2px}'
+                + '.kitsu-rr{outline:3px solid #2fd27a!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(8,9,12,.55)!important}.kitsu-rg{outline:3px solid #ff3155!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(8,9,12,.55)!important}'
+                + '.kitsu-ra{outline:2px dashed #ff3155!important;outline-offset:3px}.kitsu-rp{outline:3px solid #2fd27a!important;outline-offset:2px}'
                 + '[data-kitsu-raid]{position:relative}[data-kitsu-raid]::after{content:attr(data-kitsu-raid);position:absolute;left:50%;top:-6px;transform:translate(-50%,-100%);z-index:9;pointer-events:none;white-space:nowrap;'
-                + 'font:italic 700 12px/1.25 "Bahnschrift SemiBold Condensed","Bahnschrift Condensed",Bahnschrift,"Arial Narrow",system-ui,sans-serif;letter-spacing:.6px;text-transform:uppercase;padding:1px 7px;border-radius:5px 5px 5px 0;background:#ff7a2f;color:#140a04}'
+                + 'font:italic 700 12px/1.25 "Bahnschrift SemiBold Condensed","Bahnschrift Condensed",Bahnschrift,"Arial Narrow",system-ui,sans-serif;letter-spacing:.6px;text-transform:uppercase;padding:1px 7px;border-radius:5px 5px 5px 0;background:#ff3155;color:#140a04}'
                 + '.kitsu-rr[data-kitsu-raid]::after,.kitsu-rp[data-kitsu-raid]::after{background:#2fd27a;color:#04140b}';
               document.head.appendChild(c);
             }
@@ -3437,7 +3472,7 @@
               const cle = JSON.stringify([part, raid, joueurs]); const b = box(); b.style.display = 'block';
               if (cle !== cleSalon) { cleSalon = cle; b.innerHTML = '<div class="k-who">Raid · salon</div><div class="k-mute">Calcul de ton meilleur trio avec ' + (part.length ? 'les cartes de tes partenaires' : 'des partenaires inconnus') + '...</div>';
                 const r = await localAsk('/raid', { salon: { partenaires: part, raid, joueurs } }, 60000); dernier = r;
-                if (!r?.trios?.length) { b.innerHTML = '<div class="k-who">Raid · salon</div><div class="k-mute">' + (localPC.ok ? 'Aucun trio a proposer : lance « Raid : meilleur trio » dans le panneau KitsuAI.' : 'Lance KitsuV2 sur ton PC pour le conseil du raid.') + '</div>'; return; }
+                if (!r?.trios?.length) { b.innerHTML = '<div class="k-who">Raid · salon</div><div class="k-mute">' + (localPC.ok ? 'Aucun trio a proposer : lance « Raid : meilleur trio » dans le panneau KitsuV2.' : 'Lance KitsuV2 sur ton PC pour le conseil du raid.') + '</div>'; return; }
                 const t = r.trios[0], noms = (w.players || []).filter(p => p.seat !== me).map(p => esc(p.name)).join(' et ');
                 b.innerHTML = `<div class="k-who">Raid · salon · <b>${part.length ? 'avec ' + noms : 'partenaires pas encore choisis'}</b></div><div class="k-move">${t.ids.map(i => esc(short(i))).join(' · ')}</div>`
                   + `<div class="k-chips"><span class="k-chip ok">Victoire ${t.victoire} %</span><span class="k-chip">Ta part ${t.part} %</span><span class="k-chip">${r.joueurs} joueur${r.joueurs > 1 ? 's' : ''}</span></div>`
@@ -3586,7 +3621,8 @@
           },
           sim: { step, cands, feat, policy, smartPol, score, evalLive, pool, runWin, runScore },
         };
-        window.KitsuAI = KitsuAI;
+        window.KitsuAI = KitsuAI; // Compatibilité des extensions et des sauvegardes existantes.
+        window.KitsuV2 = KitsuAI;
         console.log('KitsuAI v3 pret : await KitsuAI.start()');
       })();
 
@@ -3598,16 +3634,44 @@
       else if (++tries > 240) { clearInterval(t); console.warn('KitsuAI : jeu non detecte'); }
     }, 500);
   }
-  // Pont vers le serveur local du PC (moteur/serveur.bat) : seulement /ping, /conseil, /poids, /equipes, /sauvegarde et /jeu, seulement vers 127.0.0.1.
-  window.addEventListener('message', e => {
-    if (e.source !== window || e.origin !== location.origin) return;
-    const q = e.data && e.data.kitsuLocalReq; if (!q || !(/^\/ping(\?v=[\w.%-]*)?$/.test(q.path) || ['/conseil', '/poids', '/equipes', '/sauvegarde', '/jeu', '/raid', '/plan', '/arene-contre'].includes(q.path))) return;
-    const reply = (ok, data) => window.postMessage({ kitsuLocalRes: q.id, ok, data }, location.origin);
+  // Début du relais KitsuV2 : exécuté dans le contexte privilégié de Tampermonkey.
+  const allowedLocal = new Set(['/conseil','/poids','/equipes','/sauvegarde','/jeu','/raid','/plan','/arene-contre']);
+  function requestLocal(q, done) {
+    if (!q || typeof q.path !== 'string' || !(/^\/ping(\?v=[\w.%-]*)?$/.test(q.path) || allowedLocal.has(q.path))) {
+      done({ok:false,error:'Route locale refusée'}); return;
+    }
+    const finish = (ok, data, error) => done({ok,data,error});
     try {
-      GM_xmlhttpRequest({ method: q.body ? 'POST' : 'GET', url: 'http://127.0.0.1:47124' + q.path, data: q.body ? JSON.stringify(q.body) : undefined, headers: { 'Content-Type': 'application/json', 'X-Kitsu-Script': '1' }, timeout: q.timeout || 3000,
-        onload: r => { try { reply(true, JSON.parse(r.responseText)); } catch { reply(false); } }, onerror: () => reply(false), ontimeout: () => reply(false) });
-    } catch { reply(false); }
+      const body = q.body == null ? undefined : JSON.stringify(q.body);
+      if (body && body.length > 8000000) { finish(false,null,'Sauvegarde trop volumineuse'); return; }
+      GM_xmlhttpRequest({
+        method: body === undefined ? 'GET' : 'POST',
+        url: 'http://127.0.0.1:47124' + q.path,
+        anonymous: true,
+        data: body,
+        headers: {'Content-Type':'application/json','X-Kitsu-Script':'1'},
+        timeout: Math.min(30000,Math.max(1000,Number(q.timeout)||4000)),
+        onload: r => {
+          if (r.status < 200 || r.status >= 300) { finish(false,null,'Serveur local : HTTP '+r.status); return; }
+          try { finish(true,JSON.parse(r.responseText)); } catch { finish(false,null,'Réponse locale non JSON'); }
+        },
+        onerror: () => finish(false,null,'Connexion locale refusée ou inaccessible (127.0.0.1:47124)'),
+        ontimeout: () => finish(false,null,'Délai de réponse du serveur local dépassé'),
+        onabort: () => finish(false,null,'Requête locale interrompue')
+      });
+    } catch { finish(false,null,'Accès local Tampermonkey indisponible'); }
+  }
+  document.addEventListener('kitsuv2:local-request', e => {
+    let q;
+    try { q = JSON.parse(e.detail); } catch { return; }
+    if (!Number.isSafeInteger(q?.id) || q.id < 1) return;
+    requestLocal(q, result => document.dispatchEvent(new CustomEvent('kitsuv2:local-response', {detail:JSON.stringify({id:q.id,...result})})));
   });
+  // Détection indépendante du chargement du moteur dans la page du jeu.
+  const heartbeat = () => requestLocal({path:'/ping?v=6.10.0',timeout:4000}, () => {});
+  heartbeat();
+  setInterval(heartbeat,30000);
+  // Fin du relais KitsuV2.
   const s = document.createElement('script');
   s.textContent = '(' + kitsuMain.toString() + ')();';
   const inject = () => {

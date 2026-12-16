@@ -2,7 +2,7 @@
 export async function fingerprint(s,engine,settings,hash){
  return {engine,advisor:settings?.advice?'6.9.6':'6.9.5',
   collection:await hash([s.owned,s.lv,s.stars,s.lk,s.rb,s.eveil,s.lrx,s.cardAwakenings,s.puissance]),
-  modules:await hash(s.gear||{}),settings:await hash(settings?.advice?{...settings,rates:undefined}:settings)};
+  modules:await hash(s.gear||{}),settings:await hash(settings?.advice?{...settings,rates:undefined}:{...settings,practice:undefined})};
 }
 export function lookup(history,signature){
  return history?.find(r=>r&&JSON.stringify(r.signature)===JSON.stringify(signature));

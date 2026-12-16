@@ -168,7 +168,7 @@ patch(
 patch(
   "panneau/index.html",
   "async function lancer(action, confirme) {",
-  "async function lancer(action, confirme, enqueue=false) {\n  if(!enqueue&&window.v2Busy)return toast('Termine ou arrête l’optimisation en cours.');",
+  "async function lancer(action, confirme, enqueue=false) {\n  if(window.v2RouteJob?.(action))return;\n  if(!enqueue&&window.v2Busy)return toast('Termine ou arrête l’optimisation en cours.');",
 );
 fs.copyFileSync(path.join(__dirname,'raid-strategy.mjs'),path.join(filesRoot,'lib/raid.mjs'));
 fs.copyFileSync(path.join(__dirname,"campaign.mjs"),path.join(filesRoot,"lib/campaign.mjs"));
@@ -206,7 +206,9 @@ patch("cauchemar3.mjs","meilleurs: DIRECT ? (() => { try { return JSON.parse(rea
 patch("cauchemar3.mjs","// 5.42 : calcul complet fini",`
 const {finishCampaign}=await import('./lib/campaign.mjs');
 const requestV2={...JSON.parse(process.env.KITSU_GEAR||'null'),specialistsMinutes:+arg('budget-specialistes',60)};
-out.modulesV2=await finishCampaign({G,SAVE,carte,trios,idsAll:IDS,legal:LIM.actif?LIM.okPositions(IDS):()=>true,cap:LIM.plafond,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,request:requestV2,check:async()=>{if(PAUSE && Date.now()-T0>PAUSE*60000)await pause()}});
+let priorStudies=[];
+if(requestV2)try{priorStudies=JSON.parse(readFileSync(D('resultats',F3),'utf8')).modulesV2.worlds.flatMap(w=>w.studies||[])}catch{/* first run */}
+out.modulesV2=await finishCampaign({priorStudies,G,SAVE,carte,trios,idsAll:IDS,legal:LIM.actif?LIM.okPositions(IDS):()=>true,cap:LIM.plafond,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,request:requestV2,check:async()=>{if(PAUSE && Date.now()-T0>PAUSE*60000)await pause()}});
 out.duree=Math.round((Date.now()-T0)/1000);
 out.combatsSimules+=out.modulesV2.tests;
 J.flush();
@@ -245,6 +247,12 @@ patch("panneau/index.html","if (r?.actuel && r.echelle) {",`if(r?.base){
     r.skills.forEach((s,i)=>{if(s.nom||s.effet)h+='<div class="chg"><div><b>'+label[i]+' · '+esc(s.nom||'')+'</b><p>'+esc(s.effet||'')+'</p></div></div>'});
     if(r.modules.length)h+='<h2>Modules équipés</h2>'+r.modules.map(m=>'<p>'+esc(m[0])+' · '+esc(m[1])+' +'+m[2]+'</p>').join('');
     if(r.collectifs.length)h+='<h2>Collectifs choisis</h2><p>'+r.collectifs.map(x=>esc(String(x).split('|').pop())).join(' · ')+'</p>';
+    for(const result of window.v2Teams||[]){
+      const member=result.cards?.find(c=>c.id===+id);
+      if(!result.personal||!member)continue;
+      h+='<h2>'+esc(({arena:'Arène',raid:'Raids',tower:'Tour'})[result.m]||result.m)+' · '+esc(String(result.metric))+'</h2>'+equipeHTML(result.cards.map(c=>c.id),1);
+      h+='<p>'+member.gear.map(g=>esc(g.name)+' · '+esc(g.grade)+' +'+g.lv).join(' · ')+'</p>';
+    }
     const matchs=(CP.j?.modulesV2?.worlds||[]).filter(w=>w.cards.some(c=>c.id===+id));
     if(matchs.length)h+='<h2>Campagne auto · '+matchs.length+' mondes</h2>'+matchs.map(w=>'<div class="chg">'+esc(w.name)+' · '+w.safe+'/'+w.total+' au seuil de 90 % '+equipeHTML(w.cards.map(c=>c.id),1)+'</div><p>'+w.cards.find(c=>c.id===+id).gear.map(g=>esc(g.name)+' · '+esc(g.grade)+' +'+g.lv).join(' · ')+'</p>').join('');
   }
@@ -321,6 +329,7 @@ const scriptV2=enhancedCoach.slice(0,at)+`
                     const box=document.createElement('details'),head=document.createElement('summary');
                     head.textContent=(plan.rescue&&p===plan.alternative?'Spécialiste confirmé':label)+' · '+p.points+'/'+plan.n+' à 3★ · équipement simulé';
                     box.append(head);
+                    if(p===plan.main&&plan.tactic){const note=document.createElement('p');note.textContent='Conseil manuel · '+plan.tactic;box.append(note);}
                     for(const c of p.team){
                       const line=document.createElement('div');
                       line.textContent=short(c.id)+' · niv. '+c.level+' · '+(c.gear.join(', ')||'sans module')+' · '+c.links.map(x=>String(x).split('|').pop()).join(', ');
@@ -356,7 +365,6 @@ patch('serveur.mjs',"if (u.pathname === '/api/etat')",`if(u.pathname==='/api/att
 patch('serveur.mjs','historique: history, resultats:', 'attente:waitList.state(), historique: history, resultats:');
 patch('serveur.mjs',"if (action === 'telecharger') { try", "waitList.finish(code,job.pause); if (action === 'telecharger') { try");
 patch('serveur.mjs',"code: chaine.arretee ? 1 : 0, chaine }; noterModele()", "code: chaine.arretee ? 1 : 0, chaine }; waitList.finish(job.code,job.pause); noterModele()");
-patch('panneau/index.html','async function lancer(action, confirme) {','async function lancer(action, confirme, enqueue=false) {');
 patch('panneau/index.html',"if (!confirme && est && est.total", "if (!enqueue && !confirme && est && est.total");
 patch('panneau/index.html',"try { await api('/api/lancer', { method: 'POST', body: JSON.stringify({ action, options: { ...o, v2:",`if(enqueue)return window.v2Enqueue(action,{...o,v2:window.v2Loadout?.(action)});
   try { await api('/api/lancer', { method: 'POST', body: JSON.stringify({ action, options: { ...o, v2:`);
@@ -373,5 +381,19 @@ patch('lib/worker.mjs','const out = jobs.map(j => {',`const out = jobs.map(j => 
 // Native optimization tasks use the same local scheduler and journal as historical analyses.
 const searchRoot=path.join(filesRoot,'lib','v2search');
 fs.mkdirSync(searchRoot,{recursive:true});
-for(const f of ['search','roster','learner','advisor','opening','tower','raid','raid-strategy'])fs.copyFileSync(path.join(__dirname,f+'.mjs'),path.join(searchRoot,f+'.mjs'));
+for(const f of ['search','roster','learner','advisor','opening','tower','raid','raid-strategy','tactics'])fs.copyFileSync(path.join(__dirname,f+'.mjs'),path.join(searchRoot,f+'.mjs'));
 fs.copyFileSync(path.join(__dirname,'native-search.mjs'),path.join(filesRoot,'optimiser-v2.mjs'));
+
+fs.copyFileSync(path.join(__dirname,'fast.cjs'),path.join(filesRoot,'lib/fast.cjs'));
+patch('lib/charger.mjs',"const MEMO_V = '/*kitsuai-memo-collectifs v1*/';",`import fastV2 from './fast.cjs';
+const MEMO_V = '/*kitsuv2-index-v2*/';`);
+patch('lib/charger.mjs',"const m = memoriserCollectifs(readFileSync(path.join(dir, 'assets', dom), 'utf8'));",`const m = memoriserCollectifs(fastV2.specialize(readFileSync(path.join(dir, 'assets', dom), 'utf8')));`);
+
+for(const name of ['tactics.mjs','advisor.mjs','team-memory.mjs','team-memory-store.mjs'])fs.copyFileSync(path.join(__dirname,name),path.join(filesRoot,'lib',name));
+
+patch('lib/charger.mjs',"if (existsSync(f) && readFileSync(f, 'utf8').startsWith(MEMO_V)) return path.basename(f);","// Only reuse a byte-identical local derivative.");
+patch('lib/charger.mjs',"const tmp = f + '.' + Math.random()", "if (existsSync(f) && readFileSync(f, 'utf8')===m.code) return path.basename(f);\n    const tmp = f + '.' + Math.random()");
+// Retire old projections at the producer. Keep old data readable for migration.
+for(const [fn,id] of [['campRender','c3body'],['twRender','twBody'],['rdRender','rdBody']]){
+ patch('panneau/index.html','function '+fn+'() {','function '+fn+'() {\n  if (!document.getElementById("'+id+'")) return;');
+}
