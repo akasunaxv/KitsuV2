@@ -72,3 +72,32 @@ export function nativeCampaignTeams(report, S, G, EV) {
     .slice(0, 8)
     .map(x => x.ids);
 }
+
+// Classement global d'une carte : les variantes LR-X sont rattachees a leur carte de base.
+export function globalCardRanks(teams, G) {
+  const ranks = new Map();
+  for (let i = 0; i < (teams || []).length; i++) {
+    const ids = teams[i]?.ids || teams[i]?.t || teams[i] || [];
+    for (const raw of ids) {
+      const id = Number(raw?.id ?? raw);
+      if (!Number.isFinite(id)) continue;
+      const base = cardBaseId(G, id);
+      if (!ranks.has(base)) ranks.set(base, i + 1);
+    }
+  }
+  return ranks;
+}
+
+// Une copie fait progresser d'une etoile jusqu'a 7. A 7 etoiles, une LR non eveillee
+// peut passer en LR-X ; cette projection reste distincte de l'obtention effective.
+export function nextDuplicatePlan(stars, rarete, awakened = false) {
+  const current = Math.max(0, Math.min(7, Number.isFinite(+stars) ? Math.floor(+stars) : 0));
+  const next = Math.min(7, current + 1);
+  return {
+    currentStars: current,
+    nextStars: next,
+    starGain: next - current,
+    awakeningPossible: rarete === 'LR' && !awakened && next >= 7,
+    alreadyAwakened: !!awakened || rarete === 'LR-X',
+  };
+}
