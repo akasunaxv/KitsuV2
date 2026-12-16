@@ -1,3 +1,9 @@
+## 6.9.7
+
+- Campagne : podium, Top 10 et graphiques issus d’une validation commune avec modules et collectifs ; plan par étape et export PNG des équipes équipées.
+- Comparaison sur des tirages identiques entre Auto et le conseiller historique, sans confondre les conseils manuels avec le taux de réussite du mode Auto.
+- Conservation du journal auto compatible et des archives. Le classement global est mesuré sur un échantillon commun explicitement indiqué.
+
 ## 6.9.6
 
 - Campagne : carte des mondes basée sur les résultats auto et sélection du trio principal avant les diagnostics et spécialistes.
