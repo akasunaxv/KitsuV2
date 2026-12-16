@@ -535,6 +535,7 @@ http.createServer(async (req, res) => {
     // Application (notifications Windows) : secret partage au demarrage
     if (u.pathname === '/app/alertes' && process.env.KITSU_APP_SECRET && req.headers['x-kitsu-app'] === process.env.KITSU_APP_SECRET) { const depuis = +(u.searchParams.get('depuis') || 0); return send(res, 200, alertes.filter(a => a.id > depuis)); }
     // Panneau
+    if (u.pathname === '/mobile.html') return send(res, 200, readFileSync(path.join(here, 'panneau', 'mobile.html'), 'utf8'), 'text/html; charset=utf-8');
     if (u.pathname === '/' || u.pathname === '/index.html') return send(res, 200, readFileSync(path.join(here, 'panneau', 'index.html'), 'utf8').replace('__TOKEN__', TOKEN).replace('<!--EXT-->', EXT?.panneau?.() || ''), 'text/html; charset=utf-8');
     if (u.pathname.startsWith('/api/')) {
       await moteur();
