@@ -281,22 +281,23 @@ if (PARTS.includes('invocation')) {
     const ur = Object.values(CH).filter(c => c.r === 'L' && !c.awakenX && !c.memoryExclusive && !c.raidExclusive && (b.pool?.L ? b.pool.L.includes(c.n) && memeSerie(c, b) : c.s === b.s?.id && (!c.special || c.special.banner === b.series))).map(c => c.id);
     const mr = souv || b.mr ? Object.values(CH).filter(c => c.memoryExclusive && c.s === (b.from || b.s?.id)).map(c => c.id).slice(0, 1) : [];
     const cartes = [];
-    for (const [ids, rar, p1] of [[lr, 'LR', 0.004 * up / Math.max(1, lr.length)], [ur, 'UR', 0.01 * up / Math.max(1, ur.length)], [mr, 'MR', tauxMR]]) for (const id of ids) if (!possede(id)) cartes.push({ id, carte: nom(id), rarete: rar, chanceX10: +(100 * (1 - (1 - p1) ** 10)).toFixed(3), ...(await valeur(id)) });
+    for (const [ids, rar, p1] of [[lr, 'LR', 0.004 * up / Math.max(1, lr.length)], [ur, 'UR', 0.01 * up / Math.max(1, ur.length)], [mr, 'MR', tauxMR]]) for (const id of ids) cartes.push({ id, carte: nom(id), rarete: rar, chanceX10: +(100 * (1 - (1 - p1) ** 10)).toFixed(3), ...(await valeur(id)) });
     cartes.sort((x, y) => (y.gain ?? -99) - (x.gain ?? -99) || (x.pveRank ?? 999) - (y.pveRank ?? 999) || (x.pvpRank ?? 999) - (y.pvpRank ?? 999));
-    const gl = cartes.filter(c => c.rarete === 'LR').map(c => Math.max(0, c.gain ?? 0)), garantie = gl.length ? gl.reduce((a, x) => a + x, 0) / gl.length : 0;
-    // Valeur d'un x10 : chaque carte vedette (chance x gain si positif) + la LR garantie au 50e x10.
+    const gl = cartes.filter(c => c.rarete === 'LR' && c.gain != null).map(c => Math.max(0, c.gain)), garantie = gl.length ? gl.reduce((a, x) => a + x, 0) / gl.length : 0;
     const parX10 = cartes.reduce((a, c) => a + c.chanceX10 / 100 * Math.max(0, c.gain ?? 0), 0) + garantie / 50;
-    bannieres.push({ serie: b.series, index: (G.BANNERS || []).indexOf(b), souvenir: souv && !norm, souvenirAussi: souv && norm, fin: b.until || null, garantie: +garantie.toFixed(1), parX10: +parX10.toFixed(3), meilleure: cartes[0] || null, cartes });
+    const meilleurGain = Math.max(0, ...cartes.map(c => c.gain ?? 0));
+    const verdict = !cartes.length ? 'Aucune carte évaluable' : meilleurGain <= 3 ? 'Peu rentable' : garantie > 3 && parX10 > 0.25 ? 'Prioritaire' : 'À considérer';
+    bannieres.push({ serie: b.series, index: (G.BANNERS || []).indexOf(b), souvenir: souv && !norm, souvenirAussi: souv && norm, fin: b.until || null, garantie: +garantie.toFixed(1), parX10: +parX10.toFixed(3), meilleurGain: +meilleurGain.toFixed(1), verdict, meilleure: cartes[0] || null, cartes });
     log(`invocation ${souv && !norm ? 'Souvenirs ' : ''}${b.series} : ${cartes[0]?.carte} (${cartes[0]?.gain}), garantie ${garantie.toFixed(1)}, ${parX10.toFixed(3)} / x10`);
   }
-  bannieres.sort((x, y) => y.parX10 - x.parX10 || (y.meilleure?.gain ?? -99) - (x.meilleure?.gain ?? -99));
+  bannieres.sort((x, y) => y.parX10 - x.parX10 || y.garantie - x.garantie || (y.meilleurGain ?? -99) - (x.meilleurGain ?? -99));
   // Ticket LR : une LR au hasard parmi toutes celles qu'on peut obtenir (l'interface du jeu n'en propose pas d'autre).
   const toutes = Object.values(CH).filter(c => c.r === 'M' && !c.awakenX && !c.memoryExclusive && !c.raidExclusive && c.appearanceRarity !== 'MR' && c.appearanceRarity !== 'LR-X' && (() => { try { return typeof G.obtainable !== 'function' || G.obtainable(c, now); } catch { return true; } })());
   const tl = []; for (const c of toutes) tl.push(possede(c.id) ? { id: c.id, carte: c.n, possedee: true, gain: 0 } : { id: c.id, carte: c.n, ...(await valeur(c.id)) });
   const utiles = tl.filter(x => !x.possedee && (x.gain ?? 0) > 3).sort((a, b) => b.gain - a.gain);
   const ticketLR = { lr: tl.length, moyenne: +(tl.reduce((a, x) => a + Math.max(0, x.gain ?? 0), 0) / Math.max(1, tl.length)).toFixed(2), utiles: utiles.map(({ id, carte, gain }) => ({ id, carte, gain })) };
   log(`invocation : ticket LR, ${tl.length} LR, gain moyen ${ticketLR.moyenne}, ${utiles.length} utiles`);
-  out.invocation = { date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, bruit: 3, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
+  out.invocation = { date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, bruit: 3, partenaires: ref.length, compositionsTestees: tri.length, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
     reference: base.t ? { s3: pct(base.s3), s2: pct(base.s2), source: 'kitsuv2-auto', origine: NATIVE_TEAMS.length ? 'campagne' : 'simulation-collection' } : { source: 'indisponible' }, collection: collectionSignature(SAVE), bannieres, ticketLR };
 }
 // Ne jamais fusionner des recommandations calculées sur une ancienne collection.
