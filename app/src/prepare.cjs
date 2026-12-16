@@ -162,7 +162,7 @@ patch(
 patch(
   "panneau/index.html",
   "async function lancer(action, confirme) {",
-  "async function lancer(action, confirme) {\n  if(window.v2Busy)return toast('Termine ou arrête l’optimisation en cours.');",
+  "async function lancer(action, confirme, enqueue=false) {\n  if(!enqueue&&window.v2Busy)return toast('Termine ou arrête l’optimisation en cours.');",
 );
 fs.copyFileSync(path.join(__dirname,'raid-strategy.mjs'),path.join(filesRoot,'lib/raid.mjs'));
 fs.copyFileSync(path.join(__dirname,"campaign.mjs"),path.join(filesRoot,"lib/campaign.mjs"));
@@ -200,7 +200,7 @@ patch("cauchemar3.mjs","meilleurs: DIRECT ? (() => { try { return JSON.parse(rea
 patch("cauchemar3.mjs","// 5.42 : calcul complet fini",`
 const {finishCampaign}=await import('./lib/campaign.mjs');
 const requestV2=JSON.parse(process.env.KITSU_GEAR||'null');
-out.modulesV2=await finishCampaign({G,SAVE,carte,trios,cap:LIM.plafond,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,request:requestV2,check:async()=>{if(PAUSE && Date.now()-T0>PAUSE*60000)await pause()}});
+out.modulesV2=await finishCampaign({G,SAVE,carte,trios,idsAll:IDS,legal:LIM.actif?LIM.okPositions(IDS):()=>true,cap:LIM.plafond,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,request:requestV2,check:async()=>{if(PAUSE && Date.now()-T0>PAUSE*60000)await pause()}});
 out.duree=Math.round((Date.now()-T0)/1000);
 out.combatsSimules+=out.modulesV2.tests;
 J.flush();
@@ -278,8 +278,8 @@ patch('cauchemar3.mjs','const sigColl = h53(IDS.map(id => cleCarte(id)).join(\',
 patch('cauchemar3.mjs',"const cands = [...new Set([...classes.slice(0, NCE).map(x => x.t), ...prets, ...scriptSet, ...(cur != null ? [cur] : [])])];",`const nbC=raceMode==='quick'?10:raceMode==='deep'?40:Infinity;
   const cands = [...new Set([...classes.slice(0,Math.min(NCE,nbC)).map(x=>x.t),...prets.slice(0,nbC),...[...scriptSet].slice(0,nbC),...(cur!=null?[cur]:[])])];`);
 patch('panneau/index.html',"const T = chxTriosOk('c3', P), D = P.dernier;",`const selectedMode=$('v2profile')?.value,allowedV2=chxTriosOk('c3',P);
-  const T=Math.min(allowedV2,({quick:768,deep:6144})[selectedMode]||Infinity),D=P.dernier;`);
-patch('panneau/index.html',"const total = direct ? sDirect : s1 + sSuite + sFinale + mCand + sCamp + b * 60, R = chxRender('c3', P, total)",`const validation=parTrio*(+$('v2trials')?.value||64)/vit;
+  const T=Math.min(allowedV2,({quick:768,wide:768,deep:6144})[selectedMode]||Infinity),D=P.dernier;`);
+patch('panneau/index.html',"const total = direct ? sDirect : s1 + sSuite + sFinale + mCand + sCamp + b * 60, R = chxRender('c3', P, total)",`const validation=(selectedMode==="wide"?allowedV2*nd*2/vit:0)+parTrio*(+$('v2trials')?.value||64)/vit;
   const total = validation+(direct ? sDirect : s1 + sSuite + sFinale + mCand + sCamp + b * 60), R = chxRender('c3', P, total)`);
 patch('panneau/index.html',"tile('Trios à tester', n(T), chxTriosSous('c3', P))","tile('Trios présélectionnés', n(T), n(allowedV2)+' admissibles · élimination progressive')");
 patch('panneau/index.html',"['c4', 'Spécialistes Cauchemar', b * 60, 'aucun']","['c4', 'Spécialistes Cauchemar', b * 60, 'aucun'],['c2','Validation auto hors alternatives',validation]");
@@ -288,6 +288,9 @@ patch('panneau/index.html','il ira au bout, rien n’est manqué.','fin estimée
 patch('panneau/index.html','Toutes tes raretés sont essayées : rien n’est écarté d’avance.','Toutes les raretés disponibles sont admissibles.');
 patch('panneau/index.html','chacun cherché sur tous tes trios, sans course','recherche sur les trios présélectionnés');
 patch('panneau/index.html','function campProgres(L) {',`function campProgres(L) {
+  const stageV2=[...L].reverse().find(l=>/Balayage auto|Validation auto/.test(l))||'';
+  const survey=stageV2.match(/Balayage auto ([0-9]+)\\/([0-9]+)(.*)/);
+  if(survey)return {pct:Math.floor(100*survey[1]/Math.max(1,+survey[2])),txt:survey[0]};
   const phase=[...L].reverse().map(l=>l.match(/Validation auto ([0-9]+)\\/([0-9]+)(.*)/)).find(Boolean);
   if(phase)return {pct:Math.floor(100*phase[1]/Math.max(1,+phase[2])),txt:'Finale auto · '+phase[1]+' / '+phase[2]+phase[3]};`);
 patch('panneau/index.html',"pct: 98, txt: 'Plan, liens actifs et diagnostic : presque fini.'","pct: 98, txt: 'Plan historique · préparation de la validation auto.'");
@@ -320,3 +323,31 @@ const scriptV2=enhancedCoach.slice(0,at)+`
                 }
 `+enhancedCoach.slice(at);
 for(const name of ['coach-classique.user.js','kitsu_ai.user.js'])fs.writeFileSync(path.join(root,name),scriptV2);
+fs.copyFileSync(path.join(__dirname,'sweep.mjs'),path.join(filesRoot,'lib/sweep.mjs'));
+patch('lib/worker.mjs',"if(j.type==='v2auto'){",`if(j.type==='survey'){
+        let perfect=0,hard=0,wins=0,cycles=0;
+        for(const [i,id] of j.fights.entries()){
+          const r=autoV2(G,G.setupBattle(G.findFight(id),j.team,3000+i).st);
+          perfect+=+r.perfect;wins+=+r.win;cycles+=Math.min(50,r.turns);
+          if(id.endsWith('@xn'))hard+=+r.perfect;
+        }
+        return [perfect*10000+wins*100-cycles,hard, wins*1000-cycles];
+      }
+      if(j.type==='v2auto'){`);
+fs.copyFileSync(path.join(__dirname,'queue.mjs'),path.join(filesRoot,'lib/queue.mjs'));
+patch('serveur.mjs','let job = null; const history = [];',`import {queue as makeQueue} from './lib/queue.mjs';
+import {renameSync as replaceQueue,writeFileSync as saveQueue} from 'node:fs';
+const qfile=D('data','attente.json');
+const waitList=makeQueue({read:()=>readJ(qfile),save:items=>{
+ mkdirSync(D('data'),{recursive:true});saveQueue(qfile+'.new',JSON.stringify(items),{mode:0o600});replaceQueue(qfile+'.new',qfile);
+},busy:()=>job&&!job.fin,start:(a,o)=>lancer(a,o),profile:()=>profileV2(readJ(D('data','sauvegarde.json')))});
+let job = null; const history = [];`);
+patch('serveur.mjs',"if (u.pathname === '/api/etat')",`if(u.pathname==='/api/attente'&&req.method==='POST')return send(res,200,waitList.command(JSON.parse(await body(req))));
+      if (u.pathname === '/api/etat')`);
+patch('serveur.mjs','historique: history, resultats:', 'attente:waitList.state(), historique: history, resultats:');
+patch('serveur.mjs',"if (action === 'telecharger') { try", "waitList.finish(code,job.pause); if (action === 'telecharger') { try");
+patch('serveur.mjs',"code: chaine.arretee ? 1 : 0, chaine }; noterModele()", "code: chaine.arretee ? 1 : 0, chaine }; waitList.finish(job.code,job.pause); noterModele()");
+patch('panneau/index.html','async function lancer(action, confirme) {','async function lancer(action, confirme, enqueue=false) {');
+patch('panneau/index.html',"if (!confirme && est && est.total", "if (!enqueue && !confirme && est && est.total");
+patch('panneau/index.html',"try { await api('/api/lancer', { method: 'POST', body: JSON.stringify({ action, options: { ...o, v2:",`if(enqueue)return window.v2Enqueue(action,{...o,v2:window.v2Loadout?.(action)});
+  try { await api('/api/lancer', { method: 'POST', body: JSON.stringify({ action, options: { ...o, v2:`);

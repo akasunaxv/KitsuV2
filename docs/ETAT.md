@@ -1,4 +1,26 @@
-# État de KitsuV2 — 6.5.0
+# État de KitsuV2 — 6.6.0
+
+## Phase 2 · Campagne et planification
+
+- [x] Tous les trios · auto, option distincte de Rapide. Course historique limitée à 768 candidats, puis passage de tous les trios admissibles sur deux combats au plus par difficulté disponible. Un tirage par combat commun, lots de 512, classement sur les 3★, le Cauchemar Extrême et les victoires. Jusqu’à 48 par classement avant dédoublonnage. Les essais suivants comparent des variantes de collectifs et d’équipement sur les candidats retenus, puis utilisent des tirages séparés pour valider. Les variantes et les combats de présélection ne sont pas exhaustifs.
+- [x] Le journal reprend les lots complets. Les tâches automatiques de comparaison sont préparées par blocs de 192 au maximum. Les scores et les tableaux historiques restent en mémoire. Le pic mémoire total dépend aussi du moteur chargé par chaque fil.
+- [x] Calculs accueille une file locale de 24 tâches au maximum. Elle mémorise les réglages lors de l’ajout et s’arrête si le profil change ou si la tâche échoue. La tâche commencée quitte la file et garde son propre journal si son moteur le permet. Après redémarrage, la file attend un lancement manuel. Suspendre la file laisse finir le calcul actif.
+- [x] Vérifications locales sur 31 tests applicatifs et 61 tests de puissance. Deux préparations successives identiques. Panneau intégré sous Chromium, ajout et retrait d’une mesure de vitesse et contrôle du pourcentage. Le cycle complet des tâches a été testé en isolation avec un lanceur simulé.
+- [ ] Valider un cycle de plusieurs tâches longues sous Windows et l’installation depuis la notification. Contrôler les relances après interruption en cours de tâche.
+- [ ] Comparer sur plusieurs collections, vérifier séparément chaque difficulté et rejouer les deux anciens bilans au même périmètre. Mesurer le coût par étape et l’incertitude avant toute modification des réglages par défaut. La durée du balayage affichée ne couvre pas la finale.
+- [ ] La checklist par rubrique en fin de document reste ouverte. Priorités suivantes, validation adaptative indépendante, budget du Sanctuaire, comparaison des modèles, migration des résultats et tests connectés du Coach et de l’AutoPilot. Ne pas déduire une amélioration des autres modes de cette livraison.
+
+### Banc hors ligne D8kWxcsn
+
+Même jeu synthétique de 455 trios, 72 combats, 3 fils et 64 validations par combat. Commande `node tools/bench.mjs CHEMIN_DES_ASSETS_VALIDES 12 quick` puis remplacer quick par wide. Les résultats par monde sont identiques à leur propre reprise, sans nouvel essai auto.
+
+| Mode | Froid | Reprise | Pic à froid en Kio | Couverture au seuil 90 % | 3★ sur 4 608 |
+|---|---:|---:|---:|---:|---:|
+| Rapide | 17,90 s | 1,81 s | 1 331 540 | 69/72 | 4 546 |
+| Tous les trios | 26,55 s | 2,13 s | 1 345 596 | 69/72 | 4 541 |
+
+Avant la préparation par blocs, Rapide a donné 17,77 s, 1 394 352 Kio et 4 546 succès. Un passage par configuration, charge non contrôlée. Pas de gain démontré sur le premier calcul. Le jeu synthétique tient déjà en entier dans la sélection Rapide. Le balayage reste facultatif. Aucune sauvegarde de joueur dans le banc.
+
 
 ## Campagne et contrôles de la 6.5.0
 - Rapide est le choix initial. Il retient jusqu’à 768 trios admissibles puis 48, 16 et 8. Approfondie en retient jusqu’à 6 144 puis 512, 128, 48 et 24. Ces plafonds réduisent le coût et peuvent éliminer une meilleure équipe. Nocturne et personnalisée gardent la course historique sans ce plafond. Aucun mode ne garantit le meilleur couple trio-équipement.
@@ -57,7 +79,7 @@ Environ 1,29 Gio au pic du processus de calcul à froid. La mesure de mémoire d
 | Raids | Catalogue moteur, profils simulés, stratégie, phases et groupes | Composition des partenaires en direct dans l’optimiseur, détail des soins et réanimations |
 | Arène | Gardiens et trios échantillonnés, compétences auto, comparaison des finalistes | Bonus et modules réels observés en match, validation des règles classées, conseil multi-tours |
 | Événements, guilde, albums, guides, règles, journal et réglages | Pages historiques conservées | Contrôle fonctionnel par rubrique et actualisation des règles du Sanctuaire |
-| Calculs, modèle vivant et ADN | Entraînement et visualisations historiques | File d’attente unifiée, historique des modules et restauration complète |
+| Calculs, modèle vivant et ADN | Entraînement et visualisations historiques | Extension de la file à tous les moteurs, historique des modules et restauration complète |
 | Coach, sauvegardes et AutoPilot | Coach existant et import local | Valider le rendu du coach en jeu et la reprise AutoPilot |
 | Maintenance | Surveillance quotidienne en lecture seule, empreintes et tests, publication Windows après contrôles | Différences sémantiques par type, validation des nouvelles empreintes, restauration automatique du binaire en cas d’échec |
 

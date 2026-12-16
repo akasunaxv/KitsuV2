@@ -1,0 +1,40 @@
+// Fixed memory shortlist. Every eligible combination receives the same probes.
+export function* legalTeams(ids,ok){
+ for(let a=0;a<ids.length;a++)for(let b=a+1;b<ids.length;b++)for(let c=b+1;c<ids.length;c++)
+  if(ok(a,b,c))yield [ids[a],ids[b],ids[c]];
+}
+export function probes(lists,meta){
+ return lists.flatMap(l=>{
+  const sorted=[...l].sort((a,b)=>a.localeCompare(b));
+  const boss=sorted.filter(f=>meta(f).boss),normal=sorted.filter(f=>!meta(f).boss);
+  return [normal[Math.floor(normal.length*.41)],boss[Math.floor(boss.length*.78)]||normal[Math.floor(normal.length*.89)]].filter((x,i,a)=>x&&a.indexOf(x)===i);
+ });
+}
+export async function sweep({teams,fights,carte,pool,WA,log,total,J,key,check}){
+ if(!fights.length)return {tested:0,tests:0,reused:0,leaders:[]};
+ const started=Date.now(),lanes=[[],[],[]];
+ let tested=0,tests=0,reused=0,batch=[];
+ const trim=()=>lanes.forEach((lane,i)=>{lane.sort((a,b)=>b.score[i]-a.score[i]||b.score[0]-a.score[0]||a.rank-b.rank);lane.length=Math.min(48,lane.length)});
+ async function flush(){
+  const stamp=key(JSON.stringify(batch)),count=batch.length*fights.length;
+  let rows;
+  try{rows=JSON.parse(J.get(stamp))}catch{/* incomplete */}
+  if(!Array.isArray(rows)||rows.length!==batch.length||!rows.every(r=>Array.isArray(r)&&r.length===3&&r.every(Number.isFinite))){
+   rows=await pool.runAll(batch.map(ids=>({type:'survey',team:ids.map(id=>carte(id)),fights})),WA,{},12);
+   J.set(stamp,JSON.stringify(rows));J.flush();tests+=count;
+  }else reused+=count;
+  for(let i=0;i<batch.length;i++){
+   const entry={ids:batch[i],score:rows[i],rank:tested++};
+   for(const lane of lanes)lane.push(entry);
+  }
+  trim();batch=[];
+  log('Balayage auto '+tested+'/'+total+' · '+Math.round((Date.now()-started)/1000*(total-tested)/tested)+' s restantes');
+  await check();
+ }
+ for(const ids of teams){batch.push(ids);if(batch.length===512)await flush()}
+ if(batch.length)await flush();
+ if(tested!==total)throw Error('Nombre de trios incohérent');
+ const leaders=new Map();
+ for(let i=0;i<48;i++)for(const lane of lanes)if(lane[i])leaders.set(lane[i].rank,lane[i].ids);
+ return {tested,tests,reused,leaders:[...leaders.values()],fights,elapsedMs:Date.now()-started};
+}

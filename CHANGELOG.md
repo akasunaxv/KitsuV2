@@ -1,3 +1,9 @@
+## 6.6.0
+
+- Campagne → Tous les trios · auto. Chaque trio admissible passe une sélection courte sur les mêmes combats. Seule la sélection finale fait l’objet des essais approfondis. Les variantes d’équipement et les collectifs restent échantillonnés.
+- Calculs → File de calculs. Prépare plusieurs tâches, démarre la file ou suspends-la après le calcul actif. Les tâches en attente sont conservées sur le PC. Vérifie le profil avant la reprise.
+- Reprise par lots et limitation du nombre de simulations simultanément préparées. Le bilan affiche le nombre de trios testés et de finalistes du balayage.
+
 ## 6.5.0
 
 - Campagne plus rapide par présélection et élimination progressive. Rapide et Approfondie explorent un sous-ensemble des trios. Les autres profils gardent la course historique.

@@ -32,10 +32,11 @@ export function sampleRanks({ranks,tri,ids,limit,priority=[],power,series}){
  return Int32Array.from(chosen);
 }
 export function raceLimit(mode){
+ if(mode==="wide")return 768;
  return mode==='quick'?768:mode==='deep'?6144:Infinity;
 }
 export function reduceRace(alive,mode,round,score,objectives){
- const cap=mode==='quick'?[48,16,8]:mode==='deep'?[512,128,48,24]:null;
+ const cap=(mode==='quick'||mode==='wide')?[48,16,8]:mode==='deep'?[512,128,48,24]:null;
  if(!cap||!objectives.length)return alive;
  const limit=cap[Math.min(round,cap.length-1)];
  if(alive.length<=limit)return alive;

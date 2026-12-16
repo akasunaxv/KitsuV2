@@ -1,6 +1,12 @@
 # KitsuV2 · Guide Windows
 
-[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest/download/KitsuV2-Setup-6.5.0.exe) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
+[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest/download/KitsuV2-Setup-6.6.0.exe) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
+
+## 6.6.0
+
+- Campagne → Tous les trios · auto. Chaque trio admissible passe une sélection courte sur les mêmes combats. Seule la sélection finale fait l’objet des essais approfondis. Les variantes d’équipement et les collectifs restent échantillonnés.
+- Calculs → File de calculs. Prépare plusieurs tâches, démarre la file ou suspends-la après le calcul actif. Les tâches en attente sont conservées sur le PC. Vérifie le profil avant la reprise.
+- Reprise par lots et limitation du nombre de simulations simultanément préparées. Le bilan affiche le nombre de trios testés et de finalistes du balayage.
 
 ## Première utilisation
 

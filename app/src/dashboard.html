@@ -180,15 +180,15 @@ function field(label,id,values){
 }
 const gear=field('Modules','v2gear',[['equipped','Équipés'],['stock','Optimiser · possédés'],['farm','Optimiser · à farmer'],['off','Sans module']]);
 const trials=field('Essais par combat en finale','v2trials',[64,128,256].map(n=>[n,n]));
-const profileMode=field('Recherche','v2profile',[['quick','Rapide'],['deep','Approfondie'],['night','Nocturne'],['custom','Personnalisée']]);
+const profileMode=field('Recherche','v2profile',[['quick','Rapide'],['wide','Tous les trios · auto'],['deep','Approfondie'],['night','Nocturne'],['custom','Personnalisée']]);
 profileMode.value='quick';
-profileMode.onchange=()=>{if(profileMode.value!=='custom')trials.value=({quick:64,deep:128,night:256})[profileMode.value];hintText()};
+profileMode.onchange=()=>{if(profileMode.value!=='custom')trials.value=({quick:64,wide:128,deep:128,night:256})[profileMode.value];hintText()};
 trials.onchange=()=>{profileMode.value='custom';hintText()};
 trials.value='64';
 const hint=el('p','muted');fields.after(hint);
 function hintText(){
  const n=CP.prev?.gearCount;
- hint.textContent=(n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(gear.value==='stock'||gear.value==='farm'?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+({quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course historique sans plafond de présélection.',custom:'Course historique sans plafond de présélection.'})[profileMode.value]+' Recherche approchée. Les alternatives peuvent prolonger la durée.';
+ hint.textContent=(n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(gear.value==='stock'||gear.value==='farm'?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+({wide:'Chaque trio autorisé passe un test auto court. Seuls les meilleurs et une sélection diversifiée passent en finale. Le temps peut être long.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course historique sans plafond de présélection.',custom:'Course historique sans plafond de présélection.'})[profileMode.value]+' Recherche approchée. Les alternatives peuvent prolonger la durée.';
 }
 gear.onchange=hintText;hintText();
 for(const field of [profileMode,trials])field.addEventListener('change',()=>campPrev(true));
@@ -199,6 +199,28 @@ window.v2Check=()=>{
  }
  return true;
 };
+const queuePanel=el('div','card'),queueSelect=el('select',''),queueRows=el('div',''),queueState=el('p','muted');
+const queueNames={cauchemar3:'Campagne',tour:'Tour',raid:'Raids',entrainer:'Entraîner le modèle',equipes:'IA par équipe',imitation:'Imitation',conseils:'Conseils',diagnostic3:'Diagnostic',bench:'Mesurer la vitesse'};
+for(const [id,title] of Object.entries(queueNames))queueSelect.add(new Option(title,id));
+async function dispatchQueue(op,args={}){
+ if(window.v2Busy&&op==='run')return toast('Un autre calcul est actif.');
+ try{const state=await api('/api/attente',{method:'POST',body:JSON.stringify({op,...args})});renderQueue(state);refresh()}catch(e){toast(e.message)}
+}
+window.v2Enqueue=(action,options)=>dispatchQueue('add',{action,options});
+let lastQueue='';
+function renderQueue(state){
+ if(!state||lastQueue===JSON.stringify(state))return;
+ lastQueue=JSON.stringify(state);queueRows.replaceChildren();
+ queueState.textContent=(state.running?'Active':'En attente')+' · '+state.items.length+' tâches restantes · '+(state.error||'paramètres mémorisés à l’ajout');
+ state.items.forEach((action,index)=>{
+  const row=el('div','kvLine');row.append(el('strong','',(index+1)+' · '+queueNames[action]),button('Retirer',()=>dispatchQueue('remove',{index}),'ghost'));queueRows.append(row);
+ });
+}
+const buttons=el('div','kvLine');
+buttons.append(queueSelect,button('Ajouter',()=>lancer(queueSelect.value,true,true)),button('Démarrer la file',()=>dispatchQueue('run')),button('Suspendre après la tâche',()=>dispatchQueue('pause'),'ghost'));
+queuePanel.append(el('h2','','File de calculs'),buttons,queueState,queueRows);
+document.querySelector('#p-calculs .lead').after(queuePanel);
+setInterval(()=>renderQueue(E?.attente),1200);
 const result=el('div','card');result.id='v2campaign';campBox.after(result);
 const empty=()=>{const row=el('div','v2empty');for(let i=0;i<3;i++)row.append(el('i',''));return row};
 let selectedWorld=null,lastCampaign='';
@@ -303,6 +325,7 @@ function refreshCampaign(){
  }
  const list=el('div','v2worlds'),view=el('div','worldResult');
  result.append(el('small','muted',({farm:'À farmer',stock:'Possédés',equipped:'Équipés',off:'Sans module'})[data.kind]+' · '+data.n+' essais par combat · '+(CP.j.niveaux==='99'?'Potentiel':'Niveaux actuels')),list,view);
+ if(data.scan?.tested)result.append(el('p','muted',data.scan.tested.toLocaleString('fr-FR')+' trios comparés sur '+data.scan.fights.length+' combats communs · '+data.scan.leaders.length+' retenus par le balayage · '+(data.scan.elapsedMs/1000).toFixed(1)+' s'));
  const comp=data.comparison;
  if(comp)result.append(el('p','muted',comp.changed.length?'Calcul précédent non comparable · paramètres différents ('+comp.changed.length+')':'À conditions identiques · variation de couverture en combats '+(comp.delta>=0?'+':'')+comp.delta+' · moyenne 3★ '+comp.deltaPct.toFixed(2)+' points'));
  const summaryAll=el('details','kvMore');
