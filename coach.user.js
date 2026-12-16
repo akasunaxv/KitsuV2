@@ -16,6 +16,7 @@
 // ==/UserScript==
 
 (function () {
+  if (location.origin !== 'https://kitsu.games' || window.top !== window.self) return;
   function kitsuMain() {
     console.log('KitsuAI : script charge, attente du jeu...');
     // L'Arène en direct transporte son état par WebSocket. Le script injecté
@@ -868,9 +869,10 @@
           syncing = true;
           try {
             const S = save(), sig = JSON.stringify([S.owned,S.lv,S.stars,S.pve?.team,S.pve?.stars,S.lk,S.rb,S.gear,S.lrx,S.cardAwakenings,S.eveil,S.tower?.best]);
-            if (!S.owned || !S.lv) return false;
+            if (!S.owned || !S.lv || !Object.keys(S.owned).length) return false;
             if (force || sig !== lastSaveSig || Date.now() - lastSaveT > 30 * 60000) {
-              const d = await window.KitsuAI.exportData({ localOnly: true });
+              const d = await window.KitsuAI.exportData();
+              if (!d?.owned || !Object.keys(d.owned).length) return false;
               const r = await localAsk('/sauvegarde', d, 8000);
               if (!r?.ok) return false;
               lastSaveSig = sig; lastSaveT = Date.now();
@@ -1674,7 +1676,7 @@
             return txt;
           },
           // Export pour l'outil local (dossier moteur/) : cartes, niveaux, etoiles et reglages de l'IA. Aucun jeton de connexion.
-          async exportData({ localOnly = false } = {}) {
+          async exportData() {
             const S = save(), data = { t: Date.now(), script: this.__v, owned: S.owned || {}, lv: S.lv || {}, stars: S.stars || {}, team: S.pve?.team || [], acct: { lv: S.acct?.lv || 1, xp: +S.acct?.xp || 0 }, W: this.W };
             // 5.40.3 : liens actifs choisis dans le jeu (6 max par carte, S.lk[id] = cles « serie|nom »), pour que les calculs jouent ton vrai reglage.
             if (S.lk && Object.keys(S.lk).length) data.lk = S.lk;
@@ -1697,7 +1699,6 @@
             if (Array.isArray(S.lrx) && S.lrx.length) data.lrx = S.lrx.filter(x => typeof x === 'number');
             try { if (typeof G?.withAwOf === 'function') { const t = G.withAwOf(S, Object.keys(S.owned || {}).map(id => ({ id: +id }))), aw = t.find(x => x.aw)?.aw || 0, ev = t.filter(x => x.awakened).map(x => x.id); if (aw || ev.length) data.eveil = { aw, cartes: ev }; } } catch {}
             try { const cap = powCap(S); if (Number.isFinite(cap)) data.puissance = { plafond: cap }; } catch {}
-            if (localOnly) return { ...data, collectionOnly: true };
             // Boss de guilde de la semaine (pour l'analyse locale), sans aucun jeton dans le fichier.
             try { const r = await fetch('/api/guilds/week', { credentials: 'include', headers: { Authorization: 'Bearer ' + (localStorage.getItem('kitsu_token') || '') } }); if (r.ok) { const g = await r.json(); if (g.boss) data.guild = { boss: { id: g.boss.id, name: g.boss.name, lv: g.boss.lv, hp: g.boss.hp, turns: g.week?.turns || 12 }, minLv: g.week?.minLv || 15 }; } } catch {}
             // 5.66 : Boss mondial (V2) : boss et niveau commun de la semaine, lus comme le fait la page du Boss mondial.
