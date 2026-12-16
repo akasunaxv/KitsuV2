@@ -1648,6 +1648,18 @@ function rgRender() {
   el.innerHTML = h;
 }
 
+async function setStrategicGoal(value){
+  try{await api('/api/reglages',{method:'POST',body:JSON.stringify({strategicGoal:value})});await planCharger(true);toast('Objectif stratégique enregistré');}catch(e){toast(e.message)}
+}
+async function previewInvestment(){
+  const target=$('strategicInvestmentTarget'),output=$('strategicInvestmentResult');
+  if(!target?.value||!output)return;
+  const [type,raw]=JSON.parse(target.value),cost=$('strategicInvestmentCost').value,available=$('strategicInvestmentBudget').value;
+  try{
+    const x=await api('/api/investissement',{method:'POST',body:JSON.stringify({type,id:raw,cost:cost===''?null:Number(cost),available:available===''?null:Number(available),unit:$('strategicInvestmentUnit').value})});
+    output.textContent='Gain normalisé : '+(x.score??'non mesuré')+' · '+(x.remaining==null?'Solde inconnu':x.affordable?'Solde après action : '+x.remaining+' '+x.unit:'Budget insuffisant')+' · '+(x.per1000==null?'Rendement non calculable':x.per1000+' points / 1000 '+x.unit)+' · '+x.advice;
+  }catch(e){output.textContent=e.message}
+}
 function exportMobileReport(){
   const iv=PX.j?.invocation;if(!iv?.mesure||iv.aRefaire){toast('Relance une mesure valide avant export');return}
   const {version,date,mesure,aRefaire,catalogue,coverage,roadmap,bannieres,gemmes,adaptStats,metaChanges}=iv;
@@ -1663,8 +1675,12 @@ function planRender() {
   const iv = j.invocation, c1 = (j.cartes || [])[0];
   const fmt = x => x == null ? '-' : (x > 0 ? '+' : '') + nbFr(x);
   const xpFmt = x => Math.max(0, Math.round(Number(x) || 0)).toLocaleString('fr-FR');
-  let h = '';
-
+  const goalLabels={balanced:'Équilibré',pve:'PVE',campaign:'Campagne',pvp:'PVP / Arène',tower:'Tour',raid:'Raids'};
+  const modeLabels={pve:'Campagne',pvp:'Arène',tower:'Tour',raid:'Raid',gainPve:'Campagne',gainPvp:'Arène'};
+  let h='<div class="card"><h2>Objectif stratégique</h2><label>Priorité <select onchange="setStrategicGoal(this.value)">'+Object.entries(goalLabels).map(([k,v])=>'<option value="'+k+'" '+(j.strategicGoal===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label><p class="muted">Les priorités XP, invocations et roadmap sont recalculées selon cet objectif. Les scores de combat restent indépendants.</p>';
+  const ob=j.observations;
+  if(ob){h+='<p><b>Apprentissage réel — Campagne</b> : '+ob.n+' combats observés, '+ob.wins+' victoires.</p><p class="muted">'+(ob.meanPrediction==null?'Aucune prédiction compatible.':'Victoire prédite en moyenne : '+fmt(100*ob.meanPrediction)+' %')+' · '+(ob.signals?.length||0)+' signaux avec au moins 10 observations. Les signaux orientent la recherche, sans remplacer la validation.</p>'}
+  h+='</div>';
   // Priorité XP : uniquement à partir des rapports natifs signés pour cette sauvegarde.
   if (c1) {
     const gains = Object.entries(c1.gains || {}).map(([k, g]) => {
@@ -1749,6 +1765,25 @@ function planRender() {
       h+='<p class="muted">Recherche adaptative : '+a.screened+' candidats présélectionnés · '+a.refined+' affinés · '+a.tuned+' optimisations de modules · '+a.validated+' mesures indépendantes · '+(a.learned||0)+' candidats proposés par la mémoire. Les scores de présélection ne sont pas utilisés comme résultats finaux.</p>';
     }
     h+='<div style="margin-top:12px"><button onclick="exportMobileReport()">Exporter pour mobile</button> <a href="/mobile.html" target="_blank" rel="noopener">Ouvrir le lecteur mobile</a></div>';
+    if(iv.underrated?.length||iv.synergyComparisons?.length){
+      h+='<details style="margin-top:16px"><summary><b>Découvertes et synergies mesurées</b></summary><p class="muted">Cartes à fort gain personnel hors du podium global à jour. Pour les collectifs, comparaison du même trio avec et sans le lien.</p>';
+      if(iv.underrated?.length)h+='<table><tr><th>Carte</th><th>Mode</th><th>Gain personnel</th></tr>'+iv.underrated.map(x=>'<tr><td>'+pf(x.id)+' '+esc(x.carte)+'</td><td>'+esc(modeLabels[x.mode]||x.mode)+'</td><td>'+fmt(x.gain)+'</td></tr>').join('')+'</table>';
+      if(iv.synergyComparisons?.length)h+='<table><tr><th>Collectif</th><th>Trio testé</th><th>Mode</th><th>Gain</th></tr>'+iv.synergyComparisons.slice(0,40).map(x=>'<tr><td>'+esc(x.key)+'</td><td>'+x.ids.map(id=>pf(id)).join(' ')+'</td><td>'+esc(modeLabels[x.mode]||x.mode)+'</td><td>'+fmt(x.gain)+'</td></tr>').join('')+'</table>';
+      h+='</details>';
+    }
+    const mods=iv.moduleComparisons||[];
+    if(mods.length){
+      h+='<details style="margin-top:16px"><summary><b>Comparateur de modules</b></summary><p class="muted">Retrait, niveau supplémentaire et obtention hypothétique d’un module absent (grade 1, niveau 0). Gain sur une composition fixe, plafond et conflits vérifiés. Coûts et sources de farm non confirmés.</p><table><tr><th>Module</th><th>Carte</th><th>Mode</th><th>Effet mesuré</th></tr>'+mods.map(x=>'<tr><td>'+esc(x.label)+(x.type==='upgrade'?' · '+x.from+' → '+x.to:'')+'</td><td>'+pf(x.card)+'</td><td>'+esc(modeLabels[x.mode]||x.mode)+'</td><td>'+fmt(x.type==='impact'?x.impact:Object.values(x.gains||{})[0])+'</td></tr>').join('')+'</table></details>';
+    }
+    const investmentOptions=[];
+    for(const x of iv.catalogue?.cartes||[]){
+      if(x.mesuree)investmentOptions.push({type:'carte',id:x.id,label:(x.possedee?'Doublon : ':'Obtenir : ')+x.carte});
+      if(x.projection)investmentOptions.push({type:'eveil',id:x.id,label:'Éveil projeté : '+x.carte});
+    }
+    for(const x of mods)if(x.type!=='impact')investmentOptions.push({type:'module',id:x.key,label:x.label+' · '+(modeLabels[x.mode]||x.mode)});
+    if(investmentOptions.length){
+      h+='<details style="margin-top:16px"><summary><b>Simulateur d’investissement</b></summary><p class="muted">Choisis une action déjà mesurée et saisis le coût réel ou hypothétique. Aucune dépense ni probabilité inventée. Les gains ne se cumulent pas automatiquement.</p><label>Action <select id="strategicInvestmentTarget">'+investmentOptions.map(x=>'<option value="'+esc(JSON.stringify([x.type,x.id]))+'">'+esc(x.label)+'</option>').join('')+'</select></label><div style="margin-top:8px"><label>Coût <input id="strategicInvestmentCost" type="number" min="0" placeholder="Inconnu"></label> <label>Budget <input id="strategicInvestmentBudget" type="number" min="0" placeholder="Inconnu"></label> <select id="strategicInvestmentUnit"><option>gemmes</option><option>essences</option><option>fragments</option><option>ressources</option></select> <button onclick="previewInvestment()">Comparer</button></div><p id="strategicInvestmentResult" role="status" class="muted"></p></details>';
+    }
     if(iv.roadmap){
       const road=iv.roadmap,res=road.resources;
       h+='<details style="margin-top:16px" open><summary><b>Roadmap personnelle et ressources</b></summary><p class="muted">Gemmes : '+(res.gemmes??'—')+' · Tickets : '+(res.tickets??'—')+' · Tickets LR : '+(res.ticketsLR??'—')+' · '+esc(road.raison)+(road.partial?' · Analyse partielle':'')+'</p>'+
