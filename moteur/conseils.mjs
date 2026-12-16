@@ -11,7 +11,8 @@ import { readJ, arg, log, SAVE, POIDS, W0, WA, lvOf, stOf, fightSets, shuffle, e
 import { limitePuissance, decrireLimite, eveilDe, classeRarete } from './lib/puissance.mjs';
 import { collectionSignature } from './lib/plan.mjs';
 import { isOwnedCard, nativeCampaignTeams } from './lib/invocation.mjs';
-import { analyserArene, catalogueArene, scoreAreneTrios } from './lib/arene.mjs';
+import { catalogueArene } from './lib/arene.mjs';
+import { optimizationProfile } from './lib/campaign.mjs';
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, R = { M: 'LR', L: 'UR', E: 'SSR' };
 const pool = await makePool(arg('fils') ? +arg('fils') : undefined);
 const PARTS = String(arg('parties', 'collectifs,xp,equipes,marche')).split(',');
@@ -169,9 +170,9 @@ if (PARTS.includes('marche') && SAVE.market && TEAMS.length) {
   out.marche = { doublons, budget, reference: { ids: baseTeam || null, equipe: baseTeam ? noms(baseTeam) : null, s2: pct(base.s2) }, lots: lots.map(l => ({ ...l, proposer: aDonner(CH[l.id].r) })), offres, total: (M.lots || []).length, pity: { ki: 2500, note: 'LR de la banniere garantie par le pity (50 tirages x10 a 50 Ki)' } };
   log(`marche : ${(M.lots || []).length} lots, ${lots.length} cartes evaluees, meilleure ${lots[0]?.carte} (${lots[0]?.gain > 0 ? "+" : ""}${lots[0]?.gain}), ${offres.length} offre(s) recue(s)`);
 }
-// ---------- 4. Equipes completes PVE / PVP : rapports natifs globaux + analyse Arène ----------
+// ---------- 4. Equipes completes PVE / PVP : rapports natifs, catalogue complet et modules ----------
 if (PARTS.includes('equipes')) {
-  const globalIds = catalogueArene(G);
+  const globalIds = catalogueArene(G), profile = optimizationProfile(SAVE);
   const reportTeams = report => {
     const rows=Object.values(report?.meilleurs||{}).flat().filter(x=>Array.isArray(x.ids)&&x.ids.length===3);
     const unique=new Map();
@@ -191,21 +192,27 @@ if (PARTS.includes('equipes')) {
     (globalMode?(r.niveaux==='mixte'&&['MR','LR-X','LR'].every(x=>(r.raretes||[]).includes(x))):['99','actuel'].includes(r.niveaux));
   const pveCollection=reportValid(reportOwned,false)?reportTeams(reportOwned):[];
   const pveGlobal=reportValid(reportGlobal,true)?reportTeams(reportGlobal):[];
-  const pvpCollection=analyserArene({G,B},SAVE,[],{rosterMode:'owned'});
-  const pvpGlobal=analyserArene({G,B},SAVE,[],{rosterMode:'global'});
-  const arenaResult={...pvpCollection,collection:out.collection,version,global:pvpGlobal};
-  ecrire('arene.json',arenaResult);
+  const arenaOwned=readJ(D('resultats','optimisation-arena.json'));
+  const arenaGlobal=readJ(D('resultats','optimisation-arena-global.json'));
+  const arenaValid=(r,roster)=>!!r&&r.version===version&&r.fingerprint===profile&&r.rosterMode===roster&&Array.isArray(r.podium);
+  const pvpRows=report=>(report?.podium||[]).slice(0,5).map((row,i)=>{
+    const cards=Array.isArray(row.t)?row.t:[];
+    const ids=cards.map(x=>Number(x.id)).filter(id=>CH[id]);
+    return {ids,noms:noms(ids),score:Number(row.score??row.points??row.value)||0,modules:cards.reduce((n,x)=>n+(x.g?.length||0),0)};
+  }).filter(x=>x.ids.length===3);
+  const pvpCollection=arenaValid(arenaOwned,'owned')?pvpRows(arenaOwned):[];
+  const pvpGlobal=arenaValid(arenaGlobal,'global')?pvpRows(arenaGlobal):[];
   out.equipes={
     pveCollection,pveGlobal,
-    pveCollectionStatus:pveCollection.length?'Rapport natif à jour':'Lance la Campagne au niveau 99 avec ta collection.',
+    pveCollectionStatus:pveCollection.length?'Rapport natif Campagne à jour':'Lance la Campagne au niveau 99 avec ta collection.',
     pveGlobalStatus:pveGlobal.length?'Rapport natif global à jour':'Lance la Campagne avec le périmètre global MR / LR-X / LR.',
-    pvpCollection:pvpCollection.ranking.slice(0,5),
-    pvpGlobal:pvpGlobal.ranking.slice(0,5),
-    pvpNote:'Score comparatif basé sur les previews du moteur et les rôles. Ce n’est pas un taux de victoire ni une simulation complète 3 contre 3.',
+    pvpCollection,pvpGlobal,
+    pvpCollectionStatus:pvpCollection.length?'Optimisation Arène native à jour':'Lance l’optimisation Arène avec ta collection et les modules équipés.',
+    pvpGlobalStatus:pvpGlobal.length?'Optimisation Arène globale à jour':'Lance l’optimisation Arène en global MR / LR-X / LR (modules du catalogue).',
+    pvpNote:'Classement issu du moteur natif Arène. Les modules affichés sont ceux réellement utilisés par le calcul ; en global, le moteur peut choisir dans le catalogue à farmer.',
     catalogue:{total:globalIds.length,raretes:['MR','LR-X','LR'],source:'moteur natif'},
-    datePvp:arenaResult.t
   };
-  log(`equipes PVE : ${pveCollection.length} trios personnels, ${pveGlobal.length} trios globaux issus des rapports natifs ; PVP : ${pvpCollection.ranking.length} personnels, ${pvpGlobal.ranking.length} globaux (${globalIds.length} cartes MR/LR-X/LR)`);
+  log(`équipes : PVE ${pveCollection.length} personnelles / ${pveGlobal.length} globales ; PVP ${pvpCollection.length} personnelles / ${pvpGlobal.length} globales, ${globalIds.length} cartes MR/LR-X/LR dans le catalogue`);
 }
 // ---------- 5. Souvenirs (5.63) ----------
 // Apres une Transcendance, 7 jours de bannieres Souvenirs (G.MEMORY_BANNERS). Regle du jeu : la MR sort a 0,01 % par carte
