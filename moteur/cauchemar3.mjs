@@ -43,7 +43,8 @@ const OBJS = [{ k: 'Normal', d: [0], e: 1 }, { k: 'Difficile', d: [1], e: 1 }, {
 const DIS_TOUTES = DIFF.map((_, i) => i), DIS_ELIM = DIS_TOUTES.filter(i => i < 3), DIS_CAMP = DIS_TOUTES.filter(i => i >= 3);
 // 5.62 : Eveil (V2) : une carte eveillee monte au niveau 100 et joue avec aw / awakened (lus par setupBattle).
 const EV = eveilDe(SAVE, G, limitePuissance(G, SAVE)); // 5.64 : Eveil du compte du palier calcule
-const LV = id => ROSTER_MODE==='global' ? (OWNED_IDS.has(id) ? (EV.eveillee(id)?100:(SAVE.lv?.[id]?.l||1)) : 99) : (NIV === '99' ? EV.niveauMax(id) : (SAVE.lv?.[id]?.l || 1)), ET = id => OWNED_IDS.has(id) ? (SAVE.stars?.[id] || 0) : 0, LK = id => OWNED_IDS.has(id) ? (SAVE.lk?.[id] || null) : null;
+const AW = id => EV.eveillee(id) || (ROSTER_MODE==='global' && !OWNED_IDS.has(id) && classeRarete(CH[id])==='LR-X');
+const LV = id => ROSTER_MODE==='global' ? (OWNED_IDS.has(id) ? (AW(id)?100:(SAVE.lv?.[id]?.l||1)) : 99) : (NIV === '99' ? EV.niveauMax(id) : (SAVE.lv?.[id]?.l || 1)), ET = id => OWNED_IDS.has(id) ? (SAVE.stars?.[id] || 0) : 0, LK = id => OWNED_IDS.has(id) ? (SAVE.lk?.[id] || null) : null;
 const nom = id => CH[id]?.n || String(id), noms = t => t.map(nom).join(' / ');
 // Partage des calculs (Reglages > Partage, coupe par defaut) : seulement avec les reglages standard du calcul,
 // et toujours avec l'IA commune (poids-communs.json), sinon les resultats ne se recoupent pas d'un PC a l'autre.
@@ -67,7 +68,7 @@ if (IDS.length < 3) { console.log(ROSTER_MODE==='global' ? 'Moins de trois carte
 
 // ---------- trios, combats, cles du journal ----------
 const sigCarte = makeSigCarte(G, B), sigG = signatureCombat(G, B, SIM, WA), wKey = h53(JSON.stringify(WA));
-const carte = (id, lk = LK(id)) => ({ id, lv: LV(id), stars: ET(id), ...(lk ? { lk } : {}), ...EV.champs(id) });
+const carte = (id, lk = LK(id)) => ({ id, lv: LV(id), stars: ET(id), ...(lk ? { lk } : {}), ...EV.champs(id), ...(AW(id) ? { awakened: true } : {}) });
 // Cle inchangee pour une carte non eveillee (journaux et base commune gardes) ; Eveil du compte et de la carte ajoutes sinon.
 const cleCarte = (id, lk = LK(id)) => { const e = EV.cle(id); return `${id}:${LV(id)}:${ET(id)}:${(lk || []).join('+')}:${sigCarte(id)}${e ? ':' + e : ''}`; };
 // 5.42.1 : trios ranges en tableau compact (3 x 16 bits par trio : place des cartes dans IDS) au lieu de 7 M petits tableaux, et
