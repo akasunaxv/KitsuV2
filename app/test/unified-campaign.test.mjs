@@ -37,7 +37,7 @@ test('Un rapport complet conserve le trio principal, le classement commun et les
  const b=calls.filter(j=>j.seed===141000&&j.policy==='smart');
  assert.deepEqual(a.map(({f,team,count,seed})=>({f,team,count,seed})),b.map(({f,team,count,seed})=>({f,team,count,seed})));
  calls.length=0;const again=await finishCampaign(args);
- assert.equal(again.tests,0);assert.equal(calls.length,0);assert.equal(again.reused,result.tests);
+ assert.equal(again.tests,0);assert.equal(calls.length,0);assert.equal(again.reused,result.tests+result.reused);
  assert.deepEqual(again.globalValidated,result.globalValidated);
 });
 
