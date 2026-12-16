@@ -133,19 +133,20 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
     b.gardes - a.gardes || b.etage - a.etage || b.modes - a.modes ||
     (Number(force(b.bonus)) || 0) - (Number(force(a.bonus)) || 0));
   const best = results[0], final = best.set;
-  const garde = set => {
+  const garde = (set, validTrio = best.validTrio) => {
     const covered = new Uint8Array(combats.length);
-    markCoverage(set, best.validTrio, new Map(), null, covered);
+    markCoverage(set, validTrio, new Map(), null, covered);
     return covered;
   };
   const compte = set => countCovered(garde(set));
-  const tous = compte(own), gardes = best.gardes, parDiff = {};
+  const allCovered = garde(own, new Set(tTous));
+  const tous = countCovered(allCovered), gardes = best.gardes, parDiff = {};
   for (let i = 0; i < combats.length; i++) {
     const d = combats[i].d;
     parDiff[d] ||= { combats: 0, gardes: 0, avecTout: 0 };
     parDiff[d].combats++;
     if (best.covered[i]) parDiff[d].gardes++;
-    if (garde(own)[i]) parDiff[d].avecTout++;
+    if (allCovered[i]) parDiff[d].avecTout++;
   }
   const cards = best.selected.map(id => {
     const sans = new Set(final); sans.delete(id);
@@ -163,7 +164,6 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
     const arena = best.validModes.some(x => x.mode === 'arena' && x.ids.includes(best.bonus) && x.ids.every(y => final.has(+y)));
     cards.push({ id: best.bonus, nom: nom(best.bonus), classe: classeDe(best.bonus), combats: perte, campagne: perte > 0, tour, raid, arena, devientLRX: false, bonus: true });
   }
-  const allCovered = garde(own);
   return {
     seuil, places, office: [...off].map(id => ({ id, nom: nom(id), classe: classeDe(id) })),
     cartes: cards, bonus: best.bonus, libres: Math.max(0, places - best.selected.length),
