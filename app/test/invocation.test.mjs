@@ -178,7 +178,7 @@ test("La priorité d'invocation conserve plusieurs cartes par bannière et leurs
     collection:collectionSignature(S),palier:2,version:"engine-test",date:new Date(now).toISOString(),bruit:3,
     reference:{source:"kitsuv2-auto"},
     bannieres:[{
-      serie:"Bannière test",fin:now+10000,parX10:1,garantie:8,
+      serie:"Bannière test",fin:now+10000,parX10:1,garantie:8,verdict:"Prioritaire",
       meilleure:{id:5,carte:"Cible PVE",rarete:"LR",gain:9,gainPve:12,pveRank:1,pveLabel:'Top 1 PVE global',pvpRank:1,pvpLabel:'Top 1 PVP global'},
       cartes:[
         {id:5,carte:"Cible PVE",rarete:"LR",gain:9,gainPve:12,pvpRank:1,pvpLabel:'Top 1 PVP global'},
