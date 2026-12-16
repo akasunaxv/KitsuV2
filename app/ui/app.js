@@ -394,6 +394,7 @@ function home() {
 }
 const opt = (v, l) => '<option value="' + esc(v) + '">' + esc(l) + "</option>";
 let advice=null;
+const select67=(label,id,options)=>'<label>'+esc(label)+'<select id="'+id+'">'+options+'</select></label>';
 function advisorContexts(){
  const selected=new Map();
  for(const [index,r] of historyList.entries()){
@@ -827,13 +828,6 @@ function render() {
      '<p>Référence des coûts uniquement : cette liste n’est pas une recommandation de farm.</p><section>'+catalogue+'</section></details>';
   }
   $("body").innerHTML = html;
-  if(page==='gear'&&advice){
-   advice.opt.ids.forEach((v,i)=>$('ally'+i).value=v);
-   $('objective').value=advice.opt.set;
-   const o=advice.opt;
-   $('rateS').value=o.rates?.shards||0;$('rateF').value=o.rates?.frags||0;
-   if(o.secondary){o.secondary.ids.forEach((v,i)=>$('safe'+i).value=v);$('secondMode').value=o.secondary.set}
-  }
   const prior = results[page]?.opt;
   if(page==='arena'&&prior?.enemy)prior.enemy.forEach((v,i)=>{$('enemy'+i).value=v||'';$('eg'+i).value=prior.enemyGear[i]});
   if (prior) {
