@@ -790,7 +790,7 @@ function sync() {
     '</p><div class="flex">' +
     (state.phase==='ready'?'<button class="primary" style="background:#d30b34;color:white" id="install" '+(busy?'disabled':'')+'>Installer et redémarrer</button>':'<button id="check" '+(['checking','download','installing'].includes(state.phase)?'disabled':'')+'>'+(state.phase==='error'?'Réessayer':'Vérifier')+'</button>')+
     (state.progress!=null?'<progress max="100" value="'+state.progress+'"></progress>':'')+
-    '</div>'+(state.notes?'<details><summary>Nouveautés</summary><p style="white-space:pre-line">'+esc(state.notes)+'</p></details>':'')+'<div class="flex"><button id="release">Versions GitHub ↗</button></div></section></div><section><h2>Données locales</h2><button id="fromCoach">Importer depuis le coach</button><p>Le Coach actualise automatiquement la collection locale. L’import manuel reste disponible en secours.</p><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" ' +
+    '</div>'+(state.notes?'<details><summary>Nouveautés</summary><p style="white-space:pre-line">'+esc(state.notes)+'</p></details>':'')+'<div class="flex"><button id="release">Télécharger manuellement sur GitHub ↗</button></div></section></div><section><h2>Données locales</h2><button id="fromCoach">Importer depuis le coach</button><p>Le Coach actualise automatiquement la collection locale. L’import manuel reste disponible en secours.</p><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" ' +
     (busy ? "disabled" : "") +
     ">Effacer les données du guide</button></section>"
   );
@@ -948,7 +948,7 @@ document.addEventListener("click", (e) => {
   }
   if (b.id === "check") api.check();
   if (b.id === "install" && state.phase==="ready" && !busy) api.install().catch(()=>error("Installation impossible."));
-  if (b.id === "release") api.releases();
+  if (b.id === "release") api.downloadRelease(state.availableVersion).catch(()=>api.releases());
   if (b.id === "script") api.script();
   if (
     b.id === "clear" &&
@@ -1066,6 +1066,8 @@ function sendPanel(where) {
       where,
       version: state.version,
       update: state.update,
+      updatePhase: state.phase,
+      availableVersion: state.availableVersion,
       page,
       content: page === "home" ? "" : $("body").innerHTML,
       fields: Object.fromEntries(
@@ -1159,6 +1161,10 @@ window.addEventListener("message", (e) => {
   }
   if (msg === "import-file") {
     $("file").click();
+    return;
+  }
+  if (msg?.type === "download-release") {
+    api.downloadRelease(msg.version).catch(()=>api.releases());
     return;
   }
   if (msg === "install-coach") {

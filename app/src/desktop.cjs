@@ -152,6 +152,11 @@ else
       shell.openExternal(base + "/download/coach-classique.user.js"),
     );
     handle("releases", () => shell.openExternal(base));
+    handle("downloadRelease", (value) => {
+      const version=String(state.availableVersion||value||"");
+      if(!/^\d+\.\d+\.\d+$/.test(version)||!require("semver").valid(version)||!require("semver").gt(version,app.getVersion()))return shell.openExternal(base);
+      return shell.openExternal("https://github.com/akasunaxv/KitsuV2/releases/download/v"+version+"/KitsuV2-Setup-"+version+".exe");
+    });
     handle("guide", (value) => {
       if (typeof value === "string" && value.length <= 5000) guide = value;
     });

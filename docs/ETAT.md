@@ -1,3 +1,21 @@
+# État de KitsuV2 — 6.9.8 (candidat à publication)
+
+## Rapport Campagne et mises à jour
+- Les archives et les anciens classements ne sont plus visibles dans le panneau intégré ; données et journaux historiques conservés. Les 3★ acquises en jeu restent séparées des simulations.
+- La carte conserve les cases colorées, les filtres par difficulté et la progression au seuil de 90 %. Le plan combat par combat affiche les difficultés côte à côte et les équipements des spécialistes confirmés. Un rapport qui ne contient pas la validation commune demande un nouveau calcul.
+- Le bouton de secours ouvre l’installateur connu dans le navigateur ou la page des releases GitHub ; l’état natif conserve la version disponible pendant un échec. Le Coach est aligné sur la version de l’application. La CI Windows doit valider et empaqueter la 6.9.8 avant publication. La signature de calcul reste 6.9.7 pour préserver le journal compatible.
+- Contrôles effectués hors Windows : syntaxe du script de tableau de bord et transitions simulées de l'updater. Tests statiques ajoutés ; CI et contrôle de l'interface réelle requis.
+
+## Travail restant (ne pas considérer comme livré)
+- [ ] Fusion des politiques de combat des modes Tour, Raids et Arène : une seule interface de résultats, distinguer strictement auto et conseil manuel ; comparer à paramètres et graines identiques.
+- [ ] Apprentissage multi-mode : modèles par mode, partage des caractéristiques compatibles, entraînement sur historique compatible, jeux de validation indépendants, promotion et restauration des générations sans régression ; ne pas assimiler les simulations à un apprentissage.
+- [ ] Tour : régularité des étages, modules et collectifs ; Raids : bonus, partenaires, résultats par boss ; Arène : contres, actions manuelles, probabilités mesurées et vérification des modules.
+- [ ] Coach et AutoPilot : synchronisation, sélection des spécialistes validés, reprise, arrêt et diagnostics de bout en bout ; vérifier les données réelles et l'absence de régression.
+- [ ] Importer une sauvegarde réelle anonymisée uniquement en local ; mesurer couverture, durée, qualité des recommandations à périmètre égal. Ne jamais publier les données personnelles de collection.
+- [ ] Validation Windows complète, test de migration sans effacement, téléchargement automatique et manuel, puis publication seulement après validation.
+
+---
+
 # État de KitsuV2 — 6.9.7
 
 ## Fusion des résultats de Campagne

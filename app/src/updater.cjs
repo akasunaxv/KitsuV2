@@ -1,7 +1,7 @@
 function attach(updater,notify,packaged){
  let phase='idle',version='';
  function show(next,update,extra={}){
-  phase=next;notify({phase,update,progress:null,...extra});
+  phase=next;notify({phase,update,availableVersion:version||null,progress:null,...extra});
  }
  updater.autoDownload=true;
  updater.autoInstallOnAppQuit=true;
@@ -15,12 +15,12 @@ function attach(updater,notify,packaged){
   const progress=Math.max(0,Math.min(100,Math.round(p.percent)||0));
   show('download','v'+version+' · '+progress+' %',{progress});
  });
- updater.on('update-not-available',()=>show('idle','Application à jour',{notes:''}));
+ updater.on('update-not-available',()=>{version='';show('idle','Application à jour',{notes:''});});
  updater.on('update-downloaded',i=>{
   version=i.version;
   show('ready','v'+version+' prête · installation à la fermeture',{progress:100});
  });
- const fail=()=>show('error','Mise à jour impossible. Vérifie ta connexion et réessaie.');
+ const fail=()=>show('error','Mise à jour automatique impossible. Réessaie ou télécharge l’installateur depuis GitHub.');
  updater.on('error',fail);
  return {
   async check(){

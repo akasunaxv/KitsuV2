@@ -1,3 +1,10 @@
+## 6.9.8
+
+- Campagne : retrait des archives de l'interface, progression réelle séparée des prédictions, carte des mondes et tableau à trois difficultés issus de la validation commune.
+- Mise à jour : lien direct vers l'installateur connu ou page des versions GitHub, statut natif cohérent, bouton du Coach réparé.
+- Version du Coach alignée avec l'application. Aucun effacement de sauvegarde ou de journal ; la signature de calcul Campagne 6.9.7 reste inchangée.
+- La fusion complète des modes et l'apprentissage multi-mode restent à terminer.
+
 ## 6.9.7
 
 - Campagne : podium, Top 10 et graphiques issus d’une validation commune avec modules et collectifs ; plan par étape et export PNG des équipes équipées.
