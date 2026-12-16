@@ -1,5 +1,8 @@
 ## 6.9.6
 
+- Campagne : carte des mondes basée sur les résultats auto et sélection du trio principal avant les diagnostics et spécialistes.
+- Arène : retour à l’analyse rapide historique par défaut et arrêt direct des calculs avancés.
+
 - Campagne : résultats refondus par monde. Compositions réellement distinctes (identité canonique des cartes), classement selon la validation finale, spécialistes confirmés par monde/difficulté et numéros d’étape exacts.
 - Assistant de combat : filtres par difficulté, boss et seuil 3★, affichage de la meilleure équipe alternative et de ses modules par emplacement. Classements globaux et présélections internes retirés de la vue principale, données conservées.
 - Modules : tests de non-régression sur les deux emplacements, les exemplaires physiques uniques et les conflits décidés par le validateur natif propre au mode.

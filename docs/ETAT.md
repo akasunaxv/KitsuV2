@@ -8,6 +8,12 @@
 - [ ] Affichage séparé du plan abordable, des améliorations à farmer, des coûts et des ressources manquantes. Le catalogue est conservé en référence repliée.
 - [ ] Validation automatique complète sur Windows, tests unitaires et vérification de l’installateur à effectuer avant publication.
 
+## Fusion progressive
+- Le trio principal de Campagne est choisi sur la couverture à 90 % de la validation commune, avant de calculer les spécialistes, diagnostics et améliorations.
+- Carte des mondes reconstruite depuis les résultats auto, avec les archives historiques conservées séparément.
+- Arène : analyse rapide historique par défaut ; arrêt direct du worker des optimisations, sans rechargement du panneau.
+- Le passage des optimisations avancées dans la file et le journal natifs reste à terminer.
+
 ## Campagne — résultats et décisions
 
 - Les compositions sont dédoublonnées par identité de carte, indépendamment de l'ordre et des formes d'une même carte. Le podium final est classé sur la validation commune, et le trio affiché correspond à la meilleure validation.

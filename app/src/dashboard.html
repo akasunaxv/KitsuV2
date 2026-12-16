@@ -93,6 +93,13 @@ body{background-color:#060506}.side,.top{background:#090708f7!important}
 .kvFix{margin-top:12px;padding:12px;border:1px solid #5b3b31;border-radius:10px;background:#160e10}
 .kvDetails{margin-top:14px}
 .kvFight>summary{font-size:14px;line-height:1.5}
+.kvWorldMap{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.kvWorldTile{display:block;width:100%;text-align:left;padding:14px;white-space:normal;max-width:none!important}
+.kvWorldTile strong{display:block;font-size:13px;margin-bottom:8px}
+.kvDots{display:grid;grid-template-columns:repeat(auto-fill,8px);gap:3px}
+.kvDots i{width:8px;height:8px;border-radius:2px}
+.worldResult .v2units>div>small{display:block;white-space:normal;overflow-wrap:anywhere;margin-top:3px}
+
 .kvFight .kvFix .kvLineWide{margin-bottom:0}
 @media(max-width:850px){.kvRank{grid-template-columns:1fr}.kvRankMetric{text-align:left}.kvLineWide{grid-template-columns:1fr}}
 </style>
@@ -169,7 +176,7 @@ for(const [m,id] of Object.entries(routes)){
  method.add(new Option(m==='arena'?'Analyse globale de la collection':'Recherche complète · journal et niveaux réels','complete'));
  method.add(new Option(m==='arena'?'Duel et adversaires personnalisés':'Optimisation des trios et modules · sélection ciblée','optimized'));
  const pref='kv2-method-'+m;
- method.value=localStorage.getItem(pref)||(m==='arena'?'optimized':'complete');
+ method.value=localStorage.getItem(pref+'-696')||'complete';
  if(!method.value)method.value='complete';
  const methodLabel=el('label','','Méthode ');
  methodLabel.append(method);
@@ -188,7 +195,7 @@ for(const [m,id] of Object.entries(routes)){
    const run=shadow.querySelector('#run');
    launch.disabled=!!window.v2Busy||!!(E?.job&&!E.job.fin)||(optimized?(!run||run.disabled):original.disabled);
  };
- method.onchange=()=>{localStorage.setItem(pref,method.value);refresh()};
+ method.onchange=()=>{localStorage.setItem(pref+'-696',method.value);refresh()};
  if(job)job.before(row,note,legacy,host,footer);else form.append(row,note,legacy,host,footer);
  unified.set(m,{refresh});
  refresh();
@@ -290,7 +297,7 @@ document.querySelector('#p-calculs .lead').after(queuePanel);
 setInterval(()=>renderQueue(E?.attente),1200);
 const result=el('div','card');result.id='v2campaign';campBox.after(result);
  const historical=document.getElementById('c3Det');
- if(historical){historical.open=false;historical.querySelector('summary').textContent='Analyses historiques · politique de combat différente (non comparables directement)';}
+ if(historical){historical.open=false;historical.querySelector('summary').textContent='Archives techniques · ancienne stratégie (référence uniquement)';}
  const historicalNote=el('p','muted','Les classements historiques utilisent une autre politique de combat et n’affichent pas les modules détaillés. Pour les compositions équipées en auto, utilise les résultats par monde ci-dessus.');
  historical?.querySelector('summary')?.after(historicalNote);
 const empty=()=>{const row=el('div','v2empty');for(let i=0;i<3;i++)row.append(el('i',''));return row};
@@ -324,7 +331,7 @@ function validatedTeams(w){
   const previous=unique.get(key);
   if(!previous||row.points>previous.points||(row.points===previous.points&&row.safe>previous.safe))unique.set(key,row);
  }
- const rows=[...unique.values()].sort((a,b)=>b.points-a.points||b.safe-a.safe||b.wins-a.wins||a.cycles-b.cycles);
+ const rows=[...unique.values()].sort((a,b)=>b.safe-a.safe||b.points-a.points||b.wins-a.wins||a.cycles-b.cycles);
  if(!rows.length){box.append(el('p','muted','Aucune composition distincte validée pour ce monde.'));return box;}
  box.append(el('h3','','Compositions réellement distinctes · '+rows.length),el('p','muted','Chaque équipe est comparée sur les mêmes combats et les mêmes tirages. Le classement suit les résultats de validation, pas l’ordre de présélection.'));
  rows.forEach((r,i)=>{
@@ -441,6 +448,24 @@ function diagnostics(w,data){
  return z;
 }
 
+function campaignMap(data,onChoose){
+ const card=el('div','kvMore'),filters=el('div','kvLine'),grid=el('div','kvWorldMap');
+ const select=el('select','');
+ for(const k of [...new Set(data.worlds.flatMap(w=>w.byDifficulty.map(d=>d.k)))].sort((a,b)=>a-b))select.add(new Option(diffNames[k],k));
+ filters.append(el('strong','','Carte des mondes'),select);
+ card.append(filters,el('p','muted','Combats simulés en auto · or : au moins 90 % de 3★ · orange : 60 à 90 % · rouge : moins de 60 %. Les combats exclus du calcul ne sont pas représentés.'),grid);
+ function renderMap(){
+  grid.replaceChildren();
+  for(const w of data.worlds){
+   const rows=w.details.filter(r=>r.k===+select.value).sort((a,b)=>a.index-b.index);if(!rows.length)continue;
+   const tile=button('',()=>onChoose(w),'ghost kvWorldTile'),dots=el('span','kvDots');
+   tile.append(el('strong','',w.name+' · '+rows.filter(r=>r.points*10>=data.n*9).length+'/'+rows.length));
+   for(const r of rows){const dot=el('i','');dot.style.background=r.points*10>=data.n*9?'#ffcb55':r.points*10>=data.n*6?'#ff863b':'#bd2446';dot.title='Étape '+(r.index+1)+' · '+r.title+' · '+pct(r.points,data.n);dots.append(dot)}
+   tile.append(dots);grid.append(tile);
+  }
+ }
+ select.onchange=renderMap;renderMap();return card;
+}
 function refreshCampaign(){
  const data=CP.j?.modulesV2,profile=E?.sauvegarde?.profil;
  const key=[profile,CP.j?.date,CP.prev?.gearCount,CP.j?.modulesV2?.manifest?.algorithm].join('|');if(lastCampaign===key)return;
@@ -450,6 +475,7 @@ function refreshCampaign(){
   result.append(empty(),el('p','muted',data&&data.fingerprint===profile?'Aucun combat restant avec un trio classé.':'Lance le calcul pour obtenir les résultats de ta collection.'));draw();return;
  }
  const list=el('div','v2worlds'),view=el('div','worldResult');
+ result.append(campaignMap(data,w=>{choose(w);view.scrollIntoView({block:'start',behavior:'smooth'})}));
  result.append(el('small','muted',({farm:'Optimisation · à farmer',stock:'Optimisation · possédés',equipped:'Déjà équipés uniquement (pas de recherche de nouveaux modules)',off:'Sans module'})[data.kind]+' · '+data.n+' essais par combat · '+(CP.j.niveaux==='99'?'Potentiel':'Niveaux actuels')),list,view);
  const specialists=specialistsPanel(data);if(specialists)result.append(specialists);
  const audit=el('details','kvMore');

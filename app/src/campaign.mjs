@@ -229,24 +229,23 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
   const refined=await judge(uniq(finalists),lists.flatMap(l=>sampleWorld(l,meta,width*2)),repeats*3,31000);
   const close=refined.filter(r=>r.points>=refined[0].points-.04*r.attempts).slice(0,3);
   const runoff=close.length>1?await judge(close.map(r=>r.t),lists.flatMap(l=>sampleWorld(l,meta,width*3)),repeats*4,41000):close;
-  const best=runoff[0].t,byDifficulty=[],details=[];
+  const proposed=runoff[0].t,byDifficulty=[],details=[];
   // Distinct lineups, not several variants of the same three cards.
   const teamKey=t=>lineupKey(t,id=>G.baseCardId?.(id)??id);
-  const recommendations=[best],seenTeams=new Set([teamKey(best)]);
+  const recommendations=[proposed],seenTeams=new Set([teamKey(proposed)]);
   for(const candidate of [...runoff,...refined,...screen]){
     const key=teamKey(candidate.t);
     if(seenTeams.has(key))continue;
     seenTeams.add(key);recommendations.push(candidate.t);
     if(recommendations.length===3)break;
   }
-  const validated=recommendations.map(t=>({t,rows:[]}));
+  const validated=await judge(recommendations,fights,n,51000);
+  const best=validated.sort((a,b)=>b.safe-a.safe||order(a,b))[0].t;
   for(const [k,l] of lists.entries()){
     if(!l.length)continue;
     const set=new Set(l);
     const specialists=refined.map(r=>({t:r.t,...summarize(r.rows.filter(row=>set.has(row.f)),repeats*3)})).sort(order);
-    const measured=await judge(recommendations,l,n,51000);
-    for(const entry of validated){const row=measured.find(x=>x.t===entry.t);if(row)entry.rows.push(...row.rows)}
-    const result=measured.find(x=>x.t===best);
+    const result={rows:validated.find(x=>x.t===best).rows.filter(row=>set.has(row.f))};
     const trouble=result.rows.filter(x=>x.points*10<9*n).map(x=>x.f);
     const alts=await judge(specialists.filter(x=>x.t!==best).slice(0,mode==='quick'?2:6).map(x=>x.t),trouble,repeats*4,61000);
     const choices=new Map();
@@ -259,7 +258,8 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
      const [valid]=await judge([alt.t],selected,n,71000);
      for(const row of valid?.rows||[]){
       const control=controls.get(row.f);
-      lookup.set(row.f,{...row,control,choice:alts.indexOf(alt),strong:interval(row.points,n)[0]>interval(control,n)[1]});
+      const strong=interval(row.points,n)[0]>interval(control,n)[1];
+      lookup.set(row.f,{...row,control,choice:alts.indexOf(alt),strong,rescue:strong&&row.points*10>=9*n&&control*10<9*n});
      }
     }
     if(mode!=='quick'&&idsAll?.length){
@@ -332,8 +332,8 @@ export async function finishCampaign({G,SAVE,carte,idsAll,legal,cap,pool,WA,paqu
    }
    upgrades.sort((a,b)=>b.delta-a.delta||a.shards-b.shards);
   }
-  const validatedPodium=validated.map(v=>({cards:describe(v.t),...summarize(v.rows,n)})).sort(order);
-  worlds.push({upgrades,id:w.id,name:w.nom,cards:validatedPodium[0]?.cards||describe(best),...splitStats(details,n),byDifficulty,details,validatedPodium,podium:refined.slice(0,3).map(ranking),runoff:runoff.map(ranking)});
+  const validatedPodium=validated.map(v=>({cards:describe(v.t),...summarize(v.rows,n)})).sort((a,b)=>b.safe-a.safe||order(a,b));
+  worlds.push({upgrades,id:w.id,name:w.nom,cards:describe(best),...splitStats(details,n),byDifficulty,details,validatedPodium,podium:refined.slice(0,3).map(ranking),runoff:runoff.map(ranking)});
  }
  return {scan,fingerprint,kind,n,tests,reused,worlds,manifest,global:globalFinal.slice(0,10).map(ranking),elapsedMs:Date.now()-started,peakKiB:process.resourceUsage().maxRSS};
 }

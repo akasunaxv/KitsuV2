@@ -73,7 +73,8 @@ let page = "home",
   historyList = [],
   queue = [],
   save;
-const worker = new Worker("./worker.js", { type: "module" });
+let worker = new Worker("./worker.js", { type: "module" });
+let engineFiles;
 function error(msg) {
   $("alert").textContent = msg;
   $("alert").hidden = !msg;
@@ -87,7 +88,7 @@ function stop() {
   $("pause").textContent = "Pause";
   render();
 }
-worker.onerror = (e) => {
+const workerError = (e) => {
   stop();
   error(e.message || "Erreur du moteur");
 };
@@ -124,7 +125,7 @@ function cache() {
     catch{error("Sauvegarde locale impossible. Espace insuffisant.")}
   }
 }
-worker.onmessage = ({ data: d }) => {
+const workerMessage = ({ data: d }) => {
   if (d.error) {
     stop();
     return error(d.error);
@@ -212,6 +213,13 @@ worker.onmessage = ({ data: d }) => {
     stop();
   }
 };
+function bindWorker(){worker.onerror=workerError;worker.onmessage=workerMessage;}
+bindWorker();
+function cancelWorker(){
+ worker.terminate();ready=false;
+ worker=new Worker("./worker.js",{type:"module"});bindWorker();stop();
+ if(engineFiles)worker.postMessage({files:engineFiles});
+}
 let pendingCoachSave;
 api.onCollection(s => { pendingCoachSave = s; });
 setInterval(() => {
@@ -857,15 +865,7 @@ document.addEventListener("click", (e) => {
     render();
     return;
   }
-  if (
-    b.id === "cancel" &&
-    confirm(
-      "Interrompre le calcul en cours ? Les mondes terminés sont conservés.",
-    )
-  ) {
-    location.reload();
-    return;
-  }
+  if (b.id === "cancel" && busy) { cancelWorker(); return; }
   if (b.id === "classic" || b.id === "dashboard")
     return openPanel(b.id === "classic" ? "calculs" : "accueil");
   if (b.id === "fromCoach") {
@@ -1153,7 +1153,7 @@ api.state().then(update);
 api
   .engine()
   .then((files) => {
-    worker.postMessage({ files });
+    engineFiles=files;worker.postMessage({ files });
     if (api.classic) {
       if (page === "home") openPanel("accueil");
       else api.classic(save || JSON.parse(localStorage.getItem(key) || "{}").save).catch(e => error(e.message));
