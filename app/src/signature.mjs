@@ -1,6 +1,6 @@
 // Exclude unrelated timestamps and UI state. Never export the save.
 export async function fingerprint(s,engine,settings,hash){
- return {engine,advisor:'6.9.0',
+ return {engine,advisor:'6.9.5',
   collection:await hash([s.owned,s.lv,s.stars,s.lk,s.rb,s.eveil,s.lrx,s.cardAwakenings,s.puissance]),
   modules:await hash(s.gear||{}),settings:await hash(settings?.advice?{...settings,rates:undefined}:settings)};
 }
