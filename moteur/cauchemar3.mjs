@@ -26,6 +26,7 @@ import { parCombat } from './lib/etages.mjs';
 import { diagnostiquer } from './lib/diagnostic.mjs';
 import { chercherLiens, ciblesDuPlan } from './lib/liens.mjs';
 import { limitePuissance, decrireLimite, eveilDe, nomResultat, classeRarete, raretesChoisies } from './lib/puissance.mjs';
+import { collectionSignature } from './lib/plan.mjs';
 
 const unifiedCampaign=!!JSON.parse(process.env.KITSU_GEAR||'null')?.kind;
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, SIM = makeSim(G, B);
@@ -462,7 +463,7 @@ if (!arg('sans-etages')) {
 }
 
 // ---------- resultats ----------
-const out = { version, signatureCombat: sigG, date: new Date().toISOString(), niveaux: NIV, cartes: IDS.length, raretes: RARETES, trios: T,
+const out = { version, signatureCombat: sigG, collection: collectionSignature(SAVE), date: new Date().toISOString(), niveaux: NIV, cartes: IDS.length, raretes: RARETES, trios: T,
   puissance: LIM.actif ? { plafond: LIM.plafond, transcendances: LIM.rb, palierChoisi: LIM.force, triosTotal: NTOT } : null, eveil: EV.aw || 0, combats: Object.fromEntries(DIFF.map(([d], i) => [d, NCOMB[i]])), difficultes: DIFF.map(d => d[0]),
   finalistes: alive.length, combatsSimules: simules, paquetsRepris: repris, duree: Math.round((Date.now() - T0) / 1000),
   vitesse: Math.round(simules / Math.max(1, (Date.now() - T0) / 1000)), entonnoir, demiPaquet: DEMI ? { ecartes: demiEcartes, combatsEvites: demiEconomie } : null, mondes: MONDES, repartition,
