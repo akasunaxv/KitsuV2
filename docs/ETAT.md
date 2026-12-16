@@ -1,3 +1,11 @@
+# Préparation 6.10.4
+
+- PR 14 : fusion des principaux parcours Campagne/Cauchemar/Arène et raccordement du Coach, correctifs de synchronisation.
+- Versions application, lockfile, scripts générés et version exécutée alignées sur 6.10.4.
+- CI des correctifs jusqu'au commit ba0e89d réussie. Validation finale 6.10.4 et tests en jeu sur collection réelle restent nécessaires.
+
+---
+
 # Synchronisation et mises à jour — correctif
 
 - Délai maximal de 15 secondes pour la vérification GitHub, avec retour à un état réessayable.

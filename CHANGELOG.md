@@ -1,3 +1,12 @@
+## 6.10.4
+
+- Campagne et Cauchemar : présélection et validation avec la politique auto KitsuV2, sans relancer la course historique. Les anciens journaux sont conservés.
+- Arène : retrait du classement heuristique préalable ; Coach connecté au moteur de duels natif pour une recherche rapide sur une présélection bornée.
+- Coach : classement, confirmation Cauchemar et conseil de combat sur PC et dans le navigateur utilisent le même évaluateur automatique. Modules réels synchronisés, candidats invalides exclus.
+- Mises à jour : délai maximal de 15 secondes pour la vérification initiale, état réessayable, distinction entre script actif et ancienne version déconnectée, lien d'installation correspondant à l'application, bandeau corrigé.
+- Conservation des sauvegardes, générations IA et simulations dont les signatures restent compatibles. Les analyses spécialisées et anciennes tâches d'entraînement restent séparées.
+- La validation complète en jeu et sur un inventaire réel synchronisé demeure nécessaire.
+
 ## 6.10.3
 
 - Campagne et Cauchemar : conservation des modules déjà équipés et traçabilité des exemplaires physiques dans les résultats.
