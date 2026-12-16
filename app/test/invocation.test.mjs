@@ -183,6 +183,7 @@ test("La priorité d'invocation conserve plusieurs cartes par bannière et leurs
       cartes:[
         {id:5,carte:"Cible PVE",rarete:"LR",gain:9,gainPve:12,pvpRank:1,pvpLabel:'Top 1 PVP global'},
         {id:6,carte:"Cible PVP",rarete:"MR",gain:7,gainPve:3,pveRank:2,pveLabel:'Top 2 PVE global',pvpRank:2,pvpLabel:'Top 2 PVP global'},
+        {id:7,carte:"Doublon LR",rarete:"LR",gain:6,gainPve:6,possedee:true,duplicate:true,currentStars:6,nextStars:7,evolution:"7★ : éveil LR-X possible",eveilPossible:true,gainDoublon:4,gainEveil:6},
       ],
     }],
     ticketLR:{lr:10,moyenne:1,utiles:[]},
@@ -194,12 +195,15 @@ test("La priorité d'invocation conserve plusieurs cartes par bannière et leurs
   });
   assert.equal(result.aRefaire,false);
   assert.equal("equipe" in result.reference,false);
-  assert.equal(result.bannieres[0].cartes.length,2);
+  assert.equal(result.bannieres[0].cartes.length,3);
   assert.equal(result.bannieres[0].cartes[1].gainPve,3);
   assert.equal(result.bannieres[0].cartes[1].pveRank,2);
   assert.equal(result.bannieres[0].cartes[1].pveLabel,'Top 2 PVE global');
   assert.equal(result.bannieres[0].cartes[1].pvpRank,2);
   assert.equal(result.bannieres[0].cartes[1].pvpLabel,'Top 2 PVP global');
+  assert.equal(result.bannieres[0].cartes[2].duplicate,true);
+  assert.equal(result.bannieres[0].cartes[2].eveilPossible,true);
+  assert.equal(result.bannieres[0].cartes[2].gainEveil,6);
   assert.equal(result.choix.carte.pveRank,1);
   assert.equal(result.choix.carte.pvpRank,1);
 });
