@@ -2676,11 +2676,11 @@ function colRender() {
   const list=all.filter(x=>(COL_RARITY==='all'||x.r===COL_RARITY)&&(!q||sansAcc(x.name+' '+x.series).includes(q)))
     .sort((a,b)=>({MR:0,'LR-X':1,LR:2}[a.r]-({MR:0,'LR-X':1,LR:2}[b.r])||a.series.localeCompare(b.series,'fr')||a.name.localeCompare(b.name,'fr')));
   const tiles=list.map(x=>{
-    const possessed=!!COL.j&&Object.prototype.hasOwnProperty.call(own,x.id)&&Number(own[x.id])>0;
+    const possessed=!!COL.j&&!!own[x.id];
     const state=!COL.j?'Sauvegarde non importée':possessed?`Possédée · Niv. ${COL.j.lv?.[x.id]||1} · ${COL.j.stars?.[x.id]||0}★`:'Non possédée';
     return `<div class="it">${pf(x.id)}<span>${esc(x.name)}</span><small>${esc(x.r)} · ${esc(x.series||'Série inconnue')}<br>${esc(state)}</small></div>`;
   }).join('');
-  const nOwned=all.filter(x=>Object.prototype.hasOwnProperty.call(own,x.id)&&Number(own[x.id])>0).length;
+  const nOwned=all.filter(x=>!!own[x.id]).length;
   $('colN').textContent=`${list.length} / ${all.length} cartes`;
   setH('colStats',`${all.length} cartes au total · ${counts.MR} MR · ${counts['LR-X']} LR-X · ${counts.LR} LR · ${COL.j?`${nOwned} possédées`:'importe ta sauvegarde pour voir lesquelles tu possèdes'}`);
   setH('coll',tiles||'<div class="muted" style="grid-column:1/-1">Aucune carte ne correspond à cette recherche.</div>');
