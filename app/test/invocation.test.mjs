@@ -27,20 +27,26 @@ test("Une version éveillée X est reconnue comme une carte déjà possédée", 
   assert.equal(isOwnedCard(G, S, EV, 4), false);
 });
 
-test("La référence de bannière vient uniquement d'un rapport Campagne KitsuV2 à jour", () => {
+test("La référence de bannière vient du vrai rapport Campagne KitsuV2 à jour", () => {
   const S = save();
   const G = { baseCardId: id => ({ 101: 1, 103: 3 })[id] ?? id };
   const EV = { eveillee: id => id === 103 };
   const report = {
-    modulesV2: {
-      fingerprint: collectionSignature(S),
-      worlds: [{ safe: 9, total: 10, cards: [{ id: 101 }, { id: 2 }, { id: 103 }] }],
+    collection: collectionSignature(S),
+    niveaux: "99",
+    etages: {
+      trios: [[101, 2, 103], [1, 2, 4], [103, 2, 101]],
+      combats: [
+        ["fight-a@xn", 2, 0, 90, 0, 0, 0, 0, "fight-a", [[1, 88], [2, 84]], [2, 91], 0],
+        ["fight-b@xn", 2, 0, 86, 0, 0, 0, 0, "fight-b", [[2, 89]], [0, 87], 0],
+      ],
     },
   };
   assert.deepEqual(nativeCampaignTeams(report, S, G, EV), [[101, 2, 103]]);
-  assert.deepEqual(nativeCampaignTeams({ modulesV2: { ...report.modulesV2, fingerprint: "stale" } }, S, G, EV), []);
+  assert.deepEqual(nativeCampaignTeams({ ...report, collection: "stale" }, S, G, EV), []);
+  assert.deepEqual(nativeCampaignTeams({ ...report, niveaux: "actuels" }, S, G, EV), []);
+  assert.deepEqual(nativeCampaignTeams({ modulesV2: { fingerprint: collectionSignature(S), worlds: [] } }, S, G, EV), []);
 });
-
 test("Les conseils de gemmes sont bloqués après un changement de collection", () => {
   const S = save(), now = 1000;
   const invocation = {
