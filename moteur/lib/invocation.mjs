@@ -97,6 +97,8 @@ export function nextDuplicatePlan(stars, rarete, awakened = false) {
     currentStars: current,
     nextStars: next,
     starGain: next - current,
+    copiesToSeven: Math.max(0, 7 - current),
+    awakeningPathPossible: rarete === 'LR' && !awakened,
     awakeningPossible: rarete === 'LR' && !awakened && next >= 7,
     alreadyAwakened: !!awakened || rarete === 'LR-X',
   };
