@@ -544,11 +544,12 @@ function workshop(){
  }
  return html;
 }
-function tacticsView(t){
+function tacticsView(t,native){
  if(!t)return '';
  const tower=t.mode==='tower',value=n=>tower?n.toFixed(2)+' étages':pct(n),r=t.record;
  return '<section><h2>Modèle · '+esc(tacticsLabels[t.active])+'</h2><p>Conseil manuel · génération '+t.generation+' · '+fmt(r.total)+' simulations · '+r.n+' essais de validation. Les résultats du podium restent inchangés.</p>'+
  [['Référence',r.baseline],['Précédente',r.incumbent],['Candidate',r.candidate]].map(([label,v])=>'<div class="row"><strong>'+label+'</strong><progress max="'+(tower?400:1)+'" value="'+v+'"></progress><b>'+value(v)+'</b></div>').join('')+
+ (native?t.history.filter(x=>x.accepted&&x.pick!==t.active).map(x=>'<button data-restore="'+x.generation+'">Restaurer G'+x.generation+' · '+esc(tacticsLabels[x.pick])+'</button>').join(''):'')+
  '<details><summary>Historique et paramètres appris</summary>'+t.history.map(x=>'<p>G'+x.generation+' · '+esc(tacticsLabels[x.pick])+' · '+value(x.candidate)+' · '+(x.accepted?'retenue':'écartée')+'</p>').join('')+
  '<p>'+r.features.length+' caractéristiques du trio · gains à l’entraînement</p>'+Object.entries(r.samples).map(([k,v])=>'<p>'+esc(tacticsLabels[k])+' · '+value(v.delta)+' sur '+v.n+' essais</p>').join('')+'</details></section>';
 }
@@ -610,7 +611,7 @@ function mode(m) {
       : "") +
 
     (r
-      ? podium(r)+tacticsView(r.tactics)+(r.proposed?'<p>'+r.proposed+' trios proposés par la mémoire de '+r.trainingSamples+' contextes · validation par simulation.</p>':'')
+      ? podium(r)+tacticsView(r.tactics,r.analysisKey)+(r.proposed?'<p>'+r.proposed+' trios proposés par la mémoire de '+r.trainingSamples+' contextes · validation par simulation.</p>':'')
       : '<section class="hero"><div><div class="tag">◆ &nbsp; ' +
         (save ? "Collection locale" : "Premiers pas") +
         "</div><h2>" +
@@ -858,7 +859,12 @@ document.addEventListener("click", (e) => {
   if (!b) return;
   const d = b.dataset;
   if(d.restore!==undefined&&!busy){
-    const r=results[page];if(!r?.learned)return;
+    const r=results[page];if(!r)return;
+    if(panelReady&&r.analysisKey){
+      panel.contentWindow.postMessage({restoreGeneration:{mode:page,generation:+d.restore,date:r.date,key:r.analysisKey}},originPanel);
+      return;
+    }
+    if(!r.learned)return;
     r.learned=restoreModel(r.learned,+d.restore);cache();share(r);render();return;
   }
   if (d.history !== undefined) {

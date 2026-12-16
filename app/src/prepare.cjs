@@ -397,3 +397,14 @@ patch('lib/charger.mjs',"const tmp = f + '.' + Math.random()", "if (existsSync(f
 for(const [fn,id] of [['campRender','c3body'],['twRender','twBody'],['rdRender','rdBody']]){
  patch('panneau/index.html','function '+fn+'() {','function '+fn+'() {\n  if (!document.getElementById("'+id+'")) return;');
 }
+fs.copyFileSync(path.join(__dirname,'restore.mjs'),path.join(filesRoot,'lib/restore.mjs'));
+patch('serveur.mjs',"if(u.pathname==='/api/attente'&&req.method==='POST')",`if(u.pathname==='/api/restaurer-generation'&&req.method==='POST'){
+        const request=JSON.parse(await body(req));
+        const {restoreGeneration}=await import('./lib/restore.mjs');
+        if(job&&!job.fin)return send(res,409,{err:'Attends la fin du calcul.'});
+        const sv=readJ(D('data','sauvegarde.json'));
+        const profile=request.mode==='campaign'?profileV2(sv):optimizationProfile(sv);
+        try{return send(res,200,restoreGeneration({dir:D(),version:VER,profile,request}))}
+        catch(e){return send(res,409,{err:e.code?'Fichiers indisponibles. Relance le calcul.':e.message})}
+      }
+      if(u.pathname==='/api/attente'&&req.method==='POST')`);

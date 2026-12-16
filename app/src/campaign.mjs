@@ -426,7 +426,7 @@ function variants(ids,offset){
     const focus=weak.length?weak:l;
     const stamp=h53(JSON.stringify(['practice1',base,fingerprint,best,focus,k]));
     let previous=priorStudies.find(p=>p.stamp===stamp);
-    const checkpoint='study-'+stamp+'-'+((previous?.generation||0)+1);
+    const checkpoint='study-'+stamp+'-'+((previous?.generation||0)+1)+(previous?.restored?'-from-'+previous.restored:'');
     let restored=null;
     try{restored=JSON.parse(J.get(checkpoint)||'null')}catch{/* incomplete */}
     if(request?.practice==='train'&&weak.length&&restored)previous=restored;
