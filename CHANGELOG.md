@@ -1,3 +1,9 @@
+## 6.10.7
+
+- Sanctuaire : retrait du conseiller automatique et des simulations/recommandations d’équipes.
+- Modules : inventaire possédé regroupé par module, rareté et niveau, avec affichage du coût de la prochaine amélioration et des ressources disponibles.
+- Conservation du catalogue complet, des coûts cumulés et de la synchronisation réelle du stock.
+
 ## 6.10.6
 
 - Synchronisation Coach : correction de l'import manuel. L'application démarre le moteur local, attend la première sauvegarde du Coach et valide la collection avant de l'importer.

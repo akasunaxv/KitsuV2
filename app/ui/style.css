@@ -685,33 +685,22 @@ body.dashboard #alert:not([hidden]) {
 }
 .blankTeam{display:flex;gap:8px;justify-content:center;margin:15px 0}
 .blankTeam i{width:29%;max-width:90px;aspect-ratio:3/4;border:1px dashed #58303b;border-radius:9px}
-
-
-.advisor-head {
-  border-color: #7d2739;
-  background: linear-gradient(135deg, #211016, #100d11 68%);
+.module-inventory {
+  border-color: #6b2738;
+  background: linear-gradient(145deg, #1d1016, #100c10 70%);
 }
-.advisor-head .tag {
-  color: #ff526d;
-  font: 12px Anton;
-  letter-spacing: 1.5px;
-}
-.advisor-head h2 {
-  margin: 8px 0;
-  font: 30px Anton;
+.module-inventory > h2 {
+  margin: 4px 0 6px;
+  font: 28px Anton;
   text-transform: uppercase;
 }
-.advisor-head .dim,
-.dim {
-  color: var(--dim);
-}
-.advisor-stats {
+.module-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  margin: 18px 0;
+  margin: 16px 0;
 }
-.advisor-stats div {
+.module-stats div {
   display: grid;
   gap: 4px;
   padding: 12px;
@@ -719,24 +708,44 @@ body.dashboard #alert:not([hidden]) {
   border-radius: 10px;
   background: #0c0a0d;
 }
-.advisor-stats small {
+.module-stats small,
+.module-stock-row small {
   color: var(--dim);
 }
-.advisor-stats strong {
-  font: 23px Anton;
+.module-stats strong {
+  font: 22px Anton;
   color: #ffcf63;
 }
-.advisor-action {
+.module-stock-row {
   align-items: center;
+  gap: 14px;
 }
-.advisor-action strong {
-  min-width: 150px;
+.module-stock-main,
+.module-stock-cost {
+  display: grid;
+  gap: 4px;
 }
-.advisor-action small {
-  max-width: 420px;
+.module-stock-main {
+  flex: 1;
+  min-width: 120px;
 }
-@media (max-width: 900px) {
-  .advisor-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.module-stock-cost {
+  min-width: 230px;
+  text-align: right;
+}
+.module-stock-cost b {
+  color: #ffcf63;
+}
+@media (max-width: 760px) {
+  .module-stats {
+    grid-template-columns: 1fr;
+  }
+  .module-stock-row {
+    flex-wrap: wrap;
+  }
+  .module-stock-cost {
+    width: 100%;
+    text-align: left;
+    padding-left: 52px;
   }
 }
