@@ -3,6 +3,12 @@ export function worldArenaProfile(){
   return {owned:{},lv:{},stars:{},lk:{},rb:{n:9},eveil:{aw:0,cartes:[]}};
 }
 const WORLD_ARENA_RARITIES = new Set(['MR','LR-X','LR']);
+export function worldCombinationCount(cardCount){
+  if(!Number.isSafeInteger(cardCount)||cardCount<0)return null;
+  if(cardCount<3)return 0;
+  const count=cardCount*(cardCount-1)*(cardCount-2)/6;
+  return Number.isSafeInteger(count)?count:null;
+}
 function worldArenaRarity(c){
   if(c.appearanceRarity==='MR'||c.appearanceRarity==='LR-X')return c.appearanceRarity;
   return c.r==='M'?(c.awakenX?'LR-X':'LR'):c.r==='L'?(c.awakenX?'UR-X':'UR'):c.r==='E'?(c.awakenX?'SSR-X':'SSR'):c.r;
@@ -50,12 +56,19 @@ export function worldCandidates(cards,legal,perCard=6,salt=0,options={}){
     }
   }
   const coverage=new Map(cards.map(c=>[c.id,0]));
+  const attempted=new Set(),diagnostics=options.diagnostics||null;
+  const count=(key)=>{if(diagnostics)diagnostics[key]=(diagnostics[key]||0)+1;};
   const add=team=>{
-    if(!Array.isArray(team)||team.length!==3||team.some(x=>!x)||new Set(team.map(x=>x.id)).size!==3)return false;
-    if(!options.allowVariantDuplicates&&new Set(team.map(x=>x.base)).size!==3)return false;
+    if(!Array.isArray(team)||team.length!==3||team.some(x=>!x)){count('invalidShape');return false;}
+    const ids=team.map(x=>x.id);
+    if(new Set(ids).size!==3){count('duplicateCardIds');return false;}
     const ordered=[...team].sort((x,y)=>x.id-y.id),key=ordered.map(x=>x.id).join(',');
-    if(seen.has(key)||!legal(ordered))return false;
-    seen.add(key);out.push(ordered);
+    if(attempted.has(key)){count('duplicateProposals');return false;}
+    attempted.add(key);count('uniqueCandidatesExamined');
+    if(!options.allowVariantDuplicates&&new Set(ordered.map(x=>x.base)).size!==3){count('rejectedDuplicateBase');return false;}
+    if(!legal(ordered)){count('rejectedByRules');return false;}
+    if(seen.has(key))return false;
+    seen.add(key);out.push(ordered);count('legalCandidates');
     for(const c of ordered)coverage.set(c.id,(coverage.get(c.id)||0)+1);
     return true;
   };
