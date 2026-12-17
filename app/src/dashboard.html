@@ -437,7 +437,7 @@ function awMetric(label,value){const d=el('div','aw-metric');d.append(el('small'
 function renderArenaWorld(r){
  const w=arenaWorldUI,a=r.worldArena||{},rows=r.podium||[];
  w.info.textContent=(r.version!==w.installed?'Archive · moteur actuel '+w.installed+' · ':'Patch du moteur '+r.version+' · ')+
-  'Compte de référence : niveau 99 / LR-X 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Modules théoriques légaux, jusqu’à 2 pour LR-X selon les règles. Recherche approchée · modèle PvP local (PV ×3), pas un classement réel des joueurs.';
+  'Compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Modules théoriques légaux, jusqu’à 2 emplacements selon les règles du moteur. Recherche approchée · modèle PvP local (PV ×3), pas un classement réel des joueurs.';
  w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes dans le catalogue',awNum(a.cardCount)),
    awMetric('Cartes dans un trio testé',awNum(a.cardsCovered)),awMetric('Trios candidats',awNum(a.candidateCount)),
    awMetric('Nouvelles simulations',awNum(r.total)),awMetric('Simulations reprises',awNum(r.reused)),awMetric('Adversaires de validation',awNum(a.validationOpponents)),...(a.auditOpponents?[awMetric('Adversaires d’audit',awNum(a.auditOpponents))]:[]));
