@@ -229,3 +229,23 @@ export function catalogueChanges(previous,current) {
   return {from:previous.version,to:current.version,added,changes:changes.sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta)).slice(0,60),indicatif:true};
 }
 export { strategicRoadmap } from './lib-roadmap.mjs';
+
+// Optional bounded preview, never described as exhaustive. Strong anchors and
+// deterministic exploration across the full eligible partner pool.
+export function sampleInvocationTrios(ids,identify,allowed,target=null,limit=384){
+ const out=[],seen=new Set(),pool=ids.filter(id=>target==null||identify(id)!==identify(target));
+ const add=parts=>{if(out.length>=limit)return;const t=target==null?parts:[target,...parts];
+  const key=t.map(identify).sort((a,b)=>a-b).join(',');
+  if(t.length===3&&new Set(t.map(identify)).size===3&&!seen.has(key)&&allowed(t)){seen.add(key);out.push(t);}
+ };
+ if(pool.length<(target==null?3:2))return out;
+ const anchors=pool.slice(0,Math.min(8,pool.length));
+ for(let k=0;k<anchors.length&&out.length<limit;k++)for(let i=0;i<pool.length&&out.length<limit;i++){
+  if(target!=null)add([pool[i],anchors[k]]);
+  else add([pool[i],anchors[k],anchors[(k+1)%anchors.length]]);
+ }
+ let state=(Number(target)||91723)>>>0||1;
+ const next=()=>{state^=state<<13;state^=state>>>17;state^=state<<5;return (state>>>0)%pool.length;};
+ for(let i=0;i<limit*30&&out.length<limit;i++)add(Array.from({length:target==null?3:2},()=>pool[next()]));
+ return out;
+}
