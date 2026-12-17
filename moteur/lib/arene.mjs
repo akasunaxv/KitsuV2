@@ -1,9 +1,9 @@
-import { classeRarete, eveilDe, limitePuissance, RARETES_V2 } from './puissance.mjs';
+import { classeRarete, eveilDe, limitePuissance } from './puissance.mjs';
 
 const average = values => values.reduce((sum, value) => sum + value, 0) / values.length;
 const ratio = (a, b) => a / (a + b);
 
-const ARENA_RARITIES = new Set(RARETES_V2);
+const ARENA_RARITIES = new Set(['MR','LR-X','LR']);
 export function catalogueArene(G) {
   return Object.entries(G?.CHAR_BY_ID || {})
     .filter(([, card]) => !card?.prototype && ARENA_RARITIES.has(classeRarete(card)))
@@ -43,7 +43,7 @@ export function scoreAreneTrios({ G, B }, save, teams, adversaires = [], options
     return 0.8 * ratio(0.02 + attack, 0.02 + defence) + 0.13 * ratio(1 + ally.spd, 1 + enemy.spd);
   };
   return teams.filter(t => Array.isArray(t) && t.length === 3 && new Set(t.map(Number)).size === 3 &&
-    t.every(id => cards[id]) && new Set(t.map(id => G.baseCardId?.(id) ?? id)).size === 3 && cap.ok(t)).map(team => {
+    t.every(id => cards[id] && ARENA_RARITIES.has(classeRarete(cards[id]))) && new Set(t.map(id => G.baseCardId?.(id) ?? id)).size === 3 && cap.ok(t)).map(team => {
     const { state, units } = build(team);
     const roles = units.map(unit => ['skill', 'ult'].map(kind => B.kitRole(unit, kind) || {}));
     const support = roles.some(rs => rs.some(role => role.heal || role.shield || role.revive));
@@ -129,7 +129,7 @@ export function analyserArene({ G, B }, save, adversaires = [], options = {}) {
     return { ids: team, noms: team.map(id => cards[id].n || String(id)), score: Math.round(1000 * (average(scores) + roles)) / 10 };
   }).sort((a, b) => b.score - a.score).slice(0, Math.max(5,Math.min(16,options.limit||5)));
   if (!ranking.length) throw new Error('Aucun trio valide trouvé dans la limite de puissance.');
-  return { t: Date.now(), rosterMode: global ? 'global' : 'owned', theoretical: global, raretes: global ? [...RARETES_V2] : null, references: field, cartes: ids.length, trios: Math.min(80, combinations.length), ranking };
+  return { t: Date.now(), rosterMode: global ? 'global' : 'owned', theoretical: global, raretes: global ? ['MR', 'LR-X', 'LR'] : null, references: field, cartes: ids.length, trios: Math.min(80, combinations.length), ranking };
 }
 
 // Preserve the fast theoretical result for incomplete enemy selections.
