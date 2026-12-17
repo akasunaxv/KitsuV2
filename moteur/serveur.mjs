@@ -104,7 +104,7 @@ function storeObserved(incoming){
   mkdirSync(D('data'),{recursive:true});writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});renameSync(file+'.new',file);
   arenaLearningState(next);
 }
-function storeBattleRecords(incoming){
+async function storeBattleRecords(incoming){
   const file=D('data','combats-complets.json'),old=readJ(file)||[];
   if(!Array.isArray(incoming)||!incoming.length)return battleJournalCoverage(old);
   const next=mergeBattleRecords(old,incoming,10000);
@@ -113,7 +113,16 @@ function storeBattleRecords(incoming){
     writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});
     renameSync(file+'.new',file);
   }
-  return battleJournalCoverage(next);
+  // Persist admissible observations on Coach sync, even when Brain is closed.
+  // Retry after a failed memory write without losing the underlying raw journal.
+  let brainIngestion=null;
+  try{
+    const {ingestBattleJournal}=await import('./lib/brain-service.mjs');
+    const changedIds=new Set(incoming.slice(-200).map(r=>r?.id));
+    brainIngestion=ingestBattleJournal(D('data','brain'),next.filter(r=>changedIds.has(r.id)));
+    brainCache.delete('owned');
+  }catch(e){say('Brain : ingestion différée, journal conservé ('+e.message+')');}
+  return {...battleJournalCoverage(next),brainIngestion};
 }
 const planCalcule = async G => {
   const S = readJc(D('data', 'sauvegarde.json')); if (!S?.owned) return { err: 'aucune sauvegarde : ouvre le jeu avec le script, ou importe-la' };
@@ -603,7 +612,7 @@ http.createServer(async (req, res) => {
     if (u.pathname === '/jeu' && req.method === 'POST') {
       const {observations,battleRecords,...state}=JSON.parse(await body(req));
       storeObserved(observations);
-      const battleJournal=storeBattleRecords(battleRecords);
+      const battleJournal=await storeBattleRecords(battleRecords);
       if(Object.keys(state).length)jeu={...state,t:Date.now()};
       verifierAlertes();const calibration=arenaLearningState();
       return send(res,200,{ok:true,arenaCalibration:{version:calibration.version,active:calibration.active},battleJournal},'application/json',CORS);
@@ -700,6 +709,7 @@ http.createServer(async (req, res) => {
           brainCache.set('global',{patch,engineVersion:VER,save:null,journal:null,data:global});
         }
         const {graph,knowledge,journalExcluded,mechanics}=data;
+        const capture=roster==='owned'?battleJournalCoverage(journal||[]):null;
         const {readPatchChange}=await import('./lib/brain-patches.mjs');
         const patchChange=readPatchChange(D('data','brain'));
         const view=projectBrainGraph(graph,{query:(u.searchParams.get('query')||'').slice(0,120),focus:(u.searchParams.get('focus')||'').slice(0,240),kind:u.searchParams.get('kind')||'all'});
@@ -719,7 +729,7 @@ http.createServer(async (req, res) => {
         const question=u.searchParams.get('ask');
         const assistant=question?answerBrain(question.slice(0,300),{graph,motors,mechanics,patchChange,knowledge}):null;
         const diagnostic=roster==='owned'?readDiagnostic(D('data','brain'),{patch,profile:profileV2(save),mode:'campaign',patchChange}):null;
-        return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,assistant,patchChange,diagnostic,quarantinedObservations:knowledge.quarantinedObservations,
+        return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,assistant,patchChange,diagnostic,capture,quarantinedObservations:knowledge.quarantinedObservations,
           motors,mechanics:{summary:mechanics.summary,plan:mechanicPlan},facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
           contradictions:knowledge.contradictions.filter(f=>subjects.has(f.subject)).length,learningReady:false});
       }

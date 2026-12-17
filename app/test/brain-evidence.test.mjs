@@ -62,7 +62,7 @@ test('Brain service imports native definitions and only fully documented server 
  const {refreshBrain,journalEvidence}=await import('../src/brain-service.mjs');
  const dir=mkdtempSync(join(tmpdir(),'brain-service-'));
  const team=ids=>ids.map(cardId=>({cardId,level:99,stars:0,awakened:false,modules:[],selectedLinks:[]}));
- const row={id:'match',mode:'pvp',result:'win',resultSource:'server',captureQuality:'start',observedPvp:true,engineVersion:'a',gameVersion:'g',startedAt:1000,accountAwakening:1,transcendences:2,ownTeam:team([1,2,3]),enemyTeam:team([4,5,6])};
+ const row={id:'match',mode:'pvp',result:'win',resultSource:'server',captureQuality:'start',observedPvp:true,engineVersion:'a',gameVersion:'g',startedAt:1000,endedAt:1200,accountAwakening:1,transcendences:2,ownTeam:team([1,2,3]),enemyTeam:team([4,5,6])};
  try{
   const e=journalEvidence(row);assert.ok(e);
   assert.equal(journalEvidence({...row,resultSource:'replay'}),null);

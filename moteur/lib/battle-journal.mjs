@@ -44,7 +44,7 @@ export function normalizeBattleRecord(x){
  const resultSource=['server','game-state','replay','unknown'].includes(x.resultSource)?x.resultSource:'unknown';
  const quality=['start','first-observed','end-only'].includes(x.captureQuality)?x.captureQuality:'unknown';
  return {
-  schema:1,id:x.id,mode:x.mode,submode:text(x.submode,40),fightId:text(x.fightId,200),
+  schema:1,id:x.id,conflicting:x.conflicting===true,mode:x.mode,submode:text(x.submode,40),fightId:text(x.fightId,200),
   engineVersion:text(x.engineVersion,100),gameVersion:text(x.gameVersion,100),
   accountAwakening:number(x.accountAwakening,0,10000),transcendences:number(x.transcendences,0,10000),observedPvp:typeof x.observedPvp==='boolean'?x.observedPvp:null,
   startedAt:x.startedAt,endedAt:number(x.endedAt,0,9e15),durationMs:number(x.durationMs,0,9e9),
@@ -71,15 +71,16 @@ export function normalizeBattleRecord(x){
 function mergeBattleRecord(previous,incoming){
  if(!previous)return incoming;
  // A local ID should identify one fight. Do not mix incompatible records.
- if(previous.mode!==incoming.mode||previous.startedAt!==incoming.startedAt)return previous;
+ if(previous.mode!==incoming.mode||previous.startedAt!==incoming.startedAt||previous.engineVersion&&incoming.engineVersion&&previous.engineVersion!==incoming.engineVersion||previous.gameVersion&&incoming.gameVersion&&previous.gameVersion!==incoming.gameVersion)return {...previous,conflicting:true};
  const sourceRank={unknown:0,replay:1,'game-state':2,server:3};
  const qualityRank={unknown:0,'end-only':1,'first-observed':2,start:3};
  const oldResult=previous.result==='unknown'?-1:sourceRank[previous.resultSource];
  const newResult=incoming.result==='unknown'?-1:sourceRank[incoming.resultSource];
+ const conflicting=previous.conflicting||incoming.conflicting||(oldResult===3&&newResult===3&&previous.result!==incoming.result);
  const outcome=newResult>oldResult||(newResult===oldResult&&(newResult>=0||(incoming.endedAt??0)>(previous.endedAt??0)))?incoming:previous;
  const snapshot=qualityRank[incoming.captureQuality]>qualityRank[previous.captureQuality]?incoming:previous;
  return normalizeBattleRecord({
-  ...outcome,
+  ...outcome,conflicting,
   captureQuality:snapshot.captureQuality,cycleAtCapture:snapshot.cycleAtCapture,actionsAtCapture:snapshot.actionsAtCapture,
   ownTeam:snapshot.ownTeam,enemyTeam:snapshot.enemyTeam,
   engineVersion:snapshot.engineVersion,gameVersion:snapshot.gameVersion,accountAwakening:snapshot.accountAwakening,transcendences:snapshot.transcendences,observedPvp:snapshot.observedPvp
@@ -101,7 +102,7 @@ export function battleJournalCoverage(records){
  const count=key=>units.filter(u=>u[key]!=null).length;
  return {
   hpDiagnostic:arenaHpDiagnostic(rows),
-  records:rows.length,pve:rows.filter(r=>r.mode==='pve').length,pvp:rows.filter(r=>r.mode==='pvp').length,
+  records:rows.length,conflicting:rows.filter(r=>r.conflicting).length,pve:rows.filter(r=>r.mode==='pve').length,pvp:rows.filter(r=>r.mode==='pvp').length,
   completed:rows.filter(r=>r.result!=='unknown').length,unknown:rows.filter(r=>r.result==='unknown').length,
   start:rows.filter(r=>r.captureQuality==='start').length,firstObserved:rows.filter(r=>r.captureQuality==='first-observed').length,
   endOnly:rows.filter(r=>r.captureQuality==='end-only').length,units:units.length,

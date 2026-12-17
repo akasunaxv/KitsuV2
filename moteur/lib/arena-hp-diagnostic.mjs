@@ -23,10 +23,11 @@ function config(row){
  return JSON.stringify([row.accountAwakening,row.transcendences,cards]);
 }
 export function arenaHpDiagnostic(records){
- const groups=new Map(),patches=new Map(),excluded={missingPatch:0,notInitial:0,unsupportedMode:0,untrustedInitial:0,incompleteConfiguration:0,duplicate:0};
+ const groups=new Map(),patches=new Map(),excluded={missingPatch:0,notInitial:0,unsupportedMode:0,untrustedInitial:0,incompleteConfiguration:0,duplicate:0,conflicting:0};
  const seen=new Set();
  for(const r of Array.isArray(records)?records:[]){
   if(!r||!['pvp','pve'].includes(r.mode))continue;
+  if(r.conflicting){excluded.conflicting++;continue;}
   if(!present(r.id)||seen.has(r.id)){excluded.duplicate++;continue;}seen.add(r.id);
   if(!present(r.engineVersion)||!present(r.gameVersion)){excluded.missingPatch++;continue;}
   if(r.mode==='pve'&&r.submode!=='campaign'){excluded.unsupportedMode++;continue;}

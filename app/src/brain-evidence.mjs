@@ -43,6 +43,11 @@ export function makeEvidence(x){
   const record={kind,patch,source,statement,mode,grade:'unverified'};
   return {...record,id:digest(record)};
  }
+ if(kind==='battle-conflict'){
+  const event=str(x.event,240);if(source!=='server'||!event)return null;
+  const record={kind,patch,source,eventHash:digest([patch,source,event]),grade:'quarantined'};
+  return {...record,id:digest(record)};
+ }
  if(kind==='battle-observation'){
   // Reported game outcomes only, never replay, predictions or historical simulations.
   if(source!=='server'||x.roster!=='owned'||!modes.has(x.mode)||!['win','lose','draw'].includes(x.outcome))return null;
@@ -63,6 +68,7 @@ export function mergeEvidence(store,incoming){
  for(const x of Array.isArray(incoming)?incoming:[]){
   const r=makeEvidence(x);
   if(!r){report.rejected++;continue;}
+  if(r.kind==='battle-conflict'){if(conflicts.has(r.eventHash))report.duplicate++;else{conflicts.add(r.eventHash);report.conflict++;}continue;}
   if(records.has(r.id)){report.duplicate++;continue;}
   if(r.eventHash&&events.has(r.eventHash)){if(!conflicts.has(r.eventHash)){conflicts.add(r.eventHash);report.conflict++;}else report.duplicate++;continue;}
   if(r.eventHash)events.set(r.eventHash,r.id);

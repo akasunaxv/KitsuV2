@@ -4,26 +4,33 @@ import {indexMechanics} from './brain-mechanics.mjs';
 import {recordNativeSnapshot,readPatchChange} from './brain-patches.mjs';
 import {saveEvidence,loadEvidence,brainEvidenceView,evidenceProfile} from './brain-evidence.mjs';
 const number=x=>typeof x==='number'&&Number.isFinite(x);
+const integer=x=>Number.isSafeInteger(x)&&x>=0;
 const text=x=>typeof x==='string'&&x.trim().length>0;
 const modes={pvp:'arena',pve:'campaign'};
 const unitConfig=u=>{
- if(!u||!Number.isSafeInteger(u.cardId)||u.cardId<=0||!number(u.level)||!number(u.stars)||typeof u.awakened!=='boolean'||
+ if(!u||!Number.isSafeInteger(u.cardId)||u.cardId<=0||!integer(u.level)||u.level===0||!integer(u.stars)||typeof u.awakened!=='boolean'||
     !Array.isArray(u.modules)||!Array.isArray(u.selectedLinks)||u.selectedLinks.some(x=>!text(x)))return null;
- if(u.modules.some(m=>!m||!text(m.id)||!number(m.slot)||!number(m.rarity)||!number(m.level)))return null;
+ if(u.modules.some(m=>!m||!text(m.id)||!integer(m.slot)||!integer(m.rarity)||m.rarity===0||!integer(m.level))||new Set(u.modules.map(m=>m.slot)).size!==u.modules.length)return null;
  return {cardId:u.cardId,level:u.level,stars:u.stars,awakened:u.awakened,
   modules:u.modules.map(m=>[m.slot,m.id,m.rarity,m.level]).sort((a,b)=>a[0]-b[0]),links:[...u.selectedLinks].sort()};
 };
 export function journalEvidence(row){
+ if(row?.conflicting&&text(row.engineVersion)&&text(row.id))return {kind:'battle-conflict',source:'server',patch:row.engineVersion,event:row.id};
  if(!row||row.resultSource!=='server'||!['win','lose','draw'].includes(row.result)||row.captureQuality!=='start'||
-   !text(row.engineVersion)||!text(row.gameVersion)||!text(row.id)||!number(row.accountAwakening)||!number(row.transcendences))return null;
+   !text(row.engineVersion)||!text(row.gameVersion)||!text(row.id)||!integer(row.accountAwakening)||!integer(row.transcendences)||!integer(row.startedAt)||row.startedAt===0||!number(row.endedAt)||row.endedAt<row.startedAt)return null;
  const mode=row.mode==='pvp'&&row.observedPvp===true?modes.pvp:row.mode==='pve'&&['campaign','tower','raid'].includes(row.submode)?row.submode:null;
  if(!mode||!Array.isArray(row.ownTeam)||!Array.isArray(row.enemyTeam)||row.ownTeam.length!==3||row.enemyTeam.length!==3)return null;
  const own=row.ownTeam.map(unitConfig),enemy=row.enemyTeam.map(unitConfig);
- if(own.some(x=>!x)||enemy.some(x=>!x))return null;
+ if(own.some(x=>!x)||enemy.some(x=>!x)||new Set(own.map(x=>x.cardId)).size!==3||new Set(enemy.map(x=>x.cardId)).size!==3)return null;
  // Only documented configurations, never a guess about missing opponent equipment.
- const profile=evidenceProfile({gameVersion:row.gameVersion,own,enemy,accountAwakening:row.accountAwakening,transcendences:row.transcendences});
+ const profile=evidenceProfile({gameVersion:row.gameVersion,fightId:row.fightId??null,own,enemy,accountAwakening:row.accountAwakening,transcendences:row.transcendences});
  return {kind:'battle-observation',patch:row.engineVersion,source:'server',mode,roster:'owned',
   event:row.id,profile,team:own.map(x=>x.cardId),enemy:enemy.map(x=>x.cardId),observedAt:row.startedAt,outcome:row.result};
+}
+export function ingestBattleJournal(dir,journal){
+ const rows=Array.isArray(journal)?journal:[],items=rows.map(journalEvidence).filter(Boolean);
+ const report=saveEvidence(dir,items);
+ return {...report,received:rows.length,eligible:items.filter(x=>x.kind==='battle-observation').length,excluded:rows.length-items.length,conflicting:items.filter(x=>x.kind==='battle-conflict').length};
 }
 export function brainCatalogue({G,B,SAVE,patch,roster='owned'}){
  if(!text(patch))throw Error('Patch natif obligatoire.');
@@ -43,10 +50,10 @@ export function brainCatalogue({G,B,SAVE,patch,roster='owned'}){
 }
 export function refreshBrain(dir,{G,B,SAVE,patch,roster='owned',journal=[],mode=null,profile=null}={}){
  const {graph,facts}=brainCatalogue({G,B,SAVE,patch,roster});
- const observed=(Array.isArray(journal)?journal:[]).map(journalEvidence).filter(Boolean);
+ const observed=roster==='owned'?(Array.isArray(journal)?journal:[]).map(journalEvidence).filter(Boolean):[];
  const report=saveEvidence(dir,[...facts,...observed]);
  const mechanics=indexMechanics({graph,G,patch});
  const patchChange=roster==='global'?recordNativeSnapshot(dir,graph,mechanics):readPatchChange(dir);
- return {graph,mechanics,patchChange,report,journalExcluded:(Array.isArray(journal)?journal.length:0)-observed.length,
+ return {graph,mechanics,patchChange,report,journalExcluded:roster==='owned'?(Array.isArray(journal)?journal.length:0)-observed.filter(x=>x.kind==='battle-observation').length:0,
   knowledge:brainEvidenceView(loadEvidence(dir),{patch,roster,mode,profile})};
 }
