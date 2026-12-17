@@ -189,7 +189,7 @@ function rosterControl(label,select,mode){
  select.classList.add('kvRosterNative');select.tabIndex=-1;select.setAttribute('aria-hidden','true');
  const descriptions={
   owned:'Cartes synchronisées · MR, LR-X et LR uniquement · niveaux, étoiles, éveils et modules réels.',
-  global:'Tout le catalogue du jeu · MR, LR-X et LR uniquement · cartes absentes simulées au niveau 99 (LR-X niveau 100), sans étoiles.'
+  global:'Tout le catalogue du jeu · MR, LR-X et LR uniquement · toutes les cartes au niveau 99 (LR-X niveau 100), zéro étoile et éveil de compte 0.'
  };
  const buttons=[];
  for(const [value,title] of choices){
@@ -732,7 +732,7 @@ function hintText(){
  const modeHint=campaignRoster.value==='global'
   ?({quick:'Rapide · jusqu’à 768 trios globaux échantillonnés.',deep:'Approfondie · jusqu’à 6 144 trios globaux échantillonnés.',wide:'Large · échantillon global étendu, non exhaustif.',night:'Course longue · toutes les cartes sont candidates, les trios restent échantillonnés.',custom:'Personnalisé · échantillonnage global borné.'})[profileMode.value]
   :({wide:'Chaque trio autorisé passe un test auto court. Seuls les meilleurs et une sélection diversifiée passent en finale. Le temps peut être long.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course historique sans plafond de présélection.',custom:'Course historique sans plafond de présélection.'})[profileMode.value];
- hint.textContent=(campaignRoster.value==='global'?'Catalogue global : MR, LR-X et LR uniquement · cartes absentes niveau 99, LR-X niveau 100, zéro étoile · modules théoriques du catalogue. ':n==null?'Inventaire absent · actualise le Coach ou choisis les modules théoriques.':n+(n===1?' module':' modules')+' dans ta sauvegarde.')+' '+(campaignRoster.value==='owned'&&(gear.value==='stock'||gear.value==='farm')?'Équipement initial par trio, puis comparaison des liens, collectifs et modules compatibles. ':'')+modeHint+' Les résultats distinguent les cartes possédées des cartes théoriques et restent des simulations, pas une garantie en jeu.';
+ hint.textContent=(campaignRoster.value==='global'?'Catalogue global : MR, LR-X et LR uniquement · toutes les cartes niveau 99 (LR-X niveau 100), zéro étoile, éveil de compte 0 · modules théoriques du catalogue. ':n==null?'Inventaire absent · actualise le Coach ou choisis les modules théoriques.':n+(n===1?' module':' modules')+' dans ta sauvegarde.')+' '+(campaignRoster.value==='owned'&&(gear.value==='stock'||gear.value==='farm')?'Équipement initial par trio, puis comparaison des liens, collectifs et modules compatibles. ':'')+modeHint+' Les résultats distinguent les cartes possédées des cartes théoriques et restent des simulations, pas une garantie en jeu.';
 }
 gear.onchange=()=>{localStorage.setItem('kv2-campaign-modules-695',gear.value);hintText()};hintText();
 for(const field of [profileMode,trials,scope67])field.addEventListener('change',()=>campPrev(true));
