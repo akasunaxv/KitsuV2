@@ -1,3 +1,10 @@
+# Préparation 6.12.0
+
+- Version application, lockfile et script de liaison synchronisés.
+- Premier lot validé en CI Windows : run 49999110207. Lot final et publication à vérifier.
+- Top 20 conservé ; pas de Top 50/100. Voir CHANTIER-6.12.md.
+- Publication autorisée par le propriétaire ; aucune certification des performances ou mécaniques sur la collection réelle.
+
 # Préparation 6.11.0 — 17 décembre 2026
 
 - Intégration cumulative des PR #22 et #23 (219 commits en avance sur main avant versionnage).
