@@ -641,6 +641,11 @@ function impacts(r) {
     "</section>"
   );
 }
+function pvpSanctuary(r){
+  const s=r.sanctuary;if(r.opt.mode!=='arena'||!s)return '';
+  const rows=s.upgrades||[];
+  return '<section><h2>Sanctuaire PvP</h2><p>'+esc(s.method)+' · '+s.protectedItems+' modules protégés sur les autres équipes connues.</p>'+(!s.stockKnown?'<p>Inventaire absent : aucune amélioration réelle chiffrée.</p>':rows.length?rows.map(x=>'<div class="row"><strong>'+esc(x.item.name)+' · '+x.from+' → '+x.to+'<small>'+x.n+' essais · '+(x.cost.shards??'?')+' éclats / '+(x.cost.frags??'?')+' fragments</small></strong><b>'+ (x.delta>=0?'+':'')+(100*x.delta).toFixed(1)+' pts</b></div>').join(''):'<p>Aucune amélioration légale mesurée sur les modules du meilleur trio.</p>')+'</section>';
+}
 function report(r){
   const first=r.podium[0],mode=r.opt.mode,n=r.opt.trials,row=first.rows[0];
   let html='';
@@ -651,7 +656,7 @@ function report(r){
     const faces=x.enemies?.map(e=>'<span style="display:inline-grid">'+('<button data-card="'+e.id+'" title="'+esc(e.name)+'">'+image(e)+'</button>')+e.gear.map(icon).join('')+'</span>').join('');
     html+='<div class="row" title="'+esc(x.title)+'">'+(faces||esc(x.title))+'<span>Trio '+(pick.i+1)+'</span><progress max="'+n+'" value="'+pick.p+'"></progress><b>'+pct(pick.p/n)+'</b></div>';
    }
-   html+='</section>';
+   html+='</section>'+pvpSanctuary(r);
   }
   if(row?.floors?.length){
    const f=[...row.floors].sort((a,b)=>a-b);
