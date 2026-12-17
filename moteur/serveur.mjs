@@ -175,7 +175,7 @@ function previsionGlobal(){
     const bases=ids.map(id=>G.baseCardId(id));
     const powerPosition=LIM.actif?LIM.okPositions(ids):()=>true;
     const legalPosition=(a,b,c)=>bases[a]!==bases[b]&&bases[a]!==bases[c]&&bases[b]!==bases[c]&&powerPosition(a,b,c);
-    const search=worldCampaignCandidates(G,ids,team=>LIM.ok(team.map(c=>c.id)),{perCard:24,salt:71,seedTeams:[sv.team,sv.pve?.team].filter(team=>Array.isArray(team)&&team.length===3)});
+    const search=worldCampaignCandidates(G,ids,team=>LIM.ok(team.map(c=>c.id)),{perCard:24,salt:71});
     const candidates=search.teams;
     const eligible=countLegalWorldTeams(ids.length,legalPosition);
     const worlds=G.ALL_WORLDS.filter(w=>w.id!=='halloween');
