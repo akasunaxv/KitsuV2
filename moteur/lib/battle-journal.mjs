@@ -71,5 +71,5 @@ export function battleJournalCoverage(records){
  const rows=(Array.isArray(records)?records:[]).map(normalizeBattleRecord).filter(Boolean);
  const units=rows.flatMap(r=>[...r.ownTeam,...r.enemyTeam]);
  const count=key=>units.filter(u=>u[key]!=null).length;
- return {records:rows.length,units:units.length,levels:count('level'),stars:count('stars'),modules:count('modules'),passives:count('passives'),hpOutsideCombat:count('hpOutsideCombat'),hpMaxAtStart:count('hpMaxAtStart')};
+ return {records:rows.length,pve:rows.filter(r=>r.mode==='pve').length,pvp:rows.filter(r=>r.mode==='pvp').length,completed:rows.filter(r=>r.result!=='unknown').length,unknown:rows.filter(r=>r.result==='unknown').length,start:rows.filter(r=>r.captureQuality==='start').length,firstObserved:rows.filter(r=>r.captureQuality==='first-observed').length,endOnly:rows.filter(r=>r.captureQuality==='end-only').length,units:units.length,levels:count('level'),stars:count('stars'),modules:count('modules'),passives:count('passives'),hpOutsideCombat:count('hpOutsideCombat'),hpMaxAtStart:count('hpMaxAtStart')};
 }
