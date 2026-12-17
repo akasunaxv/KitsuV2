@@ -25,7 +25,7 @@ import { W_DEFAUT } from './lib/sim.mjs';
 import { h53, makeSigCarte } from './lib/journal.mjs';
 import { cleCarteTour } from './lib/tour.mjs';
 import { planTour, planNaif, finir as finirRaid, sieges as siegesRaid, configRaid, GROUPES as GROUPES_RAID, tirages as tiragesRaid } from './lib/raid.mjs';
-import { plan as planXp } from './lib/plan.mjs';
+import { plan as planXp, collectionSignature } from './lib/plan.mjs';
 import * as MODELE from './lib/modele.mjs';
 import * as PARTAGE from './lib/partage.mjs';
 import { VERSION_SERVEUR } from './lib/partage-format.mjs';
@@ -333,22 +333,38 @@ function garderCalcule() {
   const scope=c3.rosterMode==='global'?'global':'owned';
   const nativeReport=mode=>{const x=R('optimisation-'+mode+(scope==='global'?'-global':'')+'.json');return x&&x.rosterMode===scope&&x.version===VER&&(mode==='arena'&&scope==='global'?!!x.worldArena:x.fingerprint===optimizationProfile(S)&&(mode!=='arena'||x.arenaContext===arenaContext(S)))?x:null};
   const teams=(report,mode)=>{
-    const rows=[...(report?.podium||[]),...(report?.globalValidated||[])],seen=new Set(),out=[];
+    const rows=[...(report?.podium||[]),...(report?.globalValidated||[]),...(report?.trios||[]),...(report?.classement||[])],seen=new Set(),out=[];
     for(const row of rows){
-      const cards=row.t||row.cards||[],ids=cards.map(x=>typeof x==='number'?+x:+x.id).filter(Number.isFinite),key=ids.slice().sort((a,b)=>a-b).join(',');
+      const cards=row.t||row.cards||row.ids||[],ids=cards.map(x=>typeof x==='number'?+x:+x.id).filter(Number.isFinite),key=ids.slice().sort((a,b)=>a-b).join(',');
       if(ids.length!==3||seen.has(key))continue;seen.add(key);
       const floors=(row.rows||[]).flatMap(x=>Array.isArray(x.floors)?x.floors:[]).filter(Number.isFinite);
-      out.push({mode,ids,score:Number(row.score)||0,etageMoyen:floors.length?floors.reduce((a,b)=>a+b,0)/floors.length:Number(row.steady)||0});
+      out.push({mode,ids,score:Number(row.score??row.note)||0,etageMoyen:Number(row.etageMoyen)|| (floors.length?floors.reduce((a,b)=>a+b,0)/floors.length:Number(row.steady)||0)});
     }
     return out;
   };
   const native=palier===reel?{tower:nativeReport('tower'),raid:nativeReport('raid'),arena:nativeReport('arena')}:{};
-  const modes=[...teams(native.tower,'tower'),...teams(native.raid,'raid'),...teams(native.arena,'arena')];
-  const tw={trios:teams(native.tower,'tower')};
-  const cle=[c3.date,native.tower?.date,native.raid?.date,native.arena?.date,scope,optimizationProfile(S),palier].join('|');if(GARDER.cle===cle)return GARDER.r;
+  const rootMatches=x=>!!x&&x.version===VER&&x.rosterMode===scope&&JSON.stringify(x.collection)===JSON.stringify(collectionSignature(S));
+  const tourStored=R(fichierDuPalier(scope==='global'?'tour-global':'tour',palier,reel));
+  const raidStored=R(fichierDuPalier(scope==='global'?'raid-global':'raid',palier,reel));
+  const towerReport=native.tower||(rootMatches(tourStored)?tourStored:null);
+  const raidReport=native.raid||(rootMatches(raidStored)?raidStored:null);
+  const towerTeams=teams(towerReport,'tower'),raidTeams=teams(raidReport,'raid');
+  const modes=[...towerTeams,...raidTeams,...teams(native.arena,'arena')];
+  const tw={trios:towerTeams};
+  const cle=[c3.date,towerReport?.date,raidReport?.date,native.arena?.date,scope,optimizationProfile(S),palier].join('|');if(GARDER.cle===cle)return GARDER.r;
   const CH=G.CHAR_BY_ID||{},owned=Object.keys(S.owned).map(Number).filter(id=>CH[id]);
-  const r=cartesAGarder({c3,tw,modes,owned,office:id=>estOffice(G,S,CH[id]),classeDe:id=>classeRarete(CH[id])||CH[id]?.r,nom:id=>CH[id]?.n||String(id),lrx:id=>peutLRX(CH[id]),force:id=>G.cardPower?.(id)||0,base:id=>G.baseCardId?.(id)??id,places:G.REBIRTH?.KEEP||5});
-  const res = r.err ? r : { ...r, rosterMode:scope, palier, palierReel: reel, suivant: palier === reel + 1, campagneDate: c3.date, tourDate: native.tower?.date || null };
+  const gearByUid=new Map((S.gear?.items||[]).map(x=>[String(x.uid),x]));
+  const progression=id=>{
+    const stars=Math.max(0,Math.min(7,Number(S.stars?.[id])||0));
+    const level=Math.max(1,Math.min(100,Number(S.lv?.[id]?.l)||1));
+    const awakened=!!G.cardIsAwakened?.(S,id)||!!S.eveil?.cartes?.map(Number).includes(+id);
+    const uids=Array.isArray(S.gear?.eq?.[id])?S.gear.eq[id]:[];
+    const modules=uids.map(uid=>gearByUid.get(String(uid))).filter(Boolean);
+    const moduleLevels=modules.reduce((n,x)=>n+(Number(x.lv)||0)+(Math.max(1,Number(x.r)||1)-1)*10,0);
+    return {stars,level,awakened,modules:modules.length,moduleLevels};
+  };
+  const r=cartesAGarder({c3,tw,modes,owned,office:id=>estOffice(G,S,CH[id]),classeDe:id=>classeRarete(CH[id])||CH[id]?.r,nom:id=>CH[id]?.n||String(id),lrx:id=>peutLRX(CH[id]),force:id=>Number(CH[id]?.pw)||0,progress:progression,base:id=>G.baseCardId?.(id)??id,places:G.REBIRTH?.KEEP||5});
+  const res = r.err ? r : { ...r, rosterMode:scope, palier, palierReel: reel, suivant: palier === reel + 1, campagneDate: c3.date, tourDate: towerReport?.date || null };
   GARDER = { cle, r: res }; return res;
 }
 function marcheConseil() {
