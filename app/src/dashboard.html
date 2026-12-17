@@ -443,14 +443,12 @@ function renderArenaWorld(r){
  const observedNote=a.observedValidationOpponents
    ? a.observedValidationOpponents+' adversaires viennent de tes matchs réellement observés ; leurs cartes sont rejouées au compte de référence, sans équipement adverse connu.'
    : 'Aucun adversaire réellement observé sur ce patch.';
- const referenceNote=a.referenceValidationOpponents
-   ? a.referenceValidationOpponents+' compositions repères que tu as fournies sont aussi testées en validation.'
-   : 'Aucune composition repère reconnue pour ce patch.';
+ const referenceNote='Aucune équipe fixe n’est imposée : les trios sont générés automatiquement à partir des liens, franchises et cartes du patch.';
  w.info.textContent=(r.version!==w.installed?'Archive · moteur actuel '+w.installed+' · ':'Patch du moteur '+r.version+' · ')+
   'Compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Les équipes candidates sont testées avec des plans de liens alternatifs et des modules du catalogue. '+observedNote+' '+referenceNote+' Modèle PvP local (PV ×3), pas un classement officiel.';
  w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes dans le catalogue',awNum(a.cardCount)),
    awMetric('Cartes dans un trio testé',awNum(a.cardsCovered)),awMetric('Trios candidats',awNum(a.candidateCount)),
-   awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),awMetric('Compositions repères',awNum(a.referenceValidationOpponents||0)),awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),
+   awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),awMetric('Ancrages automatiques',awNum(a.referenceAnchors?.length||0)),awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),
    awMetric('Variantes de modules',awNum(a.moduleVariantsTested||0)),
    awMetric('Nouvelles simulations',awNum(r.total)),awMetric('Simulations reprises',awNum(r.reused)),
    awMetric('Adversaires de validation',awNum(a.validationOpponents)),...(a.auditOpponents?[awMetric('Adversaires d’audit',awNum(a.auditOpponents))]:[]));
@@ -458,19 +456,12 @@ function renderArenaWorld(r){
  if(a.uncoveredCards?.length)w.ranking.append(el('p','muted',a.uncoveredCards.length+' cartes sans trio légal trouvé dans le budget de recherche. Elles ne sont pas déclarées évaluées.'));
  w.ranking.append(el('p','muted',a.holdout?'Adversaires de validation distincts de la présélection. Intervalles à 95 % conditionnels à ce panel.':'Panel limité · pas de validation sur adversaires distincts.'));
  if(a.auditOpponents)w.ranking.append(el('p','muted','Audit séparé : les adversaires d’audit ne servent ni au choix du Top 20 ni au réglage des modules. Les écarts ne modifient pas le rang.'));
- if(a.referenceCompositions?.length){
-    const refs=el('details','');refs.append(el('summary','','Compositions repères testées · '+awNum(a.referenceTeams)+' équipe(s) injectée(s)'));
-    refs.append(el('p','muted','Tes exemples de compositions sont ajoutés comme candidats prioritaires, puis classés uniquement par les simulations. Une composition non légale ou une carte absente est signalée, jamais forcée.'));
-    for(const g of a.referenceCompositions){
-      const status=g.legalCount
-        ? g.legalCount+' équipe(s) légale(s) testée(s)'+(g.rejectedCount?' · '+g.rejectedCount+' variante(s) refusée(s) par les règles du moteur':'')
-        : g.missing?.length?'À résoudre : '+g.missing.join(', ')
-        : 'aucune équipe légale selon les règles du moteur';
-      refs.append(el('p','',g.label+' · '+status));
-      if(g.matched?.length)refs.append(el('p','muted','Cartes reconnues : '+g.matched.join(' · ')));
-    }
-    if(a.referenceAnchors?.length)refs.append(el('p','muted','Cartes prioritaires explorées avec leurs partenaires : '+a.referenceAnchors.join(' · ')));
-    w.ranking.append(refs);
+ if(a.referenceAnchors?.length){
+    const anchors=el('details','');
+    anchors.append(el('summary','','Ancrages automatiques · '+awNum(a.referenceAnchors.length)+' cartes'));
+    anchors.append(el('p','muted','Sélection dynamique des cartes les plus puissantes par franchise et au classement global. Elles servent à diversifier la recherche ; aucune composition de trois personnages n’est imposée.'));
+    anchors.append(el('p','',a.referenceAnchors.join(' · ')));
+    w.ranking.append(anchors);
   }
   rows.forEach((row,i)=>{
   const line=el('div','aw-line'),team=button('',()=>arenaWorldDetail(r,row,i),'aw-team');

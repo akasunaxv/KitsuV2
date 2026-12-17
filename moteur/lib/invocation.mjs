@@ -232,13 +232,22 @@ export { strategicRoadmap } from './lib-roadmap.mjs';
 
 // Optional bounded preview, never described as exhaustive. Strong anchors and
 // deterministic exploration across the full eligible partner pool.
-export function sampleInvocationTrios(ids,identify,allowed,target=null,limit=384){
+export function sampleInvocationTrios(ids,identify,allowed,target=null,limit=384,seedTeams=[]){
  const out=[],seen=new Set(),pool=ids.filter(id=>target==null||identify(id)!==identify(target));
  const add=parts=>{if(out.length>=limit)return;const t=target==null?parts:[target,...parts];
   const key=t.map(identify).sort((a,b)=>a-b).join(',');
   if(t.length===3&&new Set(t.map(identify)).size===3&&!seen.has(key)&&allowed(t)){seen.add(key);out.push(t);}
  };
  if(pool.length<(target==null?3:2))return out;
+ // Seed with teams actually measured by native campaign / global PVE / global PVP.
+ // These are search starting points only: they are never forced as recommendations.
+ for(const raw of seedTeams||[]){
+  if(!Array.isArray(raw)||raw.length!==3)continue;
+  const team=raw.map(Number);
+  if(target==null)add(team);
+  else for(let i=0;i<3;i++)for(let j=i+1;j<3;j++)add([team[i],team[j]]);
+  if(out.length>=limit)break;
+ }
  const anchors=pool.slice(0,Math.min(8,pool.length));
  for(let k=0;k<anchors.length&&out.length<limit;k++)for(let i=0;i<pool.length&&out.length<limit;i++){
   if(target!=null)add([pool[i],anchors[k]]);

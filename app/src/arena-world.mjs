@@ -23,111 +23,20 @@ export function worldArenaCards(G){
     }).sort((a,b)=>a.id-b.id);
 }
 
-const normalizeName=value=>String(value||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const REFERENCE_SPECS=[
-  {label:'Kanki MR + Kanki LR-X + Ousen',slots:[
-    {label:'Kanki MR',aliases:['kanki'],rarity:'MR'},
-    {label:'Kanki LR-X',aliases:['kanki'],rarity:'LR-X'},
-    {label:'Ousen',aliases:['ousen','ou sen']}
-  ]},
-  {label:'Gojo (Combat final) + Satoru Gojou + Kenjaku (Halloween)',slots:[
-    {label:'Gojo Combat final',aliases:['gojo combat final','combat final']},
-    {label:'Satoru Gojou',aliases:['satoru gojou','satoru gojo']},
-    {label:'Kenjaku Halloween',aliases:['kenjaku halloween','kenjaku']}
-  ]},
-  {label:'Jinbe + Kaido hybride + Luffy Gear 4',slots:[
-    {label:'Jinbe',aliases:['jinbe','jinbei']},
-    {label:'Kaido forme hybride',aliases:['kaido forme hybride','kaido hybrid','kaido hybride']},
-    {label:'Luffy Gear 4',aliases:['luffy gear 4','luffy gear fourth']}
-  ]},
-  {label:'Power / Denji x2 / Deku / Shigaraki',pool:[
-    {label:'Power',aliases:['power demon du sang','power']},
-    {label:'Denji Demon-T.',aliases:['denji demon t','denji demon']},
-    {label:'Denji Chainsaw Man',aliases:['denji chainsaw man']},
-    {label:'Deku Gearshift',aliases:['deku gearshift','izuku midoriya gearshift']},
-    {label:'Shigaraki éveillé',aliases:['shigaraki eveille','tomura shigaraki eveille']}
-  ]},
-  {label:'Lucifero / Jiren / Goku Ultra Instinct / Super Vegetto',pool:[
-    {label:'Lucifero',aliases:['lucifero']},
-    {label:'Jiren Full Power',aliases:['jiren full power']},
-    {label:'Son Goku Ultra Instinct',aliases:['son goku ultra instinct','goku ultra instinct']},
-    {label:'Super Vegetto',aliases:['super vegetto','super vegito']}
-  ]},
-  {label:'Ban Purgatory / Escanor / Rudeus',pool:[
-    {label:'Ban Purgatory',aliases:['ban purgatory']},
-    {label:'Escanor The One Ultimate',aliases:['escanor the one ultimate']},
-    {label:'Escanor',aliases:['escanor'],exclude:['the one ultimate']},
-    {label:'Rudeus Armure magique',aliases:['rudeus armure magique','rudeus magic armor']}
-  ]},
-  {label:'Reinhard x2 + Subaru',slots:[
-    {label:'Reinhard 1',aliases:['reinhard van astrea','reinhard']},
-    {label:'Reinhard 2',aliases:['reinhard van astrea','reinhard']},
-    {label:'Subaru Retour par la mort',aliases:['subaru natsuki','subaru retour par la mort','subaru']}
-  ]}
-];
-const MADARA_ANCHOR={label:'Madara Uchiha',aliases:['madara uchiha','madara']};
-function findCards(cards,spec){
-  const aliases=(spec.aliases||[]).map(normalizeName).filter(Boolean);
-  const excludes=(spec.exclude||[]).map(normalizeName).filter(Boolean);
-  return cards.filter(c=>{
-    const name=normalizeName(c.name);
-    return aliases.some(a=>name.includes(a))&&(!spec.rarity||c.rarity===spec.rarity)&&!excludes.some(x=>name.includes(x));
-  });
-}
-function combinationsOfThree(rows){
-  const out=[];
-  for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++)for(let k=j+1;k<rows.length;k++)out.push([rows[i],rows[j],rows[k]]);
-  return out;
-}
-// These are candidate seeds, never guaranteed recommendations. The native simulator decides their rank.
-export function worldReferenceCompositions(cards,legal=()=>true){
-  const teams=[],seen=new Set(),groups=[];
-  const add=(team)=>{
-    if(team.length!==3||new Set(team.map(c=>c.id)).size!==3)return false;
-    const ids=team.map(c=>c.id).sort((a,b)=>a-b),key=ids.join(',');
-    if(seen.has(key))return true;
-    if(!legal(team))return false;
-    seen.add(key);teams.push(ids);return true;
-  };
-  for(const spec of REFERENCE_SPECS){
-    let matched=[],missing=[],candidateCount=0,legalCount=0,rejectedCount=0;
-    if(spec.slots){
-      const pools=spec.slots.map(slot=>findCards(cards,slot)),groupKeys=new Set();
-      matched=[...new Map(pools.flat().map(c=>[c.id,c])).values()];
-      pools.forEach((pool,i)=>{if(!pool.length)missing.push(spec.slots[i].label);});
-      if(!missing.length){
-        const walk=(index,chosen)=>{
-          if(index===pools.length){
-            const key=chosen.map(c=>c.id).sort((a,b)=>a-b).join(',');
-            if(groupKeys.has(key))return;
-            groupKeys.add(key);candidateCount++;
-            if(add(chosen))legalCount++;else rejectedCount++;
-            return;
-          }
-          for(const c of pools[index])if(!chosen.some(x=>x.id===c.id))walk(index+1,[...chosen,c]);
-        };
-        walk(0,[]);
-        if(candidateCount===0)missing.push('versions distinctes requises');
-      }
-    }else{
-      const pool=[...new Map(spec.pool.flatMap(slot=>findCards(cards,slot)).map(c=>[c.id,c])).values()];
-      const groupKeys=new Set();matched=pool;
-      for(const slot of spec.pool)if(!findCards(cards,slot).length)missing.push(slot.label);
-      if(pool.length>=3){
-        for(const team of combinationsOfThree(pool)){
-          const key=team.map(c=>c.id).sort((a,b)=>a-b).join(',');
-          if(groupKeys.has(key))continue;
-          groupKeys.add(key);candidateCount++;
-          if(add(team))legalCount++;else rejectedCount++;
-        }
-      }else if(!missing.length)missing.push('au moins trois cartes distinctes');
-    }
-    groups.push({label:spec.label,matched:matched.map(c=>c.name),missing,candidateCount,legalCount,rejectedCount,status:legalCount?'candidates':missing.length?'incomplet':'aucune équipe légale'});
+// Generic, patch-derived search anchors. No character-specific or user-example team is injected.
+export function worldReferenceCompositions(cards){
+  const sorted=[...(cards||[])].sort((a,b)=>(Number(b.power)||0)-(Number(a.power)||0)||a.id-b.id);
+  const bySeries=new Map();
+  for(const card of sorted){
+    const key=card.seriesKey??seriesOf(card);
+    if(key==null||key==='')continue;
+    const value=String(key);
+    if(!bySeries.has(value))bySeries.set(value,card);
   }
-  const anchors=findCards(cards,MADARA_ANCHOR);
-  return {teams,anchors:anchors.map(c=>c.id),anchorNames:anchors.map(c=>c.name),groups};
+  const selected=[...bySeries.values().slice(0,12),...sorted.slice(0,8)];
+  const anchors=[...new Map(selected.map(c=>[c.id,c])).values()];
+  return {teams:[],anchors:anchors.map(c=>c.id),anchorNames:anchors.map(c=>c.name||String(c.id)),groups:[]};
 }
-
 // Bounded sampler: native links/series create synergy candidates before the generic fallback.
 export function worldCandidates(cards,legal,perCard=6,salt=0,options={}){
   if(cards.length<3)return [];
