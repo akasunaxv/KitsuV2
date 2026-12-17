@@ -1246,7 +1246,7 @@ function renderCons() {
 }
 function renderRes() { renderCons(); }
 // ---------- plan d'XP et de banniere (5.21) : /api/plan, tous les modes, sans simulation ----------
-const PX = { j: null, t: 0 };
+const PX = { j: null, audit:null, t: 0 };
 // ---------- mise a jour et notes de version ----------
 const APP = window.kitsuApp || null; let MAJ = { etat: APP ? 'inconnu' : 'navigateur' }, RELS = null, relT = 0, curV = null;
 const vcmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
@@ -1660,14 +1660,39 @@ async function previewInvestment(){
     output.textContent='Gain normalisé : '+(x.score??'non mesuré')+' · '+(x.remaining==null?'Solde inconnu':x.affordable?'Solde après action : '+x.remaining+' '+x.unit:'Budget insuffisant')+' · '+(x.per1000==null?'Rendement non calculable':x.per1000+' points / 1000 '+x.unit)+' · '+x.advice;
   }catch(e){output.textContent=e.message}
 }
+async function previewBudget(){
+  const output=$('strategicBudgetResult'),budget=$('strategicBudgetTotal')?.value;
+  if(!output)return;
+  if(budget==null||budget===''){output.textContent='Saisis un budget.';return}
+  const actions=[];
+  for(let i=0;i<4;i++){const raw=$('strategicBudgetTarget'+i)?.value,cost=$('strategicBudgetCost'+i)?.value;if(!raw||cost==null||cost==='')continue;const [type,id]=JSON.parse(raw);actions.push({type,id,cost:Number(cost)});}
+  try{const x=await api('/api/investissements',{method:'POST',body:JSON.stringify({actions,budget:Number(budget)})});output.textContent=x.best?x.best.actions.map(a=>a.label).join(' + ')+' · Coût '+x.best.cost+' · Solde '+x.best.remaining+' · '+x.reason:'Aucune combinaison compatible, ou gains incomplets pour cet objectif.';}catch(e){output.textContent=e.message}
+}
+function strategicAuditHTML(){
+  const a=PX.audit;if(!a||a.err)return '<div class="card"><h2>Centre stratégique</h2><p class="muted">'+esc(a?.err||'Données en cours de chargement')+'</p></div>';
+  const labels={campaign:'Campagne',arena:'Arène',tower:'Tour',raid:'Raid',campagne:'Campagne',arene:'Arène'};
+  const n=x=>Number.isFinite(x)?Number(x.toFixed(2)).toLocaleString('fr-FR'):'—';
+  let h='<div class="card"><h2>Centre stratégique</h2><details open><summary><b>Diagnostic automatique</b></summary>';
+  h+=(a.diagnostic?.issues||[]).length?a.diagnostic.issues.map(x=>'<p class="'+(x.level==='error'?'warnc':'muted')+'">'+esc(x.label)+'</p>').join(''):'<p>Aucun problème détecté par les contrôles disponibles.</p>';
+  h+='</details><details><summary><b>IA autocritique et laboratoire expérimental</b></summary><p class="muted">Erreur de probabilité de Brier : plus bas = mieux. Correction expérimentale testée sur des combats chronologiquement séparés, jamais appliquée automatiquement.</p><table><tr><th>Mode</th><th>Observés / prédits</th><th>Brier</th><th>Défaites imprévues</th><th>Expérience</th></tr>';
+  h+=(a.audit||[]).map(x=>'<tr><td>'+esc(labels[x.mode])+'</td><td>'+(a.observedCounts?.[x.mode]??0)+' / '+x.n+'</td><td>'+n(x.brier)+'</td><td>'+x.unexpectedLosses+'</td><td>'+n(x.experiment.baseline)+' → '+n(x.experiment.corrected)+(x.experiment.eligible?' · candidate':' · non validée')+'</td></tr>').join('')+'</table></details>';
+  h+='<details><summary><b>Analyse des défaites</b></summary><p class="muted">Constats du combat terminé, pas de cause inventée.</p>'+((a.weakness||[]).length?'<table><tr><th>Combat</th><th>Trio</th><th>Défaites</th><th>KO / adversaires survivants</th></tr>'+a.weakness.map(x=>'<tr><td>'+esc(labels[x.mode]||x.mode)+' · '+esc(x.fight)+'</td><td>'+x.team.map(id=>pf(id)).join(' ')+'</td><td>'+x.losses+'/'+x.n+'</td><td>'+(x.details?n(x.ko/x.details)+' / '+n(x.enemySurvivors/x.details):'Non observé')+'</td></tr>').join('')+'</table>':'<p class="muted">Aucune défaite enregistrée sur ce moteur.</p>')+'</details>';
+  h+='<details><summary><b>Optimiseur de farm XP</b></summary><p class="muted">'+esc(a.farm?.reason||'')+'</p><table><tr><th>Combat</th><th>Énergie</th><th>XP</th><th>XP / énergie</th><th>Essais possibles</th></tr>'+(a.farm?.rows||[]).map(x=>'<tr><td>'+esc(x.world)+' · '+esc(x.name||x.id)+'</td><td>'+n(x.energy)+'</td><td>'+n(x.xp)+'</td><td>'+n(x.xpPerEnergy)+'</td><td>'+n(x.runs)+'</td></tr>').join('')+'</table></details>';
+  h+='<details><summary><b>Éveils : conditions natives</b></summary><p class="muted">Coûts et disponibilité selon le moteur et la sauvegarde synchronisée ; aucune dépense.</p><table><tr><th>Carte</th><th>Éligible</th><th>Coût</th><th>Solde</th></tr>'+(a.awakening?.rows||[]).slice(0,100).map(x=>'<tr><td>'+pf(x.id)+' '+esc(x.name)+'</td><td>'+(x.ready?'Oui':'Non')+'</td><td>'+n(x.cost)+'</td><td>'+n(x.balance)+'</td></tr>').join('')+'</table></details>';
+  const tr=a.transcendence;
+  if(tr){h+='<details><summary><b>Projection de Transcendance</b></summary><p>Palier '+tr.current+' → '+tr.next+' · plafond '+n(tr.capBefore)+' → '+n(tr.capAfter)+'</p><p class="muted">'+esc(tr.reason)+'</p>';if(tr.guide){h+='<p>Cartes proposées : '+(tr.guide.cartes||[]).map(x=>pf(x.id)+' '+esc(x.nom)).join(' · ')+'</p>';if(tr.guide.bonus)h+='<p>Bonus UR/SSR : '+pf(tr.guide.bonus.id)+' '+esc(tr.guide.bonus.nom)+'</p>';h+='<p>Couverture de référence conservée : '+n(tr.guide.campagne?.gardes)+' / '+n(tr.guide.campagne?.avecTout)+'</p>'}h+='</details>';}
+  h+='<details><summary><b>Calendrier intelligent</b></summary>'+(!a.calendarFresh?'<p class="muted">Coach non synchronisé récemment.</p>':'')+(a.calendar||[]).map(x=>'<p>'+esc(x.name)+' · '+esc(new Date(x.end).toLocaleString('fr-FR'))+' · '+n(x.remainingHours)+' h restantes</p>').join('')+'</details>';
+  h+='<details><summary><b>Détection de régression</b></summary>'+(!a.regression?.comparable?'<p class="muted">Aucune référence de patch strictement comparable.</p>':(a.regression.changes||[]).length?a.regression.changes.map(x=>'<p>'+esc(labels[x.mode]||x.mode)+' : '+n(x.before)+' → '+n(x.after)+'</p>').join(''):'<p>Aucune baisse dépassant le seuil retenu.</p>')+'</details></div>';
+  return h;
+}
 function exportMobileReport(){
   const iv=PX.j?.invocation;if(!iv?.mesure||iv.aRefaire){toast('Relance une mesure valide avant export');return}
   const {version,date,mesure,aRefaire,catalogue,coverage,roadmap,bannieres,gemmes,adaptStats,metaChanges}=iv;
-  const report={schema:'kitsuv2-mobile-1',exportedAt:new Date().toISOString(),invocation:{version,date,mesure,aRefaire,catalogue,coverage,roadmap,bannieres,gemmes,adaptStats,metaChanges}};
+  const report={schema:'kitsuv2-mobile-1',exportedAt:new Date().toISOString(),strategic:{farm:PX.audit?.farm??null,calendar:PX.audit?.calendar??[],transcendence:PX.audit?.transcendence??null},invocation:{version,date,mesure,aRefaire,catalogue,coverage,roadmap,bannieres,gemmes,adaptStats,metaChanges}};
   const url=URL.createObjectURL(new Blob([JSON.stringify(report)],{type:'application/json'})),a=document.createElement('a');
   a.href=url;a.download='KitsuV2-mobile.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
-async function planCharger(force) { if (!force && Date.now() - PX.t < 5000) return; PX.t = Date.now(); try { PX.j = await api('/api/plan'); } catch (e) { PX.j = { err: e.message }; } planRender(); renderCons(); }
+async function planCharger(force) { if (!force && Date.now() - PX.t < 5000) return; PX.t = Date.now(); const [p,a]=await Promise.all([api('/api/plan').catch(e=>({err:e.message})),api('/api/strategie').catch(e=>({err:e.message}))]); PX.j=p;PX.audit=a;planRender();renderCons(); }
 const nbFr = x => String(x).replace('.', ',');
 function planRender() {
   const j = PX.j; if (!j) return;
@@ -1680,7 +1705,7 @@ function planRender() {
   let h='<div class="card"><h2>Objectif stratégique</h2><label>Priorité <select onchange="setStrategicGoal(this.value)">'+Object.entries(goalLabels).map(([k,v])=>'<option value="'+k+'" '+(j.strategicGoal===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label><p class="muted">Les priorités XP, invocations et roadmap sont recalculées selon cet objectif. Les scores de combat restent indépendants.</p>';
   const ob=j.observations;
   if(ob){h+='<p><b>Apprentissage réel — Campagne</b> : '+ob.n+' combats observés, '+ob.wins+' victoires.</p><p class="muted">'+(ob.meanPrediction==null?'Aucune prédiction compatible.':'Victoire prédite en moyenne : '+fmt(100*ob.meanPrediction)+' %')+' · '+(ob.signals?.length||0)+' signaux avec au moins 10 observations. Les signaux orientent la recherche, sans remplacer la validation.</p>'}
-  h+='</div>';
+  h+='</div>'+strategicAuditHTML();
   // Priorité XP : uniquement à partir des rapports natifs signés pour cette sauvegarde.
   if (c1) {
     const gains = Object.entries(c1.gains || {}).map(([k, g]) => {
@@ -1783,6 +1808,11 @@ function planRender() {
     for(const x of mods)if(x.type!=='impact')investmentOptions.push({type:'module',id:x.key,label:x.label+' · '+(modeLabels[x.mode]||x.mode)});
     if(investmentOptions.length){
       h+='<details style="margin-top:16px"><summary><b>Simulateur d’investissement</b></summary><p class="muted">Choisis une action déjà mesurée et saisis le coût réel ou hypothétique. Aucune dépense ni probabilité inventée. Les gains ne se cumulent pas automatiquement.</p><label>Action <select id="strategicInvestmentTarget">'+investmentOptions.map(x=>'<option value="'+esc(JSON.stringify([x.type,x.id]))+'">'+esc(x.label)+'</option>').join('')+'</select></label><div style="margin-top:8px"><label>Coût <input id="strategicInvestmentCost" type="number" min="0" placeholder="Inconnu"></label> <label>Budget <input id="strategicInvestmentBudget" type="number" min="0" placeholder="Inconnu"></label> <select id="strategicInvestmentUnit"><option>gemmes</option><option>essences</option><option>fragments</option><option>ressources</option></select> <button onclick="previewInvestment()">Comparer</button></div><p id="strategicInvestmentResult" role="status" class="muted"></p></details>';
+    }
+    if(investmentOptions.length){
+      const opts='<option value="">Aucune</option>'+investmentOptions.map(x=>'<option value="'+esc(JSON.stringify([x.type,x.id]))+'">'+esc(x.label)+'</option>').join('');
+      h+='<details style="margin-top:16px"><summary><b>Optimisation multi-investissements</b></summary><p class="muted">Jusqu’à quatre actions, coûts dans une même ressource. Priorité heuristique des gains isolés ; les gains combinés ne sont pas annoncés comme acquis.</p><label>Budget <input id="strategicBudgetTotal" type="number" min="0"></label>'+
+        Array.from({length:4},(_,i)=>'<p><select id="strategicBudgetTarget'+i+'">'+opts+'</select> <input id="strategicBudgetCost'+i+'" type="number" min="0" placeholder="Coût"></p>').join('')+'<button onclick="previewBudget()">Comparer les scénarios</button><p id="strategicBudgetResult" role="status"></p></details>';
     }
     if(iv.roadmap){
       const road=iv.roadmap,res=road.resources;
