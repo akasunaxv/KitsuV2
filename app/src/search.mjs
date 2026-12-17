@@ -1,6 +1,6 @@
 import {train,move} from './tactics.mjs';
 import {observed} from './roster.mjs';
-import {worldArenaProfile,worldArenaCards,worldCandidates,worldSummary,wilson} from './arena-world.mjs';
+import {worldArenaProfile,worldArenaCards,worldCandidates,worldSummary,wilson,worldTrialPlan} from './arena-world.mjs';
 import {pairedCardResult,rankCardResults,styleRankings,gearVariants} from './arena-insights.mjs';
 import {trainDuel} from './learner.mjs';
 import {recommend} from './opening.mjs';
@@ -105,9 +105,10 @@ export function* combinations(cards) {
         yield [cards[i], cards[j], cards[k]];
 }
 export function valid(G, t, cap, pvp = false) {
+  if(!Array.isArray(t)||t.length!==3||t.some(x=>!x||!Number.isSafeInteger(x.id)||x.id<=0)||Number.isNaN(cap))return false;
   const ids = t.map((x) => x.id);
   if (
-    new Set(t.map((x) => x.base)).size !== 3 ||
+    new Set(ids).size!==3 || new Set(t.map((x) => x.base)).size !== 3 ||
     (pvp && G.pvpRoleOver(ids)) ||
     G.teamPowerSum(ids) > cap
   )
@@ -135,8 +136,9 @@ export function auto(G, st, pvp = false, choose = null, tactic = null) {
       lost = true;
   };
   for (let i = 0; i < 2000 && !B.outcome(st); i++) {
-    const u = B.nextActor(st),
-      turn = B.startTurn(st, u);
+    const u = B.nextActor(st);
+    if(!u)break; // Unresolved is not a win; do not throw on a terminal/no-actor state.
+    const turn = B.startTurn(st, u);
     check(turn.ev);
     if (!u.alive || turn.skip || B.outcome(st)) {
       B.skipTurn(u);
@@ -148,6 +150,8 @@ export function auto(G, st, pvp = false, choose = null, tactic = null) {
     }
     const item = B.autoGear(st, u);
     if (item) check(B.castGear(st, u, item.id, item.target));
+    if(B.outcome(st))break;
+    if(!u.alive){B.skipTurn(u);continue;}
     if (B.outcome(st)) break;
     const normal=choose && u.side==='ally'?choose(st,u):B.autoChoice(st,u),a=tactic?tactic(B,st,u,normal):normal;
     check(
@@ -410,8 +414,10 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       const rows = [],floors=[];
       const field=final||scene?list:screenList;
       for (let i = 0; i < num; i++) {
+        const wp=world?worldTrialPlan(i,num,field.length,!!scene||final):null;
         const j = final
           ? Math.floor(i / opt.trials)
+          : wp?wp.index
           : Math.floor(
               (((i % Math.min(num, field.length)) + 0.5) * field.length) /
                 Math.min(num, field.length),
@@ -421,7 +427,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
             (Math.imul(i + 1, 1580030173) ^ Math.imul(offset, 2971215073)) >>>
             0;
         let value,raidResult,unresolved=0,worldMetrics;
-        if(world){const r=worldVersus(G,t,a.team,seed,i%2===1,final,Math.floor(i/2)%2===1);value=r.win;unresolved=r.unresolved;worldMetrics=r;}
+        if(world){const r=worldVersus(G,t,a.team,seed,wp.swap,final,wp.reverse);value=r.win;unresolved=r.unresolved;worldMetrics=r;}
         else if (pvp) value = versus(G, t, a.team, seed);
         else if (opt.mode === "tower") value = climb(G, G.BC, t, seed);
         else if (opt.mode === "raid") {
@@ -441,7 +447,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
           rows[j].points += value;
           if(world){rows[j].n=(rows[j].n||0)+1;rows[j].unresolved=(rows[j].unresolved||0)+unresolved;
             rows[j].fast=(rows[j].fast||0)+worldMetrics.fast;rows[j].hp=(rows[j].hp||0)+worldMetrics.hp;rows[j].turns=(rows[j].turns||0)+worldMetrics.turns;}
-          if(pvp)rows[j].enemies=a.team.map(c=>({lv:c.lv,stars:c.stars,awakened:c.awakened,id:c.id,name:G.CHAR_BY_ID[c.id]?.n,img:G.CHAR_BY_ID[c.id]?.img,gear:c.g,links:c.lk}));
+          if(pvp&&!rows[j].enemies)rows[j].enemies=a.team.map(c=>({lv:c.lv,stars:c.stars,awakened:c.awakened,id:c.id,name:G.CHAR_BY_ID[c.id]?.n,img:G.CHAR_BY_ID[c.id]?.img,gear:c.g,links:c.lk}));
           if(opt.mode==='tower')(rows[j].floors??=[]).push(value);
           if(raidResult){
             const r=rows[j].raid??={units:[...t,...partners].map((c,i)=>({id:c.id,name:c.name||G.CHAR_BY_ID[c.id].n,owner:Math.floor(i/3),lv:c.lv,stars:c.stars,awakened:c.awakened,g:c.g,damage:0,breaks:0,guards:0})),profiles:{},damage:0,turns:0,breaks:0,guards:0,revives:0,hpGain:0,failures:{}};
@@ -476,9 +482,19 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     // Use paired seeds for bare and equipped variants before pruning.
     const sampled=world?worldCandidates(cards,t=>valid(G,t,cap,true),opt.trials===64?4:opt.trials===256?16:8):null;
     const covered=sampled?new Set(sampled.flatMap(t=>t.map(c=>c.id))):null;
-    const max = sampled?.length??(n * (n - 1) * (n - 2)) / 6;
-    const seeded=seeds.map(ids=>ids.map(id=>cards.find(c=>c.id===id))).filter(t=>t.length===3&&t.every(Boolean)).map(t=>t.sort((a,b)=>cards.indexOf(a)-cards.indexOf(b)));
-    const known=new Set(seeded.map(t=>t.map(c=>c.id).sort((a,b)=>a-b).join(',')));
+    const cardIndex=new Map(cards.map((c,i)=>[c.id,{c,i}]));
+    const seeded=[],seedKeys=new Set();
+    // Historical trios are explicit challengers, not merely a filter on the new sample.
+    for(const ids of [...seeds,...proposals]){
+      if(!Array.isArray(ids)||ids.length!==3||new Set(ids).size!==3||ids.some(id=>!cardIndex.has(id)))continue;
+      const t=ids.map(id=>cardIndex.get(id)).sort((a,b)=>a.i-b.i).map(x=>x.c);
+      if(!valid(G,t,cap,pvp)||t.some(c=>banned.has(c.base)))continue;
+      const key=t.map(c=>c.id).sort((a,b)=>a-b).join(',');if(seedKeys.has(key))continue;
+      seedKeys.add(key);seeded.push(t);
+      if(covered)for(const c of t)covered.add(c.id);
+    }
+    const known=seedKeys;
+    const max=sampled?seeded.length+sampled.filter(t=>!known.has(t.map(c=>c.id).sort((a,b)=>a-b).join(','))).length:(n*(n-1)*(n-2))/6;
     function* candidates(){yield* seeded;for(const t of sampled??combinations(cards))if(!known.has(t.map(c=>c.id).sort((a,b)=>a-b).join(',')))yield t;}
     for (const trio of candidates()) {
       count++;
@@ -530,6 +546,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       if (count % 16 === 0 || opt.mode === "tower")
         yield progress("Sélection des trios", count, max);
     }
+    yield progress('Sélection des trios',count,max);
     if (!pool.length) throw Error("Aucun trio valide dans cette collection.");
     const short = pool.sort(order).slice(0, 48),
       tuned = [];
