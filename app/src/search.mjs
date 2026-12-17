@@ -529,7 +529,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     const order = (a, b) => b.score - a.score || a.turns - b.turns;
     const progress = (step, i, max) => ({ step, i, max, total });
     // Use paired seeds for bare and equipped variants before pruning.
-    const searchDiagnostics=world?{uniqueCandidatesExamined:0,legalCandidates:0,rejectedByRules:0,rejectedByRole:0,rejectedByPowerCap:0,rejectedByOtherRules:0}:null;
+    const searchDiagnostics=world?{uniqueCandidatesExamined:0,legalCandidates:0,rejectedDuplicateBase:0,duplicateProposals:0,rejectedByRole:0,rejectedByPowerCap:0,rejectedByOtherRules:0}:null;
     const sampled = world
       ? worldCandidates(cards, t => {
           const ids=t.map(c=>c.id);
@@ -846,7 +846,9 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
           rawCombinations:worldCombinationCount(cards.length),
           uniqueCandidatesExamined:searchDiagnostics?.uniqueCandidatesExamined||0,
           legalCandidatesFound:searchDiagnostics?.legalCandidates||0,
-          rejectedByRules:searchDiagnostics?.rejectedByRules||0,
+          rejectedDuplicateBase:searchDiagnostics?.rejectedDuplicateBase||0,
+          duplicateProposals:searchDiagnostics?.duplicateProposals||0,
+          rejectedByRules:(searchDiagnostics?.rejectedDuplicateBase||0)+(searchDiagnostics?.rejectedByRole||0)+(searchDiagnostics?.rejectedByPowerCap||0)+(searchDiagnostics?.rejectedByOtherRules||0),
           rejectedByRole:searchDiagnostics?.rejectedByRole||0,
           rejectedByPowerCap:searchDiagnostics?.rejectedByPowerCap||0,
           rejectedByOtherRules:searchDiagnostics?.rejectedByOtherRules||0,
