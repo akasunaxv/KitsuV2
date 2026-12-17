@@ -658,8 +658,11 @@ http.createServer(async (req, res) => {
           data=refreshBrain(D('data','brain'),{G:ENG.G,B:ENG.B,SAVE:save||{},patch,roster,journal:journal||[]});
           brainCache.set(roster,{patch,save,journal,data});
         }
-        const {graph,knowledge,journalExcluded}=data;
+        const {graph,knowledge,journalExcluded,mechanics}=data;
         const view=projectBrainGraph(graph,{query:(u.searchParams.get('query')||'').slice(0,120),focus:(u.searchParams.get('focus')||'').slice(0,240),kind:u.searchParams.get('kind')||'all'});
+        const {planMechanics}=await import('./lib/brain-mechanics.mjs');
+        const focused=view.details?.kind==='card'?Number(view.details.key.split(':')[1]):null;
+        const mechanicPlan=planMechanics(mechanics,{focus:focused,limit:12});
         const subjects=new Set(graph.nodes.map(n=>n.key));
         const {brainMotorPlan}=await import('./lib/brain-motors.mjs');
         const suffix=roster==='global'?'-global':'';
@@ -669,7 +672,7 @@ http.createServer(async (req, res) => {
           profiles:roster==='owned'?{campaign:profileV2(save),...Object.fromEntries(['arena','tower','raid'].map(mode=>[mode,optimizationProfile(save)]))}:{},
           arenaContext:roster==='owned'?arenaContext(save):null});
         return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,
-          motors,facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
+          motors,mechanics:{summary:mechanics.summary,plan:mechanicPlan},facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
           contradictions:knowledge.contradictions.filter(f=>subjects.has(f.subject)).length,learningReady:false});
       }
       if (u.pathname === '/api/etat') return send(res, 200, etat());
