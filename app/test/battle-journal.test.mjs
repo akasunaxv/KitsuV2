@@ -36,7 +36,7 @@ test('Battle journal rejects incomplete/invalid records and deduplicates by loca
  assert.equal(rows[0].id,'a');
 });
 test('Coverage reports missing metadata instead of inventing it',()=>{
- const x=record();x.enemyTeam[0].level=null;x.enemyTeam[0].stars=null;x.enemyTeam[0].modules=null;x.enemyTeam[0].passives=null;x.enemyTeam[0].hpOutsideCombat=null;
+ const x=record();x.enemyTeam[0].level=null;x.enemyTeam[0].stars=null;x.enemyTeam[0].modules=null;x.enemyTeam[0].passives=null;x.enemyTeam[0].hpOutsideCombat=null;x.enemyTeam[0].hpMaxAtStart=null;
  const c=battleJournalCoverage([x]);
  assert.equal(c.records,1);
  assert.equal(c.units,6);
