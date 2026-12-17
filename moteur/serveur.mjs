@@ -1,6 +1,7 @@
 import { analyserArene, nativeCounters } from './lib/arene.mjs';
 import { goalOf, mergeObservations, observedModel, investmentPreview } from './lib/strategie.mjs';
 import { mergeBattleRecords, battleJournalCoverage } from './lib/battle-journal.mjs';
+import {createBrainAudit} from './lib/brain-audit.mjs';
 import {learnArenaCalibration,arenaHistory} from './lib/arena-learning.mjs';
 import { auditPredictions, weaknessReport, nativeFarm, nativeAwakenings, budgetScenarios, calendar, diagnostic, transcendencePreview } from './lib/strategic-audit.mjs';
 import { validateSnapshot } from './lib/sync-save.mjs';
@@ -61,6 +62,7 @@ const readJ = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch {
 const jCache = new Map();
 // At most one bounded source graph per collection scope, invalidated by native engine or save/journal revision.
 const brainCache=new Map();
+const brainAudit=createBrainAudit({engineRoot:D('engine')});
 let brainDiagnosticBusy=false;
 let ALB = { S: null, v: null, j: null };
 const readJc = f => { let st; try { st = statSync(f); } catch { jCache.delete(f); return null; } const c = jCache.get(f), k = st.mtimeMs + ':' + st.size; if (c && c.k === k) return c.v; const v = readJ(f); jCache.set(f, { k, v }); return v; };
@@ -710,6 +712,7 @@ http.createServer(async (req, res) => {
         }
         const {graph,knowledge,journalExcluded,journalEligible,mechanics}=data;
         const capture=roster==='owned'?(data.capture??=battleJournalCoverage((journal||[]).filter(r=>r.engineVersion===patch))):null;
+        const nativeAudit=brainAudit.status({version:VER,patch});
         const {readPatchChange}=await import('./lib/brain-patches.mjs');
         const patchChange=readPatchChange(D('data','brain'));
         const view=projectBrainGraph(graph,{query:(u.searchParams.get('query')||'').slice(0,120),focus:(u.searchParams.get('focus')||'').slice(0,240),kind:u.searchParams.get('kind')||'all'});
@@ -729,7 +732,7 @@ http.createServer(async (req, res) => {
         const question=u.searchParams.get('ask');
         const assistant=question?answerBrain(question.slice(0,300),{graph,motors,mechanics,patchChange,knowledge}):null;
         const diagnostic=roster==='owned'?readDiagnostic(D('data','brain'),{patch,profile:profileV2(save),mode:'campaign',patchChange}):null;
-        return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,journalEligible,assistant,patchChange,diagnostic,capture,quarantinedObservations:knowledge.quarantinedObservations,
+        return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,journalEligible,assistant,patchChange,diagnostic,capture,nativeAudit,quarantinedObservations:knowledge.quarantinedObservations,
           motors,mechanics:{summary:mechanics.summary,plan:mechanicPlan},facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
           contradictions:knowledge.contradictions.filter(f=>subjects.has(f.subject)).length,learningReady:false});
       }
@@ -854,7 +857,7 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/resultat') { const f = path.basename(u.searchParams.get('f') || ''); const p = D('resultats', f); if (!existsSync(p)) return send(res, 404, { err: 'introuvable' }); return send(res, 200, readFileSync(p), /\.json$/.test(f) ? 'application/json' : 'text/plain; charset=utf-8'); }
       if (u.pathname === '/api/sauvegarde' && req.method === 'POST') { const b = await body(req); const j = JSON.parse(b); if (!j.owned || !j.lv) return send(res, 400, { err: "ce n'est pas un export KitsuV2" }); mkdirSync(D('data'), { recursive: true }); writeFileSync(D('data', 'sauvegarde.json'), b); say(`sauvegarde importee (${Object.keys(j.owned).length} cartes)`); return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/dossier' && req.method === 'POST') { const d = { resultats: 'resultats', data: 'data', moteur: '.' }[JSON.parse(await body(req)).d] || '.'; const p = D(d); mkdirSync(p, { recursive: true }); exec(process.platform === 'win32' ? `explorer "${p}"` : `xdg-open "${p}"`); return send(res, 200, { ok: true }); }
-      if (u.pathname === '/api/redemarrer-pool' && req.method === 'POST') { await fermerPool(); ENG = await loadEngine(); VER = ENG.version; MAN = JSON.parse(readFileSync(D('engine', VER, 'manifest.json'), 'utf8')); brainCache.clear(); say(`moteur recharge : ${VER}`); return send(res, 200, { ok: true, version: VER }); }
+      if (u.pathname === '/api/redemarrer-pool' && req.method === 'POST') { await fermerPool(); ENG = await loadEngine(); VER = ENG.version; MAN = JSON.parse(readFileSync(D('engine', VER, 'manifest.json'), 'utf8')); brainCache.clear(); brainAudit.reset(); say(`moteur recharge : ${VER}`); return send(res, 200, { ok: true, version: VER }); }
     }
     send(res, 404, { err: 'introuvable' });
   } catch (e) { send(res, 500, { err: String(e.message || e) }); }

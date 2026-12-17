@@ -71,6 +71,10 @@ if(brainHost){
   const p=d.patchChange;
   patchPanel.append(el('p','muted',!p||p.patch!==d.patch?'Aucune référence globale pour ce patch.':p.state==='first'?'Première référence du catalogue enregistrée.':'Patch '+p.previous+' → '+p.patch+' · '+p.added+' ajoutés, '+p.removed+' retirés, '+p.changed+' modifiés.'));
   if(p?.invalidates)patchPanel.append(el('p','','Les résultats antérieurs doivent être revérifiés.'));
+  const a=d.nativeAudit;
+  if(a?.status==='scanning')patchPanel.append(el('p','muted','Audit automatique des fichiers natifs en cours.'));
+  else if(a?.status==='source-candidates-only')patchPanel.append(el('p','muted',a.assetsScanned+' fichiers natifs examinés · '+a.candidates+' indices de code · multiplicateur PvP non confirmé.'));
+  else if(a?.status==='unavailable')patchPanel.append(el('p','muted','Audit natif indisponible : '+(a.reason||'cause inconnue')));
   if(d.quarantinedObservations)patchPanel.append(el('p','muted',d.quarantinedObservations+' observations contradictoires isolées.'));
  }
  let focus='',request=0,timer=null,drag=null,dragged=false,shown=false;
