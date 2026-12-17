@@ -81,8 +81,7 @@ export const RARETES_V2 = ['MR', 'LR-X', 'LR', 'UR-X', 'UR', 'SSR-X', 'SSR'];
 export const RARETES_COMPETITIVES = Object.freeze(['MR', 'LR-X', 'LR']);
 export function classeRarete(c) {
   if (!c || !['M', 'L', 'E'].includes(c.r)) return null;
-  if (c.appearanceRarity === 'MR') return 'MR';
-  if (c.appearanceRarity === 'LR-X') return 'LR-X';
+  if (typeof c.appearanceRarity === 'string' && c.appearanceRarity) return RARETES_V2.includes(c.appearanceRarity) ? c.appearanceRarity : null;
   return ({ M: 'LR', L: 'UR', E: 'SSR' })[c.r] + (c.awakenX ? '-X' : '');
 }
 // Liste --raretes : noms V2 ; « LR,UR,SSR » d'avant 5.64 garde son sens (toutes les cartes M, L ou E).
