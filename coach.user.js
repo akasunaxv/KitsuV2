@@ -1029,12 +1029,12 @@
           for (const p of values.slice(0,16)) {
             if (typeof p === 'string' || typeof p === 'number') {
               const key = String(p), def = G?.PASSIVES?.[key];
-              out.push({ id:key.slice(0,100), name:battleName(def?.name) });
+              out.push({ id:key.slice(0,100), name:battleName(def?.name), description:battleName(def?.desc||def?.description) });
             } else if (p && typeof p === 'object') {
               const key = p.id ?? p.key ?? p.passiveId;
               if (key == null && !p.name && !p.label) continue;
               const def = G?.PASSIVES?.[String(key)] || p;
-              out.push({ id:key == null ? null : String(key).slice(0,100), name:battleName(def.name || p.label) });
+              out.push({ id:key == null ? null : String(key).slice(0,100), name:battleName(def.name || p.label), description:battleName(def.desc||def.description||p.desc) });
             }
           }
           return out;
@@ -1043,19 +1043,19 @@
           if (raw == null) return null;
           const values = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? Object.values(raw) : []);
           return values.slice(0,8).map(m => {
-            if (typeof m === 'string' || typeof m === 'number') { const meta=G?.GEAR?.find(x=>String(x.id)===String(m)); return { id:String(m).slice(0,80), name:battleName(meta?.name), rarity:null, level:null }; }
+            if (typeof m === 'string' || typeof m === 'number') { const meta=G?.GEAR?.find(x=>String(x.id)===String(m)); return { id:String(m).slice(0,80), name:battleName(meta?.name), description:battleName(meta?.pdesc||meta?.desc), rarity:null, level:null }; }
             if (!m || typeof m !== 'object') return null;
             const key = m.id ?? m.moduleId ?? m.key;
             if (key == null) return null;
             const meta=G?.GEAR?.find(x=>String(x.id)===String(key));
-            return { id:String(key).slice(0,80), name:battleName(m.name||meta?.name), rarity:finiteValue(m.rarity ?? m.r), level:finiteValue(m.level ?? m.lv) };
+            return { id:String(key).slice(0,80), name:battleName(m.name||meta?.name), description:battleName(m.pdesc||m.desc||meta?.pdesc||meta?.desc), rarity:finiteValue(m.rarity ?? m.r), level:finiteValue(m.level ?? m.lv) };
           }).filter(Boolean);
         };
         const battleGearFor = (unit, id, owned, S) => {
           if (owned && Array.isArray(S?.gear?.items) && S?.gear?.eq && Array.isArray(S.gear.eq[id])) {
             const byUid = new Map(S.gear.items.map(m => [String(m.uid), m]));
             return S.gear.eq[id].map(uid => byUid.get(String(uid))).filter(Boolean)
-              .map(m => ({ id:String(m.id), name:battleName(G?.GEAR?.find(x=>String(x.id)===String(m.id))?.name), rarity:finiteValue(m.r), level:finiteValue(m.lv) }));
+              .map(m => { const meta=G?.GEAR?.find(x=>String(x.id)===String(m.id)); return { id:String(m.id), name:battleName(meta?.name), description:battleName(meta?.pdesc||meta?.desc), rarity:finiteValue(m.r), level:finiteValue(m.lv) }; });
           }
           return normalizeModuleRefs(unit?.gear ?? unit?.modules ?? unit?.equipment);
         };
@@ -1073,7 +1073,7 @@
           try {
             const active = G.activeLinks(ids) || [], selected = new Set((battleLinkPlan(units, side, S) || []).flatMap(x => x.links));
             return active.map(link => ({
-              id:String(G.linkKey(link)), name:battleName(link.name), series:battleName(link.series),
+              id:String(G.linkKey(link)), name:battleName(link.name), series:battleName(link.series),description:battleName(link.desc||link.description),
               stat:battleName(link.stat), value:finiteValue(link.pct), cardIds:Array.isArray(link.ids)?link.ids.filter(id=>ids.includes(+id)).map(Number):null,
               selected:side==='ally'?selected.has(String(G.linkKey(link))):null
             }));
