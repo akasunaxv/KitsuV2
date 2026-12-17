@@ -4,7 +4,10 @@ const { spawn } = require("node:child_process");
 const { fingerprint } = require("./assets.cjs");
 
 async function prepare(root, data, files) {
-  const dom = Object.keys(files).find((name) => name.startsWith("clock-"));
+  const dom =
+    typeof files.__dom === "string" && files[files.__dom]
+      ? files.__dom
+      : Object.keys(files).find((name) => name.startsWith("clock-"));
   if (!dom || typeof files[dom] !== "string")
     throw Error("Moteur Kitsu incomplet : module de combat introuvable.");
   const version = fingerprint(files);
