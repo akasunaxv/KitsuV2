@@ -12,6 +12,13 @@ Le catalogue brut de N cartes contient C(N,3) = N×(N−1)×(N−2)/6 trios d'id
 
 Les compteurs de duels distinguent les nouvelles simulations exécutées du nombre de duels repris du cache. Les lectures du cache ne sont jamais présentées comme de nouveaux combats simulés.
 
+## Limites fonctionnelles actuellement non validées
+
+- **Politique adverse :** les deux équipes sont pilotées par `auto()` / `BattleCore.autoChoice`. Les taux sont conditionnels à un duel auto contre auto ; ils ne prédisent pas directement le résultat contre un joueur humain ou une stratégie manuelle.
+- **Génération des trios :** la recherche utilise les collectifs natifs, les franchises et un échantillonnage générique. Les passifs du moteur sont bien exécutés pendant les simulations, mais leurs synergies ne sont pas encore indexées explicitement pour proposer les candidats. Une synergie reposant uniquement sur un passif peut donc être manquée.
+- **Position des personnages :** les trios sont normalisés par identifiant. Le moteur alterne les côtés et l'ordre global des équipes, mais n'explore pas encore les six permutations internes des trois positions.
+- **Variantes d'une même base :** l'Arène mondiale autorise actuellement deux identifiants distincts partageant le `baseCardId`. Cette règle de composition n'a pas encore été confirmée dans le jeu ; le compteur de candidats retenus reflète donc la règle modélisée, pas une légalité universelle prouvée.
+
 La fonction duel() de main / 6.12.9 et celle de la branche PR #31 appliquent toutes deux maxHp ×3 à chaque unité des deux équipes, avant les bonus d'équipe. C'est une vérification statique de l'implémentation héritée, pas une preuve que le PvP du jeu applique réellement PV ×3. Les premières captures utilisateur ne valident pas ce facteur : elles donnent des rapports PvP/PvE de ×2,632, ×2,614 et ×2,895. Les niveaux/effets affichés diffèrent entre les captures, donc ces rapports ne suffisent pas non plus à déterminer le multiplicateur réel. Aucun taux de victoire ni gain PvP ne peut être certifié avant un contrôle à configuration identique.
 
 ## Observation des PV PvP / PvE — captures du 17/12/2026
