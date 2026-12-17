@@ -55,24 +55,70 @@ Le dossier du moteur est donc :
 
 Le chemin historique `%APPDATA%\\KitsuAI\\engine` ne doit pas être indiqué pour KitsuV2. En mode développeur, si `KITSU_DATA` n'est pas défini, `chemins.mjs` utilise le dossier `moteur/` du projet.
 
-## Protocole de mesure de la précision du simulateur
+## Protocole de précision — brouillon, non gelé
 
-Les 10 à 20 premiers combats réels forment un **lot pilote de diagnostic uniquement** : ils servent à détecter des écarts de règles, de PV, de modules, de déroulement ou de conditions initiales. Ils ne seront pas présentés comme une preuve de précision. Si ces combats servent à corriger le moteur, ils seront exclus du jeu de validation final.
+### Séparation des échantillons
 
-Pour chaque combat exploitable, conserver un instantané pris avant le résultat : patch du jeu, trois cartes de chaque côté, variantes, niveaux, étoiles, éveils, passifs/collectifs, modules, côté, statistiques et règles visibles. Enregistrer séparément les valeurs de PV maximum avant combat et au début du combat ; ne pas confondre PV actuels et PV maximum. Conserver aussi le résultat réel, les tours, les K.O. et les PV restants si ces informations sont visibles.
+1. **Diagnostic : 10 à 20 combats.** Ils servent à détecter les écarts de règles, PV, statistiques, passifs, collectifs, modules et conditions initiales. Ils peuvent déclencher des corrections et sont exclus du pilote de variance comme de la validation finale.
+2. **Pilote de variance distinct : cible initiale de 200 combats, auprès d'au moins 40 joueurs, au plus 5 combats par joueur dans le pilote.** Les deux versions produisent leurs prédictions avant révélation du résultat. Ce lot sert uniquement à estimer l'écart-type des différences appariées de Brier et la corrélation intra-joueur (ICC). Il n'est pas utilisé pour conclure à une supériorité. Si le pilote révèle un défaut et que le moteur est corrigé, il est abandonné et un nouveau pilote est nécessaire après gel de la candidate.
+3. **Validation finale :** nouveau lot indépendant, non utilisé pour diagnostiquer, corriger ou régler les versions. Le nombre de combats sera recalculé après le pilote, avec des bornes prudentes de l'écart-type et de l'ICC. Aucun objectif fixe de 4 500 combats n'est retenu à ce stade.
 
-Sur chaque instantané, exécuter **6.12.9 et la version candidate sur exactement les mêmes entrées**, avec des graines appariées. Estimer la probabilité de victoire par plusieurs simulations par entrée (départ à 1 000 graines, puis augmenter jusqu'à ce que la demi-largeur de l'intervalle Monte-Carlo à 95 % soit au plus de 2 points de pourcentage). Cet intervalle mesure seulement l'incertitude due aux simulations ; il ne remplace jamais l'incertitude liée au nombre de vrais combats observés.
+### Métrique principale et calcul de taille
 
-La mesure prédictive finale se fera sur un **jeu de combats réels indépendant et tenu à l'écart des corrections** :
+La métrique principale proposée est la différence appariée de Brier :
 
-1. **Calibration des probabilités** : comparer chaque probabilité prédite (p_i) au résultat observé (y_i\in\{0,1\}), avec score de Brier moyen et log-loss. Produire une courbe fiabilité (probabilité annoncée contre fréquence réelle), ainsi que pente et intercept de calibration.
-2. **Décision victoire/défaite** : mesurer l'exactitude au seuil 50 %, avec intervalle de Wilson à 95 %. Cette métrique reste secondaire : un modèle peut classer correctement sans fournir de bonnes probabilités.
-3. **Comparaison 6.12.9 / candidate** : calculer les deux scores sur les mêmes combats et la différence appariée `score_candidate - score_6.12.9`. Estimer son intervalle de confiance à 95 % par bootstrap apparié au niveau du combat (et par joueur/adversaire si plusieurs combats sont corrélés). Une différence négative du Brier/log-loss favorise la candidate.
-4. **Diagnostic par sous-groupes** : publier séparément les résultats par patch, côté, tranche de puissance et type de composition, sans masquer les groupes trop petits.
+`d_i = (p_{candidate,i}-y_i)^2 - (p_{6.12.9,i}-y_i)^2`
 
-À titre de repère, pour estimer une simple proportion de victoires avec une marge d'environ ±5 points à 95 % dans le cas le plus défavorable (proportion proche de 50 %), il faut environ 385 combats indépendants ; ±3 points en demande environ 1 068. Ces seuils ne garantissent pas à eux seuls une calibration précise : le nombre final sera déterminé par les intervalles des scores de Brier/log-loss et par la taille des sous-groupes. Mille graines de simulation sur un seul combat ne comptent toujours que comme **un combat réel observé**.
+Une valeur négative favorise la candidate. La différence moyenne est estimée sur les mêmes combats pour les deux versions.
 
-Aucun taux de précision, gain ou validation n'est déclaré tant que les résultats du jeu de validation indépendant et leurs intervalles de confiance ne sont pas disponibles.
+**Hypothèse de planification provisoire, à confirmer avant gel :** détecter une amélioration moyenne de 0,01 point de Brier, avec alpha bilatéral 5 % et puissance 80 %. Pour un écart-type `s_d` des différences appariées, le nombre de combats indépendants équivalent est :
+
+`n0 = ceil(((1.96 + 0.842) × s_d / 0.01)^2)`
+
+Les combats d'un même joueur sont corrélés. Avec une moyenne de `m = 5` combats par joueur, on applique pour planifier l'effet de grappe `DE = 1 + (m - 1) × ICC`, puis `N = ceil(n0 × DE)`. Le tableau ci-dessous est une analyse de sensibilité, pas une taille finale : l'écart-type et l'ICC réels ne sont pas encore mesurés.
+
+| Écart-type apparié Brier | ICC 0,05 | ICC 0,10 | ICC 0,20 |
+|---:|---:|---:|---:|
+| 0,05 | 237 combats / 48 joueurs | 276 / 56 | 355 / 71 |
+| 0,10 | 942 / 189 | 1 099 / 220 | 1 413 / 283 |
+| 0,15 | 2 120 / 424 | 2 473 / 495 | 3 179 / 636 |
+| 0,20 | 3 768 / 754 | 4 396 / 880 | 5 652 / 1 131 |
+
+Le nombre de joueurs est arrondi à `ceil(N/5)`. Une cible d'amélioration de 0,005 Brier multiplierait ces tailles approximativement par quatre ; une cible de 0,02 les diviserait approximativement par quatre. Le pilote de 200 combats sert à remplacer les hypothèses par les estimations observées, en utilisant des bornes supérieures prudentes pour éviter un sous-dimensionnement. Si les combats sont aussi corrélés par adversaire, l'analyse devra tenir compte des grappes joueur et adversaire (bootstrap multiway ou plan d'échantillonnage limitant les répétitions).
+
+### Critères de conclusion proposés
+
+- **Supériorité statistique :** borne supérieure de l'IC à 95 % de la différence moyenne appariée de Brier strictement inférieure à zéro.
+- **Gain d'ampleur visée :** estimation ponctuelle de la différence au plus égale à `-0,01`. Si l'IC indique une amélioration mais que le gain observé est inférieur à 0,01, le résultat sera décrit comme une amélioration statistique plus faible que l'objectif de planification.
+- **Résultat inconclusif :** IC contenant zéro ou échantillon insuffisant ; cela ne prouve ni équivalence ni absence d'effet.
+- **Régression :** IC indiquant une dégradation ; ne pas promouvoir la candidate.
+
+Le log-loss est secondaire. Pour éviter les valeurs infinies, les deux versions utilisent le même bornage `epsilon = 1e-6` : `p_clip = min(1 - epsilon, max(epsilon, p_raw))`. Le Brier est calculé avec la probabilité brute `p_raw` ; le log-loss utilise `p_clip`. Les valeurs brutes et bornées sont conservées.
+
+### Budget de simulations et graines
+
+La fonction `duel()` appelle `B.seeded(seed)`. Le plan Arène dérive des graines uint32 de manière déterministe à partir de l'index du duel et de son décalage. Cela établit que le code transmet une graine explicite au BattleCore, mais ne suffit pas à prouver que toutes les opérations du moteur sont déterministes.
+
+Règle de budget proposée, alignée sur le comportement déjà décrit dans la PR :
+- Départ à **1 000 graines** par état et par version.
+- Ajouter des lots de **1 000 graines**, avec exactement la même liste de graines pour 6.12.9 et la candidate.
+- Arrêter seulement lorsque la demi-largeur de l'intervalle de confiance Monte-Carlo à 95 % de la probabilité estimée est au plus de **2 points de pourcentage pour les deux versions**.
+- Employer une séquence d'intervalles valide sous vérifications successives (confidence sequence ou dépense d'alpha pré-définie), plutôt que de réutiliser naïvement un IC 95 % ordinaire à chaque palier.
+- Si le seuil n'est pas atteint dans le budget de calcul disponible, conserver le résultat comme précision Monte-Carlo insuffisante et ne pas le présenter comme validé. Les graines ne sont jamais comptées comme des combats réels supplémentaires.
+
+Un test de rejeu Arène a été ajouté à `moteur/tests.mjs` : il appelle la vraie chaîne `duel() → B.seeded(seed) → auto()`, compare la trace d'actions et l'état final de deux exécutions, et fait échouer le test si `Math.random` global est appelé. **Ce test n'a pas encore été exécuté avec le moteur installé** ; la CI standard ne charge pas les assets du moteur local. Les tests existants de Campagne et de Raid à graine identique ne remplacent pas ce test PvP.
+
+### Collecte, calendrier et exclusions
+
+La collecte finale devra provenir d'un export volontaire de combats terminés, fourni par plusieurs joueurs. Les identifiants de joueurs/adversaires seront pseudonymisés ; chaque enregistrement conservera l'identifiant unique du combat, le patch, les deux équipes, variantes, niveaux, étoiles, éveils, passifs, collectifs, modules, côté, statistiques et PV maximum initiaux, résultat, tours/K.O. si disponibles, SHA des deux moteurs, probabilités horodatées avant résultat et graines utilisées.
+
+Un même joueur ne contribuera pas plus de cinq combats au jeu principal sans réviser le plan de grappes. Le recrutement peut passer par un groupe de testeurs Kitsu et un export de match opt-in. Le débit réel doit être mesuré avant de promettre une date. À titre d'ordre de grandeur, 4 500 combats prendraient 180 jours à 25 combats valides/jour, 90 jours à 50/jour ou 45 jours à 100/jour. Ces durées sont des scénarios de débit, pas une promesse ni une justification statistique de 4 500.
+
+Si le patch du jeu change, les cohortes de patch ne seront pas mélangées. On clôturera l'ancienne cohorte et on constituera une nouvelle cohorte avec les deux versions évaluées sur le même patch. Si le nombre de combats ou de joueurs requis n'est pas atteint, le résultat restera **inconclusif** : publier l'IC, l'effectif, le taux de collecte et l'effet minimal détectable, sans prétendre que la candidate est meilleure ou équivalente.
+
+Exclusions fixées avant collecte : doublon technique d'un même combat, mauvais mode, patch incompatible, match interrompu/non terminé, ou données pré-combat essentielles impossibles à reconstruire. Aucune exclusion selon le résultat, le vainqueur, la composition ou l'écart entre prédictions. Les échecs techniques de prédiction d'une version seront comptés et rapportés séparément ; ils ne seront pas silencieusement supprimés.
+
+Ce protocole est un **brouillon à discuter**. Il ne devient définitif qu'après estimation de la variance/ICC du pilote, vérification du rejeu des graines sur le moteur installé et accord explicite sur l'effet Brier minimal pertinent.
 
 ## Validation et limites
 
