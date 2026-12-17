@@ -1,6 +1,6 @@
 // Construit le résumé du nouveau moteur et compare le patch précédent.
 // Exécuté dans un processus Node séparé pour ne pas modifier les globals Electron.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { dir as D } from "./lib/chemins.mjs";
 import { loadEngine } from "./lib/charger.mjs";
 import { enregistrer, resumer } from "./lib/resume.mjs";
