@@ -508,7 +508,7 @@ function arenaWorldDetail(r,row,i){
 }
 function renderArenaInsights(parent,r){
  const data=r.cardInsights,details=el('details',''),summary=el('summary','','Tier list individuelle · '+data.measured.length+' cartes mesurées');
- details.append(summary,el('p','muted',data.method+' · '+data.opponents.length+' adversaire(s), '+data.trials+' essais par contexte et adversaire. Les contextes légaux peuvent différer : ce n’est pas un classement universel des cartes.'));
+ details.append(summary,el('p','muted',data.method+' · '+data.opponents.length+' adversaire(s), '+data.trials+' essais par contexte et adversaire. Classement par borne basse de l’intervalle : S au-dessus de +10 pts, A gain positif étayé, B incertain, C perte étayée. Les contextes légaux peuvent différer : ce n’est pas un classement universel des cartes.'));
  const filter=el('select','');filter.add(new Option('Toutes les raretés',''));
  for(const rarity of [...new Set(data.measured.map(c=>c.rarity).filter(Boolean))].sort())filter.add(new Option(rarity,rarity));
  const list=el('div',''),pager=el('div','aw-controls');let page=0;
@@ -517,7 +517,7 @@ function renderArenaInsights(parent,r){
    all.slice(page*30,page*30+30).forEach((c,i)=>{
     const line=el('div','aw-line'),card=el('span','aw-card'),name=el('span','',c.name||String(c.id));
     const delta=v=>(v>=0?'+':'')+(100*v).toFixed(1)+' pts';
-    name.append(el('small','muted',' · '+c.rarity+' · '+c.contexts+' contextes · '+c.n+' paires d’essais · IC '+c.interval.map(delta).join(' à ')));
+    name.append(el('small','muted',' · '+c.rarity+' · tier '+(c.tier||'—')+' · '+c.contexts+' contextes · '+c.n+' paires d’essais · IC '+c.interval.map(delta).join(' à ')));
     card.append(img(c.img,c.name||''),name);line.append(el('span','aw-rank','#'+(page*30+i+1)),card,el('strong','',delta(c.delta)));list.append(line);
    });
    pager.replaceChildren(button('Précédent',()=>{page--;draw();},'ghost'),el('span','muted',(page+1)+' / '+max),button('Suivant',()=>{page++;draw();},'ghost'));
