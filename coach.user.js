@@ -132,7 +132,7 @@
         const W_NM = [-0.3042,-0.8322,0.7914,1.6557,-0.2005,1.2199,0.9199,0.3791,0.5382,0.0507,1.0024,0.5477,1.5751,-0.6616,0.5372,-0.6145,-0.0156,0.7633,-0.8152];
         const W_TOWER = [-0.2911,-0.7984,0.8698,2.0784,-0.1861,0.9833,1.0596,1.5232,0.2841,0.6186,1.5002,0.9077,1.6502,-0.4352,0.1318,-0.6398,0.4653,0.7975,0.1358];
         const NF = W_NORM.length;
-        const LS = { w: 'kitsu_ai_w3', log: 'kitsu_ai_log', ver: 'kitsu_ai_ver', pulls: 'kitsu_ai_pulls' };
+        const LS = { w: 'kitsu_ai_w3', log: 'kitsu_ai_log', ver: 'kitsu_ai_ver', pulls: 'kitsu_ai_pulls', battles: 'kitsu_ai_battle_journal_pending' };
         const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
         const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
         const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -430,7 +430,7 @@
                 d.visibleActor = label.slice(0, 120); d.replayMismatch = true;
                 continue; // Ignore une ancienne réponse qui ne correspond plus au tour affiché.
               }
-              pvpBattle = { st: replayed.st, active: replayed.active, over: replayed.over, actions: match.actions, pvp: true, fid: id, observedMatch, officialOutcome };
+              pvpBattle = { st: replayed.st, active: replayed.active, over: replayed.over, actions: match.actions, match, pvp: true, fid: id, observedMatch, officialOutcome };
               d.apiCandidates++; d.stateFound = true; d.actor = String(replayed.active?.name || '').slice(0, 100);
               d.actorLabel = label.slice(0, 120); d.unitCount = replayed.st.units.length; d.actionsReplayed = replayed.actionsReplayed; d.source = 'api-match';
               foundPath = frame.path; break;
@@ -462,7 +462,7 @@
               const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
               const n = norm(label), active = n ? state.units.find(u => { const x = norm(u?.name); return x && (x === n || n.includes(x) || x.includes(n)); }) : null;
               if (!active) continue;
-              pvpBattle = { st: state, active, over: !!B.outcome(state), actions: [], pvp: true, fid: `arena-ws-${frame.at}` };
+              pvpBattle = { st: state, active, over: !!B.outcome(state), actions: [], match:frame.payload?.match||null, pvp: true, fid: `arena-ws-${frame.at}` };
               d.apiCandidates++; d.stateFound = true; d.actor = String(active.name || '').slice(0, 100); d.actorLabel = label.slice(0, 120); d.unitCount = state.units.length; d.source = 'websocket-state';
               foundPath = frame.path; break;
             }
@@ -894,7 +894,8 @@
             const bans = (G.BANNERS || []).filter(b => b.until && b.until > now && (b.opens || b.from || 0) <= now).map(b => ({ serie: b.series, fin: b.until, pity: `${S.pity?.[b.series] || 0}/${(() => { try { return G.pityMax ? G.pityMax(b) : 50; } catch { return 50; } })()}` }));
             let invoc = null; try { invoc = invocEtat(S, now); } catch {}
             const awakeningStatus=[];if(typeof G.cardAwakeningStatus==='function')for(const id of Object.keys(S.owned||{}).map(Number)){if(!(S.owned[id]>0))continue;try{const x=G.cardAwakeningStatus(S,id,now);if(x&&(x.ready||Number.isFinite(x.cost)))awakeningStatus.push({id,ready:x.ready===true,cost:Number.isFinite(x.cost)?x.cost:null,balance:Number.isFinite(x.balance)?x.balance:null});}catch{}}
-            const stateReply=await localAsk('/jeu', { awakeningStatus, energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc, observations: lsGet(LS.log, []).filter(x=>x.source==='observed-game'&&x.done).slice(-300) }, 3000);
+            const stateReply=await localAsk('/jeu', { awakeningStatus, energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc, observations: lsGet(LS.log, []).filter(x=>x.source==='observed-game'&&x.done).slice(-300), battleRecords:lsGet(LS.battles,[]).slice(-100) }, 5000);
+            if(stateReply?.ok){const sent=new Set(lsGet(LS.battles,[]).slice(-100).map(x=>x.id));lsSet(LS.battles,lsGet(LS.battles,[]).filter(x=>!sent.has(x.id)));window.__kitsuBattleJournalStatus=stateReply.battleJournal||null;}
             if(stateReply?.arenaCalibration?.version===domFile())lsSet('kitsu_arena_calibration',stateReply.arenaCalibration);
             // Plan d'XP du PC (5.21) : tous les modes (Campagne, Tour, Raid, Arene en prive). Relu toutes les 10 min,
             // chaque minute sur l'ecran des bannieres (5.70.1 : une mesure toute fraiche du launcher est vue tout de suite).
@@ -998,6 +999,175 @@
           return Math.max(0, Math.min(1, p + shift * Math.min(1, c.n / 30)));
         };
         let curLog = null;
+        // Journal local des combats : lecture seule, liste blanche stricte, aucune trame réseau brute ni donnée d'authentification.
+        let currentBattleRecord = null, battleJournalBusy = false, battleJournalSeq = 0;
+        const finiteValue = v => v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
+        const battleName = v => typeof v === 'string' ? v.slice(0,120) : null;
+        const normalizePassiveRefs = raw => {
+          if (raw == null) return null;
+          const values = Array.isArray(raw) ? raw : [raw], out = [];
+          for (const p of values.slice(0,16)) {
+            if (typeof p === 'string' || typeof p === 'number') {
+              const key = String(p), def = G?.PASSIVES?.[key];
+              out.push({ id:key.slice(0,100), name:battleName(def?.name) });
+            } else if (p && typeof p === 'object') {
+              const key = p.id ?? p.key ?? p.passiveId;
+              if (key == null && !p.name && !p.label) continue;
+              const def = G?.PASSIVES?.[String(key)] || p;
+              out.push({ id:key == null ? null : String(key).slice(0,100), name:battleName(def.name || p.label) });
+            }
+          }
+          return out;
+        };
+        const normalizeModuleRefs = raw => {
+          if (raw == null) return null;
+          const values = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? Object.values(raw) : []);
+          return values.slice(0,8).map(m => {
+            if (typeof m === 'string' || typeof m === 'number') return { id:String(m).slice(0,80), rarity:null, level:null };
+            if (!m || typeof m !== 'object') return null;
+            const key = m.id ?? m.moduleId ?? m.key;
+            if (key == null) return null;
+            return { id:String(key).slice(0,80), rarity:finiteValue(m.rarity ?? m.r), level:finiteValue(m.level ?? m.lv) };
+          }).filter(Boolean);
+        };
+        const battleGearFor = (unit, id, owned, S) => {
+          if (owned && Array.isArray(S?.gear?.items) && S?.gear?.eq && Array.isArray(S.gear.eq[id])) {
+            const byUid = new Map(S.gear.items.map(m => [String(m.uid), m]));
+            return S.gear.eq[id].map(uid => byUid.get(String(uid))).filter(Boolean)
+              .map(m => ({ id:String(m.id), rarity:finiteValue(m.r), level:finiteValue(m.lv) }));
+          }
+          return normalizeModuleRefs(unit?.gear ?? unit?.modules ?? unit?.equipment);
+        };
+        const battleLinkPlan = (units, side, S) => {
+          const ids = units.map(u => Number(u?.id)).filter(x => Number.isSafeInteger(x) && x > 0);
+          if (!ids.length || typeof G?.linkPlan !== 'function') return null;
+          try {
+            const plan = G.linkPlan(ids, side === 'ally' ? (S?.lk || {}) : {});
+            return ids.map(id => ({ cardId:id, links:(plan.kept?.[id] || []).map(x => String(G.linkKey(x))) }));
+          } catch { return null; }
+        };
+        const battleCollectives = (units, side, S) => {
+          const ids = units.map(u => Number(u?.id)).filter(x => Number.isSafeInteger(x) && x > 0);
+          if (ids.length !== 3 || typeof G?.activeLinks !== 'function') return null;
+          try {
+            const active = G.activeLinks(ids) || [], selected = new Set((battleLinkPlan(units, side, S) || []).flatMap(x => x.links));
+            return active.map(link => ({
+              id:String(G.linkKey(link)), name:battleName(link.name), series:battleName(link.series),
+              stat:battleName(link.stat), value:finiteValue(link.pct), cardIds:Array.isArray(link.ids)?link.ids.filter(id=>ids.includes(+id)).map(Number):null,
+              selected:selected.has(String(G.linkKey(link)))
+            }));
+          } catch { return null; }
+        };
+        const battleHpOutsideCache = new Map();
+        const battleHpOutside = (id, level, stars, owned, S) => {
+          if (!Number.isSafeInteger(id) || !Number.isFinite(level) || !Number.isFinite(stars) || !G?.setupBattle || !G?.findFight) return null;
+          const key=[domFile(),id,level,stars,owned?S?.rb?.n||0:0,owned?S?.eveil?.aw||0:0].join('|');
+          if (battleHpOutsideCache.has(key)) return battleHpOutsideCache.get(key);
+          let value=null;
+          try {
+            const first=G.ALL_WORLDS?.[0]?.fights?.[0]?.id, fight=first&&G.findFight(first+'@xn');
+            let team=[{id,lv:level,stars}];
+            if (owned && typeof G.withAwOf==='function') team=G.withAwOf(S,team);
+            const state=G.setupBattle(fight,team,1).st, unit=B.allies(state)[0];
+            if (Number.isFinite(+unit?.maxHp)) value=+unit.maxHp;
+          } catch {}
+          if (battleHpOutsideCache.size>1000) battleHpOutsideCache.clear();
+          battleHpOutsideCache.set(key,value);
+          return value;
+        };
+        const battleUnitSnapshot = (unit, side, S, rawUnit, collectiveRows, captureQuality) => {
+          const cardId=Number(unit?.id), card=window.CHAR_BY_ID?.[cardId], owned=side==='ally'&&!!S?.owned?.[cardId];
+          const raw=rawUnit||unit;
+          const level=owned?finiteValue(S.lv?.[cardId]?.l):finiteValue(raw?.lv??raw?.level??raw?.lvl);
+          const stars=owned?finiteValue(S.stars?.[cardId]||0):finiteValue(raw?.stars??raw?.star??raw?.st);
+          const awakened=owned?(!!(G.cardIsAwakened?.(S,cardId)||S.eveil?.cartes?.includes(cardId)||card?.appearanceRarity==='LR-X')):(typeof raw?.awakened==='boolean'?raw.awakened:null);
+          const explicitPassive=raw?.passives??raw?.passive??raw?.passiveIds??raw?.passiveId??card?.passives??card?.passive??card?.passiveId;
+          const ownLinks=battleLinkPlan([unit],side,S)?.[0]?.links||[];
+          const links=collectiveRows?.find(x=>x.cardIds?.includes(cardId));
+          const maxHp=captureQuality==='end-only'?null:finiteValue(raw?.maxHp??unit?.maxHp);
+          const hp=finiteValue(unit?.hp);
+          return {
+            cardId:Number.isSafeInteger(cardId)&&cardId>0?cardId:null,name:battleName(card?.n||unit?.name),
+            rarity:battleName(card?.appearanceRarity||card?.r),
+            level,stars,awakened,
+            modules:battleGearFor(raw,cardId,owned,S),
+            passives:normalizePassiveRefs(explicitPassive),
+            collectives:links?[{id:links.id,name:links.name,series:links.series,stat:links.stat,value:links.value,cardIds:links.cardIds}]:null,
+            selectedLinks:ownLinks.length?ownLinks:(Array.isArray(raw?.links)?raw.links.map(String):null),
+            hpOutsideCombat:level!=null&&stars!=null?battleHpOutside(cardId,level,stars,owned,S):null,
+            hpMaxAtStart:maxHp,hpAtCapture:hp,
+            atkAtStart:finiteValue(raw?.atk??unit?.atk),defAtStart:finiteValue(raw?.def??unit?.def),spdAtStart:finiteValue(raw?.spd??unit?.spd),
+            effects:Array.isArray(unit?.effects)?unit.effects.slice(0,32).map(e=>typeof e==='string'?e:{id:e?.id??e?.key??null,stacks:e?.stacks??null,remaining:e?.remaining??e?.turns??null}):null
+          };
+        };
+        const battleSnapshot = (T, endOnly=false) => {
+          const S=save(), allies=B.allies(T.st), enemies=B.enemies(T.st), matchUnits=Array.isArray(T.match?.units)?T.match.units:[];
+          const rawByKey=new Map(matchUnits.map(u=>[String(u?.key),u]));
+          const actionCount=Array.isArray(T.match?.actions)?T.match.actions.length:Array.isArray(T.actions)?T.actions.length:0;
+          const cycle=finiteValue(T.st?.cycle)??0;
+          const quality=endOnly?'end-only':(isPvp(T)&&matchUnits.length?'start':(cycle<=1&&actionCount===0?'start':'first-observed'));
+          const ownLinks=battleCollectives(allies,'ally',S),enemyLinks=battleCollectives(enemies,'enemy',S);
+          const make=(units,side,collectives)=>units.map(u=>battleUnitSnapshot(u,side,S,rawByKey.get(String(u.key)),collectives,quality)).filter(x=>x.cardId);
+          const ownTeam=make(allies,'ally',ownLinks),enemyTeam=make(enemies,'enemy',enemyLinks);
+          const mode=isPvp(T)?'pvp':'pve',fightId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown')).slice(0,200);
+          return {
+            schema:1,id:mode+':'+domFile()+':'+Date.now()+':'+(++battleJournalSeq)+':'+fightId,
+            mode,submode:mode==='pvp'?'arena':(T.tower||T.st?.__tower?'tower':T.raid?'raid':'campaign'),
+            fightId,engineVersion:domFile(),gameVersion:versionSig()?.app||null,
+            startedAt:Date.now(),captureQuality:quality,cycleAtCapture:cycle,actionsAtCapture:actionCount,
+            ownTeam,enemyTeam,actionCount
+          };
+        };
+        const syncBattleJournal = async () => {
+          if (battleJournalBusy || !localPC.connected) return false;
+          const pending=lsGet(LS.battles,[]);
+          if(!Array.isArray(pending)||!pending.length)return true;
+          battleJournalBusy=true;
+          try{
+            const batch=pending.slice(-100),sent=new Set(batch.map(x=>x.id));
+            const reply=await localAsk('/jeu',{battleRecords:batch},5000);
+            if(!reply?.ok)return false;
+            const current=lsGet(LS.battles,[]);
+            lsSet(LS.battles,current.filter(x=>!sent.has(x.id)));
+            window.__kitsuBattleJournalStatus=reply.battleJournal||null;
+            return true;
+          }catch{return false;}finally{battleJournalBusy=false;}
+        };
+        const queueBattleJournal = record => {
+          const rows=lsGet(LS.battles,[]),next=(Array.isArray(rows)?rows:[]).filter(x=>x?.id!==record.id);
+          next.push(record);lsSet(LS.battles,next.slice(-300));
+          syncBattleJournal().catch(()=>{});
+        };
+        const beginBattleJournal = (T) => {
+          if(!T?.st||!Array.isArray(T.st.units))return;
+          const mode=isPvp(T)?'pvp':'pve',fightId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown'));
+          if(!fightId||fightId==='unknown')return;
+          const signature=mode+'|'+fightId+'|'+T.st.units.map(u=>u?.key||u?.id).join(',');
+          if(currentBattleRecord?.signature===signature)return;
+          if(currentBattleRecord&&!currentBattleRecord.record.endedAt){
+            currentBattleRecord.record.endedAt=Date.now();currentBattleRecord.record.result='unknown';currentBattleRecord.record.resultSource='unknown';
+            queueBattleJournal(currentBattleRecord.record);
+          }
+          const endOnly=!!T.over,record=battleSnapshot(T,endOnly);
+          currentBattleRecord={signature,record};
+        };
+        const finishBattleJournal = T => {
+          if(!currentBattleRecord||!T?.st)return;
+          const mode=isPvp(T)?'pvp':'pve',fightId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown'));
+          if(currentBattleRecord.record.fightId!==fightId)return;
+          const replay=(()=>{try{return B.outcome(T.st)}catch{return null}})();
+          const official=isPvp(T)?T.officialOutcome:null;
+          const result=official||(['win','lose','draw'].includes(replay)?replay:'unknown');
+          const row=currentBattleRecord.record;
+          row.endedAt=Date.now();row.durationMs=Math.max(0,row.endedAt-row.startedAt);
+          row.result=result;row.resultSource=official?'server':(['win','lose','draw'].includes(replay)?(isPvp(T)?'replay':'game-state'):'unknown');
+          row.replayResult=['win','lose','draw'].includes(replay)?replay:null;
+          row.turns=Math.max(0,Math.floor(finiteValue(T.st.cycle)||0));
+          row.ownKnockouts=B.allies(T.st).filter(u=>!u.alive).length;
+          row.enemyKnockouts=B.enemies(T.st).filter(u=>!u.alive).length;
+          row.actionCount=Array.isArray(T.actions)?T.actions.length:Array.isArray(T.match?.actions)?T.match.actions.length:row.actionCount;
+          queueBattleJournal(row);currentBattleRecord=null;
+        };
         const observedFightId=T=>{const id=String(T.f?.id||T.fid||'');return isPvp(T)&&T.observedMatch!==true?'':id;};
         const beginObservedArena=T=>{
           if(!T||!isPvp(T)||!observedFightId(T))return;
@@ -2818,9 +2988,10 @@
                 if (wasOver && !force && !isArenaRoute() && (++tick & 3)) return;
                 if(isArenaRoute()&&wasOver&&!force&&Date.now()-missingAt<450)return;
                 const T = liveAdviceBattle();
+                if(T)beginBattleJournal(T);
                 if (!T || T.over) {
                   missingAt=Date.now();
-                  if(T?.over)logEnd(T);
+                  if(T?.over){finishBattleJournal(T);logEnd(T);}
                   if(!T&&!wasOver&&!isArenaRoute())curLog=null;
                   if (isArenaRoute() && !T) showArenaMissing();
                   else { box.style.display = 'none'; box.style.pointerEvents = 'none'; arenaDiagUiSig = ''; }
