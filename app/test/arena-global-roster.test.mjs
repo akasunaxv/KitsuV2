@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { catalogueArene } from "../../moteur/lib/arene.mjs";
+import { catalogueArene, cartesArenePossedees } from "../../moteur/lib/arene.mjs";
+import { RARETES_COMPETITIVES } from "../../moteur/lib/puissance.mjs";
+import { rosterCards } from "../src/search.mjs";
 
 test("Le classement mondial Arène ne retient que MR, LR-X et LR, même hors collection", () => {
   const G={CHAR_BY_ID:{
@@ -16,4 +18,29 @@ test("Le classement mondial Arène ne retient que MR, LR-X et LR, même hors col
     10:{r:"M",prototype:true},
   }};
   assert.deepEqual(catalogueArene(G),[1,2,3,4]);
+});
+
+
+test("Les collections personnelle et globale ne proposent que MR, LR-X et LR", () => {
+  const G={CHAR_BY_ID:{
+    1:{n:"MR",r:"M",appearanceRarity:"MR"},
+    2:{n:"LR-X",r:"M",appearanceRarity:"LR-X",awakenX:true},
+    3:{n:"LR",r:"M"},
+    4:{n:"LR-X éveillée",r:"M",awakenX:true},
+    5:{n:"UR",r:"L"},
+    6:{n:"UR-X",r:"L",awakenX:true},
+    7:{n:"SSR",r:"E"},
+    8:{n:"SSR-X",r:"E",awakenX:true},
+    9:{n:"Prototype",r:"M",prototype:true}
+  },
+  baseCardId:id=>id,gearSlots:()=>1,cardPower:()=>100,
+  cardRarityForOwner:c=>({name:c.appearanceRarity||({M:c.awakenX?"LR-X":"LR",L:c.awakenX?"UR-X":"UR",E:c.awakenX?"SSR-X":"SSR"})[c.r]}),
+  cardIsAwakened:()=>false
+  };
+  const save={owned:Object.fromEntries(Object.keys(G.CHAR_BY_ID).map(id=>[id,1])),lv:{},stars:{},eveil:{aw:0,cartes:[]},gear:{}};
+  assert.deepEqual(ROSTERES_TEST(),["MR","LR-X","LR"]);
+  assert.deepEqual(rosterCards(G,save,"owned").map(c=>c.id),[1,2,3,4]);
+  assert.deepEqual(rosterCards(G,save,"global").map(c=>c.id),[1,2,3,4]);
+  assert.deepEqual(cartesArenePossedees(G,save),[1,2,3,4]);
+  function ROSTERES_TEST(){return [...RARETES_COMPETITIVES]}
 });
