@@ -1,3 +1,13 @@
+## 6.12.7 — Campagne et Arène personnelles + globales
+
+- Campagne : deux panneaux indépendants, Ma collection puis Global, sur la même page.
+- Arène : analyse personnelle et classement mondial visibles ensemble, dans cet ordre.
+- Les analyses Campagne, Arène et sélecteurs compétitifs sont limitées à MR, LR-X et LR.
+- Le catalogue global utilise une référence indépendante : niveaux 99/100, zéro étoile, éveil de compte 0 et plafond de référence 64.
+- L’interface et le thème visuel existants sont conservés.
+
+---
+
 ## 6.12.6 — Restauration intégrale de l’expérience 6.12.4
 
 - Retour à l’intégralité du code, des écrans, des moteurs et de la navigation de la version 6.12.4.

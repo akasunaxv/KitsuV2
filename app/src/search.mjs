@@ -27,11 +27,11 @@ export function rosterCards(G, s, roster = "owned", mode = null) {
     if (has) {
       try { rarity = G.cardRarityForOwner(x, s)?.name || rarity; } catch {}
     }
-    if (!["MR", "LR-X", "LR", "UR-X", "UR", "SSR-X", "SSR"].includes(rarity)) continue;
-    const awakened = has
-      ? (G.cardIsAwakened(s, id) || !!s.eveil?.cartes?.includes(id) || rarity.endsWith("-X"))
-      : (roster === "global" && rarity.endsWith("-X"));
-    const level = has ? (s.lv?.[id]?.l || 1) : 99;
+    if (!["MR", "LR-X", "LR"].includes(rarity)) continue;
+    const awakened = roster === "global"
+      ? rarity === "LR-X"
+      : (G.cardIsAwakened(s, id) || !!s.eveil?.cartes?.includes(id) || rarity.endsWith("-X"));
+    const level = roster === "global" ? (awakened ? 100 : 99) : (s.lv?.[id]?.l || 1);
     cards.push({
       id,
       name: x.n,
@@ -39,9 +39,9 @@ export function rosterCards(G, s, roster = "owned", mode = null) {
       rarity,
       base: G.baseCardId(id),
       awakened,
-      aw: s.eveil?.aw ?? G.withAwOf?.(s,[{id}])?.[0]?.aw ?? 0,
+      aw: roster === "global" ? 0 : (s.eveil?.aw ?? G.withAwOf?.(s,[{id}])?.[0]?.aw ?? 0),
       slots: G.gearSlots(awakened),
-      stars: has ? (s.stars?.[id] || 0) : 0,
+      stars: roster === "global" ? 0 : (has ? (s.stars?.[id] || 0) : 0),
       lv: awakened ? 100 : level,
       level,
       owned: has,

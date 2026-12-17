@@ -10,12 +10,24 @@ export function catalogueArene(G) {
     .map(([id]) => Number(id))
     .filter(Number.isSafeInteger);
 }
+export function cartesArenePossedees(G, save) {
+  const cards=G?.CHAR_BY_ID||{};
+  return Object.keys(save?.owned||{}).filter(id=>save.owned[id]>0).map(Number)
+    .filter(id=>cards[id]&&!cards[id].prototype&&ARENA_RARITIES.has(classeRarete(cards[id])))
+    .sort((a,b)=>a-b);
+}
+function arenaReference(G,save,global){
+  if(!global){const cap=limitePuissance(G,save);return {cap,awakening:eveilDe(save,G,cap)};}
+  const reference={...save,rb:{...(save?.rb||{}),n:9},eveil:{aw:0,cartes:[]}};
+  const cap=limitePuissance(G,reference,{transcendance:9});
+  return {cap,awakening:eveilDe(reference,G,null)};
+}
 
 // Score comparatif de trios PvP contre le même panel d'adversaires.
 // Ce score utilise les previews du moteur ; ce n'est pas un taux de victoire PvP réel.
 export function scoreAreneTrios({ G, B }, save, teams, adversaires = [], options = {}) {
   const cards = G.CHAR_BY_ID, owned = new Set(Object.keys(save.owned || {}).map(Number)), global = options.rosterMode === 'global';
-  const cap = limitePuissance(G, save), awakening = eveilDe(save, G, cap);
+  const {cap,awakening}=arenaReference(G,save,global);
   const fight = G.findFight(G.ALL_WORLDS[0].fights[0].id);
   const build = (team, opponent = false) => {
     const specs = team.map(id => {
@@ -30,9 +42,9 @@ export function scoreAreneTrios({ G, B }, save, teams, adversaires = [], options
     const state = G.setupBattle(fight, specs, 1).st;
     return { state, units: B.allies(state) };
   };
-  const refs = [...new Set(adversaires.map(Number))].filter(id => cards[id] && (!global || ARENA_RARITIES.has(classeRarete(cards[id]))));
+  const refs = [...new Set(adversaires.map(Number))].filter(id => cards[id] && ARENA_RARITIES.has(classeRarete(cards[id])));
   if (adversaires.length && refs.length !== adversaires.length) throw new Error(global ? 'Le classement mondial accepte uniquement MR, LR-X et LR.' : 'Adversaire inconnu ou en double.');
-  const field = refs.length ? refs : (global ? catalogueArene(G) : [...owned].filter(id => cards[id])).slice(0, 16);
+  const field = refs.length ? refs : (global ? catalogueArene(G) : cartesArenePossedees(G,save)).slice(0, 16);
   const enemies = field.map((id, i) => ({ ...build([id], true).units[0], side: 'enemy', key: 'reference-' + i }));
   const hit = (state, attacker, target) => {
     const scoped = { ...state, units: [attacker, target] };
@@ -44,7 +56,7 @@ export function scoreAreneTrios({ G, B }, save, teams, adversaires = [], options
     return 0.8 * ratio(0.02 + attack, 0.02 + defence) + 0.13 * ratio(1 + ally.spd, 1 + enemy.spd);
   };
   return teams.filter(t => Array.isArray(t) && t.length === 3 && new Set(t.map(Number)).size === 3 &&
-    t.every(id => cards[id] && (!global || ARENA_RARITIES.has(classeRarete(cards[id])))) && new Set(t.map(id => G.baseCardId?.(id) ?? id)).size === 3 && cap.ok(t)).map(team => {
+    t.every(id => cards[id] && !cards[id].prototype && ARENA_RARITIES.has(classeRarete(cards[id])) && (global || options.hypothetical || owned.has(+id))) && new Set(t.map(id => G.baseCardId?.(id) ?? id)).size === 3 && cap.ok(t)).map(team => {
     const { state, units } = build(team);
     const roles = units.map(unit => ['skill', 'ult'].map(kind => B.kitRole(unit, kind) || {}));
     const support = roles.some(rs => rs.some(role => role.heal || role.shield || role.revive));
@@ -62,10 +74,9 @@ export function scoreAreneTrios({ G, B }, save, teams, adversaires = [], options
 export function analyserArene({ G, B }, save, adversaires = [], options = {}) {
   const cards = G.CHAR_BY_ID;
   const global = options.rosterMode === 'global';
-  const ids = (global ? catalogueArene(G) : Object.keys(save.owned || {}).filter(id=>save.owned[id]>0).map(Number).filter(id => cards[id]));
+  const ids = global ? catalogueArene(G) : cartesArenePossedees(G,save);
   if (ids.length < 3) throw new Error(global ? 'Le catalogue mondial MR / LR-X / LR contient moins de trois cartes.' : 'Synchronise une collection contenant au moins trois cartes.');
-  const cap = limitePuissance(G, save);
-  const awakening = eveilDe(save, G, cap);
+  const {cap,awakening}=arenaReference(G,save,global);
   const fight = G.findFight(G.ALL_WORLDS[0].fights[0].id);
   const build = (team, opponent = false) => {
     const specs = team.map(id => {
@@ -80,7 +91,7 @@ export function analyserArene({ G, B }, save, adversaires = [], options = {}) {
     return { state, units: B.allies(state) };
   };
 
-  const references = [...new Set(adversaires.map(Number))].filter(id => cards[id] && (!global || ARENA_RARITIES.has(classeRarete(cards[id]))));
+  const references = [...new Set(adversaires.map(Number))].filter(id => cards[id] && ARENA_RARITIES.has(classeRarete(cards[id])));
   if (adversaires.length && references.length !== adversaires.length) throw new Error(global ? 'Le classement mondial accepte uniquement MR, LR-X et LR.' : 'Adversaire inconnu ou en double.');
   const solo = ids.map(id => {
     const { state, units: [unit] } = build([id]);
