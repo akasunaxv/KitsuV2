@@ -1,5 +1,5 @@
 const { join, basename } = require("node:path");
-const { mkdir, writeFile } = require("node:fs/promises");
+const { mkdir, writeFile, readFile, rename, rm } = require("node:fs/promises");
 const { spawn } = require("node:child_process");
 const { fingerprint } = require("./assets.cjs");
 async function start(root, data, files, version, closed, save) {
@@ -22,12 +22,44 @@ async function start(root, data, files, version, closed, save) {
     JSON.stringify({ version: ver, dom, files: Object.keys(files).sort(), source: "https://kitsu.games" }),
   );
   const current = join(engineRoot, "current.txt");
+  const previous = await readFile(current, "utf8").catch(() => "");
+  const oldVersion = previous.trim() || null;
+  if (oldVersion !== ver) {
+    await new Promise((resolve) => {
+      const patch = spawn(
+        process.execPath,
+        [join(root, "resumer-patch.mjs"), ver, oldVersion || ""],
+        {
+          cwd: root,
+          windowsHide: true,
+          env: {
+            ...process.env,
+            ELECTRON_RUN_AS_NODE: "1",
+            KITSU_DATA: data,
+          },
+        },
+      );
+      patch.stdout.on("data", (chunk) => console.log(String(chunk).trim()));
+      patch.stderr.on("data", (chunk) => console.warn(String(chunk).trim()));
+      patch.once("error", (error) => {
+        console.warn("Historique du patch indisponible : " + error.message);
+        resolve();
+      });
+      patch.once("close", (code) => {
+        if (code !== 0)
+          console.warn("Le moteur sera installé sans comparaison de patch.");
+        resolve();
+      });
+    });
+  }
   await writeFile(current + ".tmp", ver);
-  await require("node:fs/promises").rename(current + ".tmp", current).catch(async (error) => {
-    if (error.code !== "ENOENT") throw error;
-    await writeFile(current, ver);
-    await require("node:fs/promises").rm(current + ".tmp", { force: true });
-  });
+  try {
+    await rename(current + ".tmp", current);
+  } catch (error) {
+    if (!["EEXIST", "EPERM"].includes(error.code)) throw error;
+    await rm(current, { force: true });
+    await rename(current + ".tmp", current);
+  }
   await seed(data, save);
   const child = spawn(process.execPath, [join(root, "serveur.mjs")], {
     cwd: root,
