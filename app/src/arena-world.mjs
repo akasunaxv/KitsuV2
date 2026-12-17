@@ -56,7 +56,7 @@ export function worldCampaignCandidates(G, ids, legal, options = {}) {
     .map(card => ({
       ...card,
       // Global LR-X references are level 100; MR/LR references are level 99.
-      power: (Number(card.power) || 0) * (card.awakened ? 100 / 99 : 1),
+      power: (Number(G.cardPower?.(card.id)) || Number(G.CHAR_BY_ID?.[card.id]?.pw) || Number(card.power) || 0) * (card.awakened ? 100 / 99 : 1),
     }));
   const source = Array.isArray(G?.LINKS)
     ? G.LINKS
