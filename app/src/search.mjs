@@ -6,11 +6,12 @@ import {trainDuel} from './learner.mjs';
 import {recommend} from './opening.mjs';
 import { climb } from "./tower.mjs";
 import { playRaid } from "./raid.mjs";
+const COMPETITIVE_RARITIES = new Set(["MR", "LR-X", "LR"]);
 function staticRosterRarity(card) {
   const appearance = card?.appearanceRarity;
-  if (["MR", "LR-X", "LR", "UR-X", "UR", "SSR-X", "SSR"].includes(appearance)) return appearance;
-  const base = ({ M: "LR", L: "UR", E: "SSR" })[card?.r];
-  return base ? base + (card.awakenX ? "-X" : "") : null;
+  if (COMPETITIVE_RARITIES.has(appearance)) return appearance;
+  if (card?.r !== "M") return null;
+  return card.awakenX ? "LR-X" : "LR";
 }
 
 export function rosterCards(G, s, roster = "owned", mode = null) {
@@ -27,7 +28,7 @@ export function rosterCards(G, s, roster = "owned", mode = null) {
     if (has) {
       try { rarity = G.cardRarityForOwner(x, s)?.name || rarity; } catch {}
     }
-    if (!["MR", "LR-X", "LR", "UR-X", "UR", "SSR-X", "SSR"].includes(rarity)) continue;
+    if (!COMPETITIVE_RARITIES.has(rarity)) continue;
     const awakened = has
       ? (G.cardIsAwakened(s, id) || !!s.eveil?.cartes?.includes(id) || rarity.endsWith("-X"))
       : (roster === "global" && rarity.endsWith("-X"));
@@ -92,7 +93,7 @@ export function inspect(G, s, opt = {}) {
     : null;
   return {
     cards,
-    opponents:world?rosterCardsAll.map(c=>({id:c.id,name:c.name})):Object.values(G.CHAR_BY_ID).filter(c=>c.r==='M'&&!c.prototype).map(c=>({id:c.id,name:c.n})),
+    opponents:world?rosterCardsAll.map(c=>({id:c.id,name:c.name})):Object.entries(G.CHAR_BY_ID).filter(([,c])=>!c.prototype&&COMPETITIVE_RARITIES.has(staticRosterRarity(c))).map(([id,c])=>({id:+id,name:c.n})),
     costs:G.GEAR_RULES.CRAFT,
     catalog,
     inventory,
