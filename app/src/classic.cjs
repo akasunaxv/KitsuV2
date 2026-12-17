@@ -1,20 +1,33 @@
 const { join } = require("node:path");
 const { mkdir, writeFile } = require("node:fs/promises");
 const { spawn } = require("node:child_process");
+const { fingerprint } = require("./assets.cjs");
 async function start(root, data, files, version, closed, save) {
   const dom = Object.keys(files).find((f) => f.startsWith("clock-"));
-  const ver = dom.slice(6, -3);
-  const dir = join(data, "engine", ver);
+  if (!dom || typeof files[dom] !== "string")
+    throw Error("Moteur Kitsu incomplet : module de combat introuvable.");
+  const ver = fingerprint(files);
+  const engineRoot = join(data, "engine");
+  const dir = join(engineRoot, ver);
   await mkdir(join(dir, "assets"), { recursive: true });
   await mkdir(join(data, "data"), { recursive: true });
-  for (const [name, content] of Object.entries(files))
-    await writeFile(join(dir, "assets", name), content);
+  for (const [name, source] of Object.entries(files)) {
+    if (join(dir, "assets", name).startsWith(join(dir, "assets") + require("node:path").sep) === false)
+      throw Error("Nom de fichier moteur invalide.");
+    await writeFile(join(dir, "assets", name), source);
+  }
   await writeFile(join(dir, "package.json"), '{"type":"module"}');
   await writeFile(
     join(dir, "manifest.json"),
-    JSON.stringify({ version: ver, dom, files: Object.keys(files) }),
+    JSON.stringify({ version: ver, dom, files: Object.keys(files).sort(), source: "https://kitsu.games" }),
   );
-  await writeFile(join(data, "engine", "current.txt"), ver);
+  const current = join(engineRoot, "current.txt");
+  await writeFile(current + ".tmp", ver);
+  await require("node:fs/promises").rename(current + ".tmp", current).catch(async (error) => {
+    if (error.code !== "ENOENT") throw error;
+    await writeFile(current, ver);
+    await require("node:fs/promises").rm(current + ".tmp", { force: true });
+  });
   await seed(data, save);
   const child = spawn(process.execPath, [join(root, "serveur.mjs")], {
     cwd: root,
