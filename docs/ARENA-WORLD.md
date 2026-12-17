@@ -12,7 +12,7 @@ Le catalogue brut de N cartes contient C(N,3) = N×(N−1)×(N−2)/6 trios d'id
 
 Les compteurs de duels distinguent les nouvelles simulations exécutées du nombre de duels repris du cache. Les lectures du cache ne sont jamais présentées comme de nouveaux combats simulés.
 
-Le code applique actuellement PV ×3 aux deux équipes dans le simulateur. Cette implémentation est vérifiée dans le code, mais sa conformité aux règles PvP réelles n'est pas confirmée par des matchs indépendants. Aucun taux de victoire ni gain PvP ne peut donc être certifié avant cette vérification.
+La fonction duel() de main / 6.12.9 et celle de la branche PR #31 appliquent toutes deux maxHp ×3 à chaque unité des deux équipes, avant les bonus d'équipe. C'est une vérification statique de l'implémentation héritée, pas une preuve que le PvP du jeu applique réellement PV ×3. Aucun taux de victoire ni gain PvP ne peut donc être certifié avant confrontation avec une source officielle ou des données de match réelles.
 
 ## Roadmap officielle — ordre verrouillé
 
