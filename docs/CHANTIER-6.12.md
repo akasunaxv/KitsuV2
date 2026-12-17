@@ -1,6 +1,6 @@
 # 6.12.0 — chantier de fiabilité et intelligence stratégique
 
-Branche de travail basée sur le commit main 89651a836ab8d14c40de93553139f88263cbec81 (6.11.0). Le numéro de version distribuée reste 6.11.0 pendant le développement ; aucune publication de 6.12.0.
+Branche de travail basée sur le commit main 89651a836ab8d14c40de93553139f88263cbec81 (6.11.0). La branche a été développée sous 6.11.0, puis versionnée en 6.12.0 après autorisation de publication. La disponibilité publique dépend du workflow de release.
 
 ## Premier lot
 
@@ -15,7 +15,7 @@ Branche de travail basée sur le commit main 89651a836ab8d14c40de93553139f88263c
 
 ## Contrôles
 
-Six nouveaux tests Node ajoutés ; cinq exécutés dans le harnais JS synthétique (le test SHA-256 de contexte dépend de Node et reste à exécuter en CI). Les cinq tests ciblés existants du module insights/apprentissage passent également, dont refus de promotion sur un adversaire inédit mais répété. Syntaxe des sources et adaptation du Coach vérifiées. CI Windows complète requise. Aucun benchmark réel ni match en jeu exécuté.
+Six nouveaux tests Node ajoutés ; cinq exécutés dans le harnais JS synthétique (le test SHA-256 de contexte dépend de Node et reste à exécuter en CI). Les cinq tests ciblés existants du module insights/apprentissage passent également, dont refus de promotion sur un adversaire inédit mais répété. Syntaxe des sources et adaptation du Coach vérifiées. CI Windows du premier lot réussie (49999110207). Aucun benchmark réel ni match en jeu exécuté.
 
 ## Reste à faire
 
