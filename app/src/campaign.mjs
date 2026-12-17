@@ -290,7 +290,7 @@ function variants(ids,offset){
  }
  const general=uniq([...new Map(leaders.map(t=>[t.join(),t])).values()].flatMap(variants));
  if(request?.nativeSelection&&!general.length)throw Error('Aucun trio admissible après vérification des modules.');
- if(request?.nativeSelection)manifest.algorithm='6.10.3-auto-selection-1';
+ if(request?.nativeSelection)manifest.algorithm='6.13.0-global-graph-1';
  manifest.selection=h53(JSON.stringify(leaders));
  manifest.fights=h53(JSON.stringify([...byWorld]));
  const sampleAll=[...byWorld.values()].flatMap(ls=>ls.flatMap(l=>sampleWorld(l,meta,2)));
