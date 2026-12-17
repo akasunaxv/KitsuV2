@@ -13,7 +13,7 @@
 Pour les deux équipes :
 - identifiant de carte, nom et rareté ;
 - niveau, étoiles et éveil, quand le champ est disponible ;
-- modules équipés (propriétaire : sauvegarde `gear.items/gear.eq` ; adversaire : champ explicite de l'unité s'il existe) ;
+- modules équipés avec leur emplacement, rang et niveau (propriétaire : sauvegarde `gear.items/gear.eq` ; adversaire : champ explicite de l'unité s'il existe) ;
 - passifs par carte seulement si le runtime expose un identifiant/objet explicite ; si la description est indexée par rang et que le rang n'est pas fourni, aucune description de rang n'est choisie par défaut ;
 - collectifs actifs et liens sélectionnés, quand le moteur sait les calculer ;
 - PV maximum au début uniquement si le snapshot est réellement classé `start` ; sinon PV maximum au moment de la première observation (`hpMaxAtCapture`), PV courants et statistiques disponibles ;
