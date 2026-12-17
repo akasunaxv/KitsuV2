@@ -275,7 +275,7 @@ export function scenes(G, opt) {
         const raw=generated[Math.floor((j+.5)*generated.length/n)];
         pushPanel(raw.map(c=>c.id),raw.map(c=>c.name).join(' / '),'generated');
       }
-      return panels;      return panels;
+      return panels;
     }
     const panels=G.GUARDIANS.map((x,i)=>({title:'Gardien '+(i+1),ids:x.team}));
     const ids=Object.values(G.CHAR_BY_ID).filter(c=>c.r==='M'&&!c.prototype).sort((a,b)=>b.pw-a.pw||a.id-b.id).map(c=>c.id);
