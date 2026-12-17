@@ -1205,6 +1205,7 @@
             queueBattleJournal(currentBattleRecord.record);
           }
           const endOnly=!!T.over,record=battleSnapshot(T,endOnly);
+          if(!record?.ownTeam?.length||!record?.enemyTeam?.length)return;
           currentBattleRecord={signature,runtimeId,record};
           queueBattleJournal(record);
         };
