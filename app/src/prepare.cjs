@@ -501,4 +501,4 @@ patch('serveur.mjs',"const r = await avecPool(pool => pool.runAll(q.equipes.map(
 patch('panneau/index.html',"if (SCRV.v !== (sc.version || null) || SCRV.vu !== (vu?.v || null)) { SCRV = { v: sc.version || null, vu: vu?.v || null }; majSide(MAJDISPO); }","const liveScript=vu&&Date.now()-vu.t<150000?vu.v:null; if (SCRV.v !== (sc.version || null) || SCRV.vu !== liveScript) { SCRV = { v: sc.version || null, vu: liveScript }; majSide(MAJDISPO); }");
 
 // Brain remains local, uses the native engine, and never reads legacy analysis reports.
-for(const name of ['brain.mjs','brain-evidence.mjs','brain-service.mjs','brain-view.mjs','brain-motors.mjs'])fs.copyFileSync(path.join(__dirname,name),path.join(filesRoot,'lib',name));
+for(const name of ['brain.mjs','brain-evidence.mjs','brain-service.mjs','brain-view.mjs','brain-motors.mjs','brain-mechanics.mjs','brain-experiments.mjs'])fs.copyFileSync(path.join(__dirname,name),path.join(filesRoot,'lib',name));
