@@ -29,10 +29,10 @@ export function rosterCards(G, s, roster = "owned", mode = null) {
       try { rarity = G.cardRarityForOwner(x, s)?.name || rarity; } catch {}
     }
     if (!COMPETITIVE_RARITIES.has(rarity)) continue;
-    const awakened = has
-      ? (G.cardIsAwakened(s, id) || !!s.eveil?.cartes?.includes(id) || rarity.endsWith("-X"))
-      : (roster === "global" && rarity.endsWith("-X"));
-    const level = has ? (s.lv?.[id]?.l || 1) : 99;
+    const awakened = roster === "global"
+      ? rarity.endsWith("-X")
+      : has && (G.cardIsAwakened(s, id) || !!s.eveil?.cartes?.includes(id) || rarity.endsWith("-X"));
+    const level = roster === "global" ? 99 : (has ? (s.lv?.[id]?.l || 1) : 99);
     cards.push({
       id,
       name: x.n,
