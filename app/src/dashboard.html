@@ -529,7 +529,7 @@ function renderArenaWorld(r){
   for(const c of row.t||[]){const tile=el('span','aw-card');tile.dataset.rarity=c.rarity||'';
     const name=el('span','',c.name||String(c.id));name.append(el('small','muted',' · '+(c.rarity||'')));
     const ownedSnapshot=E?.sauvegarde?.owned,isOwned=ownedSnapshot&&typeof ownedSnapshot==='object'?ownedSnapshot[c.id]>0:!!c.owned;
-    if(c.owned!==undefined)name.append(el('small',isOwned?'kvOwnedTag':'kvMissingTag',isOwned?'DÉJÀ POSSÉDÉE':'À RÉCUPÉRER'));
+    if(ownedSnapshot||c.owned!==undefined)name.append(el('small',isOwned?'kvOwnedTag':'kvMissingTag',isOwned?'DÉJÀ POSSÉDÉE':'À RÉCUPÉRER'));
     tile.append(img(c.img,c.name||''),name);team.append(tile);}
   const pct=el('div','aw-pct',awPct(row.score));pct.append(el('small','muted',awNum(row.n)+' essais'));if(row.audit)pct.append(el('small','muted','Audit '+awPct(row.audit.score)));
   line.append(el('span','aw-rank','#'+(i+1)),team,pct);w.ranking.append(line);
@@ -1027,7 +1027,7 @@ function refreshCampaign(){
  const heading=el('div','kvCampaignHeading');
  heading.append(el('h2','','Trio et modules par monde'),el('span','kvPill',reportScope==='global'?'CATALOGUE GLOBAL':'MA COLLECTION'));
  result.replaceChildren(heading);
- if(!data?.manifest||!Array.isArray(data.globalValidated)||!data.worlds.length||data.fingerprint!==profile||reportScope!==campaignRoster.value){
+ if(!data?.manifest||data.manifest.algorithm!=='6.12.5-roster-2'||!Array.isArray(data.globalValidated)||!data.worlds.length||data.fingerprint!==profile||reportScope!==campaignRoster.value){
   const message=reportScope!==campaignRoster.value
    ?'Le rapport enregistré appartient à '+(reportScope==='global'?'Catalogue global':'Ma collection')+'. Lance un calcul pour le périmètre sélectionné.'
    :'Lance un calcul KitsuV2 unifié pour obtenir les résultats de ce périmètre. Les anciennes simulations compatibles restent conservées.';
