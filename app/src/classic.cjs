@@ -1,4 +1,4 @@
-const { join } = require("node:path");
+const { join, basename } = require("node:path");
 const { mkdir, writeFile } = require("node:fs/promises");
 const { spawn } = require("node:child_process");
 const { fingerprint } = require("./assets.cjs");
@@ -12,7 +12,7 @@ async function start(root, data, files, version, closed, save) {
   await mkdir(join(dir, "assets"), { recursive: true });
   await mkdir(join(data, "data"), { recursive: true });
   for (const [name, source] of Object.entries(files)) {
-    if (join(dir, "assets", name).startsWith(join(dir, "assets") + require("node:path").sep) === false)
+    if (basename(name) !== name || !name.endsWith(".js"))
       throw Error("Nom de fichier moteur invalide.");
     await writeFile(join(dir, "assets", name), source);
   }
