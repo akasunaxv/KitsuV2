@@ -547,7 +547,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
             for(let offset=0;offset<Math.min(available.length,12);offset++){
               const item=available[(count*5+k+slot*7+offset)%available.length];
               const candidate=draft.map((c,i)=>k===i?{...c,g:[...c.g,item]}:c);
-              if(valid(G,candidate,cap,pvp)){draft=candidate;break}
+              if(valid(G,candidate,teamCap,pvp)){draft=candidate;break}
             }
           }
           if(draft!==t){
@@ -599,7 +599,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
               const t = current.map((c, index) =>
                 index === k ? { ...c, g: [...c.g.slice(0,slot), m,...c.g.slice(slot+1)] } : c,
               );
-              if (!valid(G, t, cap, pvp)) continue;
+              if (!valid(G, t, teamCap, pvp)) continue;
               const candidate = grade(t, opt.mode === "tower" ? 3 : 32, 2);
               if (order(candidate, best) < 0) best = candidate;
               if (opt.mode === "tower")
@@ -610,7 +610,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       if(pvp&&available.length){
         // Bounded joint search can transfer, swap or remove items, not just fill isolated slots.
         for(let pass=0;pass<2;pass++){
-          const before=best;const variants=gearVariants(best.t,available,t=>valid(G,t,cap,true),{limit:32,protect:protectedStock});
+          const before=best;const variants=gearVariants(best.t,available,t=>valid(G,t,teamCap,true),{limit:32,protect:protectedStock});
           for(const v of variants){const trial=grade(v.t,32,2);if(order(trial,best)<0)best=trial;}
           if(best===before)break;
         }
@@ -722,7 +722,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         let wins=0;for(const [j,scene] of list.entries()){wins+=grade(next,opt.trials,1000+j,true,scene).rows[0].points;yield progress('Sanctuaire : amélioration isolée',j+1,list.length);}
         upgrades.push({id:c.id,slot,item,from:item.lv,to:item.lv+1,cost:{shards:Number.isFinite(shards)&&shards>=0?shards:null,frags:Number.isFinite(frags)&&frags>=0?frags:null},delta:wins/(opt.trials*list.length)-leader.score,n:opt.trials*list.length});
       }
-      const plans=jointUpgradePlans(leader.t,upgrades,t=>valid(G,t,cap,true),s.gear||{});
+      const plans=jointUpgradePlans(leader.t,upgrades,t=>valid(G,t,teamCap,true),s.gear||{});
       for(const [i,plan] of plans.entries()){
         let wins=0;
         for(const [j,scene] of list.entries()){
@@ -749,7 +749,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         for(const [ctxIndex,ctx] of contexts.entries()){
           if(used>=3||ctx.base[ctx.slot].base===c.base)continue;
           const pair=ctx.base.filter((_,k)=>k!==ctx.slot).map(x=>x.base).sort((a,b)=>a-b).join(',');if(pairs.has(pair))continue;
-          const candidate=bare(ctx.base.map((x,k)=>k===ctx.slot?c:x));if(!valid(G,candidate,cap,true))continue;
+          const candidate=bare(ctx.base.map((x,k)=>k===ctx.slot?c:x));if(!valid(G,candidate,teamCap,true))continue;
           pairs.add(pair);used++;
           for(const [j,scene] of opponents.entries()){
             const offset=81000+ctxIndex*31+j,ref=grade(ctx.base,trials,offset,false,scene),test=grade(candidate,trials,offset,false,scene);
