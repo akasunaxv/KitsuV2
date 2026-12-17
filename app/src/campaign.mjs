@@ -175,8 +175,8 @@ export async function finishCampaign({priorStudies=[],priorTeams=[],G,SAVE,carte
  const catalog=G.GEAR.filter(m=>m.on).flatMap(m=>[1,2,3].map(r=>({id:m.id,r,lv:G.gearLvMax(r)})));
  const options=kind==='stock'?stock:kind==='farm'?catalog:[];
  const worlds=[],fingerprint=profile(SAVE),eligibleIds=new Set(idsAll),rosterKey=h53(JSON.stringify([rosterMode,idsAll]));
- const manifest={algorithm:'6.10.7-roster-1',rosterMode,rosterKey,pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000,specialistsMinutes:request?.specialistsMinutes??60};
- const base=JSON.stringify(['auto-6.10.7',sigG,version,kind,cap,manifest.gear,rosterKey]);
+ const manifest={algorithm:'6.12.5-roster-2',rosterMode,rosterKey,pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000,specialistsMinutes:request?.specialistsMinutes??60};
+ const base=JSON.stringify(['auto-6.12.5',sigG,version,kind,cap,manifest.gear,rosterKey]);
  const index=new Map(),groups=new Map();
  for(const w of G.ALL_WORLDS)w.fights.forEach((f,i)=>index.set(f.id,{index:i,boss:!!f.boss,title:f.t||f.id}));
  const meta=f=>index.get(f.split('@')[0])||{index:0,boss:!!G.findFight(f)?.boss,title:f};
