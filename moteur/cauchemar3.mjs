@@ -13,6 +13,7 @@
 //   journal : --garder-journal (pas de nettoyage a la fin)  --journal-calculs 2 (lignes gardees si servies par l'un des N derniers calculs)
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { loadEngine } from './lib/charger.mjs';
+import { worldCandidates } from './lib/arena-world.mjs';
 import { makePool } from './lib/pool.mjs';
 import { makeSim } from './lib/sim.mjs';
 import { arg, log, SAVE, WA as WA_PC, WC, shuffle } from './lib/commun.mjs';
@@ -80,31 +81,69 @@ const cleCarte = (id, lk = LK(id)) => { const e = EV.cle(id); return `${id}:${LV
 // trios[t] et cleTrio[t] s'utilisent comme avant (meme ordre, memes valeurs).
 const NI = IDS.length, POS = new Map(IDS.map((id, i) => [id, i]));
 const C2 = k => k * (k - 1) / 2, debutA = new Float64Array(NI + 1); for (let a = 0; a < NI; a++) debutA[a + 1] = debutA[a] + C2(NI - 1 - a);
-const rangDe = (a, b, c) => debutA[a] + (b - a - 1) * (NI - 2 - a) - C2(b - a - 1) + (c - b - 1); // trio a < b < c dans l'ordre lexicographique
-let TRI = new Uint16Array(3 * debutA[NI]); { let k = 0; for (let a = 0; a < NI; a++) for (let b = a + 1; b < NI; b++) for (let c = b + 1; c < NI; c++) { TRI[k++] = a; TRI[k++] = b; TRI[k++] = c; } }
-// 5.62 : limite de puissance (V2) : seuls les trios que le jeu accepte sont joues (plafond selon tes Transcendances,
-// ou --transcendance N pour calculer un autre palier). rangVers : rang lexicographique d'un trio -> sa place dans TRI (-1 : absent).
-const LIM = limitePuissance(G, SAVE), NTOT = debutA[NI];
-const BASES=IDS.map(id=>G.baseCardId(id)),powerPosition=LIM.actif?LIM.okPositions(IDS):()=>true;
-const legalPosition=(a,b,c)=>BASES[a]!==BASES[b]&&BASES[a]!==BASES[c]&&BASES[b]!==BASES[c]&&powerPosition(a,b,c);
-// 5.63 : un autre palier que le tien (--transcendance N) a son propre fichier de resultats (cauchemar3-pN.json).
-const F3 = nomResultat(ROSTER_MODE==='global'?'cauchemar3-global':'cauchemar3', LIM);
-let rangVers = null, rangs = null;
-if (LIM.actif || new Set(BASES).size !== BASES.length) {
-  const okP = legalPosition; let n = 0; const okR = new Uint8Array(NTOT); for (let r = 0; r < NTOT; r++) if (okP(TRI[3 * r], TRI[3 * r + 1], TRI[3 * r + 2])) { okR[r] = 1; n++; }
-  rangs = new Int32Array(n); for (let r = 0, k = 0; r < NTOT; r++) if (okR[r]) rangs[k++] = r;
-  log(`${decrireLimite(LIM)} : ${n} trios acceptes par le jeu sur ${NTOT}${F3 !== 'cauchemar3.json' ? `, resultats dans ${F3}` : ''}`);
+const rangDe = (a, b, c) => debutA[a] + (b - a - 1) * (NI - 2 - a) - C2(b - a - 1) + (c - b - 1);
+const LIM = limitePuissance(G, SAVE), BASES = IDS.map(id => G.baseCardId(id));
+const powerPosition = LIM.actif ? LIM.okPositions(IDS) : () => true;
+const legalPosition = (a,b,c) => BASES[a] !== BASES[b] && BASES[a] !== BASES[c] && BASES[b] !== BASES[c] && powerPosition(a,b,c);
+const F3 = nomResultat(ROSTER_MODE === 'global' ? 'cauchemar3-global' : 'cauchemar3', LIM);
+let TRI, NTOT, rangVers = null, rangs = null, globalIndex = null, rosterCoverage = null;
+if (ROSTER_MODE === 'global') {
+  // Avoid materializing every combination of the full game catalogue. Build a bounded,
+  // deterministic legal candidate set with every playable card used as an anchor.
+  const cards = IDS.map((id,i) => ({
+    id,
+    base: BASES[i],
+    power: ((CH[id].atk || 0) + (CH[id].def || 0)) * (1 + ET(id) * 0.04) * LV(id),
+  }));
+  const candidates = worldCandidates(cards, team => LIM.ok(team.map(c => c.id)), 12, 71);
+  TRI = new Uint16Array(candidates.length * 3);
+  const represented = new Set();
+  candidates.forEach((team,i) => team.forEach((card,j) => {
+    TRI[i * 3 + j] = POS.get(card.id);
+    represented.add(card.id);
+  }));
+  NTOT = candidates.length;
+  rangs = Int32Array.from({length:NTOT},(_,i)=>i);
+  rosterCoverage = { cards: IDS.length, represented: represented.size, candidates: candidates.length, perCard: 12, exhaustive: false };
+  log(`Catalogue global : ${IDS.length} cartes, ${represented.size} representees dans ${candidates.length} trios legaux`);
+} else {
+  NTOT = debutA[NI];
+  TRI = new Uint16Array(3 * NTOT);
+  { let k = 0; for (let a = 0; a < NI; a++) for (let b = a + 1; b < NI; b++) for (let c = b + 1; c < NI; c++) { TRI[k++] = a; TRI[k++] = b; TRI[k++] = c; } }
+  if (LIM.actif || new Set(BASES).size !== BASES.length) {
+    const okP = legalPosition; let n = 0; const okR = new Uint8Array(NTOT);
+    for (let r = 0; r < NTOT; r++) if (okP(TRI[3*r], TRI[3*r+1], TRI[3*r+2])) { okR[r] = 1; n++; }
+    rangs = new Int32Array(n); for (let r = 0, k = 0; r < NTOT; r++) if (okR[r]) rangs[k++] = r;
+    log(`${decrireLimite(LIM)} : ${n} trios acceptes par le jeu sur ${NTOT}`);
+  }
 }
-if (arg('max-trios')) rangs = shuffle(rangs ? Array.from(rangs) : [...Array(NTOT).keys()], 5).slice(0, +arg('max-trios')); // --max-trios : trios tires au hasard (tests)
+if (arg('max-trios')) rangs = shuffle(rangs ? Array.from(rangs) : [...Array(NTOT).keys()], 5).slice(0, +arg('max-trios'));
 if (rangs) {
   const t2 = new Uint16Array(3 * rangs.length); rangVers = new Int32Array(NTOT).fill(-1);
-  for (let i = 0; i < rangs.length; i++) { const r = rangs[i]; t2.set(TRI.subarray(3 * r, 3 * r + 3), 3 * i); rangVers[r] = i; }
+  for (let i = 0; i < rangs.length; i++) { const r = rangs[i]; t2.set(TRI.subarray(3*r, 3*r+3), 3*i); rangVers[r] = i; }
   TRI = t2;
 }
 const T = TRI.length / 3;
-const trios = new Proxy([], { get: (o, k) => { if (k === 'length') return T; if (typeof k === 'string' && k.length && k.charCodeAt(0) >= 48 && k.charCodeAt(0) <= 57) { const t = +k; return t < T ? [IDS[TRI[3 * t]], IDS[TRI[3 * t + 1]], IDS[TRI[3 * t + 2]]] : undefined; } return undefined; } });
+if (ROSTER_MODE === 'global') {
+  globalIndex = new Map();
+  for (let t = 0; t < T; t++) {
+    const key = [IDS[TRI[3*t]], IDS[TRI[3*t+1]], IDS[TRI[3*t+2]]].sort((a,b)=>a-b).join(',');
+    globalIndex.set(key,t);
+  }
+  rosterCoverage = { ...rosterCoverage, represented: new Set(Array.from({length:T},(_,t)=>[IDS[TRI[3*t]],IDS[TRI[3*t+1]],IDS[TRI[3*t+2]]]).flat()).size, candidates:T };
+}
+const trios = new Proxy([], { get: (o, k) => { if (k === 'length') return T; if (typeof k === 'string' && k.length && k.charCodeAt(0) >= 48 && k.charCodeAt(0) <= 57) { const t = +k; return t < T ? [IDS[TRI[3*t]], IDS[TRI[3*t+1]], IDS[TRI[3*t+2]]] : undefined; } return undefined; } });
 // Index d'un trio a partir de ses cartes (dans n'importe quel ordre), ou undefined.
-const indexDe = ids => { const p = ids.map(id => POS.get(id)); if (p.length !== 3 || p.some(x => x === undefined)) return undefined; p.sort((x, y) => x - y); if (p[0] === p[1] || p[1] === p[2]) return undefined; const r = rangDe(p[0], p[1], p[2]); if (!rangVers) return r; const i = rangVers[r]; return i < 0 ? undefined : i; };
+const indexDe = ids => {
+  if (ROSTER_MODE === 'global') return globalIndex.get(ids.map(Number).sort((a,b)=>a-b).join(','));
+  const p = ids.map(id => POS.get(id));
+  if (p.length !== 3 || p.some(x => x === undefined)) return undefined;
+  p.sort((x, y) => x - y);
+  if (p[0] === p[1] || p[1] === p[2]) return undefined;
+  const r = rangDe(p[0], p[1], p[2]);
+  if (!rangVers) return r;
+  const i = rangVers[r]; return i < 0 ? undefined : i;
+};
 const CLEC = IDS.map(id => cleCarte(id));
 const cleTrio = new Proxy([], { get: (o, k) => { if (k === 'length') return T; if (typeof k === 'string' && k.length && k.charCodeAt(0) >= 48 && k.charCodeAt(0) <= 57) { const t = +k; return [CLEC[TRI[3 * t]], CLEC[TRI[3 * t + 1]], CLEC[TRI[3 * t + 2]]].sort().join(','); } return undefined; } });
 // Signature d'un combat : les ennemis tels que le jeu les met en place (stats, niveau, boss).
