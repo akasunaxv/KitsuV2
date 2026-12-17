@@ -13,7 +13,7 @@ export function motorProvenance({mode,roster,patch,engineVersion,engineFingerpri
   newTrials:count(newTrials),reusedTrials:count(reusedTrials),source:'local-simulation',validation:'unverified',eligibleForLearning:false};
 }
 // A report is inspected for context, never ingested as evidence. Historical files remain untouched.
-export function inspectMotor(report,{mode,roster,patch,engineVersion,profile=null,context=null}={}){
+export function inspectMotor(report,{mode,roster,patch,engineVersion,profile=null,context=null,patchChange=null}={}){
  const base={mode,roster,usableForBrain:false,eligibleForLearning:false,source:'local-simulation'};
  if(!report||typeof report!=='object')return {...base,state:'missing',reason:'Aucun rapport'};
  const p=report.brainProvenance;
@@ -23,15 +23,19 @@ export function inspectMotor(report,{mode,roster,patch,engineVersion,profile=nul
  if(!p||p.schema!==MOTOR_SCHEMA)return {...base,state:'legacy',reason:'Rapport antérieur au contrat Brain'};
  if(p.mode!==mode||p.roster!==roster||p.source!=='local-simulation')return {...base,state:'mismatch',reason:'Origine ou périmètre incompatible'};
  if(p.patch!==patch||p.engineVersion!==engineVersion)return {...base,state:'stale',reason:'Ancien patch'};
+ if(patchChange?.patch===patch&&patchChange.state==='same-patch-drift'){
+  const date=typeof p.createdAt==='number'?p.createdAt:Date.parse(p.createdAt);
+  if(!Number.isFinite(date)||date<patchChange.observedAt)return {...base,state:'stale',reason:'Catalogue modifié sans changement de version'};
+ }
  if(roster==='owned'&&(!profile||p.profile!==profile))return {...base,state:'stale',reason:'Collection ou configuration modifiée'};
  if(mode==='arena'&&roster==='owned'&&(!context||p.context!==context))return {...base,state:'stale',reason:'Contexte Arène modifié'};
  return {...base,state:'unverified',reason:'Simulation locale non validée indépendamment',
   provenance:{newTrials:count(p.newTrials),reusedTrials:count(p.reusedTrials),createdAt:p.createdAt??null,
    hasEngineFingerprint:text(p.engineFingerprint),hasEvaluatorFingerprint:text(p.evaluatorFingerprint)}};
 }
-export function brainMotorPlan({patch,engineVersion,roster='owned',reports={},profiles={},arenaContext=null,journal=[]}={}){
+export function brainMotorPlan({patch,engineVersion,roster='owned',reports={},profiles={},arenaContext=null,journal=[],patchChange=null}={}){
  if(!text(patch)||!text(engineVersion)||!scopes.includes(roster))throw Error('Contexte Brain invalide');
- const motors=MOTOR_MODES.map(mode=>inspectMotor(reports[mode],{mode,roster,patch,engineVersion,profile:profiles[mode],context:mode==='arena'?arenaContext:null}));
+ const motors=MOTOR_MODES.map(mode=>inspectMotor(reports[mode],{mode,roster,patch,engineVersion,profile:profiles[mode],context:mode==='arena'?arenaContext:null,patchChange}));
  const rows=Array.isArray(journal)?journal:[];
  const ranked=rows.filter(r=>r?.engineVersion===patch&&r?.mode==='pvp'&&r?.observedPvp===true&&r?.resultSource==='server'&&['win','lose','draw'].includes(r.result));
  // Counts are descriptive only, not a sample-size or accuracy certification.
