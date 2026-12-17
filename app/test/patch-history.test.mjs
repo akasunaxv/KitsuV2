@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Script } from "node:vm";
 
 const dataRoot = mkdtempSync(join(tmpdir(), "kitsuv2-patch-history-"));
 process.env.KITSU_DATA = dataRoot;
@@ -32,4 +33,13 @@ test("le journal conserve plus de 30 patchs et évite les doublons", () => {
   const second = JSON.parse(readFileSync(file, "utf8"));
   assert.equal(second.length, 36);
   assert.equal(second.filter(p => p.de === "old" && p.vers === "new").length, 1);
+});
+
+
+test("le JavaScript intégré au panneau reste syntaxiquement valide", () => {
+  const html = readFileSync(new URL("../../moteur/panneau/index.html", import.meta.url), "utf8");
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+    .filter(([, attrs]) => !/\bsrc\s*=/.test(attrs) && !/\btype\s*=\s*["']application\/json["']/i.test(attrs));
+  assert.ok(scripts.length > 0, "aucun script intégré trouvé");
+  for (const [, , source] of scripts) new Script(source, { filename: "moteur/panneau/index.html" });
 });

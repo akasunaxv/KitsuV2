@@ -1422,17 +1422,6 @@ async function patchToutLire() {
   } catch (e) { toast('Impossible de mettre à jour les patchs : ' + e.message); }
 }
 async function chargerPoids() {
-function detailPatch(p) {
-  const f = v => typeof v === 'number' ? String(+v.toFixed(3)).replace('.', ',') : esc(v ?? '-');
-  const parts = [];
-  if (p.tesCartes.length) parts.push(`<div class="note" style="margin-bottom:12px"><b>Tes cartes touchées :</b> ${p.tesCartes.map(c => esc(c.n) + (c.equipe ? ' (ton équipe)' : '')).join(', ')}. Relance l'analyse.</div>`);
-  if (p.cartesModifiees.length) parts.push(`<h3 class="cat" style="margin:6px 0">Cartes modifiées</h3><ul class="patch-list">${p.cartesModifiees.slice(0, 40).map(c => `<li><b>${esc(c.n)}</b> <span class="muted">${c.r}</span> : ${c.changements.map(x => `${esc(x.quoi)} ${f(x.avant)} puis ${f(x.apres)}`).join(' ; ')}</li>`).join('')}</ul>`);
-  if (p.nouvellesCartes.length) parts.push(`<h3 class="cat" style="margin:14px 0 6px">Nouvelles cartes</h3><div class="muted" style="font-size:13px">${p.nouvellesCartes.filter(c => ['LR', 'UR'].includes(c.r)).map(c => `<b style="color:var(--txt)">${esc(c.n)}</b> (${c.r})`).join(', ')}${p.nouvellesCartes.filter(c => !['LR', 'UR'].includes(c.r)).length ? `, et ${p.nouvellesCartes.filter(c => !['LR', 'UR'].includes(c.r)).length} autres` : ''}</div>`);
-  if (p.nouveauxMondes.length || p.mondesModifies.length) parts.push(`<h3 class="cat" style="margin:14px 0 6px">Mondes</h3><ul class="patch-list">${p.nouveauxMondes.map(w => `<li>Nouveau : <b>${esc(w.nom)}</b>, ${w.combats} combats</li>`).join('')}${p.mondesModifies.map(w => `<li>${esc(w.nom)} : ${w.avant} puis ${w.apres} combats</li>`).join('')}</ul>`);
-  if (p.nouveauxEvenements.length || p.nouvellesBannieres.length) parts.push(`<h3 class="cat" style="margin:14px 0 6px">Événements et bannières</h3><ul class="patch-list">${p.nouveauxEvenements.map(e => `<li>Événement : <b>${esc(e.titre)}</b></li>`).join('')}${p.nouvellesBannieres.map(b => `<li>Bannière <b>${esc(b.serie)}</b>${b.fin ? ' jusqu’au ' + quand(b.fin) : ''}</li>`).join('')}</ul>`);
-  return parts.join('');
-}
-async function chargerPoids() {
   let r; try { r = await api('/api/poids-historique'); } catch (e) { $('r_poids').textContent = 'Indisponible : ' + e.message; return; }
   const g = x => Object.entries(x.gains || {}).map(([k, v]) => `${({ nm: 'Cauchemar', boss: 'Boss', norm: 'Normal' })[k] || k} ${v.depart} à ${v.fin}`).join(' · ') || '-';
   const ex = x => [x.equipes ? x.equipes + ' équipe(s) avec réglages propres' : '', x.imitation ? 'imitation' : ''].filter(Boolean).join(' · ');
