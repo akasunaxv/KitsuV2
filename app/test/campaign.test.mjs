@@ -198,7 +198,7 @@ test('Le profil limité reste explicitement non exhaustif même en mode large',a
   gearState:()=>({items:[],eq:{}}),gearSlots:()=>1,gearTeamClash:()=>false,teamPowerSum:()=>3,gearPower:()=>0,
   linkPlan:ids=>({kept:Object.fromEntries(ids.map(id=>[id,[]])),active:[]}),linkKey:x=>x.id,baseCardId:id=>id,
   cardRarityForOwner:()=>({name:'LR'}),findFight:f=>({id:f})};
- const J={get:()=>null,set:()=>{},flush:()=>{}},h53=()=>String(Math.random());
+ const J={get:()=>null,set:()=>{},flush:()=>{}},h53=value=>String(value).length+':'+String(value).slice(0,32);
  const pool={runAll:async jobs=>jobs.map(j=>j.type==='survey'?[20000,0,2000]:{points:j.count,wins:j.count,ko:0,late:0,cycles:j.count*2})};
  const args={G,SAVE:{owned:{1:1,2:1,3:1,4:1}},carte:id=>({id,lv:99,stars:0}),idsAll:ids,legal:()=>true,cap:99,pool,WA:{},
   paquets:[[{f:['a@n','b@n']}]],mondeDe:new Map([['a@n','w'],['b@n','w']]),MONDES:[{id:'w',nom:'W'}],
