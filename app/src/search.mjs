@@ -54,7 +54,13 @@ export function rosterCards(G, s, roster = "owned", mode = null) {
 export function inspect(G, s, opt = {}) {
   const world=opt.mode==="arena"&&opt.roster==="global";
   if(world)s=worldArenaProfile();
-  const cards = world?worldArenaCards(G):rosterCards(G, s, opt.roster || "owned", opt.mode);
+  const rosterCardsAll = world?worldArenaCards(G):rosterCards(G, s, opt.roster || "owned", opt.mode);
+  const selectedIds = Array.isArray(opt.cards) && opt.cards.length ? [...new Set(opt.cards.map(Number))] : null;
+  if (selectedIds && (selectedIds.length !== 3 || selectedIds.some(id => !Number.isSafeInteger(id) || id <= 0)))
+    throw new Error("Le trio conseillé doit contenir exactement trois cartes distinctes.");
+  const cards = selectedIds && !world ? rosterCardsAll.filter(card => selectedIds.includes(card.id)) : rosterCardsAll;
+  if (selectedIds && !world && cards.length !== 3)
+    throw new Error("Le trio conseillé n'est plus disponible dans ce périmètre de collection.");
   const catalog = G.GEAR.filter((m) => m.on).flatMap((m) =>
     [1, 2, 3].map((r) => {
       let shards = 0,
