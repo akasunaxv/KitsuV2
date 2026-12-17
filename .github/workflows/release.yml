@@ -27,6 +27,18 @@ jobs:
       - run: npm run release
         working-directory: app
       - run: node --check moteur/tests.mjs
+      - name: Download current game engine for Arena validation
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 31
+        working-directory: moteur
+        env:
+          KITSU_SANS_MEMO: '1'
+        run: node telecharger.mjs
+      - name: Execute native engine regression suite for Arena validation
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 31
+        working-directory: moteur
+        env:
+          KITSU_SANS_MEMO: '1'
+        run: node tests.mjs
       - run: node moteur/tests-puissance.mjs
       - shell: pwsh
         run: |
