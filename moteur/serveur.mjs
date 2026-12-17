@@ -35,7 +35,6 @@ import { limitePuissance, eveilDe, PALIERS, RARETES_V2, classeRarete, raretesCho
 import { guidePalier } from './lib/guide.mjs';
 import { cartesAGarder, estOffice, peutLRX } from './lib/garder.mjs';
 import { albums as albumsDe } from './lib/albums.mjs';
-import { worldCandidates } from './lib/arena-world.mjs';
 import { probes } from './lib/sweep.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = +(process.env.KITSU_PORT || 47123), TOKEN = randomBytes(16).toString('hex');
