@@ -30,7 +30,14 @@ export function designExperiment({patch,roster,mode,kind,control,candidate,seeds
    slots.add(path[1]);
   }
  }
- if(kind==='module'&&slots.size!==1)throw Error('Un seul porteur de module par expérience');
+ if(kind==='module'){
+  if(slots.size!==1)throw Error('Un seul porteur de module par expérience');
+  const i=Number([...slots][0]),a=control.team[i].g||[],b=candidate.team[i].g||[];
+  if(!Array.isArray(a)||!Array.isArray(b)||Math.abs(a.length-b.length)>1)throw Error('Un seul module par expérience');
+  const changed=Array.from({length:Math.max(a.length,b.length)},(_,j)=>j).filter(j=>!equal(a[j],b[j]));
+  if(changed.length!==1)throw Error('Un seul emplacement de module par expérience');
+ }
+ if(kind==='collective'&&slots.size!==1)throw Error('Une sélection de collectifs par expérience');
  const design={patch,roster,mode,kind,subject,control:clone(control),candidate:clone(candidate),seeds:[...seeds]};
  return {...design,id:hash(canon(design)),status:'exploratory'};
 }
