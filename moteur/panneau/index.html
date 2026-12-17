@@ -1737,7 +1737,7 @@ function planRender() {
       '</div>';
   }
 
-  const runButton = label => '<button data-act="invocation" onclick="lancer(&quot;invocation&quot;)">' + label + '</button>';
+  const runButton = label => '<button data-act="invocation" onclick="lancer(&quot;invocation&quot;)">' + label + '</button> <button class="ghost" onclick="lancer(&quot;invocation&quot;,{search:&quot;quick&quot;})">Aperçu rapide (échantillonné)</button>';
   if (!iv?.mesure) {
     h += '<div class="sp"></div><div class="card hot"><h2>2. Priorité d’invocation</h2>' +
       '<p class="muted">Le moteur KitsuV2 compare les cartes manquantes des bannières ouvertes et le ticket LR à une référence simulée avec ta collection actuelle.</p>' +
@@ -1760,6 +1760,7 @@ function planRender() {
       : 'simulation native de ta collection';
     h += '<p class="muted">Référence : ' + origine +
       ' · moteur ' + esc(iv.version || '-') + ' · ' + (iv.combats || 0) + ' combats · ' + (iv.compositionsTestees ?? '—') + ' compositions testées avec ' + (iv.partenaires ?? '—') + ' cartes partenaires. Collection et palier vérifiés.</p>'; 
+    if(iv.searchMode==='quick')h+='<p class="warnc">Aperçu échantillonné : au maximum 1 000 trios de référence et 240 par carte, résultats non exhaustifs. Dépense bloquée.</p>';
     if(iv.simulationsReutilisees!=null)h+='<p class="muted">Journal : '+iv.simulationsReutilisees+' lots réutilisés · '+iv.simulationsNouvelles+' nouveaux · '+(iv.resumedCards||0)+' cartes reprises intégralement. Tour : gain moyen en étages. Raid : variation de victoire avec partenaires simulés fixes.</p>';
     if (ch && ch.utile && c) {
       h += '<div class="grid g2" style="margin-top:12px">' +
