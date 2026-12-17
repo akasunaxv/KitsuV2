@@ -408,7 +408,7 @@ const ACTIONS = {
   } },
   optimisationV2: { nom: 'Optimisation : trios, modules et collectifs', cmd: ['optimiser-v2.mjs'], opts: o => {
     const p=o.options;
-    if(!p||!['arena','tower','raid'].includes(p.mode)||![64,128,256].includes(p.trials)||!['stock','equipped','farm','off'].includes(p.gear))throw new Error('Paramètres invalides');
+    if(!p||!['arena','tower','raid'].includes(p.mode)||![64,128,256].includes(p.trials))throw new Error('Paramètres invalides');
     p.roster=o.v2?.roster||p.roster||'owned';
     if(!['owned','global'].includes(p.roster))throw new Error('Périmètre de collection invalide.');
     if(o.v2?.kind==='podium'){
@@ -417,6 +417,7 @@ const ACTIONS = {
       p.gear='equipped';
     }else if(['stock','equipped','farm','off'].includes(o.v2?.kind))p.gear=o.v2.kind;
     if(p.roster==='global'){p.gear='farm';delete p.cards;}
+    if(!['stock','equipped','farm','off'].includes(p.gear))throw new Error('Mode de modules invalide.');
     const json=JSON.stringify(p);if(json.length>12000)throw new Error('Paramètres trop longs');
     return ['--options',json];
   } },
