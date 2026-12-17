@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {worldArenaProfile,worldArenaCards,worldCandidates,wilson,worldSummary,worldReferenceCompositions} from '../src/arena-world.mjs';
+import {worldArenaProfile,worldArenaCards,worldCandidates,worldCombinationCount,wilson,worldSummary,worldReferenceCompositions} from '../src/arena-world.mjs';
 import {gearVariants} from '../src/arena-insights.mjs';
 import {inspect,scenes} from '../src/search.mjs';
 
@@ -81,4 +81,21 @@ test('Unresolved matches are not reported as losses or guaranteed victories',()=
  assert.ok(summary.interval[0]<95/200&&summary.interval[1]>95/200);
  assert.ok(wilson(100,100)[0]<1);
  assert.equal(wilson(0,0),null);
+});
+
+
+test('World Arena reports raw combinations separately from bounded legal candidates',()=>{
+ assert.equal(worldCombinationCount(0),0);
+ assert.equal(worldCombinationCount(2),0);
+ assert.equal(worldCombinationCount(5),10);
+ assert.equal(worldCombinationCount(7579),72529142829);
+ assert.equal(worldCombinationCount(-1),null);
+ const cards=Array.from({length:8},(_,i)=>({id:i+1,base:i+1,power:i+1}));
+ const diagnostics={};
+ const rows=worldCandidates(cards,t=>t.reduce((sum,c)=>sum+c.power,0)<=12,4,0,{diagnostics});
+ assert.ok(rows.length>0);
+ assert.equal(diagnostics.legalCandidates,rows.length);
+ assert.equal(diagnostics.uniqueCandidatesExamined,diagnostics.legalCandidates+diagnostics.rejectedByRules);
+ assert.ok(diagnostics.uniqueCandidatesExamined<=worldCombinationCount(cards.length));
+ assert.ok(diagnostics.notExamined===undefined);
 });
