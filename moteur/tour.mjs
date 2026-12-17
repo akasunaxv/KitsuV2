@@ -48,7 +48,7 @@ const mk = (ids, lk = {}) => ids.map(id => {
 });
 const actuelle = (SAVE.team || []).map(Number).filter(id => IDS.includes(id));
 const T = makeTour({ G, B, pool, W: WA, ids: IDS, mk, actuelle, log, ok: LIM.ok });
-log(`moteur ${version}, ${IDS.length} cartes LR/UR/SSR, niveaux ${NIV}, ${pool.n} fils`);
+log(`moteur ${version}, ${IDS.length} cartes ${ROSTER_MODE === 'global' ? 'du catalogue global (toutes raretes)' : 'LR/UR/SSR'}, niveaux ${NIV}, ${pool.n} fils`);
 
 // Signatures du journal : code de combat, etages de la Tour (ennemis de quelques etages), IA, chaque carte.
 const SIM = makeSim(G, B), sigG = signatureCombat(G, B, SIM, WA), wKey = h53(JSON.stringify(WA)), sigCarte = makeSigCarte(G, B);
