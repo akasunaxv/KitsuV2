@@ -228,7 +228,7 @@
             const read = key => layers.find(layer => layer[key] != null)?.[key];
             if (Array.isArray(value.units) && value.units.length >= 2 && Array.isArray(read('actions'))) {
               return { ...value, actions: read('actions'), me: read('me'), seed: read('seed'),
-                players: read('players'), id: read('id') };
+                players: read('players'), id: read('id'), result:read('result') };
             }
             if (parents.length < 4) for (const child of Object.values(value)) {
               if (child && typeof child === 'object' && !Array.isArray(child)) {
@@ -325,6 +325,10 @@
           try { window.onPvpEvent = wrapped; } catch {}
         };
         let arenaApiCache = { signature: '', until: 0, battle: null };
+        // Only use an explicitly named team-winner field; an unknown result format stays unknown.
+        const officialArenaOutcome=match=>{const winner=match?.result?.winnerTeam??match?.winnerTeam,me=match?.me;
+          if(winner==null||me==null||winner===''||me===''||![0,1].includes(Number(winner))||![0,1].includes(Number(me)))return null;
+          return Number(winner)===Number(me)?'win':'lose';};
         const replayArenaMatch = (match, diagnostic) => {
           // La page PvP ne stocke pas un BattleState avec side/cycle dans sa
           // réponse API. Le client Kitsu construit cet état depuis match.units,
@@ -414,7 +418,8 @@
             if (replayed) {
               const observedMatch=match.id!=null&&String(match.id).length>0;
               const id='arena-'+(match.id||'live');
-              if(replayed.over&&(!observedMatch||curLog?.f!==id||curLog.done))continue;
+              const officialOutcome=officialArenaOutcome(match);
+              if(replayed.over&&(!observedMatch||curLog?.f!==id||curLog.done&&(!officialOutcome||curLog.outcomeSource==='server-winner-team')))continue;
               if(!replayed.over&&document.querySelectorAll('[data-unit]').length<2){d.replayStage='unites_non_affichees';continue;}
               let label = '';
               try { label = (document.body?.innerText || '').match(/(?:À|A)\s+(.{2,120}?)\s+de jouer/i)?.[1] || ''; } catch {}
@@ -425,7 +430,7 @@
                 d.visibleActor = label.slice(0, 120); d.replayMismatch = true;
                 continue; // Ignore une ancienne réponse qui ne correspond plus au tour affiché.
               }
-              pvpBattle = { st: replayed.st, active: replayed.active, over: replayed.over, actions: match.actions, pvp: true, fid: id, observedMatch };
+              pvpBattle = { st: replayed.st, active: replayed.active, over: replayed.over, actions: match.actions, pvp: true, fid: id, observedMatch, officialOutcome };
               d.apiCandidates++; d.stateFound = true; d.actor = String(replayed.active?.name || '').slice(0, 100);
               d.actorLabel = label.slice(0, 120); d.unitCount = replayed.st.units.length; d.actionsReplayed = replayed.actionsReplayed; d.source = 'api-match';
               foundPath = frame.path; break;
@@ -1016,10 +1021,11 @@
           if(curLog.s3==null){const r0=res[0];curLog.s3=r0.s3n!=null?+(r0.s3n/r0.n).toFixed(2):null;}
         };
         const logEnd=T=>{
-          if(!curLog||curLog.done||curLog.f!==observedFightId(T))return;
-          const outcome=B.outcome(T.st);if(!['win','lose'].includes(outcome))return;
+          if(!curLog||curLog.f!==observedFightId(T)||curLog.done&&!(curLog.mode==='arena'&&T.officialOutcome&&curLog.outcomeSource!=='server-winner-team'))return;
+          const replayOutcome=B.outcome(T.st);if(!['win','lose'].includes(replayOutcome))return;
+          const outcome=curLog.mode==='arena'&&T.officialOutcome?T.officialOutcome:replayOutcome;
           if(JSON.stringify(curLog.team)!==JSON.stringify(B.allies(T.st).map(u=>Number(u.id))))return;
-          if(curLog.mode==='arena'){
+          if(curLog.mode==='arena'&&!curLog.done){
             const actions=[...(T.actions||[])].sort((a,b)=>(+a.n||0)-(+b.n||0));
             curLog.evidence=(curLog.decisions||[]).flatMap(d=>{
               const a=actions[d.index];if(!a||String(a.unit)!==d.actor)return [];
@@ -1029,12 +1035,15 @@
             curLog.preds=curLog.evidence.map(x=>x.prediction);
             curLog.predictionVerified=curLog.evidence.length>0;
             delete curLog.decisions;
-          }else if(!curLog.preds.length)return;
+          }else if(curLog.mode!=='arena'&&!curLog.preds.length)return;
+          if(curLog.mode==='arena'){curLog.outcomeSource=T.officialOutcome?'server-winner-team':'replay-only';curLog.replayOutcome=replayOutcome;curLog.replayMatches=T.officialOutcome?T.officialOutcome===replayOutcome:null;}
           curLog.result=outcome;curLog.done=true;
           curLog.final={ko:B.allies(T.st).filter(u=>!u.alive).length,enemies:B.enemies(T.st).filter(u=>u.alive).length,turns:Math.max(0,Math.floor(T.st.cycle||0))};
           curLog.etoiles=curLog.result==='win'?(B.allies(T.st).every(u=>u.alive)&&T.st.cycle<=8?3:'moins de 3'):0;
           const log=lsGet(LS.log,[]);
-          if(!log.some(x=>x.mode==='arena'&&curLog.mode==='arena'&&x.f===curLog.f&&x.ver===curLog.ver)){log.push(curLog);lsSet(LS.log,log.slice(-300));}
+          const previous=log.findIndex(x=>x.mode==='arena'&&curLog.mode==='arena'&&x.f===curLog.f&&x.ver===curLog.ver);
+          if(previous<0)log.push(curLog);else if(curLog.outcomeSource==='server-winner-team')log[previous]=curLog;
+          lsSet(LS.log,log.slice(-300));
           calibCache=null;
         };
 
