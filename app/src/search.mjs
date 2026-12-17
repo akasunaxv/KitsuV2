@@ -8,9 +8,9 @@ import { climb } from "./tower.mjs";
 import { playRaid } from "./raid.mjs";
 function staticRosterRarity(card) {
   if (card?.appearanceRarity === "MR") return "MR";
-  if (card?.appearanceRarity === "LR-X" || (card?.r === "M" && card?.awakenX)) return "LR-X";
-  if (card?.r === "M") return "LR";
-  return null;
+  if (card?.appearanceRarity === "LR-X") return "LR-X";
+  const base = ({ M: "LR", L: "UR", E: "SSR" })[card?.r];
+  return base ? base + (card.awakenX ? "-X" : "") : null;
 }
 
 export function rosterCards(G, s, roster = "owned") {
@@ -27,8 +27,10 @@ export function rosterCards(G, s, roster = "owned") {
     if (has) {
       try { rarity = G.cardRarityForOwner(x, s)?.name || rarity; } catch {}
     }
-    if (!["MR", "LR-X", "LR"].includes(rarity)) continue;
-    const awakened = has ? (G.cardIsAwakened(s, id) || !!s.eveil?.cartes?.includes(id)) : (roster==='global'&&rarity==='LR-X');
+    if (!["MR", "LR-X", "LR", "UR-X", "UR", "SSR-X", "SSR"].includes(rarity)) continue;
+    const awakened = has
+      ? (G.cardIsAwakened(s, id) || !!s.eveil?.cartes?.includes(id) || rarity.endsWith("-X"))
+      : (roster === "global" && rarity.endsWith("-X"));
     const level = has ? (s.lv?.[id]?.l || 1) : 99;
     cards.push({
       id,
@@ -40,7 +42,7 @@ export function rosterCards(G, s, roster = "owned") {
       aw: s.eveil?.aw ?? G.withAwOf?.(s,[{id}])?.[0]?.aw ?? 0,
       slots: G.gearSlots(awakened),
       stars: has ? (s.stars?.[id] || 0) : 0,
-      lv: has && awakened ? 100 : level,
+      lv: awakened ? 100 : level,
       level,
       owned: has,
       power: G.cardPower(id),
@@ -346,7 +348,11 @@ export function partnerRoster(G,ids,players){
 function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
   const { cards, cap, catalog, inventory } = inspect(G, s, opt),
     panels = scenes(G, {...opt,cap}),
-    pvp = opt.mode === "arena",world=pvp&&opt.roster==='global',worldRanking=world&&!opt.enemy?.some(Boolean);
+    pvp = opt.mode === "arena",
+    world = pvp && opt.roster === "global",
+    globalPve = opt.roster === "global" && ["tower", "raid"].includes(opt.mode),
+    teamCap = opt.mode === "raid" ? Infinity : cap,
+    worldRanking = world && !opt.enemy?.some(Boolean);
   const holdout=worldRanking&&panels.length>=4;
   const split=worldRanking?splitWorldPanels(panels):{screen:panels,ranking:panels,audit:[]};
   const list=split.ranking,screenList=split.screen,auditList=split.audit;
@@ -489,7 +495,11 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     const order = (a, b) => b.score - a.score || a.turns - b.turns;
     const progress = (step, i, max) => ({ step, i, max, total });
     // Use paired seeds for bare and equipped variants before pruning.
-    const sampled=world?worldCandidates(cards,t=>valid(G,t,cap,true),opt.trials===64?4:opt.trials===256?16:8):null;
+    const sampled = world
+      ? worldCandidates(cards, t => valid(G, t, teamCap, true), opt.trials === 64 ? 4 : opt.trials === 256 ? 16 : 8, 29)
+      : globalPve
+        ? worldCandidates(cards, t => valid(G, t, teamCap, false), opt.trials === 64 ? 8 : opt.trials === 256 ? 16 : 12, 53)
+        : null;
     const covered=sampled?new Set(sampled.flatMap(t=>t.map(c=>c.id))):null;
     const cardIndex=new Map(cards.map((c,i)=>[c.id,{c,i}]));
     const seeded=[],seedKeys=new Set();
@@ -497,7 +507,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     for(const ids of [...seeds,...proposals]){
       if(!Array.isArray(ids)||ids.length!==3||new Set(ids).size!==3||ids.some(id=>!cardIndex.has(id)))continue;
       const t=ids.map(id=>cardIndex.get(id)).sort((a,b)=>a.i-b.i).map(x=>x.c);
-      if(!valid(G,t,cap,pvp)||t.some(c=>banned.has(c.base)))continue;
+      if(!valid(G,t,teamCap,pvp)||t.some(c=>banned.has(c.base)))continue;
       const key=t.map(c=>c.id).sort((a,b)=>a-b).join(',');if(seedKeys.has(key))continue;
       seedKeys.add(key);seeded.push(t);
       if(covered)for(const c of t)covered.add(c.id);
@@ -507,7 +517,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     function* candidates(){yield* seeded;for(const t of sampled??combinations(cards))if(!known.has(t.map(c=>c.id).sort((a,b)=>a-b).join(',')))yield t;}
     for (const trio of candidates()) {
       count++;
-      if (!trio.some(c=>banned.has(c.base))&&valid(G, trio, cap, pvp)) {
+      if (!trio.some(c=>banned.has(c.base))&&valid(G, trio, teamCap, pvp)) {
         focus(trio);
         const ids = trio.map((c) => c.id),
           plan = G.linkPlan(ids, s.lk || {});
@@ -525,7 +535,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
               if(pick[k].g.length>=pick[k].slots)break;
               const item={...m,name:G.GEAR.find(g=>g.id===m.id)?.name,grade:G.GEAR_RAR_NAME[m.r]};
               const candidate=pick.map((c,i)=>i===k?{...c,g:[...c.g,item]}:c);
-              if(valid(G,candidate,cap,pvp))pick=candidate;
+              if(valid(G,candidate,teamCap,pvp))pick=candidate;
             }
           }
         }
@@ -707,7 +717,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         const uid=item.stockId??item.uid;if(uid==null||protectedStock.has(String(uid))||!inventory.some(m=>String(m.uid)===String(uid)&&m.id===item.id&&m.r===item.r&&m.lv===item.lv))continue;
         if(!Number.isInteger(item.lv)||item.lv>=G.gearLvMax(item.r))continue;
         const next=leader.t.map((other,i)=>i===k?{...other,g:other.g.map((m,j)=>j===slot?{...m,lv:m.lv+1}:m)}:other);
-        if(!valid(G,next,cap,true))continue;
+        if(!valid(G,next,teamCap,true))continue;
         const shards=G.gearUpCost({r:item.r,lv:item.lv}),frags=G.gearUpFrags({r:item.r,lv:item.lv});
         let wins=0;for(const [j,scene] of list.entries()){wins+=grade(next,opt.trials,1000+j,true,scene).rows[0].points;yield progress('Sanctuaire : amélioration isolée',j+1,list.length);}
         upgrades.push({id:c.id,slot,item,from:item.lv,to:item.lv+1,cost:{shards:Number.isFinite(shards)&&shards>=0?shards:null,frags:Number.isFinite(frags)&&frags>=0?frags:null},delta:wins/(opt.trials*list.length)-leader.score,n:opt.trials*list.length});
