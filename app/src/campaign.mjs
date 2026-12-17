@@ -285,6 +285,9 @@ function variants(ids,offset){
   const teams=exhaustive?legalTeams(idsAll,legal):(function*(){for(let i=0;i<trios.length;i++)yield trios[i]})();
   scan=await sweep({teams,fights,carte,pool,WA,log,total:exhaustive?out.eligibleCount:trios.length,J,key:x=>h53('scan1'+scope+x),check});
   scan={...scan,exhaustive,total:exhaustive?out.eligibleCount:trios.length,shortlist:trios.length};
+  manifest.search={exhaustive:scan.exhaustive,tested:scan.tested,total:scan.total,shortlist:scan.shortlist,probeFights:scan.fights.length};
+  manifest.linkCount=out.rosterCoverage?.links??null;
+  manifest.seriesGroups=out.rosterCoverage?.seriesGroups??null;
   tests+=scan.tests;reused+=scan.reused;
   leaders.push(...scan.leaders);
  }
