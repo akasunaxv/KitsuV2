@@ -402,8 +402,10 @@ const ACTIONS = {
   equipes: { nom: 'Entrainement par equipe', cmd: ['entrainer.mjs'], opts: o => ['--types', 'aucun', '--par-equipe', String(o.n || 3), '--trios', 'plan', '--generations', String(o.generations || 25)] },
   arene: { nom: 'Arène : classement PvP natif', cmd: ['optimiser-v2.mjs'], opts: o => {
     const roster=o.v2?.roster==='global'?'global':'owned';
-    const gear=roster==='global'?'farm':(['stock','equipped','off'].includes(o.v2?.kind)?o.v2.kind:'stock');
-    const p={mode:'arena',trials:[64,128,256].includes(+o.trials)?+o.trials:128,gear,roster};
+    const cards=(o.v2?.cards||[]).map(x=>Number(typeof x==='object'?x.id:x)).filter(Number.isSafeInteger);
+    const podium=o.v2?.kind==='podium'&&cards.length===3&&new Set(cards).size===3;
+    const gear=roster==='global'?'farm':podium?'equipped':(['stock','equipped','off'].includes(o.v2?.kind)?o.v2.kind:'stock');
+    const p={mode:'arena',trials:[64,128,256].includes(+o.trials)?+o.trials:128,gear,roster,...(podium?{cards}:{})};
     return ['--options',JSON.stringify(p)];
   } },
   optimisationV2: { nom: 'Optimisation : trios, modules et collectifs', cmd: ['optimiser-v2.mjs'], opts: o => {
