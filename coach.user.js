@@ -1134,7 +1134,7 @@
           const ownTeam=make(allies,'ally',ownLinks),enemyTeam=make(enemies,'enemy',enemyLinks);
           const mode=isPvp(T)?'pvp':'pve',runtimeId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown')).slice(0,200),fightId=mode==='pvp'?'arena':runtimeId;
           return {
-            schema:1,id:mode+':'+domFile()+':'+Date.now()+':'+(++battleJournalSeq)+':'+fightId,
+            schema:1,id:mode+':'+String(domFile()||'engine').slice(0,80)+':'+Date.now()+':'+(++battleJournalSeq),
             mode,submode:mode==='pvp'?'arena':(T.tower||T.st?.__tower?'tower':T.raid?'raid':'campaign'),
             fightId,engineVersion:domFile(),gameVersion:versionSig()?.app||null,
             startedAt:Date.now(),captureQuality:quality,cycleAtCapture:cycle,actionsAtCapture:actionCount,
