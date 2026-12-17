@@ -39,6 +39,7 @@ test("discovers the engine and recursively downloads its JavaScript imports", as
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kitsuv2-engine-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const files = await load(dir, source(makeEngine("one")));
+  assert.equal(files.__stale, undefined);
   assert.ok(files[ENGINE_NAME]);
   assert.ok(files[RUNTIME_NAME]);
   assert.equal(Object.keys(files).some((name) => name.startsWith("clock-")), true);
@@ -60,7 +61,9 @@ test("keeps the last verified engine when Kitsu is temporarily unavailable", asy
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const verified = await load(dir, source(makeEngine("verified")));
   const offline = async () => response("unavailable", 404);
-  assert.deepEqual(await load(dir, offline), verified);
+  const fallback = await load(dir, offline);
+  assert.deepEqual(fallback, verified);
+  assert.equal(fallback.__stale, true);
 });
 
 test("refuses an incompatible update and preserves the verified cache", async (t) => {
@@ -68,7 +71,9 @@ test("refuses an incompatible update and preserves the verified cache", async (t
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const verified = await load(dir, source(makeEngine("verified")));
   const incompatible = source("export const setupBattle = 1; // incomplete");
-  assert.deepEqual(await load(dir, incompatible), verified);
+  const fallback = await load(dir, incompatible);
+  assert.deepEqual(fallback, verified);
+  assert.equal(fallback.__stale, true);
 });
 
 test("fingerprints are independent of object insertion order", () => {
