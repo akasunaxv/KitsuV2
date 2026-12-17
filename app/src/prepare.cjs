@@ -280,9 +280,10 @@ fs.copyFileSync(path.join(__dirname,'race.mjs'),path.join(filesRoot,'lib/race.mj
 patch('cauchemar3.mjs',"if (arg('max-trios')) rangs =",`import {sampleRanks,raceLimit,reduceRace} from './lib/race.mjs';
 const raceMode=JSON.parse(process.env.KITSU_GEAR||'null')?.mode;
 const exhaustiveGlobal=ROSTER_MODE==='global'&&raceMode==='wide'&&!arg('max-trios');
-const eligibleCount=exhaustiveGlobal?countLegalWorldTeams(NI,legalPosition):(rangs?.length??NTOT);
+const candidateCount=rangs?.length??NTOT;
+const eligibleCount=ROSTER_MODE==='global'?(exhaustiveGlobal?countLegalWorldTeams(NI,legalPosition):null):candidateCount;
 if(rosterCoverage)rosterCoverage={...rosterCoverage,eligible:eligibleCount,exhaustive:exhaustiveGlobal};
-if(!exhaustiveGlobal&&eligibleCount>raceLimit(raceMode)){
+if(!exhaustiveGlobal&&candidateCount>raceLimit(raceMode)){
  const prior=[SAVE.team,SAVE.pve?.team].filter(Array.isArray);
  try{
   const prev=JSON.parse(readFileSync(D('resultats',F3),'utf8')).modulesV2;
@@ -291,7 +292,7 @@ if(!exhaustiveGlobal&&eligibleCount>raceLimit(raceMode)){
  rangs=sampleRanks({ranks:rangs,tri:TRI,ids:IDS,limit:raceLimit(raceMode),priority:prior,
   power:id=>{const x=CH[id];return ((x.atk||0)+(x.def||0))*(1+ET(id)*.04)*LV(id)},
   series:id=>CH[id].series?.id});
- log('Recherche approchée · '+rangs.length+' trios présélectionnés sur '+eligibleCount);
+ log('Recherche approchée · '+rangs.length+' trios présélectionnés sur '+candidateCount);
 }
 if (arg('max-trios')) rangs =`);
 patch('cauchemar3.mjs','alive = eliminer(alive, pi); entonnoir.push',`alive = eliminer(alive, pi);
