@@ -117,6 +117,12 @@ body{background-color:#060506}.side,.top{background:#090708f7!important}
 .kvCampaignHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 14px;padding-bottom:10px;border-bottom:1px solid #42232d}
 .kvCampaignHeading h2{margin:0}
 .kvPill{display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;border:1px solid #8a3449;border-radius:999px;background:#35111d;color:#ffbdc9;font-size:10px;font-weight:900;letter-spacing:1.2px;white-space:nowrap}
+
+.kvCampaignControls{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:11px!important;align-items:stretch!important;margin:14px 0}
+.kvCampaignControls>label{display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0;padding:12px 13px;border:1px solid #34232b;border-radius:11px;background:linear-gradient(145deg,#171116,#0d0a0d);color:#c6b8bf;font-size:10px;font-weight:850;letter-spacing:1px;text-transform:uppercase}
+.kvCampaignControls>label select{width:100%;max-width:none;margin-top:0;padding:10px 11px;border-color:#4b303a;background:#100d11;color:#fff;font-size:12px;letter-spacing:0;text-transform:none}
+.kvCampaignControls>label.kvRosterField{grid-column:1/-1}
+.kvCampaignControls>label.kvRosterField .kvRosterControl{width:100%;max-width:560px}
 /* Kitsu game feel · roster scopes and campaign controls */
 .kvRosterField{display:flex!important;flex-direction:column;align-items:stretch;gap:8px;min-width:260px;max-width:100%;padding:12px 14px;border:1px solid #542633;border-radius:13px;background:linear-gradient(145deg,#211117,#100b0e);box-shadow:inset 0 1px #ffffff08,0 8px 24px #0005}
 .kvRosterControl{display:flex;flex-direction:column;gap:8px;min-width:260px;max-width:100%}
@@ -684,6 +690,7 @@ async function exportArenaWorld(format,count=10,copy=false){
  const url=URL.createObjectURL(blob),a=el('a','');a.href=url;a.download='kitsu-arene-'+String(r.version).replace(/[^a-zA-Z0-9_-]/g,'')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
 const campBox=document.getElementById('c3Calc'),fields=campBox.querySelector('.row');
+fields.classList.add('kvCampaignControls');
 const oldExport=campBox.querySelector('button[onclick="campPlanche()"]');
 if(oldExport){oldExport.onclick=()=>{const d=CP.j?.modulesV2;if(d?.fingerprint===E?.sauvegarde?.profil&&d.worlds.length)exportUnified(d,null);else toast('Lance un calcul auto pour exporter ses résultats.');};}
 function field(label,id,values){
