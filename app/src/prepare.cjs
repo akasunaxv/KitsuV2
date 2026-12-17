@@ -279,8 +279,10 @@ patch("panneau/index.html",
 fs.copyFileSync(path.join(__dirname,'race.mjs'),path.join(filesRoot,'lib/race.mjs'));
 patch('cauchemar3.mjs',"if (arg('max-trios')) rangs =",`import {sampleRanks,raceLimit,reduceRace} from './lib/race.mjs';
 const raceMode=JSON.parse(process.env.KITSU_GEAR||'null')?.mode;
-const eligibleCount=rangs?.length??NTOT;
-if(eligibleCount>raceLimit(raceMode)){
+const exhaustiveGlobal=ROSTER_MODE==='global'&&raceMode==='wide'&&!arg('max-trios');
+const eligibleCount=exhaustiveGlobal?countLegalWorldTeams(NI,legalPosition):(rangs?.length??NTOT);
+if(rosterCoverage)rosterCoverage={...rosterCoverage,eligible:eligibleCount,exhaustive:exhaustiveGlobal};
+if(!exhaustiveGlobal&&eligibleCount>raceLimit(raceMode)){
  const prior=[SAVE.team,SAVE.pve?.team].filter(Array.isArray);
  try{
   const prev=JSON.parse(readFileSync(D('resultats',F3),'utf8')).modulesV2;
@@ -302,7 +304,7 @@ patch('cauchemar3.mjs','let alive = DIRECT ? [] : [...Array(T).keys()]; const en
 if(unifiedCampaign){
  const {finishCampaign,projectCampaign}=await import('./lib/campaign.mjs');
  const {storeReport}=await import('./lib/report.mjs');
- const request={...GEAR_REQUEST,nativeSelection:true,selectionLimited:ROSTER_MODE==='global'||!!arg('max-trios'),specialistsMinutes:+arg('budget-specialistes',60)};
+ const request={...GEAR_REQUEST,nativeSelection:true,selectionLimited:!!arg('max-trios'),specialistsMinutes:+arg('budget-specialistes',60)};
  if(ROSTER_MODE==='global')request.kind='farm';
  const MONDES=G.ALL_WORLDS.filter(w=>w.id!=='halloween').map(w=>({id:w.id,nom:w.name||w.title||w.id}));
  const mondeDe=new Map();
