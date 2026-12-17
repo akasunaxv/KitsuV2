@@ -327,7 +327,9 @@ if(unifiedCampaign){
   const {motorProvenance}=await import('./lib/brain-motors.mjs');
   // signatureCombat is a native combat signature, not a byte-level engine hash.
   // The evaluator identity stays unknown until the independent engine audit.
-  out.brainProvenance=motorProvenance({mode:'campaign',roster:ROSTER_MODE,patch:version,engineVersion:version,
+  const {engineDir}=await import('./lib/charger.mjs');
+  const manifest=JSON.parse(readFileSync(engineDir(version)+'/manifest.json','utf8'));
+  out.brainProvenance=motorProvenance({mode:'campaign',roster:ROSTER_MODE,patch:manifest.dom||version,engineVersion:version,
    profile:out.modulesV2.fingerprint,createdAt:out.date,newTrials:out.modulesV2.tests,reusedTrials:out.modulesV2.reused});
   J.flush();mkdirSync(D('resultats'),{recursive:true});storeReport(D('resultats',F3),out);
   log('Calcul KitsuV2 terminé · '+out.combatsSimules+' essais nouveaux · '+out.paquetsRepris+' repris');
