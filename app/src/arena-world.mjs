@@ -38,7 +38,7 @@ export function worldCandidates(cards,legal,perCard=6,salt=0){
     }
     // A high-power card may only fit with two cheaper partners. Bound this fallback too.
     if(!coverage.get(a.id)){
-      const limit=Math.min(16,n);
+      const limit=Math.min(32,n);
       outer:for(let j=0;j<limit;j++)for(let k=j+1;k<limit;k++){
         if(add([a,cheap[j],cheap[k]]))break outer;
       }
