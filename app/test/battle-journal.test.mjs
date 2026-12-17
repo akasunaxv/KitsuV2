@@ -41,6 +41,18 @@ test('Battle journal rejects incomplete/invalid records and deduplicates by loca
  assert.equal(rows.length,2);
  assert.equal(rows[0].id,'a');
 });
+test('First-observed snapshots never promote captured max HP to initial max HP',()=>{
+ const x=record();x.captureQuality='first-observed';x.ownTeam[0].hpMaxAtStart=null;x.ownTeam[0].hpMaxAtCapture=63000;
+ const row=normalizeBattleRecord(x);
+ assert.equal(row.captureQuality,'first-observed');
+ assert.equal(row.ownTeam[0].hpMaxAtStart,null);
+ assert.equal(row.ownTeam[0].hpMaxAtCapture,63000);
+});
+test('Battle journal retention keeps the newest records under its configured count limit',()=>{
+ const old=Array.from({length:5},(_,i)=>({...record('row-'+i),startedAt:1000+i}));
+ const rows=mergeBattleRecords(old,[],2);
+ assert.deepEqual(rows.map(x=>x.id),['row-3','row-4']);
+});
 test('Coverage reports missing metadata instead of inventing it',()=>{
  const x=record();x.enemyTeam[0].level=null;x.enemyTeam[0].stars=null;x.enemyTeam[0].modules=null;x.enemyTeam[0].passives=null;x.enemyTeam[0].collectives=null;x.enemyTeam[0].selectedLinks=null;x.enemyTeam[0].hpOutsideCombat=null;x.enemyTeam[0].hpMaxAtStart=null;x.enemyTeam[0].hpMaxAtCapture=null;x.enemyTeam[0].hpAtCapture=null;x.enemyTeam[0].atkAtStart=null;x.enemyTeam[0].defAtStart=null;x.enemyTeam[0].spdAtStart=null;
  const c=battleJournalCoverage([x]);
