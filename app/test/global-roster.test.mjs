@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rosterCards} from '../src/search.mjs';
+import {inspect,rosterCards} from '../src/search.mjs';
 
 test('La collection globale contient toutes les raretés jouables, avec les X éveillées',()=>{
  const save={
@@ -58,4 +58,33 @@ test('La collection globale contient toutes les raretés jouables, avec les X é
  assert.ok(rosterCards(G,save,'global','tower').some(c=>c.id===11));
  assert.ok(!rosterCards(G,save,'global','raid').some(c=>c.id===11));
  assert.throws(()=>rosterCards(G,save,'invalid'),/Périmètre/);
+});
+
+test('Le trio conseillé limite le calcul natif aux trois cartes sélectionnées',()=>{
+ const cards={
+  1:{id:1,n:'LR 1',r:'M'},
+  2:{id:2,n:'LR 2',r:'M'},
+  3:{id:3,n:'LR 3',r:'M'},
+  4:{id:4,n:'LR 4',r:'M'},
+ };
+ const G={
+  CHAR_BY_ID:cards,
+  cardRarityForOwner:c=>c.r==='M'?'LR':c.r==='L'?'UR':'SSR',
+  cardIsAwakened:()=>false,
+  withAwOf:()=>[{aw:0}],
+  gearSlots:()=>1,
+  baseCardId:id=>id,
+  cardPower:()=>100,
+  GEAR:[],
+  GEAR_RULES:{CRAFT:{}},
+  gearState:()=>({items:[]}),
+  powerCap:()=>100,
+  WORLDS:[],
+  RAIDS:[],
+ };
+ const save={owned:{1:1,2:1,3:1,4:1},lv:{},stars:{},gear:{items:[],eq:{}}};
+ const result=inspect(G,save,{mode:'tower',roster:'owned',cards:[1,3,4]});
+ assert.deepEqual(result.cards.map(c=>c.id),[1,3,4]);
+ assert.throws(()=>inspect(G,save,{mode:'tower',roster:'owned',cards:[1,3]}),/exactement trois/);
+ assert.throws(()=>inspect(G,save,{mode:'tower',roster:'owned',cards:[1,3,99]}),/plus disponible/);
 });
