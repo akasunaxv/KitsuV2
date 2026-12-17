@@ -6,7 +6,7 @@ const unit=(cardId,side='ally')=>({
  cardId,name:'Gojo',rarity:'LR',level:99,stars:7,awakened:false,
  modules:[{id:'amulet',rarity:3,level:12,uid:'private-instance-id'}],
  passives:[{id:'passive-a',name:'Passive A'}],collectives:[{id:'link-a',name:'Link A',cardIds:[1,2,3]}],
- hpOutsideCombat:21000,hpMaxAtStart:63000,hpAtCapture:63000,atkAtStart:5000,defAtStart:4000,spdAtStart:300,
+ hpOutsideCombat:24000,hpOutsideSolo:21000,hpMaxAtStart:63000,hpAtCapture:63000,atkAtStart:5000,defAtStart:4000,spdAtStart:300,
  effects:['shield'],side
 });
 const record=(id='pvp:1')=>({
@@ -49,5 +49,6 @@ test('Coverage reports missing metadata instead of inventing it',()=>{
  assert.equal(c.modules,5);
  assert.equal(c.passives,5);
  assert.equal(c.hpOutsideCombat,5);
+ assert.equal(c.hpOutsideSolo,6);
  assert.equal(c.hpMaxAtStart,5);
 });
