@@ -106,12 +106,16 @@ function isGameEngine(code) {
 
 async function readCache(dir) {
   try {
-    const manifest = JSON.parse(
+    const pointer = JSON.parse(
       await fs.readFile(path.join(dir, "manifest.json"), "utf8"),
     );
+    if (!/^[a-f0-9]{16}$/.test(pointer?.version || "")) return null;
+    const versionDir = path.join(dir, "versions", pointer.version);
+    const manifest = JSON.parse(
+      await fs.readFile(path.join(versionDir, "manifest.json"), "utf8"),
+    );
     if (
-      !manifest ||
-      !/^[a-f0-9]{16}$/.test(manifest.version || "") ||
+      manifest.version !== pointer.version ||
       !Array.isArray(manifest.files) ||
       !manifest.files.includes(manifest.dom)
     )
@@ -124,7 +128,10 @@ async function readCache(dir) {
         !name.endsWith(".js")
       )
         return null;
-      files[name] = await fs.readFile(path.join(dir, "assets", name), "utf8");
+      files[name] = await fs.readFile(
+        path.join(versionDir, "assets", name),
+        "utf8",
+      );
     }
     return fingerprint(files) === manifest.version ? files : null;
   } catch {
@@ -133,7 +140,14 @@ async function readCache(dir) {
 }
 
 async function writeCache(dir, files, version, dom, entries) {
-  const assets = path.join(dir, "assets");
+  let previousVersion = null;
+  try {
+    previousVersion = JSON.parse(
+      await fs.readFile(path.join(dir, "manifest.json"), "utf8"),
+    ).version;
+  } catch {}
+  const versionDir = path.join(dir, "versions", version);
+  const assets = path.join(versionDir, "assets");
   await fs.mkdir(assets, { recursive: true });
   for (const [name, code] of Object.entries(files)) {
     const target = path.join(assets, name);
@@ -154,9 +168,21 @@ async function writeCache(dir, files, version, dom, entries) {
     source: "https://kitsu.games",
     checkedAt: new Date().toISOString(),
   };
-  const temporary = path.join(dir, "manifest.json.tmp");
-  await fs.writeFile(temporary, JSON.stringify(manifest, null, 2));
-  await fs.rename(temporary, path.join(dir, "manifest.json"));
+  const versionManifest = path.join(versionDir, "manifest.json");
+  await fs.writeFile(versionManifest + ".tmp", JSON.stringify(manifest, null, 2));
+  await fs.rename(versionManifest + ".tmp", versionManifest);
+
+  // The root pointer changes only after every asset and the manifest are valid.
+  const pointer = path.join(dir, "manifest.json");
+  await fs.writeFile(pointer + ".tmp", JSON.stringify({ version }));
+  await fs.rename(pointer + ".tmp", pointer);
+
+  // Keep the new and immediately previous validated builds for rollback.
+  const versionsDir = path.join(dir, "versions");
+  for (const name of await fs.readdir(versionsDir)) {
+    if (name !== version && name !== previousVersion)
+      await fs.rm(path.join(versionsDir, name), { recursive: true, force: true });
+  }
   return files;
 }
 
