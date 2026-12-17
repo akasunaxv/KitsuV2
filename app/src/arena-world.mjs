@@ -63,11 +63,12 @@ export function worldCampaignCandidates(G, ids, legal, options = {}) {
     : typeof G?.activeLinks === "function"
       ? G.activeLinks(cards.map(card => card.id)) || []
       : [];
+  const availableBases = new Set(cards.map(card => Number(card.base)));
   const links = [...new Map(source
     .filter(link => Array.isArray(link?.ids))
     .map(link => {
       const linkIds = [...new Set(link.ids.map(Number))]
-        .filter(Number.isSafeInteger)
+        .filter(id => Number.isSafeInteger(id) && availableBases.has(id))
         .sort((a, b) => a - b);
       if (linkIds.length < 2) return null;
       const key = linkIds.join(",") + "|" + String(link.series || link.name || "");
