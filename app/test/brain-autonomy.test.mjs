@@ -80,3 +80,17 @@ test('Autonomy modules are connected to the packaged local UI and worker, no ext
  assert.ok(ui.includes('JARVIS · assistant local'));
  assert.doesNotThrow(()=>new Function('el','button','api',ui));
 });
+
+test('Same-patch drift invalidates older motor results and diagnostics',async()=>{
+ const {motorProvenance,inspectMotor}=await import('../src/brain-motors.mjs');
+ const ctx={mode:'campaign',roster:'owned',patch:'p',engineVersion:'v',profile:'a'};
+ const report={version:'v',rosterMode:'owned',brainProvenance:motorProvenance({...ctx,createdAt:100})};
+ const drift={patch:'p',state:'same-patch-drift',observedAt:200};
+ assert.equal(inspectMotor(report,{...ctx,patchChange:drift}).state,'stale');
+ assert.equal(inspectMotor({...report,brainProvenance:{...report.brainProvenance,createdAt:300}},{...ctx,patchChange:drift}).state,'unverified');
+ const dir=mkdtempSync(join(tmpdir(),'brain-drift-'));
+ try{
+  const d=storeDiagnostic(dir,{patch:'p',profile:'a',mode:'campaign',result:{eligibleForLearning:false}});
+  assert.equal(readDiagnostic(dir,{patch:'p',profile:'a',mode:'campaign',patchChange:{...drift,observedAt:d.date+1}}),null);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
