@@ -1,6 +1,6 @@
 import {train,move} from './tactics.mjs';
 import {observed} from './roster.mjs';
-import {worldArenaProfile,worldArenaCards,worldCandidates,worldSummary,wilson,worldTrialPlan,worldFixedBatches,splitWorldPanels,diverseWorldRows} from './arena-world.mjs';
+import {worldArenaProfile,worldArenaCards,worldCandidates,worldSummary,wilson,worldTrialPlan,worldFixedBatches,splitWorldPanels,diverseWorldRows,worldReferenceCompositions,worldLinkVariants,worldLinkDetails} from './arena-world.mjs';
 import {pairedCardResult,rankCardResults,styleRankings,gearVariants,jointUpgradePlans} from './arena-insights.mjs';
 import {trainDuel} from './learner.mjs';
 import {recommend} from './opening.mjs';
@@ -245,20 +245,24 @@ export function scenes(G, opt) {
       return [{title:'Adversaire choisi',team:team.map(c=>({...c,lk:links[c.id].map(G.linkKey)}))}];
     }
     if(opt.roster==='global'){
-      const cards=worldArenaCards(G), candidates=worldCandidates(cards,t=>valid(G,t,opt.cap,true),3,29);
-      const n=Math.min(48,candidates.length),gear=G.GEAR.filter(m=>m.on),panels=[];
+      const cards=worldArenaCards(G),byId=new Map(cards.map(c=>[c.id,c])),panels=[],observedKeys=new Set();
+      for(const row of opt.observedOpponents||[]){
+        const ids=(row.ids||[]).map(Number),raw=ids.map(id=>byId.get(id));
+        if(raw.length!==3||raw.some(x=>!x)||!valid(G,raw,opt.cap,true))continue;
+        const key=ids.slice().sort((a,b)=>a-b).join(',');
+        if(observedKeys.has(key))continue;
+        observedKeys.add(key);
+        const plan=G.linkPlan(ids,{}).kept;
+        const team=raw.map(c=>({...c,lk:(plan[c.id]||[]).map(G.linkKey),g:[]}));
+        panels.push({title:'Observé · '+row.matches+' match(s) · '+raw.map(c=>c.name).join(' / '),team,source:'observed',observations:row.matches});
+      }
+      const candidates=worldCandidates(cards,t=>valid(G,t,opt.cap,true),3,29,{links:G.LINKS});
+      const generated=candidates.filter(t=>!observedKeys.has(t.map(c=>c.id).sort((a,b)=>a-b).join(',')));
+      const n=Math.min(48-panels.length,generated.length);
       for(let j=0;j<n;j++){
-        const raw=candidates[Math.floor((j+.5)*candidates.length/n)],ids=raw.map(c=>c.id),plan=G.linkPlan(ids,{}).kept;
-        let team=raw.map(c=>({...c,lk:(plan[c.id]||[]).map(G.linkKey),g:[]}));
-        if(j%4>=2&&gear.length)for(let k=0;k<3;k++)for(let slot=0;slot<team[k].slots;slot++){
-          if(team[k].g.length!==slot)break;
-          for(let offset=0;offset<gear.length;offset++){
-            const m=gear[(j+k+slot+offset)%gear.length];
-            const next=team.map((c,i)=>i===k?{...c,g:[...c.g,{id:m.id,r:3,lv:G.gearLvMax(3),name:m.name}]}:c);
-            if(valid(G,next,opt.cap,true)){team=next;break;}
-          }
-        }
-        panels.push({title:raw.map(c=>c.name).join(' / '),team});
+        const raw=generated[Math.floor((j+.5)*generated.length/n)],ids=raw.map(c=>c.id),plan=G.linkPlan(ids,{}).kept;
+        const team=raw.map(c=>({...c,lk:(plan[c.id]||[]).map(G.linkKey),g:[]}));
+        panels.push({title:raw.map(c=>c.name).join(' / '),team,source:'generated'});
       }
       return panels;
     }
@@ -354,13 +358,14 @@ export function partnerRoster(G,ids,players){
 }
 function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
   const { cards, cap, catalog, inventory } = inspect(G, s, opt),
-    panels = scenes(G, {...opt,cap}),
     pvp = opt.mode === "arena",
     world = pvp && opt.roster === "global",
     globalPve = opt.roster === "global" && ["tower", "raid"].includes(opt.mode),
     teamCap = opt.mode === "raid" ? Infinity : cap,
+    referenceCompositions = world ? worldReferenceCompositions(cards,t=>valid(G,t,teamCap,true)) : null,
+    panels = scenes(G, {...opt,cap}),
     worldRanking = world && !opt.enemy?.some(Boolean);
-  const holdout=worldRanking&&panels.length>=4;
+  const holdout=worldRanking&&panels.length>=4;const holdout=worldRanking&&panels.length>=4;
   const split=worldRanking?splitWorldPanels(panels):{screen:panels,ranking:panels,audit:[]};
   const list=split.ranking,screenList=split.screen,auditList=split.audit;
   const partners=opt.mode==='raid'?partnerRoster(G,opt.partners,opt.players).map(({id},i)=>{
@@ -413,7 +418,9 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
   try {
     let count = 0,
       total = 0;
-    const learnedIds=new Set(proposals.map(ids=>[...ids].sort((a,b)=>a-b).join())),extras=[];
+    const strategicSeeds=worldRanking?(referenceCompositions?.teams||[]):[];
+    const learnedIds=new Set([...proposals,...strategicSeeds].map(ids=>[...ids].sort((a,b)=>a-b).join())),extras=[];
+    let linkPlansTested=0,moduleVariantsTested=0;
     const pool = [],
       n = cards.length;
     function fixedWorld(t,enemy,num,offset){
@@ -503,7 +510,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     const progress = (step, i, max) => ({ step, i, max, total });
     // Use paired seeds for bare and equipped variants before pruning.
     const sampled = world
-      ? worldCandidates(cards, t => valid(G, t, teamCap, true), opt.trials === 64 ? 4 : opt.trials === 256 ? 16 : 8, 29)
+      ? worldCandidates(cards, t => valid(G, t, teamCap, true), opt.trials === 64 ? 4 : opt.trials === 256 ? 16 : 8, 29, {links:G.LINKS,seedTeams:referenceCompositions?.teams||[],anchors:referenceCompositions?.anchors||[]})
       : globalPve
         ? worldCandidates(cards, t => valid(G, t, teamCap, false), opt.trials === 64 ? 8 : opt.trials === 256 ? 16 : 12, 53)
         : null;
