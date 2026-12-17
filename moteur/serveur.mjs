@@ -411,7 +411,12 @@ const ACTIONS = {
     if(!p||!['arena','tower','raid'].includes(p.mode)||![64,128,256].includes(p.trials)||!['stock','equipped','farm','off'].includes(p.gear))throw new Error('Paramètres invalides');
     p.roster=o.v2?.roster||p.roster||'owned';
     if(!['owned','global'].includes(p.roster))throw new Error('Périmètre de collection invalide.');
-    if(p.roster==='global')p.gear='farm';
+    if(o.v2?.kind==='podium'){
+      const cards=(o.v2.cards||[]).map(x=>Number(typeof x==='object'?x.id:x)).filter(Number.isSafeInteger);
+      if(cards.length===3&&new Set(cards).size===3)p.cards=cards;
+      p.gear='equipped';
+    }else if(['stock','equipped','farm','off'].includes(o.v2?.kind))p.gear=o.v2.kind;
+    if(p.roster==='global'){p.gear='farm';delete p.cards;}
     const json=JSON.stringify(p);if(json.length>12000)throw new Error('Paramètres trop longs');
     return ['--options',json];
   } },
