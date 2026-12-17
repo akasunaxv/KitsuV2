@@ -28,7 +28,9 @@ export function answerBrain(question,{graph,motors,mechanics,patchChange,knowled
  const first=ranked[0];
  const tied=ranked.filter(x=>x.score===first.score);
  if(tied.length>1)return result('Plusieurs entrées correspondent. Sélectionne la bonne variante dans le graphe.',tied.map(x=>({key:x.n.key,name:x.n.name})));
- const n=first.n,parts=[n.name+(n.rarity?' · '+n.rarity:'')];
+ const n=first.n;
+ if(knowledge?.contradictions?.some(x=>x.subject===n.key))return result('Des définitions contradictoires ont été détectées pour '+n.name+'. Elles sont isolées ; je ne peux pas confirmer ces données.',[{key:n.key,name:n.name}],'blocked');
+ const parts=[n.name+(n.rarity?' · '+n.rarity:'')];
  if(n.kind==='card'){
   if(n.abilities?.length)parts.push('Capacités déclarées : '+n.abilities.slice(0,6).map(a=>a.name+(a.description?' — '+a.description:' (description absente)')).join(' ; '));
   if(n.collectives?.length)parts.push('Collectifs déclarés : '+n.collectives.slice(0,8).map(l=>l.name).join(', ')+'.');
