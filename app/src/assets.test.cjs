@@ -43,7 +43,9 @@ test("discovers the engine and recursively downloads its JavaScript imports", as
   assert.equal(files.__dom, ENGINE_NAME);
   assert.ok(files[ENGINE_NAME]);
   assert.ok(files[RUNTIME_NAME]);
-  assert.equal(Object.keys(files).some((name) => name.startsWith("clock-")), true);
+  const alias = Object.keys(files).find((name) => name.startsWith("clock-kitsu-engine-"));
+  assert.ok(alias);
+  assert.equal(files[alias], files[ENGINE_NAME]);
   assert.equal(fingerprint(files).length, 16);
   assert.deepEqual(await readCache(dir), files);
 });
