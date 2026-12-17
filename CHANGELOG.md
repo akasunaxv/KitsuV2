@@ -1,6 +1,7 @@
 ## 6.13.0 — Moteur Kitsu automatiquement actualisé
 
 - **Détection automatique** : vérification du moteur du jeu au démarrage puis toutes les 15 minutes, sans intervention manuelle.
+- **Coach Tampermonkey** : détection du bundle `app-*` ou `clock-*`, pour rester compatible avec les changements de nom du jeu.
 - **Téléchargement complet** : découverte des scripts chargés par Kitsu.games et de leurs dépendances JavaScript, même lorsque les noms de fichiers changent.
 - **Empreinte de contenu** : chaque version est identifiée par le contenu réel de ses modules, pas uniquement par le nom du fichier principal.
 - **Validation avant installation** : contrôle du module de combat, des fichiers, de leur taille et de leur origine ; une version inconnue ou incomplète ne remplace jamais le moteur valide.
