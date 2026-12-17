@@ -210,19 +210,8 @@ export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',
 }
 
 function memoryPath(dir,rosterMode){return join(dir,'memory-'+safeName(rosterMode)+'.json')}
-export function readBrainTeams(dir,{rosterMode='owned',ids=[],version=null,limit=96}={}){
- // No historical simulated teams are eligible until an independent validation policy exists.
- const memory=readJson(memoryPath(dir,rosterMode));if(memory?.schema!==BRAIN_SCHEMA||memory.validationPolicy!=='independent-v1')return [];
- const allowed=ids.length?new Set(ids.map(Number)):null;
- const rows=Object.values(memory.teams||{}).filter(x=>Array.isArray(x.ids)&&x.ids.length===3&&(!allowed||x.ids.every(id=>allowed.has(Number(id)))));
- rows.sort((a,b)=>{
-  const av=version?a.byVersion?.[version]:null,bv=version?b.byVersion?.[version]:null;
-  const current=Number(!!bv)-Number(!!av);if(current)return current;
-  if(bv&&av){const score=(bv.bestScore??-1)-(av.bestScore??-1);if(score)return score}
-  return (b.lastSeen||0)-(a.lastSeen||0)||b.runs-a.runs;
- });
- return rows.slice(0,Math.max(0,Math.min(512,limit))).map(x=>x.ids.slice());
-}
+// Historical candidates remain on disk but cannot enter the active optimizer.
+export function readBrainTeams(){return [];}
 export function readBrainGraph(dir,rosterMode='global'){
  const graph=readJson(join(dir,'knowledge-'+safeName(rosterMode)+'.json'));
  return graph?.schema===BRAIN_SCHEMA?graph:null;
