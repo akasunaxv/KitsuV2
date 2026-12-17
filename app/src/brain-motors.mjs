@@ -37,7 +37,7 @@ export function brainMotorPlan({patch,engineVersion,roster='owned',reports={},pr
  if(!text(patch)||!text(engineVersion)||!scopes.includes(roster))throw Error('Contexte Brain invalide');
  const motors=MOTOR_MODES.map(mode=>inspectMotor(reports[mode],{mode,roster,patch,engineVersion,profile:profiles[mode],context:mode==='arena'?arenaContext:null,patchChange}));
  const rows=Array.isArray(journal)?journal:[];
- const ranked=rows.filter(r=>r?.engineVersion===patch&&r?.mode==='pvp'&&r?.observedPvp===true&&r?.resultSource==='server'&&['win','lose','draw'].includes(r.result));
+ const ranked=rows.filter(r=>!r?.conflicting&&r?.engineVersion===patch&&r?.mode==='pvp'&&r?.observedPvp===true&&r?.resultSource==='server'&&['win','lose','draw'].includes(r.result));
  // Counts are descriptive only, not a sample-size or accuracy certification.
  return {patch,roster,motors,rankedObservations:ranked.length,gate:'pvp-validation-required',learningReady:false,
   priorities:[

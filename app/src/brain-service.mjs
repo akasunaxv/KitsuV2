@@ -55,5 +55,6 @@ export function refreshBrain(dir,{G,B,SAVE,patch,roster='owned',journal=[],mode=
  const mechanics=indexMechanics({graph,G,patch});
  const patchChange=roster==='global'?recordNativeSnapshot(dir,graph,mechanics):readPatchChange(dir);
  return {graph,mechanics,patchChange,report,journalExcluded:roster==='owned'?(Array.isArray(journal)?journal.length:0)-observed.filter(x=>x.kind==='battle-observation').length:0,
+  journalEligible:observed.filter(x=>x.kind==='battle-observation'&&x.patch===patch).length,
   knowledge:brainEvidenceView(loadEvidence(dir),{patch,roster,mode,profile})};
 }

@@ -60,6 +60,7 @@ const pair=(a,b)=>Number(a)<Number(b)?[Number(a),Number(b)]:[Number(b),Number(a)
 export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',report=null,version=null,signature=null}={}){
  if(!G?.CHAR_BY_ID)throw Error('Catalogue natif indisponible pour le cerveau Kitsu.');
  if(!['owned','global'].includes(rosterMode))throw Error('Catalogue Brain invalide.');
+ if(rosterMode==='global')SAVE={};
  // Historical campaign results are quarantined; native catalogue only.
  report=null;
  const rarity=id=>{

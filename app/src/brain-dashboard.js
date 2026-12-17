@@ -28,10 +28,11 @@ if(brainHost){
  const assistantPanel=el('div','kvMore'),conversation=el('div',''),askInput=el('input','');askInput.placeholder='Demande à Kitsu Brain…';askInput.setAttribute('aria-label','Question à Kitsu Brain');
  const askRow=el('div','kvLine kbControls'),askButton=button('Demander',()=>askBrain(),'ghost');
  askRow.append(askInput,askButton);assistantPanel.append(el('h3','','JARVIS · assistant local'),el('small','muted','Consultation du catalogue et des preuves, sans modèle génératif ni accès externe.'),askRow,conversation);
+ const capturePanel=el('details','kvMore');capturePanel.open=true;
  const patchPanel=el('div','kvMore'),diagnosticPanel=el('details','kvMore'),diagOutput=el('div','');
  const diagButton=button('Lancer un diagnostic natif',()=>runDiagnostic(),'ghost');
  diagnosticPanel.append(el('summary','','Laboratoire · tests contrôlés'),el('p','muted','Campagne personnelle · jusqu’à 256 simulations locales. Aucun combat réel, aucun achat.'),diagButton,diagOutput);
- section.append(intro,state,assistantPanel,actions,stats,patchPanel,motorPanel,mechanicsPanel,diagnosticPanel,legend,layout,results);brainHost.append(section);
+ section.append(intro,state,assistantPanel,actions,stats,patchPanel,capturePanel,motorPanel,mechanicsPanel,diagnosticPanel,legend,layout,results);brainHost.append(section);
  let asking=false,diagnosing=false;
  askInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();askBrain()}});
  async function askBrain(){
@@ -105,6 +106,23 @@ if(brainHost){
   for(const c of n.collectives||[])detail.append(el('p','','Collectif déclaré · '+c.name+' · '+(c.pct??'?')+' %'));
   if(n.connections?.length){detail.append(el('h4','','Connexions'));for(const c of n.connections){const b=button((c.label||c.key)+' · '+c.type,()=>selectNode(c.key),'ghost');b.title=c.source||'';detail.append(b)}}
  }
+ function renderCapture(data){
+  capturePanel.hidden=!data.capture;
+  capturePanel.replaceChildren(el('summary','','Coach · combats réels'));
+  const r=data.capture;if(!r)return;
+  const grid=el('div','kvNumbers');
+  for(const [label,value] of [['Combats capturés',r.records],['PvP',r.pvp],['PvE',r.pve],['Instantanés initiaux',r.start],['Observations admissibles',data.journalEligible],['Contradictions',r.conflicting]]){
+   const tile=el('div','');tile.append(el('strong','',String(value??0)),el('small','muted',label));grid.append(tile);
+  }
+  capturePanel.append(grid,el('p','muted','Patch actif uniquement. Admissible signifie configuration documentée et résultat serveur signalé, pas validation indépendante.'));
+  if(!r.records)capturePanel.append(el('p','muted','Aucun combat capturé sur ce patch. Le Coach enregistre automatiquement pendant le jeu.'));
+  for(const p of r.hpDiagnostic?.patches||[]){
+   const median=p.pvpToObservedPve?.median;
+   capturePanel.append(el('h4','','PV · '+p.gameVersion),el('p','muted',p.eligiblePvp+' PvP et '+p.eligiblePve+' PvE admissibles pour le diagnostic · '+p.pairedMatches+' paires comparables'));
+   if(Number.isFinite(median))capturePanel.append(el('p','','Ratio médian PvP/PvE observé : '+median.toFixed(3)));
+  }
+  capturePanel.append(el('p','muted','Multiplicateur natif non confirmé. Les bonus et configurations adverses peuvent modifier les PV.'));
+ }
  function renderMotors(plan){
   motorPanel.replaceChildren(el('summary','','Centre de décision · état des moteurs'));
   if(!plan)return;
@@ -128,7 +146,7 @@ if(brainHost){
  function render(data){
   const v=data.view;state.textContent='Patch '+data.patch+' · '+(data.journalExcluded??0)+' observations insuffisantes · apprentissage non activé';
   stats.replaceChildren();for(const [label,value] of [['Cartes',data.summary.cards],['Nœuds',v.totalNodes],['Connexions',v.totalEdges],['Faits natifs',data.facts],['Hypothèses',data.hypotheses],['Contradictions',data.contradictions]]){const box=el('div','');box.append(el('strong','',String(value??0)),el('small','muted',label));stats.append(box)}
-  renderPatch(data);renderDiagnostic(data.diagnostic);renderMotors(data.motors);renderMechanics(data.mechanics);renderGraph(v);renderDetails(v);results.replaceChildren(el('p','muted',v.nodes.length+' nœuds affichés sur '+v.totalNodes+' · '+v.matching+' résultats de recherche · affichage limité pour la fluidité.'));
+  renderPatch(data);renderCapture(data);renderDiagnostic(data.diagnostic);renderMotors(data.motors);renderMechanics(data.mechanics);renderGraph(v);renderDetails(v);results.replaceChildren(el('p','muted',v.nodes.length+' nœuds affichés sur '+v.totalNodes+' · '+v.matching+' résultats de recherche · affichage limité pour la fluidité.'));
   if(search.value||filter.value!=='all')for(const n of v.matches)results.append(button(n.name+' · '+labels[n.kind],()=>selectNode(n.key),'ghost'));
  }
  async function load(reuse){const seq=++request;state.textContent='Chargement du cerveau…';try{const q=new URLSearchParams({roster:scope.value,query:search.value,kind:filter.value,focus,refresh:reuse?'0':'1'});const d=await api('/api/brain?'+q);if(seq===request)render(d)}catch(e){if(seq===request)state.textContent='Brain indisponible : '+e.message}}

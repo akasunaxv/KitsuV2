@@ -693,7 +693,7 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/brain' && req.method === 'GET') {
         const roster=u.searchParams.get('roster')||'owned';
         if(!['owned','global'].includes(roster))return send(res,400,{err:'Catalogue invalide'});
-        const patch=MAN?.dom||VER,save=readJc(D('data','sauvegarde.json')),journal=readJc(D('data','combats-complets.json'));
+        const patch=MAN?.dom||VER,save=roster==='owned'?readJc(D('data','sauvegarde.json')):null,journal=roster==='owned'?readJc(D('data','combats-complets.json')):null;
         if(roster==='owned'&&!save?.owned)return send(res,409,{err:'Synchronise ta collection pour ouvrir le cerveau personnel.'});
         const {refreshBrain}=await import('./lib/brain-service.mjs'),{projectBrainGraph}=await import('./lib/brain-view.mjs');
         const cached=brainCache.get(roster);
@@ -708,8 +708,8 @@ http.createServer(async (req, res) => {
           const global=refreshBrain(D('data','brain'),{G:ENG.G,B:ENG.B,SAVE:{},patch,roster:'global',journal:[]});
           brainCache.set('global',{patch,engineVersion:VER,save:null,journal:null,data:global});
         }
-        const {graph,knowledge,journalExcluded,mechanics}=data;
-        const capture=roster==='owned'?battleJournalCoverage(journal||[]):null;
+        const {graph,knowledge,journalExcluded,journalEligible,mechanics}=data;
+        const capture=roster==='owned'?(data.capture??=battleJournalCoverage((journal||[]).filter(r=>r.engineVersion===patch))):null;
         const {readPatchChange}=await import('./lib/brain-patches.mjs');
         const patchChange=readPatchChange(D('data','brain'));
         const view=projectBrainGraph(graph,{query:(u.searchParams.get('query')||'').slice(0,120),focus:(u.searchParams.get('focus')||'').slice(0,240),kind:u.searchParams.get('kind')||'all'});
@@ -729,7 +729,7 @@ http.createServer(async (req, res) => {
         const question=u.searchParams.get('ask');
         const assistant=question?answerBrain(question.slice(0,300),{graph,motors,mechanics,patchChange,knowledge}):null;
         const diagnostic=roster==='owned'?readDiagnostic(D('data','brain'),{patch,profile:profileV2(save),mode:'campaign',patchChange}):null;
-        return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,assistant,patchChange,diagnostic,capture,quarantinedObservations:knowledge.quarantinedObservations,
+        return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,journalEligible,assistant,patchChange,diagnostic,capture,quarantinedObservations:knowledge.quarantinedObservations,
           motors,mechanics:{summary:mechanics.summary,plan:mechanicPlan},facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
           contradictions:knowledge.contradictions.filter(f=>subjects.has(f.subject)).length,learningReady:false});
       }
@@ -854,7 +854,7 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/resultat') { const f = path.basename(u.searchParams.get('f') || ''); const p = D('resultats', f); if (!existsSync(p)) return send(res, 404, { err: 'introuvable' }); return send(res, 200, readFileSync(p), /\.json$/.test(f) ? 'application/json' : 'text/plain; charset=utf-8'); }
       if (u.pathname === '/api/sauvegarde' && req.method === 'POST') { const b = await body(req); const j = JSON.parse(b); if (!j.owned || !j.lv) return send(res, 400, { err: "ce n'est pas un export KitsuV2" }); mkdirSync(D('data'), { recursive: true }); writeFileSync(D('data', 'sauvegarde.json'), b); say(`sauvegarde importee (${Object.keys(j.owned).length} cartes)`); return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/dossier' && req.method === 'POST') { const d = { resultats: 'resultats', data: 'data', moteur: '.' }[JSON.parse(await body(req)).d] || '.'; const p = D(d); mkdirSync(p, { recursive: true }); exec(process.platform === 'win32' ? `explorer "${p}"` : `xdg-open "${p}"`); return send(res, 200, { ok: true }); }
-      if (u.pathname === '/api/redemarrer-pool' && req.method === 'POST') { await fermerPool(); ENG = await loadEngine(); VER = ENG.version; MAN = JSON.parse(readFileSync(D('engine', VER, 'manifest.json'), 'utf8')); say(`moteur recharge : ${VER}`); return send(res, 200, { ok: true, version: VER }); }
+      if (u.pathname === '/api/redemarrer-pool' && req.method === 'POST') { await fermerPool(); ENG = await loadEngine(); VER = ENG.version; MAN = JSON.parse(readFileSync(D('engine', VER, 'manifest.json'), 'utf8')); brainCache.clear(); say(`moteur recharge : ${VER}`); return send(res, 200, { ok: true, version: VER }); }
     }
     send(res, 404, { err: 'introuvable' });
   } catch (e) { send(res, 500, { err: String(e.message || e) }); }
