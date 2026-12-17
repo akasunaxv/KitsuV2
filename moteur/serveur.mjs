@@ -189,8 +189,8 @@ function previsionGlobal(){
   try{for(const f of readdirSync(D('cache')).filter(x=>/^cauchemar3-global-.*\.jsonl$/.test(x)))journalOctets+=statSync(D('cache',f)).size}catch{}
   const raw=readJ(D('resultats','cauchemar3-global.json'));
   const last=raw&&(raw.rosterMode==='global'||raw.modulesV2?.manifest?.rosterMode==='global')?{date:raw.date||null,duration:raw.duree??Math.round((raw.modulesV2?.elapsedMs||0)/1000),cards:raw.cartes??null,trios:raw.trios??null,eligible:raw.eligibleCount??raw.modulesV2?.manifest?.eligible??null,difficultyCount:raw.difficulties?.length||3,mode:raw.modulesV2?.mode||'quick',trials:raw.modulesV2?.n||64,specialistsMinutes:raw.modulesV2?.manifest?.specialistsMinutes??60,tests:raw.modulesV2?.tests||0,reused:raw.modulesV2?.reused||0,elapsedMs:raw.modulesV2?.elapsedMs||0,peakKiB:raw.modulesV2?.peakKiB||0,probeFights:raw.modulesV2?.scan?.fights?.length||0,scanTested:raw.modulesV2?.scan?.tested||0,scanElapsedMs:raw.modulesV2?.scan?.elapsedMs||0,scanTests:raw.modulesV2?.scan?.tests||0,scanReused:raw.modulesV2?.scan?.reused||0,exhaustive:!!raw.modulesV2?.scan?.exhaustive}:null;
-  const personal=readJ(D('resultats','cauchemar3.json')),speedReport=last||personal,speedModules=speedReport?.modulesV2,scan=speedModules?.scan;
-  const speed=scan?.elapsedMs>0?((scan.tests||0)+(scan.reused||0))/(scan.elapsedMs/1000):speedModules?.elapsedMs>0?((speedModules.tests||0)+(speedModules.reused||0))/(speedModules.elapsedMs/1000):Number(speedReport?.vitesse)||0;
+  const scan=last?.scanTested?last:null;
+  const speed=scan?.scanElapsedMs>0?((scan.scanTests||0)+(scan.scanReused||0))/(scan.scanElapsedMs/1000):0;
   return {...GLOBAL_CAMPAIGN_PREVIEW.data,journalOctets,last,speed};
 }
 
