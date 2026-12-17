@@ -20,7 +20,7 @@ export function worldArenaCards(G,save={}){
       const rarity=worldArenaRarity(c);
       if(!WORLD_ARENA_RARITIES.has(rarity))return [];
       const awakened=rarity==='LR-X',lv=awakened?100:99;
-      return [{id,name:c.n,img:c.img,rarity,base:G.baseCardId(id),awakened,aw:0,slots:Math.min(awakened?2:1,G.gearSlots(awakened)),stars:0,lv,level:lv,power:G.cardPower(id),seriesKey:seriesOf(c)}];
+      return [{id,name:c.n,img:c.img,rarity,base:G.baseCardId(id),owned:owned.has(id),awakened,aw:0,slots:Math.min(awakened?2:1,G.gearSlots(awakened)),stars:0,lv,level:lv,power:G.cardPower(id),seriesKey:seriesOf(c)}];
     }).sort((a,b)=>a.id-b.id);
 }
 
