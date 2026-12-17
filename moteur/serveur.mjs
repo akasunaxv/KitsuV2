@@ -1,5 +1,6 @@
 import { analyserArene, nativeCounters } from './lib/arene.mjs';
 import { goalOf, mergeObservations, observedModel, investmentPreview } from './lib/strategie.mjs';
+import { mergeBattleRecords, battleJournalCoverage } from './lib/battle-journal.mjs';
 import {learnArenaCalibration,arenaHistory} from './lib/arena-learning.mjs';
 import { auditPredictions, weaknessReport, nativeFarm, nativeAwakenings, budgetScenarios, calendar, diagnostic, transcendencePreview } from './lib/strategic-audit.mjs';
 import { validateSnapshot } from './lib/sync-save.mjs';
@@ -102,6 +103,17 @@ function storeObserved(incoming){
   if(JSON.stringify(old)===JSON.stringify(next))return;
   mkdirSync(D('data'),{recursive:true});writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});renameSync(file+'.new',file);
   arenaLearningState(next);
+}
+function storeBattleRecords(incoming){
+  const file=D('data','combats-complets.json'),old=readJ(file)||[];
+  if(!Array.isArray(incoming)||!incoming.length)return battleJournalCoverage(old);
+  const next=mergeBattleRecords(old,incoming,10000);
+  if(JSON.stringify(old)!==JSON.stringify(next)){
+    mkdirSync(D('data'),{recursive:true});
+    writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});
+    renameSync(file+'.new',file);
+  }
+  return battleJournalCoverage(next);
 }
 const planCalcule = async G => {
   const S = readJc(D('data', 'sauvegarde.json')); if (!S?.owned) return { err: 'aucune sauvegarde : ouvre le jeu avec le script, ou importe-la' };
@@ -589,9 +601,12 @@ http.createServer(async (req, res) => {
       return send(res, 200, { ok: true }, 'application/json', CORS);
     }
     if (u.pathname === '/jeu' && req.method === 'POST') {
-      const {observations,...state}=JSON.parse(await body(req));
+      const {observations,battleRecords,...state}=JSON.parse(await body(req));
       storeObserved(observations);
-      jeu={...state,t:Date.now()};verifierAlertes();const calibration=arenaLearningState();return send(res,200,{ok:true,arenaCalibration:{version:calibration.version,active:calibration.active}},'application/json',CORS);
+      const battleJournal=storeBattleRecords(battleRecords);
+      if(Object.keys(state).length)jeu={...state,t:Date.now()};
+      verifierAlertes();const calibration=arenaLearningState();
+      return send(res,200,{ok:true,arenaCalibration:{version:calibration.version,active:calibration.active},battleJournal},'application/json',CORS);
     }
     if (u.pathname === '/arene-contre' && req.method === 'POST') {
       const q = JSON.parse(await body(req));
