@@ -25,7 +25,7 @@ test('Les moteurs locaux modifiés restent syntaxiquement valides après prépar
 
 test('Le JavaScript intégré au panneau local reste syntaxiquement valide',()=>{
   const html=readFileSync(new URL('moteur/panneau/index.html',root),'utf8');
-  const scripts=[...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
+  const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
   assert.ok(scripts.length>0,'script du panneau absent');
   for(const [i,source] of scripts.entries())assert.doesNotThrow(()=>new vm.Script(source,{filename:'panneau-inline-'+i+'.js'}));
 });
