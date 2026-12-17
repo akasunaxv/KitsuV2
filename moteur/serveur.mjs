@@ -583,7 +583,9 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/garder') return send(res, 200, garderCalcule());
       if (u.pathname === '/api/arene-observations' && req.method==='GET'){
         const rows=readJ(D('data','combats-observes.json'))||[];
-        return send(res,200,arenaHistory(rows,MAN?.dom,arenaLearningState(rows)));
+        const h=arenaHistory(rows,MAN?.dom,arenaLearningState(rows)),name=id=>ENG?.G?.CHAR_BY_ID?.[id]?.n||String(id);
+        h.matches=h.matches.map(m=>({...m,teamNames:m.team.map(name),enemyNames:m.enemy?.map(name)||null}));
+        return send(res,200,h);
       }
       if (u.pathname === '/api/arene-world' && req.method==='GET'){
         const dir=D('resultats','arena-world-history'),key=u.searchParams.get('key');
