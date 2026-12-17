@@ -205,6 +205,7 @@ else
           engineStatus: "Moteur du Coach actualisé",
           engineVersion: fingerprint(files),
         });
+        send("engine-updated", { version: fingerprint(files) });
         send("panel-reload");
         return true;
       } catch {
@@ -258,7 +259,6 @@ else
             engineVersion: current,
           });
         } else if (previous && current !== previous) {
-          send("engine-updated", { previous, version: current });
           if (child) {
             pendingClassicFiles = files;
             notify({
@@ -272,6 +272,7 @@ else
               engineStatus: "Moteur Kitsu actualisé automatiquement",
               engineVersion: current,
             });
+            send("engine-updated", { previous, version: current });
           }
         } else {
           notify({ engineStatus: "Moteur Kitsu à jour", engineVersion: current });
