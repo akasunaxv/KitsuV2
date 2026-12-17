@@ -70,12 +70,19 @@ export function runNativeSample(G,B,{config,seed,mode},{valid,auto,duel,climb,pl
  if(mode==='raid')return Number(playRaid(G,clone(team),scenario.raid,seed,false,scenario.partners.length/3+1,clone(scenario.partners)));
  throw Error('Mode inconnu');
 }
-export function defaultCampaignFight(G){
+export function defaultCampaignFight(G,save={}){
+ // Prefer a real previously attempted fight not yet at three stars. Never guess a completed fight.
+ const stars=save.pve?.stars||{};
+ const attempted=Object.entries(stars).filter(([id,n])=>typeof id==='string'&&Number(n)>0&&Number(n)<3)
+  .sort((a,b)=>Number(b[1])-Number(a[1])||a[0].localeCompare(b[0]));
+ for(const [id] of attempted.slice(0,200)){try{if(G.findFight(id))return id}catch{}}
+ let fallback=null,probes=0;
  for(const w of G.ALL_WORLDS||[])for(const f of w.fights||[]){
   for(const suffix of ['@n','','@hn','@xn']){
    const id=String(f.id)+suffix;
-   try{if(G.findFight(id))return id}catch{}
+   if(++probes>400)return fallback;
+   try{if(G.findFight(id)){fallback??=id;if(Number(stars[id]||0)<3)return id;}}catch{}
   }
  }
- return null;
+ return fallback;
 }
