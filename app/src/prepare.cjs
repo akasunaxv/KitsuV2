@@ -297,12 +297,12 @@ patch('cauchemar3.mjs','alive = eliminer(alive, pi); entonnoir.push',`alive = el
   entonnoir.push`);
 patch('cauchemar3.mjs','raretes: RARETES, trios: T,','raretes: RARETES, trios: T, eligibleCount, rosterCoverage,');
 
-patch('cauchemar3.mjs',"const ANCIENS = nettoyerAnciens(D('cache'), 'cauchemar3-', FJ);","const ANCIENS = unifiedCampaign ? [] : nettoyerAnciens(D('cache'), 'cauchemar3-', FJ);");
+patch('cauchemar3.mjs',"const ANCIENS = nettoyerAnciens(D('cache'), CACHE_PREFIX, FJ);","const ANCIENS = unifiedCampaign ? [] : nettoyerAnciens(D('cache'), CACHE_PREFIX, FJ);");
 patch('cauchemar3.mjs','let alive = DIRECT ? [] : [...Array(T).keys()]; const entonnoir = [];',`
 if(unifiedCampaign){
  const {finishCampaign,projectCampaign}=await import('./lib/campaign.mjs');
  const {storeReport}=await import('./lib/report.mjs');
- const request={...GEAR_REQUEST,nativeSelection:true,selectionLimited:!!arg('max-trios'),specialistsMinutes:+arg('budget-specialistes',60)};
+ const request={...GEAR_REQUEST,nativeSelection:true,selectionLimited:ROSTER_MODE==='global'||!!arg('max-trios'),specialistsMinutes:+arg('budget-specialistes',60)};
  if(ROSTER_MODE==='global')request.kind='farm';
  const MONDES=G.ALL_WORLDS.filter(w=>w.id!=='halloween').map(w=>({id:w.id,nom:w.name||w.title||w.id}));
  const mondeDe=new Map();
