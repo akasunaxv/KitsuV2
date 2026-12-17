@@ -47,4 +47,6 @@ test('Le Coach journalise les combats PvE/PvP sans actions de jeu ni capture ré
  assert.ok(source.includes('sentBattleRecords=new Map(battleBatch.map(x=>[x.id,JSON.stringify(x)]))'));
  assert.ok(source.includes('description:battleDescription(def?.pdesc||def?.desc||def?.description,null)'));
  assert.ok(source.includes('p.r??p.rank??null'));
+ assert.ok(source.includes('selectedCards.length?selectedCards:(Array.isArray(link.ids)'));
+ assert.ok(source.includes('collectiveRows.filter(x=>x.selected&&x.cardIds?.includes(cardId)).map(x=>x.id)'));
 });
