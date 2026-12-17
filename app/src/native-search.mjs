@@ -32,7 +32,7 @@ const source=createHash('sha256');
 for(const f of ['search','roster','learner','paired','opening','tower','raid','raid-strategy','tactics'])source.update(readFileSync(new URL('./lib/v2search/'+f+'.mjs',import.meta.url)));
 // Retain the previous score namespace: evaluator and existing sampled scores are unchanged.
 source.update(readFileSync(new URL('./lib/arene.mjs',import.meta.url)));
-if(world)source.update(readFileSync(new URL('./lib/v2search/arena-world.mjs',import.meta.url)));
+for(const f of ['arena-world','arena-insights'])source.update(readFileSync(new URL('./lib/v2search/'+f+'.mjs',import.meta.url)));
 const fingerprint=optimizationProfile(save);
 const engineId=engine.digest('hex'),sourceId=source.digest('hex');
 const key=hash([engineId,sourceId,fingerprint,{...opt,practice:undefined}]);
@@ -46,7 +46,8 @@ const bankFile=D('data','apprentissage-'+modelKey+'.json');
 let bank=[];
 try{bank=JSON.parse(readFileSync(bankFile,'utf8')).filter(x=>x.modelKey===modelKey)}catch{bank=[]}
 const peers=bank.filter(x=>x.mode===opt.mode&&x.key!==key).map(x=>({tactics:x.tactics,policy:x.learned?.policy}));
-const J=ouvrirJournal(D('data','journal-optimisation-'+opt.mode+'.jsonl'));
+const started=Date.now(),cpuStart=process.cpuUsage(),memoryStart=process.memoryUsage().rss;let peakRss=memoryStart;
+const J=ouvrirJournal(D('data','journal-optimisation-'+opt.mode+(world?'-world-'+key.slice(0,24):'')+'.jsonl'));
 let reused=0;
 const memo={get:k=>{const x=J.get(hash([key,k]))??(oldKey?J.get(hash([oldKey,k])):null);if(x==null)return null;try{const v=JSON.parse(x);return Number.isFinite(v.score)?v:null}catch{return null}},
  set:(k,v)=>J.set(hash([key,k]),JSON.stringify(v)),hit:n=>{reused+=n}};
@@ -72,7 +73,9 @@ let last=0;
 try{
  for(let item=iter.next();;item=iter.next()){
   if(item.done){
-   const result={...item.value,modelKey,trainingSamples:memory.length,proposed:proposals.length,fingerprint,version,date:Date.now(),reused,analysisKey:key,rosterMode:opt.roster};
+   peakRss=Math.max(peakRss,process.memoryUsage().rss);
+   const cpu=process.cpuUsage(cpuStart);
+   const result={...item.value,performance:{durationMs:Date.now()-started,cpuMs:(cpu.user+cpu.system)/1000,peakRssSampled:peakRss,startRss:memoryStart,journalEntries:J.taille(),reused},modelKey,trainingSamples:memory.length,proposed:proposals.length,fingerprint,version,date:Date.now(),reused,analysisKey:key,rosterMode:opt.roster};
    if(result.tactics)result.tactics.label=labels[result.tactics.active];
    mkdirSync(D('resultats'),{recursive:true});
    if(result.tactics||result.learned){
@@ -97,8 +100,8 @@ try{
    writeFileSync(file+'.new',JSON.stringify(result));renameSync(file+'.new',file);
    log('Calcul terminé · '+result.total+' nouvelles simulations · '+reused+' reprises du journal.');break;
   }
-  J.flush();
   if(Date.now()-last>=1000||item.value.i===item.value.max){
+   J.flush();peakRss=Math.max(peakRss,process.memoryUsage().rss);
    const {step,i,max,total}=item.value;
    log(step+' · '+i+'/'+max+' · '+total+' nouvelles simulations · '+reused+' reprises');
    last=Date.now();
