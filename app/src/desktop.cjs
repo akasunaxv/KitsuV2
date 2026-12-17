@@ -187,6 +187,7 @@ else
           engineStatus: "Moteur du Coach actualisé",
           engineVersion: fingerprint(files),
         });
+        send("panel-reload");
         return true;
       } catch {
         pendingClassicFiles = files;
