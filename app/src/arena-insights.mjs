@@ -53,3 +53,29 @@ export function gearVariants(team,items,legal,{limit=24,protect=new Set()}={}){
  }
  return out;
 }
+
+// Two physical items upgraded together. No additive gain estimate: caller must simulate t.
+export function jointUpgradePlans(team,upgrades,legal,balance={}){
+ const currency=['shards','frags'],known=x=>Number.isFinite(x)&&x>=0;
+ const candidates=(upgrades||[]).filter(x=>currency.every(k=>known(x.cost?.[k]))&&
+  x.item&&(x.item.stockId??x.item.uid)!=null&&Number.isInteger(x.slot)&&Number.isInteger(x.from)&&x.to===x.from+1);
+ const results=[],seen=new Set();
+ for(let i=0;i<candidates.length;i++)for(let j=i+1;j<candidates.length;j++){
+  const actions=[candidates[i],candidates[j]];
+  const keys=actions.map(x=>String(x.item.stockId??x.item.uid));
+  if(keys[0]===keys[1])continue;
+  const key=keys.slice().sort().join(':');if(seen.has(key))continue;
+  let applied=0;
+  const t=team.map(c=>({...c,g:(c.g||[]).map((m,slot)=>{
+    const x=actions.find(a=>a.id===c.id&&a.slot===slot&&String(m.stockId??m.uid)===String(a.item.stockId??a.item.uid)&&m.lv===a.from);
+    if(!x)return m;
+    applied++;return {...m,lv:x.to};
+  })}));
+  if(applied!==2||!legal(t))continue;
+  seen.add(key);
+  const cost=Object.fromEntries(currency.map(k=>[k,actions.reduce((s,x)=>s+x.cost[k],0)]));
+  const affordable=currency.every(k=>known(balance[k]))?currency.every(k=>cost[k]<=balance[k]):null;
+  results.push({t,actions,cost,affordable});
+ }
+ return results;
+}
