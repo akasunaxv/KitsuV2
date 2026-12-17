@@ -1,9 +1,17 @@
 import {train,move} from './tactics.mjs';
 import {observed} from './roster.mjs';
-import {worldArenaProfile,worldArenaCards,worldCandidates,worldSummary,wilson,worldTrialPlan,worldFixedBatches,splitWorldPanels,diverseWorldRows,worldReferenceCompositions,worldLinkVariants,worldLinkDetails} from './arena-world.mjs';
+import {worldArenaProfile,worldArenaCards,worldCandidates,worldCombinationCount,worldSummary,wilson,worldTrialPlan,worldFixedBatches,splitWorldPanels,diverseWorldRows,worldReferenceCompositions,worldLinkVariants,worldLinkDetails} from './arena-world.mjs';
 import {pairedCardResult,rankCardResults,styleRankings,gearVariants,jointUpgradePlans} from './arena-insights.mjs';
 import {trainDuel} from './learner.mjs';
 import {recommend} from './opening.mjs';
+
+// Explicitly isolate the inherited PvP HP assumption so it can be calibrated without editing combat code in several places.
+export const ARENA_RULES = Object.freeze({
+  hpMultiplier: 3,
+  hpMultiplierStage: 'before-links-and-modules',
+  verifiedAgainstLiveGame: false,
+  source: 'inherited-6.12.9',
+});
 import { climb } from "./tower.mjs";
 import { playRaid } from "./raid.mjs";
 function staticRosterRarity(card) {
@@ -187,7 +195,7 @@ export function duel(G, t, opponents, seed, reverseOrder=seed%2===1) {
       u.key = side[0] + c.id;
       u.side = side;
       u.team = Number(side === "enemy");
-      u.maxHp *= 3;
+      u.maxHp *= ARENA_RULES.hpMultiplier;
       u.hp = u.maxHp;
       G.withLk(u,c.lk||[],c.aw,c.awakened);
       return u;
@@ -428,7 +436,8 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
   }
   try {
     let count = 0,
-      total = 0;
+      total = 0,
+      reusedWorldTrials = 0;
     const strategicSeeds=worldRanking?(referenceCompositions?.teams||[]):[];
     const learnedIds=new Set([...proposals,...strategicSeeds].map(ids=>[...ids].sort((a,b)=>a-b).join())),extras=[];
     let linkPlansTested=0,moduleVariantsTested=0;
@@ -436,7 +445,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       n = cards.length;
     function fixedWorld(t,enemy,num,offset){
       const r=worldFixedBatches(t,enemy,num,offset,(seed,swap,reverse)=>worldVersus(G,t,enemy,seed,swap,true,reverse),memo?.world);
-      total+=r.newTrials;memo?.hit(r.reusedTrials);return r;
+      total+=r.newTrials;reusedWorldTrials+=r.reusedTrials;memo?.hit(r.reusedTrials);return r;
     }
     function grade(t, num, offset, final = false, scene = null) {
       focus(t);
@@ -520,8 +529,19 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     const order = (a, b) => b.score - a.score || a.turns - b.turns;
     const progress = (step, i, max) => ({ step, i, max, total });
     // Use paired seeds for bare and equipped variants before pruning.
+    const searchDiagnostics=world?{uniqueCandidatesExamined:0,legalCandidates:0,rejectedDuplicateBase:0,duplicateProposals:0,rejectedByRole:0,rejectedByPowerCap:0,rejectedByOtherRules:0}:null;
     const sampled = world
-      ? worldCandidates(cards, t => valid(G, t, teamCap, true, true), opt.trials === 64 ? 4 : opt.trials === 256 ? 16 : 8, 29, {links:G.LINKS,seedTeams:referenceCompositions?.teams||[],anchors:referenceCompositions?.anchors||[],allowVariantDuplicates:true})
+      ? worldCandidates(cards, t => {
+          const ids=t.map(c=>c.id);
+          if(G.pvpRoleOver(ids)){searchDiagnostics.rejectedByRole++;return false;}
+          if(G.teamPowerSum(ids)>teamCap){searchDiagnostics.rejectedByPowerCap++;return false;}
+          const ok=valid(G,t,teamCap,true,true);
+          if(!ok)searchDiagnostics.rejectedByOtherRules++;
+          return ok;
+        }, opt.trials === 64 ? 4 : opt.trials === 256 ? 16 : 8, 29, {
+          links:G.LINKS,seedTeams:[...(referenceCompositions?.teams||[]),...seeds,...proposals],
+          anchors:referenceCompositions?.anchors||[],allowVariantDuplicates:true,diagnostics:searchDiagnostics
+        })
       : globalPve
         ? worldCandidates(cards, t => valid(G, t, teamCap, false), opt.trials === 64 ? 8 : opt.trials === 256 ? 16 : 12, 53)
         : null;
@@ -820,7 +840,32 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       ...(worldRanking?{matrix,cardInsights}:{}),
       ...(pvp?{sanctuary:{protectedItems:protectedStock.size,upgrades:upgrades.sort((a,b)=>b.delta-a.delta),jointUpgrades:jointUpgrades.sort((a,b)=>b.delta-a.delta),method:'Recherche bornée : ajouts, retraits, transferts et échanges validés par les règles du moteur. Aucun transfert exécuté.',stockKnown:!!inventory}}:{}),
       policy:'auto-6.9.5',
-      ...(world?{worldArena:{approximate:true,cardCount:cards.length,cardsCovered:covered.size,uncoveredCards:cards.filter(c=>!covered.has(c.id)).map(c=>c.id),candidateCount:count,trainingOpponents:screenList.length,validationOpponents:list.length,auditOpponents:auditList.length,observedValidationOpponents:list.filter(x=>x.source==='observed').length,referenceValidationOpponents:list.filter(x=>x.source==='reference').length,syntheticValidationOpponents:list.filter(x=>x.source==='generated').length,referenceTeams:referenceCompositions?.teams.length||0,referenceCompositions:referenceCompositions?.groups||[],referenceAnchors:referenceCompositions?.anchorNames||[],linkPlansTested,moduleVariantsTested,holdout,cap,reference:{level:99,xLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:3,observedOpponentEquipment:'unknown'},interval:'Wilson 95%, conditional on the simulated opponents and policies'}}:{}),
+      ...(world?{worldArena:{
+        approximate:true,cardCount:cards.length,cardsCovered:covered.size,uncoveredCards:cards.filter(c=>!covered.has(c.id)).map(c=>c.id),
+        candidateCount:count,searchCoverage:{
+          rawCombinations:worldCombinationCount(cards.length),
+          uniqueCandidatesExamined:searchDiagnostics?.uniqueCandidatesExamined||0,
+          legalCandidatesFound:searchDiagnostics?.legalCandidates||0,
+          rejectedDuplicateBase:searchDiagnostics?.rejectedDuplicateBase||0,
+          rejectedByRules:(searchDiagnostics?.rejectedDuplicateBase||0)+(searchDiagnostics?.rejectedByRole||0)+(searchDiagnostics?.rejectedByPowerCap||0)+(searchDiagnostics?.rejectedByOtherRules||0),
+          rejectedByRole:searchDiagnostics?.rejectedByRole||0,
+          rejectedByPowerCap:searchDiagnostics?.rejectedByPowerCap||0,
+          rejectedByOtherRules:searchDiagnostics?.rejectedByOtherRules||0,
+          duplicateProposals:searchDiagnostics?.duplicateProposals||0,
+          notExamined:worldCombinationCount(cards.length)==null?null:Math.max(0,worldCombinationCount(cards.length)-(searchDiagnostics?.uniqueCandidatesExamined||0)),
+          exactLegalTrioCount:null,exhaustive:false,
+          method:'Échantillonnage déterministe borné : liens natifs, franchises, ancrages et partenaires génériques. Les trios non examinés ne sont pas déclarés illégaux.'
+        },
+        simulations:{newDuels:total,reusedDuels:reusedWorldTrials,totalDuels:total+reusedWorldTrials},
+        trainingOpponents:screenList.length,validationOpponents:list.length,auditOpponents:auditList.length,
+        observedValidationOpponents:list.filter(x=>x.source==='observed').length,referenceValidationOpponents:list.filter(x=>x.source==='reference').length,
+        syntheticValidationOpponents:list.filter(x=>x.source==='generated').length,referenceTeams:referenceCompositions?.teams.length||0,
+        referenceCompositions:referenceCompositions?.groups||[],referenceAnchors:referenceCompositions?.anchorNames||[],
+        linkPlansTested,moduleVariantsTested,holdout,cap,
+        rulesVerification:{hpMultiplierApplied:ARENA_RULES.hpMultiplier,hpMultiplierStage:ARENA_RULES.hpMultiplierStage,hpMultiplierVerifiedAgainstLiveGame:ARENA_RULES.verifiedAgainstLiveGame,source:ARENA_RULES.source,status:ARENA_RULES.verifiedAgainstLiveGame?'verified':'assumption-not-validated'},
+        reference:{level:99,xLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:ARENA_RULES.hpMultiplier,observedOpponentEquipment:'unknown'},
+        interval:'Wilson 95%, conditional on the simulated opponents and policies'
+      }}:{}),
       ...(globalPve?{globalRoster:{approximate:true,cardCount:cards.length,cardsCovered:covered?.size??0,uncoveredCount:Math.max(0,cards.length-(covered?.size??0)),candidateCount:sampled?.length??0,perCard:opt.trials===64?8:opt.trials===256?16:12}}:{}),
       podium,
       total,
