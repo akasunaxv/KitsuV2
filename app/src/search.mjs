@@ -13,7 +13,7 @@ function staticRosterRarity(card) {
   return base ? base + (card.awakenX ? "-X" : "") : null;
 }
 
-export function rosterCards(G, s, roster = "owned") {
+export function rosterCards(G, s, roster = "owned", mode = null) {
   if (!s?.owned || Array.isArray(s.owned) || typeof s.owned !== "object")
     throw Error("Export sans collection. Utilise le bouton Enregistrer du guide.");
   if (!["owned", "global"].includes(roster)) throw Error("Périmètre de collection invalide.");
@@ -22,7 +22,7 @@ export function rosterCards(G, s, roster = "owned") {
   const cards = [];
   for (const id of ids) {
     const x = G.CHAR_BY_ID[id], has = owned.has(id);
-    if (!x || x.prototype || (roster === "owned" && !has)) continue;
+    if (!x || x.prototype || (mode === "raid" && x.raidExclusive) || (roster === "owned" && !has)) continue;
     let rarity = staticRosterRarity(x);
     if (has) {
       try { rarity = G.cardRarityForOwner(x, s)?.name || rarity; } catch {}
@@ -54,7 +54,7 @@ export function rosterCards(G, s, roster = "owned") {
 export function inspect(G, s, opt = {}) {
   const world=opt.mode==="arena"&&opt.roster==="global";
   if(world)s=worldArenaProfile();
-  const cards = world?worldArenaCards(G):rosterCards(G, s, opt.roster || "owned");
+  const cards = world?worldArenaCards(G):rosterCards(G, s, opt.roster || "owned", opt.mode);
   const catalog = G.GEAR.filter((m) => m.on).flatMap((m) =>
     [1, 2, 3].map((r) => {
       let shards = 0,
