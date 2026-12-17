@@ -1,6 +1,6 @@
 // Local-only, allow-listed battle journal. Never persist raw requests, headers, cookies, tokens or player identity.
 const text=(v,max=120)=>typeof v==='string'?v.slice(0,max):null;
-const number=(v,min=0,max=1e9)=>Number.isFinite(Number(v))&&Number(v)>=min&&Number(v)<=max?Number(v):null;
+const number=(v,min=0,max=1e9)=>v!=null&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=min&&Number(v)<=max?Number(v):null;
 const id=v=>Number.isSafeInteger(Number(v))&&Number(v)>0?Number(v):null;
 const list=(v,limit=24)=>Array.isArray(v)?v.slice(0,limit):null;
 
