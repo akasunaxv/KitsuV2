@@ -132,7 +132,14 @@ export function worldReferenceCompositions(cards,legal=()=>true){
 export function worldCandidates(cards,legal,perCard=6,salt=0,options={}){
   if(cards.length<3)return [];
   const sorted=[...cards].sort((a,b)=>b.power-a.power||a.id-b.id),cheap=[...sorted].reverse(),n=cards.length;
-  const byId=new Map(cards.map(c=>[c.id,c])),seen=new Set(),out=[];
+  const byId=new Map(cards.map(c=>[c.id,c])),byBase=new Map(),seen=new Set(),out=[];
+  for(const card of cards){
+    for(const key of new Set([Number(card.base??card.id),Number(card.id)])){
+      if(!Number.isSafeInteger(key))continue;
+      const group=byBase.get(key)||[];
+      group.push(card);byBase.set(key,group);
+    }
+  }
   const coverage=new Map(cards.map(c=>[c.id,0]));
   const add=team=>{
     if(!Array.isArray(team)||team.length!==3||team.some(x=>!x)||new Set(team.map(x=>x.id)).size!==3)return false;
@@ -157,9 +164,10 @@ export function worldCandidates(cards,legal,perCard=6,salt=0,options={}){
   };
   for(const link of options.links||[]){
     if(!Array.isArray(link?.ids))continue;
-    const ids=[...new Set(link.ids.map(Number))].filter(id=>byId.has(id));
+    const pools=[...new Set(link.ids.map(Number))].map(id=>byBase.get(id)||[]).filter(group=>group.length);
     const pct=Number(link.pct)||0,weight=1+Math.min(1,Math.max(0,pct)/100);
-    for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)addPair(ids[i],ids[j],weight);
+    for(let i=0;i<pools.length;i++)for(let j=i+1;j<pools.length;j++)
+      for(const left of pools[i])for(const right of pools[j])addPair(left.id,right.id,weight);
   }
   const series=new Map();
   for(const c of cards){
@@ -228,7 +236,8 @@ export function worldLinkVariants(G,ids,limit=6){
     try{
       const selected={};
       if(weights)for(const id of ids){
-        const links=active.filter(l=>l.ids?.includes(id)).slice().sort((a,b)=>{
+        const base=Number(G.baseCardId?.(id)??id);
+        const links=active.filter(l=>l.ids?.some(x=>Number(x)===Number(id)||Number(x)===base)).slice().sort((a,b)=>{
           const score=l=>Math.max(0,Number(G.linkPct?.(l,ids)??l.pct)||0)*(weights[l.stat]||0);
           return score(b)-score(a)||(Number(b.pct)||0)-(Number(a.pct)||0)||String(G.linkKey(a)).localeCompare(String(G.linkKey(b)));
         });
@@ -248,16 +257,16 @@ export function worldLinkDetails(G,team){
   const ids=team.map(c=>c.id),active=G.activeLinks(ids)||[];
   return team.map(c=>{
     const selected=new Set(c.lk||[]);
-    const linkDetails=active.filter(l=>l.ids?.includes(c.id)&&selected.has(G.linkKey(l))).map(l=>({
+    const linkDetails=active.filter(l=>selected.has(G.linkKey(l))).map(l=>({
       name:l.name||G.linkKey(l),series:l.series||'',stat:l.stat||'',pct:Number(G.linkPct?.(l,ids)??l.pct)||0
     }));
     return {...c,linkDetails};
   });
 }
-export function observedWorldOpponents(rows,cards,limit=12){
+export function observedWorldOpponents(rows,cards,limit=12,version=null){
   const allowed=new Set(cards.map(c=>c.id)),groups=new Map();
   for(const row of rows||[]){
-    if(row?.mode!=='arena'||!Array.isArray(row.enemy)||row.enemy.length!==3)continue;
+    if((version!=null&&row?.version!==version)||row?.mode!=='arena'||!Array.isArray(row.enemy)||row.enemy.length!==3)continue;
     const ids=row.enemy.map(Number);
     if(ids.some(id=>!Number.isSafeInteger(id)||!allowed.has(id))||new Set(ids).size!==3)continue;
     const key=[...ids].sort((a,b)=>a-b).join(',');
@@ -313,13 +322,14 @@ export function worldFixedBatches(team,enemy,num,offset,evaluate,cache=null){
  return result;
 }
 export function splitWorldPanels(panels){
-  if(panels.some(p=>p?.source==='observed'||p?.source==='generated')){
-    const observed=panels.filter(p=>p.source==='observed').slice(0,24);
-    const generated=panels.filter(p=>p.source!=='observed');
-    const validationNeeded=24-observed.length;
+  if(panels.some(p=>['observed','reference','generated'].includes(p?.source))){
+    const observed=panels.filter(p=>p.source==='observed').slice(0,12);
+    const reference=panels.filter(p=>p.source==='reference');
+    const generated=panels.filter(p=>p.source==='generated');
+    const validationNeeded=Math.max(0,24-observed.length-reference.length);
     return {
       screen:generated.slice(0,12),
-      ranking:[...observed,...generated.slice(12,12+validationNeeded)],
+      ranking:[...observed,...reference,...generated.slice(12,12+validationNeeded)],
       audit:generated.slice(12+validationNeeded,24+validationNeeded)
     };
   }

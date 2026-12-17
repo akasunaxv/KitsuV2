@@ -56,6 +56,13 @@ test('Global PvP accepts different forms of the same character when native role 
   assert.equal(valid(G,team,64,true,true),false);
 });
 
+test('Synergy graph maps static base-ID links onto every card variant',()=>{
+  const cards=[{...card(1,'A'),base:77},{...card(2,'A awakened','LR-X'),base:77},{...card(3,'B'),base:88},{...card(4,'C'),base:99}];
+  const rows=worldCandidates(cards,()=>true,1,0,{links:[{ids:[77,88],pct:20},{ids:[77,99],pct:15},{ids:[88,99],pct:10}]});
+  assert.ok(rows.some(team=>team.map(c=>c.id).sort((a,b)=>a-b).join(',')==='1,3,4'));
+  assert.ok(rows.some(team=>team.map(c=>c.id).sort((a,b)=>a-b).join(',')==='2,3,4'));
+});
+
 test('Synergy graph candidates include linked pairs and their linked third partner',()=>{
   const cards=[card(1,'A'),card(2,'B'),card(3,'C'),card(4,'D')];
   const links=[
@@ -73,12 +80,13 @@ test('Synergy graph candidates include linked pairs and their linked third partn
 test('Observed PvP opponents are grouped by their actual enemy trio only',()=>{
   const cards=[card(1,'A'),card(2,'B'),card(3,'C'),card(4,'D')];
   const rows=[
-    {mode:'arena',enemy:[1,2,3],win:1,t:10},
-    {mode:'arena',enemy:[3,2,1],win:0,t:20},
-    {mode:'campaign',enemy:[1,2,3],win:1,t:30},
-    {mode:'arena',enemy:[1,2,99],win:1,t:40}
+    {mode:'arena',version:'patch-2',enemy:[1,2,3],win:1,t:10},
+    {mode:'arena',version:'patch-2',enemy:[3,2,1],win:0,t:20},
+    {mode:'campaign',version:'patch-2',enemy:[1,2,3],win:1,t:30},
+    {mode:'arena',version:'patch-1',enemy:[1,2,3],win:1,t:35},
+    {mode:'arena',version:'patch-2',enemy:[1,2,99],win:1,t:40}
   ];
-  const result=observedWorldOpponents(rows,cards,12);
+  const result=observedWorldOpponents(rows,cards,12,'patch-2');
   assert.equal(result.length,1);
   assert.equal(result[0].matches,2);
   assert.equal(result[0].wins,1);
@@ -89,6 +97,7 @@ test('Observed validation, synthetic screening and audit panels are disjoint',()
   const panels=[
     {source:'observed',title:'Observed A'},
     {source:'observed',title:'Observed B'},
+    ...Array.from({length:3},(_,i)=>({source:'reference',title:'Reference '+i})),
     ...Array.from({length:46},(_,i)=>({source:'generated',title:'Generated '+i}))
   ];
   const split=splitWorldPanels(panels);
@@ -96,6 +105,7 @@ test('Observed validation, synthetic screening and audit panels are disjoint',()
   assert.equal(split.ranking.length,24);
   assert.equal(split.audit.length,12);
   assert.equal(split.ranking.filter(x=>x.source==='observed').length,2);
+  assert.equal(split.ranking.filter(x=>x.source==='reference').length,3);
   const keys=parts=>new Set(parts.map(x=>x.title));
   const screen=keys(split.screen),ranking=keys(split.ranking),audit=keys(split.audit);
   for(const key of screen)assert.ok(!ranking.has(key)&&!audit.has(key));

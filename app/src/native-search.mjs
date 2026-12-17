@@ -27,7 +27,7 @@ const eng=await loadEngine(),{G,version}=eng;
 if(world){
  let observations=[];
  try{const rows=JSON.parse(readFileSync(D('data','combats-observes.json'),'utf8'));if(Array.isArray(rows))observations=rows}catch{/* no observed PvP matches yet */}
- opt.observedOpponents=observedWorldOpponents(observations,worldArenaCards(G),12);
+ opt.observedOpponents=observedWorldOpponents(observations.filter(row=>row.version===version),worldArenaCards(G),12,version);
 }
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const assets=path.join(engineDir(version),'assets'),engine=createHash('sha256');

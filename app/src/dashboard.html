@@ -442,12 +442,15 @@ function renderArenaWorld(r){
  const w=arenaWorldUI,a=r.worldArena||{},rows=r.podium||[];
  const observedNote=a.observedValidationOpponents
    ? a.observedValidationOpponents+' adversaires viennent de tes matchs réellement observés ; leurs cartes sont rejouées au compte de référence, sans équipement adverse connu.'
-   : 'Aucun adversaire réel synchronisé : le panel de validation est synthétique et ne représente pas le classement des joueurs.';
+   : 'Aucun adversaire réellement observé sur ce patch.';
+ const referenceNote=a.referenceValidationOpponents
+   ? a.referenceValidationOpponents+' compositions repères que tu as fournies sont aussi testées en validation.'
+   : 'Aucune composition repère reconnue pour ce patch.';
  w.info.textContent=(r.version!==w.installed?'Archive · moteur actuel '+w.installed+' · ':'Patch du moteur '+r.version+' · ')+
-  'Compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Les équipes candidates sont testées avec des plans de liens alternatifs et des modules du catalogue. '+observedNote+' Modèle PvP local (PV ×3), pas un classement officiel.';
+  'Compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Les équipes candidates sont testées avec des plans de liens alternatifs et des modules du catalogue. '+observedNote+' '+referenceNote+' Modèle PvP local (PV ×3), pas un classement officiel.';
  w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes dans le catalogue',awNum(a.cardCount)),
    awMetric('Cartes dans un trio testé',awNum(a.cardsCovered)),awMetric('Trios candidats',awNum(a.candidateCount)),
-   awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),
+   awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),awMetric('Compositions repères',awNum(a.referenceValidationOpponents||0)),awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),
    awMetric('Variantes de modules',awNum(a.moduleVariantsTested||0)),
    awMetric('Nouvelles simulations',awNum(r.total)),awMetric('Simulations reprises',awNum(r.reused)),
    awMetric('Adversaires de validation',awNum(a.validationOpponents)),...(a.auditOpponents?[awMetric('Adversaires d’audit',awNum(a.auditOpponents))]:[]));
@@ -541,7 +544,7 @@ function arenaWorldDetail(r,row,i){
  const list=[...(row.rows||[])].sort((a,b)=>a.points/a.n-b.points/b.n);
  for(const [title,entries] of [['Elle craint',list.slice(0,5)],['Elle bat',list.slice(-5).reverse()]]){
    d.append(el('h3','',title));
-   for(const x of entries)d.append(el('p','',x.title+' · '+(x.source==='observed'?'adversaire réellement observé':'adversaire synthétique')+' · '+awPct(x.points/x.n)+' · '+x.points+'/'+x.n+' · IC '+awInterval(x)));
+   for(const x of entries)d.append(el('p','',x.title+' · '+(x.source==='observed'?'adversaire réellement observé':x.source==='reference'?'composition repère fournie':'adversaire synthétique')+' · '+awPct(x.points/x.n)+' · '+x.points+'/'+x.n+' · IC '+awInterval(x)));
  }
  d.scrollIntoView({block:'nearest'});
 }

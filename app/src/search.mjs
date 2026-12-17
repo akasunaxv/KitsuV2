@@ -245,26 +245,34 @@ export function scenes(G, opt) {
       return [{title:'Adversaire choisi',team:team.map(c=>({...c,lk:links[c.id].map(G.linkKey)}))}];
     }
     if(opt.roster==='global'){
-      const cards=worldArenaCards(G),byId=new Map(cards.map(c=>[c.id,c])),panels=[],observedKeys=new Set();
-      for(const row of opt.observedOpponents||[]){
-        const ids=(row.ids||[]).map(Number),raw=ids.map(id=>byId.get(id));
-        if(raw.length!==3||raw.some(x=>!x)||!valid(G,raw,opt.cap,true,true))continue;
-        const key=ids.slice().sort((a,b)=>a-b).join(',');
-        if(observedKeys.has(key))continue;
-        observedKeys.add(key);
-        const plan=G.linkPlan(ids,{}).kept;
+      const cards=worldArenaCards(G),byId=new Map(cards.map(c=>[c.id,c])),panels=[],panelKeys=new Set();
+      const pushPanel=(ids,title,source,observations=0)=>{
+        const raw=ids.map(id=>byId.get(Number(id)));
+        if(raw.length!==3||raw.some(x=>!x)||!valid(G,raw,opt.cap,true,true))return;
+        const key=raw.map(c=>c.id).sort((a,b)=>a-b).join(',');
+        if(panelKeys.has(key))return;
+        panelKeys.add(key);
+        const plan=G.linkPlan(raw.map(c=>c.id),{}).kept;
         const team=raw.map(c=>({...c,lk:(plan[c.id]||[]).map(G.linkKey),g:[]}));
-        panels.push({title:'Observé · '+row.matches+' match(s) · '+raw.map(c=>c.name).join(' / '),team,source:'observed',observations:row.matches});
+        panels.push({title,team,source,observations});
+      };
+      for(const row of opt.observedOpponents||[]){
+        const ids=(row.ids||[]).map(Number);
+        const names=ids.map(id=>byId.get(id)?.name||String(id));
+        pushPanel(ids,'Observé · '+row.matches+' match(s) · '+names.join(' / '),'observed',row.matches);
+      }
+      for(const ids of opt.referenceCompositions?.teams||[]){
+        const names=ids.map(id=>byId.get(Number(id))?.name||String(id));
+        pushPanel(ids,'Repère · '+names.join(' / '),'reference');
       }
       const candidates=worldCandidates(cards,t=>valid(G,t,opt.cap,true,true),3,29,{links:G.LINKS,allowVariantDuplicates:true});
-      const generated=candidates.filter(t=>!observedKeys.has(t.map(c=>c.id).sort((a,b)=>a-b).join(',')));
+      const generated=candidates.filter(t=>!panelKeys.has(t.map(c=>c.id).sort((a,b)=>a-b).join(',')));
       const n=Math.min(48-panels.length,generated.length);
       for(let j=0;j<n;j++){
-        const raw=generated[Math.floor((j+.5)*generated.length/n)],ids=raw.map(c=>c.id),plan=G.linkPlan(ids,{}).kept;
-        const team=raw.map(c=>({...c,lk:(plan[c.id]||[]).map(G.linkKey),g:[]}));
-        panels.push({title:raw.map(c=>c.name).join(' / '),team,source:'generated'});
+        const raw=generated[Math.floor((j+.5)*generated.length/n)];
+        pushPanel(raw.map(c=>c.id),raw.map(c=>c.name).join(' / '),'generated');
       }
-      return panels;
+      return panels;      return panels;
     }
     const panels=G.GUARDIANS.map((x,i)=>({title:'Gardien '+(i+1),ids:x.team}));
     const ids=Object.values(G.CHAR_BY_ID).filter(c=>c.r==='M'&&!c.prototype).sort((a,b)=>b.pw-a.pw||a.id-b.id).map(c=>c.id);
@@ -363,7 +371,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     globalPve = opt.roster === "global" && ["tower", "raid"].includes(opt.mode),
     teamCap = opt.mode === "raid" ? Infinity : cap,
     referenceCompositions = world ? worldReferenceCompositions(cards,t=>valid(G,t,teamCap,true,true)) : null,
-    panels = scenes(G, {...opt,cap}),
+    panels = scenes(G, {...opt,cap,referenceCompositions}),
     worldRanking = world && !opt.enemy?.some(Boolean);
   const holdout=worldRanking&&panels.length>=4;
   const split=worldRanking?splitWorldPanels(panels):{screen:panels,ranking:panels,audit:[]};
@@ -389,7 +397,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
             .map((x) => ({ ...x, lv: m.lv, stockId: m.uid })),
         )
       : opt.gear === "farm"
-        ? (world?catalog.map(({id,r,lv,name,grade})=>({id,r,lv,name,grade})):catalog)
+        ? (world?catalog.map(({id,r,lv,name,grade,desc,passive})=>({id,r,lv,name,grade,desc,passive})):catalog)
         : [];
   // Index module effects once, not for each slot of each finalist.
   const optionKeys=new Set(),slotOptions=pvp?available.slice().sort((a,b)=>b.lv-a.lv||b.r-a.r).filter(m=>{const key=JSON.stringify([m.id,m.r,m.lv,m.stockId]);if(optionKeys.has(key))return false;optionKeys.add(key);return true;}):available;
@@ -809,7 +817,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       ...(worldRanking?{matrix,cardInsights}:{}),
       ...(pvp?{sanctuary:{protectedItems:protectedStock.size,upgrades:upgrades.sort((a,b)=>b.delta-a.delta),jointUpgrades:jointUpgrades.sort((a,b)=>b.delta-a.delta),method:'Recherche bornée : ajouts, retraits, transferts et échanges validés par les règles du moteur. Aucun transfert exécuté.',stockKnown:!!inventory}}:{}),
       policy:'auto-6.9.5',
-      ...(world?{worldArena:{approximate:true,cardCount:cards.length,cardsCovered:covered.size,uncoveredCards:cards.filter(c=>!covered.has(c.id)).map(c=>c.id),candidateCount:count,trainingOpponents:screenList.length,validationOpponents:list.length,auditOpponents:auditList.length,observedValidationOpponents:list.filter(x=>x.source==='observed').length,syntheticValidationOpponents:list.filter(x=>x.source!=='observed').length,referenceTeams:referenceCompositions?.teams.length||0,referenceCompositions:referenceCompositions?.groups||[],referenceAnchors:referenceCompositions?.anchorNames||[],linkPlansTested,moduleVariantsTested,holdout,cap,reference:{level:99,xLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:3,observedOpponentEquipment:'unknown'},interval:'Wilson 95%, conditional on the simulated opponents and policies'}}:{}),
+      ...(world?{worldArena:{approximate:true,cardCount:cards.length,cardsCovered:covered.size,uncoveredCards:cards.filter(c=>!covered.has(c.id)).map(c=>c.id),candidateCount:count,trainingOpponents:screenList.length,validationOpponents:list.length,auditOpponents:auditList.length,observedValidationOpponents:list.filter(x=>x.source==='observed').length,referenceValidationOpponents:list.filter(x=>x.source==='reference').length,syntheticValidationOpponents:list.filter(x=>x.source==='generated').length,referenceTeams:referenceCompositions?.teams.length||0,referenceCompositions:referenceCompositions?.groups||[],referenceAnchors:referenceCompositions?.anchorNames||[],linkPlansTested,moduleVariantsTested,holdout,cap,reference:{level:99,xLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:3,observedOpponentEquipment:'unknown'},interval:'Wilson 95%, conditional on the simulated opponents and policies'}}:{}),
       ...(globalPve?{globalRoster:{approximate:true,cardCount:cards.length,cardsCovered:covered?.size??0,uncoveredCount:Math.max(0,cards.length-(covered?.size??0)),candidateCount:sampled?.length??0,perCard:opt.trials===64?8:opt.trials===256?16:12}}:{}),
       podium,
       total,
