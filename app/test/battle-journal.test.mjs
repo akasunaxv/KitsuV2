@@ -39,6 +39,10 @@ test('Coverage reports missing metadata instead of inventing it',()=>{
  const x=record();x.enemyTeam[0].level=null;x.enemyTeam[0].stars=null;x.enemyTeam[0].modules=null;x.enemyTeam[0].passives=null;x.enemyTeam[0].hpOutsideCombat=null;x.enemyTeam[0].hpMaxAtStart=null;
  const c=battleJournalCoverage([x]);
  assert.equal(c.records,1);
+ assert.equal(c.pvp,1);
+ assert.equal(c.pve,0);
+ assert.equal(c.completed,1);
+ assert.equal(c.start,1);
  assert.equal(c.units,6);
  assert.equal(c.levels,5);
  assert.equal(c.stars,5);
