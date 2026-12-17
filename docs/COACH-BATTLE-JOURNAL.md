@@ -51,6 +51,7 @@ La provenance est stockée dans `hpOutsideSource`. Ces valeurs proviennent du mo
 - Après connexion au serveur local, envoi par le relais KitsuV2 vers `127.0.0.1` et persistance dans `%APPDATA%\\KitsuV2\\classique\\data\\combats-complets.json`.
 - Archive locale plafonnée à 10 000 combats et 32 Mo ; déduplication par identifiant local.
 - Le serveur reconstruit chaque enregistrement avec une liste blanche. Il n'enregistre ni trame réseau brute, ni nom/ID de compte, ni cookie, ni jeton, ni en-tête d'autorisation, ni URL d'API.
+- Le résumé de couverture distingue les champs réellement présents : niveaux, étoiles, modules, passifs, collectifs, liens sélectionnés, PV hors combat (solo et équipe), PV max initial/observé, PV courants et statistiques de départ. Un tableau vide signifie « connu sans élément » ; `null` signifie « non exposé/inconnu ».
 - Le journal ne déclenche aucun clic, choix, combat, dépense ou requête de mutation vers Kitsu Games. Il observe les états déjà reçus et écrit uniquement dans la file locale / le serveur local KitsuV2.
 
 Le journal complet est distinct de l'ancien historique de calibration (300 entrées navigateur / archive d'observations normalisée jusqu'à 3 000 entrées). Il ne modifie pas les données de connexion et n'est pas publié avec une release sans validation explicite.
