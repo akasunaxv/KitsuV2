@@ -367,7 +367,7 @@
             }
             diagnostic.replayStage = 'joueur_actif';
             const active = nextActor();
-            if (!active) return null;
+            if (!active && !B.outcome(st)) return null;
             diagnostic.replayStage = 'ok';
             return { st, active, over: !!B.outcome(st), actionsReplayed: actions.length };
           } catch { return null; }
@@ -409,21 +409,24 @@
             }
           }
           for (const frame of matchFrames) {
-            if (document.querySelectorAll('[data-unit]').length < 2) { d.replayStage = 'unites_non_affichees'; break; }
             const match = frame.payload?.match;
             const replayed = replayArenaMatch(match, d);
             if (replayed) {
+              const observedMatch=match.id!=null&&String(match.id).length>0;
+              const id='arena-'+(match.id||'live');
+              if(replayed.over&&(!observedMatch||curLog?.f!==id||curLog.done))continue;
+              if(!replayed.over&&document.querySelectorAll('[data-unit]').length<2){d.replayStage='unites_non_affichees';continue;}
               let label = '';
               try { label = (document.body?.innerText || '').match(/(?:À|A)\s+(.{2,120}?)\s+de jouer/i)?.[1] || ''; } catch {}
               const norm = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-              const actorName = norm(replayed.active.name), turnName = norm(label);
-              if (domActor ? String(replayed.active.key) !== domActor : actorName && turnName && actorName !== turnName) {
-                d.replayActor = String(replayed.active.name || '').slice(0, 100);
+              const actorName = norm(replayed.active?.name), turnName = norm(label);
+              if (!replayed.over && (domActor ? String(replayed.active?.key) !== domActor : actorName && turnName && actorName !== turnName)) {
+                d.replayActor = String(replayed.active?.name || '').slice(0, 100);
                 d.visibleActor = label.slice(0, 120); d.replayMismatch = true;
                 continue; // Ignore une ancienne réponse qui ne correspond plus au tour affiché.
               }
-              pvpBattle = { st: replayed.st, active: replayed.active, over: replayed.over, actions: match.actions, pvp: true, fid: `arena-${match.id || 'live'}` };
-              d.apiCandidates++; d.stateFound = true; d.actor = String(replayed.active.name || '').slice(0, 100);
+              pvpBattle = { st: replayed.st, active: replayed.active, over: replayed.over, actions: match.actions, pvp: true, fid: id, observedMatch };
+              d.apiCandidates++; d.stateFound = true; d.actor = String(replayed.active?.name || '').slice(0, 100);
               d.actorLabel = label.slice(0, 120); d.unitCount = replayed.st.units.length; d.actionsReplayed = replayed.actionsReplayed; d.source = 'api-match';
               foundPath = frame.path; break;
             }
@@ -986,22 +989,49 @@
           return Math.max(0, Math.min(1, p + shift * Math.min(1, c.n / 30)));
         };
         let curLog = null;
-        const observedFightId=T=>{const id=String(T.f?.id||T.fid||'');return isPvp(T)&&(!id||id==='arena-live'||/^arena-ws-/.test(id))?'':id;};
-        const logDecision = (T, res) => {
-          const id = observedFightId(T); if (!id||!Number.isFinite(res[0]?.win)) return;
-          if (!curLog || curLog.f !== id || curLog.done) curLog = { f: id, t: Date.now(), ver: domFile(), preds: [], done: false,
-            source: 'observed-game', mode: isPvp(T)?'arena':T.tower ? 'tower' : 'campaign', team: B.allies(T.st).map(u=>Number(u.id)) };
-          curLog.preds.push(+res[0].win.toFixed(2));
-          if (curLog.s3 == null) { const r0 = res[0]; curLog.s3 = r0.s3n != null ? +(r0.s3n / r0.n).toFixed(2) : null; }
+        const observedFightId=T=>{const id=String(T.f?.id||T.fid||'');return isPvp(T)&&T.observedMatch!==true?'':id;};
+        const beginObservedArena=T=>{
+          if(!T||!isPvp(T)||!observedFightId(T))return;
+          const id=observedFightId(T),team=B.allies(T.st).map(u=>Number(u.id)),enemy=B.enemies(T.st).map(u=>Number(u.id));
+          if(team.length!==3||new Set(team).size!==3||!team.every(x=>Number.isSafeInteger(x)&&x>0))return;
+          if(!curLog||curLog.f!==id)curLog={f:id,t:Date.now(),ver:domFile(),preds:[],done:false,source:'observed-game',mode:'arena',team,
+            enemy:enemy.length===3&&enemy.every(x=>Number.isSafeInteger(x)&&x>0)?enemy:null,decisions:[]};
         };
-        const logEnd = T => {
-          if (!curLog || curLog.done || !curLog.preds.length || curLog.f !== observedFightId(T)) return;
+        const logDecision = (T, res) => {
+          const id=observedFightId(T);if(!id||!Number.isFinite(res[0]?.win))return;
+          if(isPvp(T)){
+            beginObservedArena(T);
+            if(!curLog||curLog.f!==id||curLog.done||!T.active||!Array.isArray(T.actions))return;
+            const index=T.actions.length,options=res.filter(r=>Number.isFinite(r.win)&&Number.isSafeInteger(r.n)&&r.n>0).map(r=>({kind:r.c.kind,target:r.c.target?.key==null?null:String(r.c.target.key),prediction:r.win,samples:r.n}));
+            const row={index,actor:String(T.active.key),card:Number(T.active.id),options};
+            curLog.decisions=curLog.decisions.filter(x=>x.index!==index).concat(row).slice(-80);
+            return;
+          }
+          if(!curLog||curLog.f!==id||curLog.done)curLog={f:id,t:Date.now(),ver:domFile(),preds:[],done:false,source:'observed-game',mode:T.tower?'tower':'campaign',team:B.allies(T.st).map(u=>Number(u.id))};
+          curLog.preds.push(+res[0].win.toFixed(2));
+          if(curLog.s3==null){const r0=res[0];curLog.s3=r0.s3n!=null?+(r0.s3n/r0.n).toFixed(2):null;}
+        };
+        const logEnd=T=>{
+          if(!curLog||curLog.done||curLog.f!==observedFightId(T))return;
           const outcome=B.outcome(T.st);if(!['win','lose'].includes(outcome))return;
-          if(curLog.team && JSON.stringify(curLog.team)!==JSON.stringify(B.allies(T.st).map(u=>Number(u.id))))return;
-          curLog.result = outcome; curLog.done = true;
+          if(JSON.stringify(curLog.team)!==JSON.stringify(B.allies(T.st).map(u=>Number(u.id))))return;
+          if(curLog.mode==='arena'){
+            const actions=[...(T.actions||[])].sort((a,b)=>(+a.n||0)-(+b.n||0));
+            curLog.evidence=(curLog.decisions||[]).flatMap(d=>{
+              const a=actions[d.index];if(!a||String(a.unit)!==d.actor)return [];
+              const target=a.target==null?null:String(a.target),chosen=d.options.find(x=>x.kind===a.kind&&x.target===target);
+              return chosen?[{index:d.index,card:d.card,kind:chosen.kind,prediction:chosen.prediction,samples:chosen.samples,recommended:chosen===d.options[0]}]:[];
+            }).slice(0,32);
+            curLog.preds=curLog.evidence.map(x=>x.prediction);
+            curLog.predictionVerified=curLog.evidence.length>0;
+            delete curLog.decisions;
+          }else if(!curLog.preds.length)return;
+          curLog.result=outcome;curLog.done=true;
           curLog.final={ko:B.allies(T.st).filter(u=>!u.alive).length,enemies:B.enemies(T.st).filter(u=>u.alive).length,turns:Math.max(0,Math.floor(T.st.cycle||0))};
-          curLog.etoiles = curLog.result === 'win' ? (B.allies(T.st).every(u => u.alive) && T.st.cycle <= 8 ? 3 : 'moins de 3') : 0;
-          const log = lsGet(LS.log, []); log.push(curLog); lsSet(LS.log, log.slice(-300)); calibCache = null;
+          curLog.etoiles=curLog.result==='win'?(B.allies(T.st).every(u=>u.alive)&&T.st.cycle<=8?3:'moins de 3'):0;
+          const log=lsGet(LS.log,[]);
+          if(!log.some(x=>x.mode==='arena'&&curLog.mode==='arena'&&x.f===curLog.f&&x.ver===curLog.ver)){log.push(curLog);lsSet(LS.log,log.slice(-300));}
+          calibCache=null;
         };
 
         // ---------- Interface ----------
@@ -2740,7 +2770,10 @@
           live() {
             const { box, badge } = ui();
             let last = '', cur = null, wasOver = true, attente = 0, arenaDiagUiSig = '';
-            let arenaChoice = null;
+            let arenaPending=false,missingAt=0;
+            const arenaActions=()=>[...document.querySelectorAll('button.act[data-act]')].filter(button=>!button.disabled&&button.getClientRects().length);
+            const arenaFingerprint=T=>JSON.stringify([T.f?.id||T.fid,T.active?.key,T.actions?.length||0,arenaActions().map(b=>b.dataset.act),T.st.elapsed,T.st.cycle,T.st.end,T.st.end1,T.st.end2,T.st.end3,T.st.turnOf,T.st.units.map(u=>[u.key,u.hp,u.maxHp,u.alive,u.energy,u.tough,u.charging,u.av,u.atk,u.def,u.spd,u.status,u.effects,u.cooldowns,u.gear])]);
+            const liveCI=r=>{const z=1.96,n=r.n,p=r.win,d=1+z*z/n,m=(p+z*z/(2*n))/d,h=z*Math.sqrt((p*(1-p)+z*z/(4*n))/n)/d;return [Math.max(0,m-h),Math.min(1,m+h)].map(v=>Math.round(v*100)).join('–')+' %';};
             clearInterval(window.__kitsuArenaDraftT);
             document.getElementById('kitsuArenaDraft')?.remove();
             clearInterval(window.__kitsuAdvT);
@@ -2769,15 +2802,17 @@
                 // Hors combat, le scan normal garde son pas de 600 ms. En Arène,
                 // on sonde tous les 150 ms afin d'afficher le coach dès le tour.
                 if (wasOver && !force && !isArenaRoute() && (++tick & 3)) return;
+                if(isArenaRoute()&&wasOver&&!force&&Date.now()-missingAt<450)return;
                 const T = liveAdviceBattle();
                 if (!T || T.over) {
-                  if (!wasOver && T?.over) logEnd(T);
-                  if(!T&&!wasOver)curLog=null;
+                  missingAt=Date.now();
+                  if(T?.over)logEnd(T);
+                  if(!T&&!wasOver&&!isArenaRoute())curLog=null;
                   if (isArenaRoute() && !T) showArenaMissing();
                   else { box.style.display = 'none'; box.style.pointerEvents = 'none'; arenaDiagUiSig = ''; }
                   if (!wasOver) { last = ''; cur = null; window.__kitsuCoup = null; window.__kitsuAvis = null; clearMarks(badge); }
                   window.__kitsuArenaCoach = null;
-                  if (!isArenaRoute() || T?.over) arenaChoice = null;
+                  if(!isArenaRoute()&&curLog?.mode==='arena')curLog=null;
                   if (isArenaRoute()) delete document.documentElement.dataset.kitsuArenaCoach;
                   if (isArenaRoute() && T?.over) window.__kitsuArenaCoachState = { at: Date.now(), phase: 'combat_termine' };
                   else if (!isArenaRoute()) window.__kitsuArenaCoachState = null;
@@ -2792,10 +2827,9 @@
                 wasOver = false; box.style.display = 'block'; box.style.pointerEvents = 'none'; arenaDiagUiSig = '';
                 const st = T.st, a = T.active;
                 const arena = isArenaRoute() && isPvp(T);
-                const arenaActions = () => [...document.querySelectorAll('button.act[data-act]')]
-                  .filter(button => !button.disabled && button.getClientRects().length);
-                const arenaTurnIsCurrent = () => isArenaRoute() && !!a &&
-                  unitEl(a.key)?.matches('.ally.active') && arenaActions().length > 0;
+                const arenaTurnIsCurrent = () => isArenaRoute() && !!a && unitEl(a.key)?.matches('.ally.active') && arenaActions().length>0;
+                const arenaStateSig=arena?arenaFingerprint(T):'';
+                if(arena){beginObservedArena(T);if(cur&&cur.stateSig!==arenaStateSig){cur=null;clearMarks(badge);window.__kitsuArenaCoach=null;window.__kitsuCoup=null;window.__kitsuAvis=null;}}
                 if (arena && a?.side === 'ally' && !arenaTurnIsCurrent()) {
                   last = ''; cur = null; window.__kitsuArenaCoach = null;
                   window.__kitsuCoup = null; window.__kitsuAvis = null;
@@ -2819,15 +2853,13 @@
                 window.__kitsuCoup = cur;
                 if (!a || a.side !== 'ally') { if (isArenaRoute()) { last = ''; window.__kitsuArenaCoach = null; window.__kitsuArenaCoachState = { at: Date.now(), phase: 'tour_adverse', actor: a?.name || '' }; box.style.display = 'block'; box.style.pointerEvents = 'none'; box.innerHTML = `<div class="k-who"><b>COACH ARÈNE</b> · lecture seule</div><div class="k-move" style="font-size:18px">Tour adverse</div><div class="k-why">${a?.name ? `${a.name} joue. ` : ''}Le prochain conseil apparaîtra à ton tour.</div>`; clearMarks(badge); delete document.documentElement.dataset.kitsuArenaCoach; } cur = null; return; }
                 const fightId = String(T.f?.id || T.fid || '');
-                const arenaTurn = arena
-                  ? JSON.stringify([fightId, a.key, T.actions?.length || 0, T.actions?.length ? null : st.elapsed])
-                  : '';
-                const arenaStateSig = arena ? JSON.stringify([arenaActions().map(button => button.dataset.act), st.elapsed, st.cycle, st.end, st.units.map(u => [u.key, u.hp, u.energy, u.tough, u.charging, Object.keys(u.status || {}).sort().join(',')])]) : '';
+
                 const sig = location.hash + '|' + fightId + '|' + a.key + '|' + (T.actions?.length || 0) + '|' + st.elapsed + '|' + arenaStateSig;
                 if (sig === last) {
                   if (arena && window.__kitsuArenaCoach?.fightId === fightId && window.__kitsuArenaCoach.actor === a.name) { window.__kitsuArenaCoach.at = Date.now(); window.__kitsuArenaCoachState = { at: Date.now(), phase: 'conseil_pret', actor: a.name }; }
                   return;
                 }
+                if(arena&&arenaPending){last='';return;}
                 last = sig;
                 if (T.tower) st.__tower = 1;
                 cur = null; // le classement arrive du worker en quelques dizaines de ms : pas d'ancien contour sur le nouveau personnage
@@ -2839,10 +2871,12 @@
                   box.textContent = 'Coach Arène · calcul pour ' + a.name;
                 }
                 const strictCombat = !arena && !T.tower && isNightmareFight(T.f?.id || T.fid);
+                if(arena)arenaPending=true;
                 evalLiveA(st, a.key, this.W, arena).then(res => { try {
                   if (last !== sig) return;
                   if (arena) {
-                    if (!arenaTurnIsCurrent()) { last = ''; return; }
+                    const fresh=liveAdviceBattle();
+                    if(!fresh||fresh.over||arenaFingerprint(fresh)!==arenaStateSig||!arenaTurnIsCurrent()){last='';clearMarks(badge);return;}
                     const legal = new Set(arenaActions().map(button => button.dataset.act));
                     res = res.filter(({ c }) => legal.has(c.kind) && (!c.target || unitEl(c.target.key)));
                     if (!res.length) {
@@ -2850,24 +2884,19 @@
                       box.textContent = 'Coach Arène · aucun conseil pour les actions disponibles';
                       return;
                     }
-                    // A renewed estimate can reorder two moves during the same turn.
-                    // Keep the displayed move as long as it is still available.
-                    const fixed = arenaChoice?.turn === arenaTurn
-                      ? res.findIndex(({ c }) => c.kind === arenaChoice.kind && c.target?.key === arenaChoice.target)
-                      : -1;
-                    if (fixed > 0) res.unshift(...res.splice(fixed, 1));
-                    arenaChoice = { turn: arenaTurn, kind: res[0].c.kind, target: res[0].c.target?.key };
+                    res=res.filter(r=>r.n>0&&Number.isFinite(r.win)).sort((a,b)=>b.win-a.win||b.n-a.n);
+                    if(!res.length){last='';return;}
                   } else {
                     if (strictCombat) res.sort((a, b) => (b.s3n || 0) / b.n - (a.s3n || 0) / a.n || b.mean - a.mean);
                     }
                   logDecision(T, res);
                   const b0 = res[0].c, m0 = mv(a, b0.kind);
                   const shortcut = arena ? ({ basic: 'Q', skill: 'E', ult: 'R', rest: 'F' })[b0.kind] || '' : '';
-                  cur = { me: a.key, kind: b0.kind, tgt: b0.target?.key, all: b0.kind !== 'rest' && b0.kind !== 'basic' && !b0.target && B.kitRole(a, b0.kind).aoe > 0, label: m0.name };
+                  cur = { stateSig:arenaStateSig, me: a.key, kind: b0.kind, tgt: b0.target?.key, all: b0.kind !== 'rest' && b0.kind !== 'basic' && !b0.target && B.kitRole(a, b0.kind).aoe > 0, label: m0.name };
                   window.__kitsuArenaCoach = arena ? {
                     at: Date.now(), fightId, actor: a.name, action: b0.kind, shortcut, move: m0.name,
                     target: b0.target?.name || '', reason: why(st, a, b0, res), description: m0.desc, source: 'coach-maison',
-                    ranked: res.slice(0, 4).map(r => ({ action: r.c.kind, move: mv(a, r.c.kind).name, target: r.c.target?.name || '', score: +r.mean.toFixed(3), win: +r.win.toFixed(3), samples: r.n })),
+                    ranked: res.slice(0, 4).map(r => ({ action: r.c.kind, move: mv(a, r.c.kind).name, target: r.c.target?.name || '', score: +r.mean.toFixed(3), win: +r.win.toFixed(3), samples: r.n, interval:liveCI(r) })),
                   } : null;
                   window.__kitsuArenaCoachState = arena ? { at: Date.now(), phase: 'conseil_pret', actor: a.name } : null;
                   // 5.32 : avis du public et du calcul du PC pour le script prive (un seul cadre quand il a le coup exact). Lecture seule.
@@ -2879,7 +2908,8 @@
                   box.innerHTML = `<div class="k-who"><b>${arena ? 'COACH ARÈNE · ' : ''}${a.name}</b> joue</div><div class="k-move">${shortcut ? shortcut + ' · ' : ''}${m0.name}${b0.target ? ` <i>→ ${b0.target.name}</i>` : ''}</div>`
                     + `<div class="k-chips">${arena ? '<span class="k-chip warn">Choisis ce coup, puis sa cible si nécessaire</span>' : ''}${decisive && !arena ? '<span class="k-chip hot">Coup décisif</span>' : ''}<span class="k-chip acc">${TAG[b0.kind]} · ${COSTS[b0.kind] ? COSTS[b0.kind] + ' END' : 'gratuit'}</span>${charging.length ? `<span class="k-chip warn">${charging.join(', ')} charge !</span>` : ''}</div>`
                     + `<div class="k-why">${why(st, a, b0, res)}</div><div class="k-desc">${m0.desc}</div>`
-                    + (arena ? '' : `<div class="k-sec"><span>Coups classés</span><span>${strictCombat ? '3 étoiles' : 'victoire'}</span></div>`
+                    + (arena ? `<div class="k-sec"><span>Victoire simulée · ${res[0].n} essais</span><span>${Math.round(res[0].win*100)} %</span></div><div class="k-desc">IC 95 % : ${liveCI(res[0])} · adversaire simulé, pas une garantie.</div>` : '')
+                    + (`<div class="k-sec"><span>Coups classés</span><span>${strictCombat ? '3 étoiles' : 'victoire'}</span></div>`
                     + res.slice(0, 4).map((r, i) => { const p = arena ? Math.round(r.win * 100) : pct(r); return `<div class="k-row${i ? ' k-dim' : ''}"><span class="n">${i + 1}</span><span class="l">${nm(r.c)}</span><span class="p">${p} %<small>(${r.n})</small></span><span class="k-bar"><b style="width:${p}%"></b></span></div>`; }).join(''))
                     + `<div class="k-foot"><span>Endurance <b>${st.end}</b></span><span>Énergie <b>${a.energy ?? 0}/100</b></span><span>${arena ? 'Mode' : 'IA'} <b>${arena ? 'Arène' : modeName(st)}</b></span></div>`;
                   // Anticipation poussee sur le PC (serveur local) : objectif 2 etoiles, puis 3 (en Tour : victoire puis PV gardes). Remplace le conseil s'il est meilleur.
@@ -2904,7 +2934,7 @@
                       if (changed) { const mvEl = box.querySelector('.k-move'); if (mvEl) mvEl.innerHTML = `${mv(a, c1.kind).name}${c1.target ? ` <i>→ ${c1.target.name}</i>` : ''}`; }
                     });
                   }
-                } catch (e) { box.textContent = 'Conseiller : ' + e.message; health.err('conseiller : ' + e.message); } });
+                } catch (e) { if(last===sig){last='';box.textContent = 'Conseiller : ' + e.message;} health.err('conseiller : ' + e.message); } }).catch(e=>{if(last===sig){last='';clearMarks(badge);box.textContent='Calcul indisponible';}health.err('conseiller : '+e.message);}).finally(()=>{if(arena)arenaPending=false;});
               } catch (e) { box.textContent = 'Conseiller : ' + e.message; health.err('conseiller : ' + e.message); }
               finally { if (t0) perfAdd('conseil:onglet-cache', performance.now() - t0); }
             };
