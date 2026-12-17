@@ -1152,6 +1152,7 @@
           }
           const endOnly=!!T.over,record=battleSnapshot(T,endOnly);
           currentBattleRecord={signature,runtimeId,record};
+          queueBattleJournal(record);
         };
         const finishBattleJournal = T => {
           if(!currentBattleRecord||!T?.st)return;
