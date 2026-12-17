@@ -246,10 +246,17 @@ async function load(dir, get) {
     );
     return files;
   } catch (error) {
+    const markStale = (files) => {
+      Object.defineProperties(files, {
+        __stale: { value: true },
+        __staleReason: { value: String(error.message || error) },
+      });
+      return files;
+    };
     const cached = await readCache(dir);
-    if (cached) return cached;
+    if (cached) return markStale(cached);
     try {
-      return await loadPinned(dir, get);
+      return markStale(await loadPinned(dir, get));
     } catch {
       throw error;
     }
