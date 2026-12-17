@@ -1142,7 +1142,7 @@
             level,stars,awakened,
             modules:battleGearFor(raw,cardId,owned,S),
             passives:normalizePassiveRefs(explicitPassive),
-            collectives:links?links.map(link=>({id:link.id,name:link.name,series:link.series,stat:link.stat,value:link.value,cardIds:link.cardIds,selected:link.selected})):null,
+            collectives:links?links.map(link=>({id:link.id,name:link.name,series:link.series,description:link.description,stat:link.stat,value:link.value,cardIds:link.cardIds,selected:link.selected})):null,
             selectedLinks:ownLinks,
             hpOutsideCombat:configuredHp?.has(cardId)?configuredHp.get(cardId):null,
             hpOutsideSolo:level!=null&&stars!=null?battleHpOutside(cardId,level,stars,owned,S,raw):null,
