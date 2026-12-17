@@ -83,7 +83,7 @@ let jeu = null;
 // 5.70 : plan d'invocation pour le script (banniere conseillee, ordre de paiement, LR utiles du ticket LR et de la boutique).
 const invocationScript = v => !v?.mesure ? { mesure: false } : { mesure: true, strategicGoal:v.strategicGoal??'balanced', objectiveGain:v.objectiveGain??null, aRefaire: !!v.aRefaire, choix: v.choix ? { serie: v.choix.serie, index: v.choix.index, souvenir: v.choix.souvenir, carte: v.choix.carte && { nom: v.choix.carte.nom, rarete: v.choix.carte.rarete, gain: v.choix.carte.gain, gainPve:v.choix.carte.gainPve,gainPvp:v.choix.carte.gainPvp,gainTour:v.choix.carte.gainTour,gainRaid:v.choix.carte.gainRaid,gainEveilTour:v.choix.carte.gainEveilTour,gainEveilRaid:v.choix.carte.gainEveilRaid,gainEveilPvp:v.choix.carte.gainEveilPvp, pveRank:v.choix.carte.pveRank, pveLabel:v.choix.carte.pveLabel, pvpRank:v.choix.carte.pvpRank, pvpLabel:v.choix.carte.pvpLabel, possedee:v.choix.carte.possedee, duplicate:v.choix.carte.duplicate, evolution:v.choix.carte.evolution, copiesToSeven:v.choix.carte.copiesToSeven, eveilPossible:v.choix.carte.eveilPossible, gainDoublon:v.choix.carte.gainDoublon, gainEveil:v.choix.carte.gainEveil }, utile: v.choix.utile } : null, gemmes: v.gemmes?.verdict || 'garder', gemmesTxt: v.gemmes?.txt || '', utilesLR: (v.ticketLR?.utiles || []).map(c => c.id), date: v.date || null, roadmap:v.roadmap??null, coverage:v.coverage??null, palier: v.palier ?? null, bruit: v.bruit ?? 3, bannieres: (v.bannieres || []).map(b => ({ serie: b.serie, souvenir: !!b.souvenir, carte: b.carte, rarete: b.rarete, gain: b.gain, pity: b.pity, garantie:b.garantie, parX10:b.parX10, meilleurGain:b.meilleurGain, verdict:b.verdict,probabilitesVerifiees:b.probabilitesVerifiees, cartes:(b.cartes||[]).map(c=>({id:c.id,carte:c.carte,rarete:c.rarete,gain:c.gain,gainPve:c.gainPve,gainPvp:c.gainPvp,gainTour:c.gainTour,gainRaid:c.gainRaid,gainEveilTour:c.gainEveilTour,gainEveilRaid:c.gainEveilRaid,gainEveilPvp:c.gainEveilPvp,pveRank:c.pveRank,pveLabel:c.pveLabel,pvpRank:c.pvpRank,pvpLabel:c.pvpLabel,possedee:c.possedee,duplicate:c.duplicate,evolution:c.evolution,copiesToSeven:c.copiesToSeven,eveilPossible:c.eveilPossible,gainDoublon:c.gainDoublon,gainEveil:c.gainEveil})) })) };
 function arenaLearningState(rows=readJ(D('data','combats-observes.json'))||[]){
-  const version=MAN?.dom;
+  const version=VER;
   if(!version)return {version:null,active:null,generations:[]};
   const file=D('data','arena-calibration.json'),bank=readJ(file)||{},previous=bank[version]||null;
   const model=learnArenaCalibration(rows,version,previous);
@@ -95,7 +95,7 @@ function arenaLearningState(rows=readJ(D('data','combats-observes.json'))||[]){
 }
 function storeObserved(incoming){
   if(!Array.isArray(incoming)||!incoming.length)return;
-  const file=D('data','combats-observes.json'),old=readJ(file)||[],next=mergeObservations(old,incoming);
+  const file=D('data','combats-observes.json'),old=readJ(file)||[],tagged=incoming.map(x=>x&&typeof x==='object'?{...x,ver:VER}:x),next=mergeObservations(old,tagged);
   if(JSON.stringify(old)===JSON.stringify(next))return;
   mkdirSync(D('data'),{recursive:true});writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});renameSync(file+'.new',file);
   arenaLearningState(next);
@@ -104,7 +104,7 @@ const planCalcule = async G => {
   const S = readJc(D('data', 'sauvegarde.json')); if (!S?.owned) return { err: 'aucune sauvegarde : ouvre le jeu avec le script, ou importe-la' };
   let prive = null; if (EXT?.planPrive) { try { prive = await EXT.planPrive({ D, readJ: readJc, S }); } catch (e) { say('plan prive : ' + e.message); } }
   const R = f => readJc(D('resultats', f));
-  const records=readJ(D('data','combats-observes.json'))||[],engine=MAN?.dom;
+  const records=readJ(D('data','combats-observes.json'))||[],engine=VER;
   const p=planXp({ G, S, engineVersion:VER, strategicGoal:goalOf(reglages().strategicGoal), observations:observedModel(records,engine), campagne: R('cauchemar3.json'), tour: R('tour.json'), raid: R('raid.json'), conseils: R('conseils-ia.json'), jeu, prive });
   return p;
 };
@@ -656,7 +656,7 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/garder') return send(res, 200, garderCalcule());
       if (u.pathname === '/api/arene-observations' && req.method==='GET'){
         const rows=readJ(D('data','combats-observes.json'))||[];
-        const h=arenaHistory(rows,MAN?.dom,arenaLearningState(rows)),name=id=>ENG?.G?.CHAR_BY_ID?.[id]?.n||String(id);
+        const h=arenaHistory(rows,VER,arenaLearningState(rows)),name=id=>ENG?.G?.CHAR_BY_ID?.[id]?.n||String(id);
         h.matches=h.matches.map(m=>({...m,teamNames:m.team.map(name),enemyNames:m.enemy?.map(name)||null}));
         h.opponents=h.opponents.map(m=>({...m,enemyNames:m.enemy.map(name)}));
         return send(res,200,h);
@@ -707,8 +707,8 @@ http.createServer(async (req, res) => {
         const now=Date.now(),fresh=jeu&&now-jeu.t<15*60000?jeu:null,records=readJ(D('data','combats-observes.json'))||[];
         let installed=null,guide=null;try{installed=readFileSync(D('engine','current.txt'),'utf8').trim()}catch{}try{guide=garderCalcule()}catch{}
         const raw=readJc(D('resultats','conseils-ia.json'))?.invocation;
-        return send(res,200,{audit:auditPredictions(records,MAN?.dom),weakness:weaknessReport(records,MAN?.dom),
-          observedCounts:Object.fromEntries(['campaign','arena','tower','raid'].map(mode=>[mode,records.filter(x=>x.version===MAN?.dom&&x.mode===mode).length])),
+        return send(res,200,{audit:auditPredictions(records,VER),weakness:weaknessReport(records,VER),
+          observedCounts:Object.fromEntries(['campaign','arena','tower','raid'].map(mode=>[mode,records.filter(x=>x.version===VER&&x.mode===mode).length])),
           farm:nativeFarm(ENG.G,S,now,fresh?.energie?.v??null),awakening:nativeAwakenings(ENG.G,S,now,fresh?.awakeningStatus),
           calendar:calendar(fresh,now),calendarFresh:!!fresh,transcendence:transcendencePreview(ENG.G,S,guide),
           diagnostic:diagnostic({engine:VER,installed,save:S,script:scriptInfo(),invocation:iv,job,now}),
