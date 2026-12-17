@@ -295,7 +295,7 @@ if (arg('max-trios')) rangs =`);
 patch('cauchemar3.mjs','alive = eliminer(alive, pi); entonnoir.push',`alive = eliminer(alive, pi);
   alive=reduceRace(alive,raceMode,pi,score,objsAvec([IMOY,2,1,0]));
   entonnoir.push`);
-patch('cauchemar3.mjs','raretes: RARETES, trios: T,','raretes: RARETES, trios: T, eligibleCount,');
+patch('cauchemar3.mjs','raretes: RARETES, trios: T,','raretes: RARETES, trios: T, eligibleCount, rosterCoverage,');
 
 patch('cauchemar3.mjs',"const ANCIENS = nettoyerAnciens(D('cache'), 'cauchemar3-', FJ);","const ANCIENS = unifiedCampaign ? [] : nettoyerAnciens(D('cache'), 'cauchemar3-', FJ);");
 patch('cauchemar3.mjs','let alive = DIRECT ? [] : [...Array(T).keys()]; const entonnoir = [];',`
