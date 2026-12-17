@@ -112,11 +112,11 @@ export function* combinations(cards) {
       for (let k = j + 1; k < cards.length; k++)
         yield [cards[i], cards[j], cards[k]];
 }
-export function valid(G, t, cap, pvp = false) {
+export function valid(G, t, cap, pvp = false, allowVariantDuplicates = false) {
   if(!Array.isArray(t)||t.length!==3||t.some(x=>!x||!Number.isSafeInteger(x.id)||x.id<=0)||Number.isNaN(cap))return false;
   const ids = t.map((x) => x.id);
   if (
-    new Set(ids).size!==3 || new Set(t.map((x) => x.base)).size !== 3 ||
+    new Set(ids).size!==3 || (!allowVariantDuplicates && new Set(t.map((x) => x.base)).size !== 3) ||
     (pvp && G.pvpRoleOver(ids)) ||
     G.teamPowerSum(ids) > cap
   )
@@ -240,7 +240,7 @@ export function scenes(G, opt) {
        if(!G.CHAR_BY_ID[id]||G.CHAR_BY_ID[id].prototype||(globalIds?!globalIds.has(Number(id)):G.CHAR_BY_ID[id].r!=='M'))throw Error('En Arène mondiale, sélectionne uniquement des cartes MR, LR-X ou LR.');
        return observed(G,id,opt.enemyStats?.[i],[opt.enemyGear?.[i],opt.enemyStats?.[i]?.second]);
       });
-      if(team.length!==3||!valid(G,team,opt.cap,true))throw Error('Adversaire invalide, vérifie les rôles, les doublons et le plafond.');
+      if(team.length!==3||!valid(G,team,opt.cap,true,opt.roster==='global'))throw Error('Adversaire invalide, vérifie les rôles, les doublons et le plafond.');
       const links=G.linkPlan(opt.enemy,{}).kept;
       return [{title:'Adversaire choisi',team:team.map(c=>({...c,lk:links[c.id].map(G.linkKey)}))}];
     }
@@ -248,7 +248,7 @@ export function scenes(G, opt) {
       const cards=worldArenaCards(G),byId=new Map(cards.map(c=>[c.id,c])),panels=[],observedKeys=new Set();
       for(const row of opt.observedOpponents||[]){
         const ids=(row.ids||[]).map(Number),raw=ids.map(id=>byId.get(id));
-        if(raw.length!==3||raw.some(x=>!x)||!valid(G,raw,opt.cap,true))continue;
+        if(raw.length!==3||raw.some(x=>!x)||!valid(G,raw,opt.cap,true,true))continue;
         const key=ids.slice().sort((a,b)=>a-b).join(',');
         if(observedKeys.has(key))continue;
         observedKeys.add(key);
@@ -256,7 +256,7 @@ export function scenes(G, opt) {
         const team=raw.map(c=>({...c,lk:(plan[c.id]||[]).map(G.linkKey),g:[]}));
         panels.push({title:'Observé · '+row.matches+' match(s) · '+raw.map(c=>c.name).join(' / '),team,source:'observed',observations:row.matches});
       }
-      const candidates=worldCandidates(cards,t=>valid(G,t,opt.cap,true),3,29,{links:G.LINKS});
+      const candidates=worldCandidates(cards,t=>valid(G,t,opt.cap,true,true),3,29,{links:G.LINKS,allowVariantDuplicates:true});
       const generated=candidates.filter(t=>!observedKeys.has(t.map(c=>c.id).sort((a,b)=>a-b).join(',')));
       const n=Math.min(48-panels.length,generated.length);
       for(let j=0;j<n;j++){
@@ -286,7 +286,7 @@ export function scenes(G, opt) {
      for(let i=0;i<3;i++)for(let k=0;k<gear.length;k++){
       const m=gear[(j+i+k)%gear.length];
       const next=geared.map((c,b)=>b===i?{...c,g:[{id:m.id,r:3,lv:G.gearLvMax(3),name:m.name}]}:c);
-      if(valid(G,next,opt.cap,true)){geared=next;break}
+      if(valid(G,next,opt.cap,true,false)){geared=next;break}
      }
      if(geared!==team)result.push({...panel,team:geared,title:panel.title+' · équipé'});
     }
@@ -362,7 +362,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     world = pvp && opt.roster === "global",
     globalPve = opt.roster === "global" && ["tower", "raid"].includes(opt.mode),
     teamCap = opt.mode === "raid" ? Infinity : cap,
-    referenceCompositions = world ? worldReferenceCompositions(cards,t=>valid(G,t,teamCap,true)) : null,
+    referenceCompositions = world ? worldReferenceCompositions(cards,t=>valid(G,t,teamCap,true,true)) : null,
     panels = scenes(G, {...opt,cap}),
     worldRanking = world && !opt.enemy?.some(Boolean);
   const holdout=worldRanking&&panels.length>=4;
@@ -510,7 +510,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     const progress = (step, i, max) => ({ step, i, max, total });
     // Use paired seeds for bare and equipped variants before pruning.
     const sampled = world
-      ? worldCandidates(cards, t => valid(G, t, teamCap, true), opt.trials === 64 ? 4 : opt.trials === 256 ? 16 : 8, 29, {links:G.LINKS,seedTeams:referenceCompositions?.teams||[],anchors:referenceCompositions?.anchors||[]})
+      ? worldCandidates(cards, t => valid(G, t, teamCap, true, true), opt.trials === 64 ? 4 : opt.trials === 256 ? 16 : 8, 29, {links:G.LINKS,seedTeams:referenceCompositions?.teams||[],anchors:referenceCompositions?.anchors||[],allowVariantDuplicates:true})
       : globalPve
         ? worldCandidates(cards, t => valid(G, t, teamCap, false), opt.trials === 64 ? 8 : opt.trials === 256 ? 16 : 12, 53)
         : null;
@@ -521,7 +521,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     for(const ids of [...seeds,...proposals]){
       if(!Array.isArray(ids)||ids.length!==3||new Set(ids).size!==3||ids.some(id=>!cardIndex.has(id)))continue;
       const t=ids.map(id=>cardIndex.get(id)).sort((a,b)=>a.i-b.i).map(x=>x.c);
-      if(!valid(G,t,teamCap,pvp)||t.some(c=>banned.has(c.base)))continue;
+      if(!valid(G,t,teamCap,pvp,world)||t.some(c=>banned.has(c.base)))continue;
       const key=t.map(c=>c.id).sort((a,b)=>a-b).join(',');if(seedKeys.has(key))continue;
       seedKeys.add(key);seeded.push(t);
       if(covered)for(const c of t)covered.add(c.id);
@@ -531,7 +531,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     function* candidates(){yield* seeded;for(const t of sampled??combinations(cards))if(!known.has(t.map(c=>c.id).sort((a,b)=>a-b).join(',')))yield t;}
     for (const trio of candidates()) {
       count++;
-      if (!trio.some(c=>banned.has(c.base))&&valid(G, trio, teamCap, pvp)) {
+      if (!trio.some(c=>banned.has(c.base))&&valid(G, trio, teamCap, pvp,world)) {
         focus(trio);
         const ids = trio.map((c) => c.id),
           plan = G.linkPlan(ids, s.lk || {});
@@ -549,7 +549,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
               if(pick[k].g.length>=pick[k].slots)break;
               const item={...m,name:G.GEAR.find(g=>g.id===m.id)?.name,grade:G.GEAR_RAR_NAME[m.r]};
               const candidate=pick.map((c,i)=>i===k?{...c,g:[...c.g,item]}:c);
-              if(valid(G,candidate,teamCap,pvp))pick=candidate;
+              if(valid(G,candidate,teamCap,pvp,world))pick=candidate;
             }
           }
         }
@@ -561,7 +561,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
             for(let offset=0;offset<Math.min(available.length,12);offset++){
               const item=available[(count*5+k+slot*7+offset)%available.length];
               const candidate=draft.map((c,i)=>k===i?{...c,g:[...c.g,item]}:c);
-              if(valid(G,candidate,teamCap,pvp)){draft=candidate;break}
+              if(valid(G,candidate,teamCap,pvp,world)){draft=candidate;break}
             }
           }
           if(draft!==t){
@@ -620,7 +620,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
               const t = current.map((c,index) =>
                 index===k ? {...c,g:[...c.g.slice(0,slot),m,...c.g.slice(slot+1)]} : c,
               );
-              if(!valid(G,t,teamCap,pvp))continue;
+              if(!valid(G,t,teamCap,pvp,world))continue;
               moduleVariantsTested++;
               const candidate=grade(t,opt.mode==="tower"?3:32,2);
               if(order(candidate,best)<0)best=candidate;
@@ -638,7 +638,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       if(pvp&&available.length){
         for(let pass=0;pass<2;pass++){
           const before=best;
-          const variants=gearVariants(best.t,available,t=>valid(G,t,teamCap,true),{limit:worldRanking?48:32,protect:protectedStock});
+          const variants=gearVariants(best.t,available,t=>valid(G,t,teamCap,true,world),{limit:worldRanking?48:32,protect:protectedStock});
           moduleVariantsTested+=variants.length;
           for(const v of variants){const trial=grade(v.t,32,2);if(order(trial,best)<0)best=trial;}
           if(best===before)break;
@@ -746,12 +746,12 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         const uid=item.stockId??item.uid;if(uid==null||protectedStock.has(String(uid))||!inventory.some(m=>String(m.uid)===String(uid)&&m.id===item.id&&m.r===item.r&&m.lv===item.lv))continue;
         if(!Number.isInteger(item.lv)||item.lv>=G.gearLvMax(item.r))continue;
         const next=leader.t.map((other,i)=>i===k?{...other,g:other.g.map((m,j)=>j===slot?{...m,lv:m.lv+1}:m)}:other);
-        if(!valid(G,next,teamCap,true))continue;
+        if(!valid(G,next,teamCap,true,world))continue;
         const shards=G.gearUpCost({r:item.r,lv:item.lv}),frags=G.gearUpFrags({r:item.r,lv:item.lv});
         let wins=0;for(const [j,scene] of list.entries()){wins+=grade(next,opt.trials,1000+j,true,scene).rows[0].points;yield progress('Sanctuaire : amélioration isolée',j+1,list.length);}
         upgrades.push({id:c.id,slot,item,from:item.lv,to:item.lv+1,cost:{shards:Number.isFinite(shards)&&shards>=0?shards:null,frags:Number.isFinite(frags)&&frags>=0?frags:null},delta:wins/(opt.trials*list.length)-leader.score,n:opt.trials*list.length});
       }
-      const plans=jointUpgradePlans(leader.t,upgrades,t=>valid(G,t,teamCap,true),s.gear||{});
+      const plans=jointUpgradePlans(leader.t,upgrades,t=>valid(G,t,teamCap,true,world),s.gear||{});
       for(const [i,plan] of plans.entries()){
         let wins=0;
         for(const [j,scene] of list.entries()){
@@ -778,7 +778,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         for(const [ctxIndex,ctx] of contexts.entries()){
           if(used>=3||ctx.base[ctx.slot].base===c.base)continue;
           const pair=ctx.base.filter((_,k)=>k!==ctx.slot).map(x=>x.base).sort((a,b)=>a-b).join(',');if(pairs.has(pair))continue;
-          const candidate=bare(ctx.base.map((x,k)=>k===ctx.slot?c:x));if(!valid(G,candidate,teamCap,true))continue;
+          const candidate=bare(ctx.base.map((x,k)=>k===ctx.slot?c:x));if(!valid(G,candidate,teamCap,true,world))continue;
           pairs.add(pair);used++;
           for(const [j,scene] of opponents.entries()){
             const offset=81000+ctxIndex*31+j,ref=grade(ctx.base,trials,offset,false,scene),test=grade(candidate,trials,offset,false,scene);

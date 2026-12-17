@@ -136,7 +136,7 @@ export function worldCandidates(cards,legal,perCard=6,salt=0,options={}){
   const coverage=new Map(cards.map(c=>[c.id,0]));
   const add=team=>{
     if(!Array.isArray(team)||team.length!==3||team.some(x=>!x)||new Set(team.map(x=>x.id)).size!==3)return false;
-    if(new Set(team.map(x=>x.base)).size!==3)return false;
+    if(!options.allowVariantDuplicates&&new Set(team.map(x=>x.base)).size!==3)return false;
     const ordered=[...team].sort((x,y)=>x.id-y.id),key=ordered.map(x=>x.id).join(',');
     if(seen.has(key)||!legal(ordered))return false;
     seen.add(key);out.push(ordered);
