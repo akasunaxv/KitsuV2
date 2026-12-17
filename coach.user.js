@@ -607,8 +607,8 @@
           if (!B.legal(st, u, c.kind, c.target || null)) B.act(st, u, 'rest');
           else B.act(st, u, c.kind, c.target && B.needsTarget(u, c.kind) ? c.target : undefined);
         };
-        const cands = (st, u) => {
-          const out = [{ kind: 'rest' }], foes = B.foes(st, u);
+        const cands = (st, u, arena=false) => {
+          const out = arena?(B.legal(st,u,'rest',null)?[{kind:'rest'}]:[]):[{ kind: 'rest' }], foes = arena?st.units:B.foes(st, u);
           for (const k of ['basic', 'skill', 'ult']) {
             if (B.needsTarget(u, k)) { for (const t of foes) if (B.legal(st, u, k, t)) out.push({ kind: k, target: t }); }
             else if (B.legal(st, u, k, null)) out.push({ kind: k });
@@ -889,7 +889,8 @@
             const bans = (G.BANNERS || []).filter(b => b.until && b.until > now && (b.opens || b.from || 0) <= now).map(b => ({ serie: b.series, fin: b.until, pity: `${S.pity?.[b.series] || 0}/${(() => { try { return G.pityMax ? G.pityMax(b) : 50; } catch { return 50; } })()}` }));
             let invoc = null; try { invoc = invocEtat(S, now); } catch {}
             const awakeningStatus=[];if(typeof G.cardAwakeningStatus==='function')for(const id of Object.keys(S.owned||{}).map(Number)){if(!(S.owned[id]>0))continue;try{const x=G.cardAwakeningStatus(S,id,now);if(x&&(x.ready||Number.isFinite(x.cost)))awakeningStatus.push({id,ready:x.ready===true,cost:Number.isFinite(x.cost)?x.cost:null,balance:Number.isFinite(x.balance)?x.balance:null});}catch{}}
-            await localAsk('/jeu', { awakeningStatus, energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc, observations: lsGet(LS.log, []).filter(x=>x.source==='observed-game'&&x.done).slice(-300) }, 3000);
+            const stateReply=await localAsk('/jeu', { awakeningStatus, energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc, observations: lsGet(LS.log, []).filter(x=>x.source==='observed-game'&&x.done).slice(-300) }, 3000);
+            if(stateReply?.arenaCalibration?.version===domFile())lsSet('kitsu_arena_calibration',stateReply.arenaCalibration);
             // Plan d'XP du PC (5.21) : tous les modes (Campagne, Tour, Raid, Arene en prive). Relu toutes les 10 min,
             // chaque minute sur l'ecran des bannieres (5.70.1 : une mesure toute fraiche du launcher est vue tout de suite).
             const pxT = lsGet('kitsu_ai_planxp', null)?.t || 0, surBan = /^#(invocation|boosters|lr)(\/|$)/.test(location.hash);
@@ -937,6 +938,7 @@
           const t0 = performance.now(), u0 = st.units.find(x => x.key === key);
           const makePolicy = () => arena ? arenaPolicy(W) : smartPol(W);
           const sync = () => { const t = performance.now(), r = arena ? evalArena(st, key, W) : evalLive(st, key, makePolicy()); perfAdd(arena ? 'evalArena' : 'evalLive', performance.now() - t); return r; };
+          if(arena&&!worker){await getWorker().catch(()=>null);if(!worker)return [];}
           if (!worker) { if (worker === null) getWorker().catch(() => {}); return sync(); }
           const w = worker, id = ++wSeq; wBusy++; wUse = Date.now();
           let msg; try { msg = { id, W, live: { st: clone(st), key, arena } }; } catch { wBusy--; return sync(); }
@@ -944,11 +946,11 @@
           w.postMessage(msg); perfAdd(arena ? 'evalArena' : 'evalLive', performance.now() - t0);
           let r; try { r = await p; } finally { wBusy--; wUse = Date.now(); }
           perfAdd('evalLive:aller-retour', performance.now() - t0);
-          if (!r.ok) { health.err('conseil worker : ' + r.err); return sync(); }
-          const t1 = performance.now(), cl = cands(st, u0);
+          if (!r.ok) { health.err('conseil worker : ' + r.err); return arena?[]:sync(); }
+          const t1 = performance.now(), cl = cands(st, u0,arena);
           const res = r.out.map(o => ({ ...o, c: cl.find(c => c.kind === o.kind && (c.target?.key ?? null) === o.tgt) })).filter(o => o.c);
           perfAdd('evalLive', performance.now() - t1);
-          return res.length ? res : sync();
+          return res.length||arena ? res : sync();
         };
 
         // Pourquoi ce coup : traduit en clair les criteres qui ont le plus pese.
@@ -2775,6 +2777,7 @@
             let arenaPending=false,missingAt=0;
             const arenaActions=()=>[...document.querySelectorAll('button.act[data-act]')].filter(button=>!button.disabled&&button.getClientRects().length);
             const arenaFingerprint=T=>JSON.stringify([T.f?.id||T.fid,T.active?.key,T.actions?.length||0,arenaActions().map(b=>b.dataset.act),T.st.elapsed,T.st.cycle,T.st.end,T.st.end1,T.st.end2,T.st.end3,T.st.turnOf,T.st.units.map(u=>[u.key,u.hp,u.maxHp,u.alive,u.energy,u.tough,u.charging,u.av,u.atk,u.def,u.spd,u.status,u.effects,u.cooldowns,u.gear])]);
+            const calibratedArena=r=>{const m=lsGet('kitsu_arena_calibration',null);return m?.version===domFile()&&m.active?.accepted===true&&Number.isFinite(m.active.shift)?Math.round(100*Math.max(0,Math.min(1,r.win+m.active.shift))):null;};
             const liveCI=r=>{const z=1.96,n=r.n,p=r.win,d=1+z*z/n,m=(p+z*z/(2*n))/d,h=z*Math.sqrt((p*(1-p)+z*z/(4*n))/n)/d;return [Math.max(0,m-h),Math.min(1,m+h)].map(v=>Math.round(v*100)).join('–')+' %';};
             clearInterval(window.__kitsuArenaDraftT);
             document.getElementById('kitsuArenaDraft')?.remove();
@@ -2910,7 +2913,7 @@
                   box.innerHTML = `<div class="k-who"><b>${arena ? 'COACH ARÈNE · ' : ''}${a.name}</b> joue</div><div class="k-move">${shortcut ? shortcut + ' · ' : ''}${m0.name}${b0.target ? ` <i>→ ${b0.target.name}</i>` : ''}</div>`
                     + `<div class="k-chips">${arena ? '<span class="k-chip warn">Choisis ce coup, puis sa cible si nécessaire</span>' : ''}${decisive && !arena ? '<span class="k-chip hot">Coup décisif</span>' : ''}<span class="k-chip acc">${TAG[b0.kind]} · ${COSTS[b0.kind] ? COSTS[b0.kind] + ' END' : 'gratuit'}</span>${charging.length ? `<span class="k-chip warn">${charging.join(', ')} charge !</span>` : ''}</div>`
                     + `<div class="k-why">${why(st, a, b0, res)}</div><div class="k-desc">${m0.desc}</div>`
-                    + (arena ? `<div class="k-sec"><span>Victoire simulée · ${res[0].n} essais</span><span>${Math.round(res[0].win*100)} %</span></div><div class="k-desc">IC 95 % : ${liveCI(res[0])} · adversaire simulé, pas une garantie.</div>` : '')
+                    + (arena ? `<div class="k-sec"><span>Victoire simulée · ${res[0].n} essais</span><span>${Math.round(res[0].win*100)} %</span></div><div class="k-desc">IC 95 % : ${liveCI(res[0])} · adversaire simulé, pas une garantie.${calibratedArena(res[0])==null?'':' · Calibration observée : '+calibratedArena(res[0])+' % (indication séparée)'}</div>` : '')
                     + (`<div class="k-sec"><span>Coups classés</span><span>${strictCombat ? '3 étoiles' : 'victoire'}</span></div>`
                     + res.slice(0, 4).map((r, i) => { const p = arena ? Math.round(r.win * 100) : pct(r); return `<div class="k-row${i ? ' k-dim' : ''}"><span class="n">${i + 1}</span><span class="l">${nm(r.c)}</span><span class="p">${p} %<small>(${r.n})</small></span><span class="k-bar"><b style="width:${p}%"></b></span></div>`; }).join(''))
                     + `<div class="k-foot"><span>Endurance <b>${st.end}</b></span><span>Énergie <b>${a.energy ?? 0}/100</b></span><span>${arena ? 'Mode' : 'IA'} <b>${arena ? 'Arène' : modeName(st)}</b></span></div>`;
