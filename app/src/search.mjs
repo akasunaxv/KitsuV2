@@ -53,9 +53,9 @@ export function rosterCards(G, s, roster = "owned", mode = null) {
 }
 
 export function inspect(G, s, opt = {}) {
-  const world=opt.mode==="arena"&&opt.roster==="global";
+  const world=opt.mode==="arena"&&opt.roster==="global",userSave=s;
   if(world)s=worldArenaProfile();
-  const rosterCardsAll = world?worldArenaCards(G):rosterCards(G, s, opt.roster || "owned", opt.mode);
+  const rosterCardsAll = world?worldArenaCards(G,userSave):rosterCards(G, s, opt.roster || "owned", opt.mode);
   const selectedIds = Array.isArray(opt.cards) && opt.cards.length ? [...new Set(opt.cards.map(Number))] : null;
   if (selectedIds && (selectedIds.length !== 3 || selectedIds.some(id => !Number.isSafeInteger(id) || id <= 0)))
     throw new Error("Le trio conseillé doit contenir exactement trois cartes distinctes.");
