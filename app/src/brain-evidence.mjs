@@ -17,7 +17,7 @@ const canonical=x=>{
  if(x&&typeof x==='object')return Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])]));
  return x;
 };
-const blank=()=>({schema:EVIDENCE_SCHEMA,records:[]});
+const blank=()=>({schema:EVIDENCE_SCHEMA,records:[],conflicts:[]});
 function fileOf(dir){return join(dir,'evidence-v1.json')}
 export function loadEvidence(dir){
  const file=fileOf(dir);
@@ -58,20 +58,21 @@ export function mergeEvidence(store,incoming){
  if(store?.schema!==EVIDENCE_SCHEMA||!Array.isArray(store.records))throw Error('Mémoire Brain incompatible.');
  const records=new Map(store.records.map(r=>[r.id,r]));
  const events=new Map(store.records.filter(r=>r.kind==='battle-observation').map(r=>[r.eventHash,r.id]));
+ const conflicts=new Set(Array.isArray(store.conflicts)?store.conflicts:[]);
  const report={accepted:0,duplicate:0,rejected:0,conflict:0};
  for(const x of Array.isArray(incoming)?incoming:[]){
   const r=makeEvidence(x);
   if(!r){report.rejected++;continue;}
   if(records.has(r.id)){report.duplicate++;continue;}
-  if(r.eventHash&&events.has(r.eventHash)){report.conflict++;continue;}
+  if(r.eventHash&&events.has(r.eventHash)){if(!conflicts.has(r.eventHash)){conflicts.add(r.eventHash);report.conflict++;}else report.duplicate++;continue;}
   if(r.eventHash)events.set(r.eventHash,r.id);
   records.set(r.id,r);report.accepted++;
  }
- return {store:{schema:EVIDENCE_SCHEMA,records:[...records.values()]},report};
+ return {store:{schema:EVIDENCE_SCHEMA,records:[...records.values()],conflicts:[...conflicts]},report};
 }
 export function saveEvidence(dir,incoming){
  const {store,report}=mergeEvidence(loadEvidence(dir),incoming);
- if(report.accepted===0)return report;
+ if(report.accepted===0&&report.conflict===0)return report;
  mkdirSync(dir,{recursive:true});
  const path=fileOf(dir),stage=path+'.new';
  // Local single-writer service only. No overwrite of legacy files.
@@ -81,7 +82,7 @@ export function saveEvidence(dir,incoming){
 }
 export function brainEvidenceView(store,{patch,mode=null,roster='owned',profile=null}={}){
  if(!patchOf(patch)||!rosters.has(roster)||(mode!==null&&!modes.has(mode)))throw Error('Contexte Brain invalide.');
- const records=store?.records??[],current=records.filter(r=>r.patch===patch);
+ const records=store?.records??[],current=records.filter(r=>r.patch===patch),conflicts=new Set(store?.conflicts||[]);
  const definitions=current.filter(r=>r.kind==='native-definition');
  const byFact=new Map();
  for(const r of definitions){const k=JSON.stringify([r.subject,r.predicate]);const list=byFact.get(k)||[];list.push(r);byFact.set(k,list);}
@@ -92,7 +93,7 @@ export function brainEvidenceView(store,{patch,mode=null,roster='owned',profile=
  }
  const hypotheses=current.filter(r=>r.kind==='hypothesis'&&(r.mode==null||r.mode===mode));
  // No observed win rate is extrapolated to a global catalogue or to another team/profile/patch.
- const observations=roster==='owned'&&mode&&profile?current.filter(r=>r.kind==='battle-observation'&&r.mode===mode&&r.profile===profile):[];
+ const observations=roster==='owned'&&mode&&profile?current.filter(r=>r.kind==='battle-observation'&&!conflicts.has(r.eventHash)&&r.mode===mode&&r.profile===profile):[];
  const groups=new Map();
  for(const r of observations){
   const k=JSON.stringify([r.team,r.enemy]),g=groups.get(k)||{team:r.team,enemy:r.enemy,n:0,wins:0,losses:0,draws:0};
@@ -100,6 +101,7 @@ export function brainEvidenceView(store,{patch,mode=null,roster='owned',profile=
  }
  return {patch,mode,roster,profile,facts,contradictions,hypotheses,observations:observations.length,
   descriptive:[...groups.values()],archived:records.length-current.length,
+  quarantinedObservations:current.filter(r=>r.kind==='battle-observation'&&conflicts.has(r.eventHash)).length,
   prediction:null,learningReady:false,blockers:['validation indépendante des résultats réels','règles natives et moteur vérifiés']};
 }
 // Stable configuration identity for callers; ordered team slots matter.
