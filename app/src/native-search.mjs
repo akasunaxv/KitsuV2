@@ -6,7 +6,7 @@ import {loadEngine,engineDir} from './lib/charger.mjs';
 import {SAVE,arg,log} from './lib/commun.mjs';
 import {ouvrirJournal} from './lib/journal.mjs';
 import {dir as D} from './lib/chemins.mjs';
-import {optimizationProfile} from './lib/campaign.mjs';
+import {optimizationProfile,arenaContext} from './lib/campaign.mjs';
 import {search} from './lib/v2search/search.mjs';
 import {worldArenaProfile} from './lib/v2search/arena-world.mjs';
 
@@ -35,7 +35,8 @@ source.update(readFileSync(new URL('./lib/arene.mjs',import.meta.url)));
 for(const f of ['arena-world','arena-insights'])source.update(readFileSync(new URL('./lib/v2search/'+f+'.mjs',import.meta.url)));
 const fingerprint=optimizationProfile(save);
 const engineId=engine.digest('hex'),sourceId=source.digest('hex');
-const key=hash([engineId,sourceId,fingerprint,{...opt,practice:undefined}]);
+const context=opt.mode==='arena'&&!world?arenaContext(save):null;
+const key=hash([engineId,sourceId,fingerprint,{...opt,practice:undefined},...(context?[context]:[])]);
 // Exact 6.9.8 score-only migration. Changes to the evaluator invalidate this allowance.
 const oldKey=sourceId==='1fa086133602336b4671b6f5dabf2a8c0f9c1268f7e64fc58b836df9c5ebdfee'?hash([engineId,'5607f1f2ea14be9b53e537954a4f9ccbf9a546b73651fe0d57400293625254e3',fingerprint,{...opt,practice:undefined}]):null;
 const modelKey=hash([engineId,sourceId,fingerprint,opt.roster,readFileSync(new URL('./lib/v2search/tactics.mjs',import.meta.url),'utf8')]);
@@ -75,7 +76,7 @@ try{
   if(item.done){
    peakRss=Math.max(peakRss,process.memoryUsage().rss);
    const cpu=process.cpuUsage(cpuStart);
-   const result={...item.value,performance:{durationMs:Date.now()-started,cpuMs:(cpu.user+cpu.system)/1000,peakRssSampled:peakRss,startRss:memoryStart,journalEntries:J.taille(),reused},modelKey,trainingSamples:memory.length,proposed:proposals.length,fingerprint,version,date:Date.now(),reused,analysisKey:key,rosterMode:opt.roster};
+   const result={...item.value,performance:{durationMs:Date.now()-started,cpuMs:(cpu.user+cpu.system)/1000,peakRssSampled:peakRss,startRss:memoryStart,journalEntries:J.taille(),reused},modelKey,trainingSamples:memory.length,proposed:proposals.length,fingerprint,version,date:Date.now(),reused,analysisKey:key,rosterMode:opt.roster,...(context?{arenaContext:context}:{})};
    if(result.tactics)result.tactics.label=labels[result.tactics.active];
    mkdirSync(D('resultats'),{recursive:true});
    if(result.tactics||result.learned){
