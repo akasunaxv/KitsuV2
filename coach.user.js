@@ -1061,14 +1061,16 @@
           } catch { return null; }
         };
         const battleHpOutsideCache = new Map();
-        const battleHpOutside = (id, level, stars, owned, S) => {
+        const battleHpOutside = (id, level, stars, owned, S, rawUnit) => {
           if (!Number.isSafeInteger(id) || !Number.isFinite(level) || !Number.isFinite(stars) || !G?.setupBattle || !G?.findFight) return null;
-          const key=[domFile(),id,level,stars,owned?S?.rb?.n||0:0,owned?S?.eveil?.aw||0:0].join('|');
+          const awakened=owned?!!(G.cardIsAwakened?.(S,id)||S?.eveil?.cartes?.includes(id)):!!rawUnit?.awakened;
+          const aw=owned?(S?.eveil?.aw||0):finiteValue(rawUnit?.aw)||0;
+          const key=[domFile(),id,level,stars,awakened?1:0,aw,owned?S?.rb?.n||0:0].join('|');
           if (battleHpOutsideCache.has(key)) return battleHpOutsideCache.get(key);
           let value=null;
           try {
             const first=G.ALL_WORLDS?.[0]?.fights?.[0]?.id, fight=first&&G.findFight(first+'@xn');
-            let team=[{id,lv:level,stars}];
+            let team=[{id,lv:level,stars,...(awakened?{aw,awakened:true}:{})}];
             if (owned && typeof G.withAwOf==='function') team=G.withAwOf(S,team);
             const state=G.setupBattle(fight,team,1).st, unit=B.allies(state)[0];
             if (Number.isFinite(+unit?.maxHp)) value=+unit.maxHp;
@@ -1096,7 +1098,7 @@
             passives:normalizePassiveRefs(explicitPassive),
             collectives:links?links.map(link=>({id:link.id,name:link.name,series:link.series,stat:link.stat,value:link.value,cardIds:link.cardIds})):null,
             selectedLinks:ownLinks,
-            hpOutsideCombat:level!=null&&stars!=null?battleHpOutside(cardId,level,stars,owned,S):null,hpOutsideSource:'single-card-pve-setup-no-team-modules',
+            hpOutsideCombat:level!=null&&stars!=null?battleHpOutside(cardId,level,stars,owned,S,raw):null,hpOutsideSource:'single-card-pve-setup-no-team-modules',
             hpMaxAtStart:maxHp,hpAtCapture:hp,
             atkAtStart:finiteValue(raw?.atk??unit?.atk),defAtStart:finiteValue(raw?.def??unit?.def),spdAtStart:finiteValue(raw?.spd??unit?.spd),
             effects:Array.isArray(unit?.effects)?unit.effects.slice(0,32).map(e=>typeof e==='string'?e:{id:e?.id??e?.key??null,stacks:e?.stacks??null,remaining:e?.remaining??e?.turns??null}):null
