@@ -53,6 +53,8 @@ export function enregistrer(G, B, version, precedente) {
   const diff = comparer(JSON.parse(readFileSync(fp, 'utf8')), r, save);
   mkdirSync(D('data'), { recursive: true });
   const pf = D('data', 'patchs.json'), all = existsSync(pf) ? JSON.parse(readFileSync(pf, 'utf8')) : [];
-  if (!all.some(p => p.de === diff.de && p.vers === diff.vers)) { all.unshift({ ...diff, vu: false }); writeFileSync(pf, JSON.stringify(all.slice(0, 30))); }
+  if (!all.some(p => p.de === diff.de && p.vers === diff.vers)) all.unshift({ ...diff, vu: false });
+  all.sort((a, b) => (b.date || 0) - (a.date || 0));
+  writeFileSync(pf, JSON.stringify(all));
   return diff;
 }

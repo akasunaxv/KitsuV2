@@ -1,3 +1,12 @@
+## 6.12.2 — Journal permanent des patchs du jeu
+
+- Nouvelle entrée **Patchs du jeu** dans le menu, séparée des notes de version de l’application.
+- Historique consultable avec recherche, filtres, compteur de patchs non lus et lecture individuelle.
+- Nouvelles cartes regroupées par franchise, avec raretés et liste complète ; modifications, retraits, mondes, événements et bannières détaillés.
+- Archive locale sans plafond de 30 entrées. Le tableau de bord ne transporte plus que le dernier patch ; l’historique complet est chargé à la demande.
+- Le bouton « Vu » marque uniquement le patch concerné ; option pour marquer tout l’historique comme lu.
+
+---
 ## 6.12.1 — Catalogue mondial corrigé et Arène équipée
 
 - **Arène mondiale :** périmètre strict MR, LR-X et LR sur l'ensemble du catalogue du jeu. UR, UR-X, SSR, SSR-X et raretés inférieures sont exclus, y compris dans le sélecteur d'adversaires.

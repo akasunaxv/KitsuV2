@@ -2,6 +2,14 @@
 
 [Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
 
+## 6.12.2 — Journal permanent des patchs du jeu
+
+- Une page dédiée rassemble tous les patchs détectés du jeu, avec recherche et filtres.
+- Les nouveautés sont regroupées par franchise et les modifications sont détaillées sans résumer les cartes en un bloc illisible.
+- Les patchs restent archivés, avec statut lu/non lu par version. Les notes de version KitsuV2 restent séparées.
+
+Voir le [journal technique des changements](CHANGELOG.md).
+
 ## 6.12.0 — Intelligence évolutive et optimisation des ressources
 
 - Arène : Top 20 conservé, présélection plus approfondie et diversifiée, audit indépendant sur des adversaires distincts.
