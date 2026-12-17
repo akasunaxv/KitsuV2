@@ -1079,7 +1079,7 @@
         const battleUnitSnapshot = (unit, side, S, rawUnit, collectiveRows, captureQuality) => {
           const cardId=Number(unit?.id), card=window.CHAR_BY_ID?.[cardId], owned=side==='ally'&&!!S?.owned?.[cardId];
           const raw=rawUnit||unit;
-          const level=owned?finiteValue(S.lv?.[cardId]?.l):finiteValue(raw?.lv??raw?.level??raw?.lvl);
+          const level=owned?finiteValue(S.lv?.[cardId]?.l??S.lv?.[cardId]):finiteValue(raw?.lv??raw?.level??raw?.lvl);
           const stars=owned?finiteValue(S.stars?.[cardId]||0):finiteValue(raw?.stars??raw?.star??raw?.st);
           const awakened=owned?(!!(G.cardIsAwakened?.(S,cardId)||S.eveil?.cartes?.includes(cardId)||card?.appearanceRarity==='LR-X')):(typeof raw?.awakened==='boolean'?raw.awakened:null);
           const explicitPassive=raw?.passives??raw?.passive??raw?.passiveIds??raw?.passiveId??card?.passives??card?.passive??card?.passiveId;
@@ -1094,8 +1094,8 @@
             modules:battleGearFor(raw,cardId,owned,S),
             passives:normalizePassiveRefs(explicitPassive),
             collectives:links?links.map(link=>({id:link.id,name:link.name,series:link.series,stat:link.stat,value:link.value,cardIds:link.cardIds})):null,
-            selectedLinks:ownLinks.length?ownLinks:(Array.isArray(raw?.links)?raw.links.map(String):null),
-            hpOutsideCombat:level!=null&&stars!=null?battleHpOutside(cardId,level,stars,owned,S):null,
+            selectedLinks:ownLinks,
+            hpOutsideCombat:level!=null&&stars!=null?battleHpOutside(cardId,level,stars,owned,S):null,hpOutsideSource:'single-card-pve-setup-no-team-modules',
             hpMaxAtStart:maxHp,hpAtCapture:hp,
             atkAtStart:finiteValue(raw?.atk??unit?.atk),defAtStart:finiteValue(raw?.def??unit?.def),spdAtStart:finiteValue(raw?.spd??unit?.spd),
             effects:Array.isArray(unit?.effects)?unit.effects.slice(0,32).map(e=>typeof e==='string'?e:{id:e?.id??e?.key??null,stacks:e?.stacks??null,remaining:e?.remaining??e?.turns??null}):null
