@@ -12,7 +12,8 @@ function seriesOf(c){
   if(typeof x==='string'||typeof x==='number')return String(x);
   return x?.id??x?.name??x?.n??null;
 }
-export function worldArenaCards(G){
+export function worldArenaCards(G,save={}){
+  const owned=new Set(Object.keys(save?.owned||{}).filter(id=>save.owned[id]>0).map(Number));
   return Object.entries(G.CHAR_BY_ID||{}).filter(([id,c])=>Number.isSafeInteger(+id)&&c&&!c.prototype)
     .flatMap(([id,c])=>{
       id=+id;
