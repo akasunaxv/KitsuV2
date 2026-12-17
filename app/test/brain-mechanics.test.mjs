@@ -54,3 +54,11 @@ test('Factorial experiment distinguishes independent improvements from interacti
  assert.throws(()=>designInteraction(broken),/supplémentaires/);
  await assert.rejects(executeInteraction(spec,{validate:c=>!c.team[1].g.length,simulate:()=>0}),/refusée/);
 });
+
+test('Native passive references are resolved and unknown references stay undescribed',async()=>{
+ const {buildKnowledgeGraph}=await import('../src/brain.mjs');
+ const G={CHAR_BY_ID:{1:{n:'A',appearanceRarity:'LR',passiveIds:['p','missing']}},PASSIVES:{p:{name:'Protection',pdesc:'Bouclier'}}};
+ const graph=buildKnowledgeGraph({G,rosterMode:'global',version:'p'});
+ assert.ok(graph.cards[0].abilities.some(a=>a.name==='Protection'&&a.description==='Bouclier'));
+ assert.ok(graph.cards[0].abilities.some(a=>a.name==='missing'&&!a.description));
+});
