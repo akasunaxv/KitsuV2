@@ -8,6 +8,10 @@
 - Les nouveaux fichiers sont validés avant installation. Une mise à jour incompatible laisse le dernier moteur fonctionnel en place.
 - Les calculs en cours ne sont pas interrompus : le Coach applique le nouveau moteur dès que le serveur est libre, et le worker de l’application attend la fin de son calcul.
 - Les résumés et comparaisons de patch sont ajoutés automatiquement au journal.
+- Le profil global « Tous les trios légaux · auto » balaie toutes les compositions légales sous le plafond de puissance, sur six combats représentatifs, avant la validation approfondie des finalistes.
+- La présélection rapide utilise désormais les liens réels du jeu et les franchises/séries ; le rapport distingue les candidats, le nombre de trios testés et les validations personnelles.
+- Les profils Rapide, Approfondie, Nocturne et Personnalisée restent des recherches structurées non exhaustives ; seul le profil large est exhaustif sur les trios.
+- L'estimation de durée du global se base sur la vitesse du dernier balayage global, et n'emprunte plus la vitesse d'une campagne personnelle.
 
 [Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
 
