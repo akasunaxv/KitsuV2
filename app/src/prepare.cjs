@@ -75,6 +75,7 @@ for (const [id, file] of Object.entries(art))
     fs.readFileSync(path.join(root, "app/ui", file)).toString("base64");
 const extra = fs
   .readFileSync(path.join(__dirname, "dashboard.html"), "utf8")
+  .replace("/*__BRAIN_DASHBOARD__*/",()=>fs.readFileSync(path.join(__dirname,"brain-dashboard.js"),"utf8"))
   .replace("__ART__", () => JSON.stringify(art))
   .replace("__PATHS__", () => pathsByUrl)
   .replace("__CSS__", () =>
@@ -323,6 +324,13 @@ if(unifiedCampaign){
   Object.assign(out,projectCampaign(out));
   out.duree=Math.round((Date.now()-T0)/1000);out.combatsSimules=out.modulesV2.tests;out.paquetsRepris=out.modulesV2.reused;
   out.vitesse=Math.round(out.combatsSimules/Math.max(1,(Date.now()-T0)/1000));
+  const {motorProvenance}=await import('./lib/brain-motors.mjs');
+  // signatureCombat is a native combat signature, not a byte-level engine hash.
+  // The evaluator identity stays unknown until the independent engine audit.
+  const {engineDir}=await import('./lib/charger.mjs');
+  const manifest=JSON.parse(readFileSync(engineDir(version)+'/manifest.json','utf8'));
+  out.brainProvenance=motorProvenance({mode:'campaign',roster:ROSTER_MODE,patch:manifest.dom||version,engineVersion:version,
+   profile:out.modulesV2.fingerprint,createdAt:out.date,newTrials:out.modulesV2.tests,reusedTrials:out.modulesV2.reused});
   J.flush();mkdirSync(D('resultats'),{recursive:true});storeReport(D('resultats',F3),out);
   log('Calcul KitsuV2 terminé · '+out.combatsSimules+' essais nouveaux · '+out.paquetsRepris+' repris');
  }finally{J.flush();eveil.fin();await pool.close()}
@@ -491,3 +499,10 @@ patch('serveur.mjs',"const r = await avecPool(pool => pool.runAll(q.equipes.map(
 // Keep that route; the coachDuel worker adapter above supplies its simulation jobs.
 
 patch('panneau/index.html',"if (SCRV.v !== (sc.version || null) || SCRV.vu !== (vu?.v || null)) { SCRV = { v: sc.version || null, vu: vu?.v || null }; majSide(MAJDISPO); }","const liveScript=vu&&Date.now()-vu.t<150000?vu.v:null; if (SCRV.v !== (sc.version || null) || SCRV.vu !== liveScript) { SCRV = { v: sc.version || null, vu: liveScript }; majSide(MAJDISPO); }");
+
+// Brain remains local, uses the native engine, and never reads legacy analysis reports.
+for(const name of ['brain.mjs','brain-evidence.mjs','brain-service.mjs','brain-view.mjs','brain-motors.mjs','brain-mechanics.mjs','brain-experiments.mjs','brain-patches.mjs','brain-native.mjs','brain-assistant.mjs','brain-diagnostic.mjs'])fs.copyFileSync(path.join(__dirname,name),path.join(filesRoot,'lib',name));
+
+patch('lib/worker.mjs',"import {climb as invocationClimb} from './v2search/tower.mjs';","import {climb as invocationClimb} from './v2search/tower.mjs';\nimport {runNativeSample} from './brain-native.mjs';\nimport {valid as brainNativeValid} from './v2search/search.mjs';");
+patch('lib/worker.mjs',"if(j.type==='coachFight')return coachFight(G,autoV2,j);",`if(j.type==='brainNativeSample')return runNativeSample(G,B,j,{valid:brainNativeValid,auto:autoV2,duel:duelV2,climb:invocationClimb,playRaid:invocationRaid});
+      if(j.type==='coachFight')return coachFight(G,autoV2,j);`);

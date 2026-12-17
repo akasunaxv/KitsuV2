@@ -1,5 +1,7 @@
 import { analyserArene, nativeCounters } from './lib/arene.mjs';
 import { goalOf, mergeObservations, observedModel, investmentPreview } from './lib/strategie.mjs';
+import { mergeBattleRecords, battleJournalCoverage } from './lib/battle-journal.mjs';
+import {createBrainAudit} from './lib/brain-audit.mjs';
 import {learnArenaCalibration,arenaHistory} from './lib/arena-learning.mjs';
 import { auditPredictions, weaknessReport, nativeFarm, nativeAwakenings, budgetScenarios, calendar, diagnostic, transcendencePreview } from './lib/strategic-audit.mjs';
 import { validateSnapshot } from './lib/sync-save.mjs';
@@ -58,6 +60,10 @@ const readJ = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch {
 // Lecture gardee en memoire tant que le fichier ne change pas (5.18) : le panneau demande l'etat toutes les 1,5 s et relisait/reparsait
 // chaque fois sauvegarde, poids, patchs, dernier resultat... Seulement pour etat(), qui ne modifie pas ces objets (copie JSON a l'envoi).
 const jCache = new Map();
+// At most one bounded source graph per collection scope, invalidated by native engine or save/journal revision.
+const brainCache=new Map();
+const brainAudit=createBrainAudit({engineRoot:D('engine')});
+let brainDiagnosticBusy=false;
 let ALB = { S: null, v: null, j: null };
 const readJc = f => { let st; try { st = statSync(f); } catch { jCache.delete(f); return null; } const c = jCache.get(f), k = st.mtimeMs + ':' + st.size; if (c && c.k === k) return c.v; const v = readJ(f); jCache.set(f, { k, v }); return v; };
 // Arena archives can include many thousands of observations and detailed simulations.
@@ -99,6 +105,26 @@ function storeObserved(incoming){
   if(JSON.stringify(old)===JSON.stringify(next))return;
   mkdirSync(D('data'),{recursive:true});writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});renameSync(file+'.new',file);
   arenaLearningState(next);
+}
+async function storeBattleRecords(incoming){
+  const file=D('data','combats-complets.json'),old=readJ(file)||[];
+  if(!Array.isArray(incoming)||!incoming.length)return battleJournalCoverage(old);
+  const next=mergeBattleRecords(old,incoming,10000);
+  if(JSON.stringify(old)!==JSON.stringify(next)){
+    mkdirSync(D('data'),{recursive:true});
+    writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});
+    renameSync(file+'.new',file);
+  }
+  // Persist admissible observations on Coach sync, even when Brain is closed.
+  // Retry after a failed memory write without losing the underlying raw journal.
+  let brainIngestion=null;
+  try{
+    const {ingestBattleJournal}=await import('./lib/brain-service.mjs');
+    const changedIds=new Set(incoming.slice(-200).map(r=>r?.id));
+    brainIngestion=ingestBattleJournal(D('data','brain'),next.filter(r=>changedIds.has(r.id)));
+    brainCache.delete('owned');
+  }catch(e){say('Brain : ingestion différée, journal conservé ('+e.message+')');}
+  return {...battleJournalCoverage(next),brainIngestion};
 }
 const planCalcule = async G => {
   const S = readJc(D('data', 'sauvegarde.json')); if (!S?.owned) return { err: 'aucune sauvegarde : ouvre le jeu avec le script, ou importe-la' };
@@ -586,9 +612,12 @@ http.createServer(async (req, res) => {
       return send(res, 200, { ok: true }, 'application/json', CORS);
     }
     if (u.pathname === '/jeu' && req.method === 'POST') {
-      const {observations,...state}=JSON.parse(await body(req));
+      const {observations,battleRecords,...state}=JSON.parse(await body(req));
       storeObserved(observations);
-      jeu={...state,t:Date.now()};verifierAlertes();const calibration=arenaLearningState();return send(res,200,{ok:true,arenaCalibration:{version:calibration.version,active:calibration.active}},'application/json',CORS);
+      const battleJournal=await storeBattleRecords(battleRecords);
+      if(Object.keys(state).length)jeu={...state,t:Date.now()};
+      verifierAlertes();const calibration=arenaLearningState();
+      return send(res,200,{ok:true,arenaCalibration:{version:calibration.version,active:calibration.active},battleJournal},'application/json',CORS);
     }
     if (u.pathname === '/arene-contre' && req.method === 'POST') {
       const q = JSON.parse(await body(req));
@@ -643,8 +672,72 @@ http.createServer(async (req, res) => {
     if (u.pathname.startsWith('/api/')) {
       await moteur();
       if (!own(req)) return send(res, 403, { err: 'jeton invalide (recharge le panneau)' });
+      if (u.pathname === '/api/brain/diagnostic' && req.method === 'POST') {
+        if(brainDiagnosticBusy||(job&&!job.fin))return send(res,409,{err:'Un calcul local est déjà en cours.'});
+        const patch=MAN?.dom||VER,save=readJc(D('data','sauvegarde.json'));
+        if(!save?.owned)return send(res,409,{err:'Collection non synchronisée'});
+        const mode='campaign'; // PvP and cooperative modes require verified contexts.
+        brainDiagnosticBusy=true;
+        try{
+          const {nativeDiagnosticPlans,defaultCampaignFight}=await import('./lib/brain-native.mjs');
+          const {runDiagnosticBatch,storeDiagnostic}=await import('./lib/brain-diagnostic.mjs');
+          const adapters=await import('./lib/v2search/search.mjs');
+          const profile=profileV2(save);
+          const fight=defaultCampaignFight(ENG.G,save);
+          const spec=nativeDiagnosticPlans(ENG.G,save,{patch,mode,scenario:{fight},adapters,limit:2});
+          const result=await runDiagnosticBatch(spec,{validate:config=>adapters.valid(ENG.G,config.team,config.scenario.cap??Infinity,false),
+            runAll:jobs=>avecPool(pool=>pool.runAll(jobs,{}, {},4))});
+          if(profileV2(readJc(D('data','sauvegarde.json')))!==profile||(MAN?.dom||VER)!==patch)
+            return send(res,409,{err:'Collection ou patch modifié pendant le diagnostic'});
+          return send(res,200,storeDiagnostic(D('data','brain'),{patch,profile,mode,result}));
+        }finally{brainDiagnosticBusy=false}
+      }
+      if (u.pathname === '/api/brain' && req.method === 'GET') {
+        const roster=u.searchParams.get('roster')||'owned';
+        if(!['owned','global'].includes(roster))return send(res,400,{err:'Catalogue invalide'});
+        const patch=MAN?.dom||VER,save=roster==='owned'?readJc(D('data','sauvegarde.json')):null,journal=roster==='owned'?readJc(D('data','combats-complets.json')):null;
+        if(roster==='owned'&&!save?.owned)return send(res,409,{err:'Synchronise ta collection pour ouvrir le cerveau personnel.'});
+        const {refreshBrain}=await import('./lib/brain-service.mjs'),{projectBrainGraph}=await import('./lib/brain-view.mjs');
+        const cached=brainCache.get(roster);
+        let data;
+        if(cached&&cached.patch===patch&&cached.engineVersion===VER&&cached.save===save&&cached.journal===journal&&u.searchParams.get('refresh')!=='1')data=cached.data;
+        else{
+          data=refreshBrain(D('data','brain'),{G:ENG.G,B:ENG.B,SAVE:save||{},patch,roster,journal:journal||[]});
+          brainCache.set(roster,{patch,engineVersion:VER,save,journal,data});
+        }
+        // Detect a new native catalogue even when the personal view opens first.
+        if(roster==='owned'&&(brainCache.get('global')?.patch!==patch||brainCache.get('global')?.engineVersion!==VER)){
+          const global=refreshBrain(D('data','brain'),{G:ENG.G,B:ENG.B,SAVE:{},patch,roster:'global',journal:[]});
+          brainCache.set('global',{patch,engineVersion:VER,save:null,journal:null,data:global});
+        }
+        const {graph,knowledge,journalExcluded,journalEligible,mechanics}=data;
+        const capture=roster==='owned'?(data.capture??=battleJournalCoverage((journal||[]).filter(r=>r.engineVersion===patch))):null;
+        const nativeAudit=brainAudit.status({version:VER,patch});
+        const {readPatchChange}=await import('./lib/brain-patches.mjs');
+        const patchChange=readPatchChange(D('data','brain'));
+        const view=projectBrainGraph(graph,{query:(u.searchParams.get('query')||'').slice(0,120),focus:(u.searchParams.get('focus')||'').slice(0,240),kind:u.searchParams.get('kind')||'all'});
+        const {planMechanics}=await import('./lib/brain-mechanics.mjs');
+        const focused=view.details?.kind==='card'?Number(view.details.key.split(':')[1]):null;
+        const mechanicPlan=planMechanics(mechanics,{focus:focused,limit:12});
+        const subjects=new Set(graph.nodes.map(n=>n.key));
+        const {brainMotorPlan}=await import('./lib/brain-motors.mjs');
+        const suffix=roster==='global'?'-global':'';
+        const motors=brainMotorPlan({patch,engineVersion:VER,roster,journal:journal||[],patchChange,
+          reports:{campaign:readJc(D('resultats','cauchemar3'+suffix+'.json')),
+            ...Object.fromEntries(['arena','tower','raid'].map(mode=>[mode,readJc(D('resultats','optimisation-'+mode+suffix+'.json'))]))},
+          profiles:roster==='owned'?{campaign:profileV2(save),...Object.fromEntries(['arena','tower','raid'].map(mode=>[mode,optimizationProfile(save)]))}:{},
+          arenaContext:roster==='owned'?arenaContext(save):null});
+        const {answerBrain}=await import('./lib/brain-assistant.mjs');
+        const {readDiagnostic}=await import('./lib/brain-diagnostic.mjs');
+        const question=u.searchParams.get('ask');
+        const assistant=question?answerBrain(question.slice(0,300),{graph,motors,mechanics,patchChange,knowledge}):null;
+        const diagnostic=roster==='owned'?readDiagnostic(D('data','brain'),{patch,profile:profileV2(save),mode:'campaign',patchChange}):null;
+        return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,journalEligible,assistant,patchChange,diagnostic,capture,nativeAudit,quarantinedObservations:knowledge.quarantinedObservations,
+          motors,mechanics:{summary:mechanics.summary,plan:mechanicPlan},facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
+          contradictions:knowledge.contradictions.filter(f=>subjects.has(f.subject)).length,learningReady:false});
+      }
       if (u.pathname === '/api/etat') return send(res, 200, etat());
-      if (u.pathname === '/api/lancer' && req.method === 'POST') { const q = JSON.parse(await body(req)); return send(res, 200, { id: lancer(q.action, q.options || {}) }); }
+      if (u.pathname === '/api/lancer' && req.method === 'POST') { if(brainDiagnosticBusy)return send(res,409,{err:'Un diagnostic Brain est en cours.'}); const q = JSON.parse(await body(req)); return send(res, 200, { id: lancer(q.action, q.options || {}) }); }
       if (u.pathname === '/api/arreter' && req.method === 'POST') { if (job && !job.fin) { if (job.chaine) job.chaine.arretee = true; job.proc.kill(); say(job.nom + ' : arrete'); } return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/script') return send(res, 200, scriptInfo(false));
       if (u.pathname === '/api/reglages' && req.method === 'POST') { const r = { ...reglages(), ...JSON.parse(await body(req)) }; r.strategicGoal=goalOf(r.strategicGoal); mkdirSync(D('data'), { recursive: true }); writeFileSync(D('data', 'reglages.json'), JSON.stringify(r, null, 1)); say('reglages enregistres'); return send(res, 200, r); }
@@ -764,7 +857,7 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/resultat') { const f = path.basename(u.searchParams.get('f') || ''); const p = D('resultats', f); if (!existsSync(p)) return send(res, 404, { err: 'introuvable' }); return send(res, 200, readFileSync(p), /\.json$/.test(f) ? 'application/json' : 'text/plain; charset=utf-8'); }
       if (u.pathname === '/api/sauvegarde' && req.method === 'POST') { const b = await body(req); const j = JSON.parse(b); if (!j.owned || !j.lv) return send(res, 400, { err: "ce n'est pas un export KitsuV2" }); mkdirSync(D('data'), { recursive: true }); writeFileSync(D('data', 'sauvegarde.json'), b); say(`sauvegarde importee (${Object.keys(j.owned).length} cartes)`); return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/dossier' && req.method === 'POST') { const d = { resultats: 'resultats', data: 'data', moteur: '.' }[JSON.parse(await body(req)).d] || '.'; const p = D(d); mkdirSync(p, { recursive: true }); exec(process.platform === 'win32' ? `explorer "${p}"` : `xdg-open "${p}"`); return send(res, 200, { ok: true }); }
-      if (u.pathname === '/api/redemarrer-pool' && req.method === 'POST') { await fermerPool(); ENG = await loadEngine(); VER = ENG.version; MAN = JSON.parse(readFileSync(D('engine', VER, 'manifest.json'), 'utf8')); say(`moteur recharge : ${VER}`); return send(res, 200, { ok: true, version: VER }); }
+      if (u.pathname === '/api/redemarrer-pool' && req.method === 'POST') { await fermerPool(); ENG = await loadEngine(); VER = ENG.version; MAN = JSON.parse(readFileSync(D('engine', VER, 'manifest.json'), 'utf8')); brainCache.clear(); brainAudit.reset(); say(`moteur recharge : ${VER}`); return send(res, 200, { ok: true, version: VER }); }
     }
     send(res, 404, { err: 'introuvable' });
   } catch (e) { send(res, 500, { err: String(e.message || e) }); }

@@ -111,6 +111,8 @@ body{background-color:#060506}.side,.top{background:#090708f7!important}
 
 .kvFight .kvFix .kvLineWide{margin-bottom:0}
 @media(max-width:850px){.kvRank{grid-template-columns:1fr}.kvRankMetric{text-align:left}.kvLineWide{grid-template-columns:1fr}}
+
+.kbShell{min-width:0}.kbIntro h2{margin-bottom:4px}.kbControls input{min-width:180px;flex:1;background:var(--panel2);color:var(--txt);border:1px solid var(--line2);padding:10px;border-radius:8px}.kbLegend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--mute);margin:10px 0}.kbLegend i{width:9px;height:9px;display:inline-block;border-radius:50%;margin-right:5px}.kbLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,280px);gap:10px;align-items:stretch}.kbGraph{position:relative;min-width:0;min-height:380px;background:radial-gradient(ellipse at center,#1a1117,#080608 75%);border:1px solid var(--line);border-radius:12px;overflow:hidden}.kbGraph svg{display:block;width:100%;height:auto;min-height:380px;touch-action:none;cursor:grab}.kbZoom{position:absolute;z-index:2;top:10px;left:10px;display:flex;gap:4px}.kbZoom button{padding:5px 10px}.kbNode{cursor:pointer;outline:none}.kbNode:hover circle,.kbNode:focus-visible circle{stroke:white;stroke-width:2.5}.kbNode text{pointer-events:none}.kbDetail{max-height:640px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;overflow-wrap:anywhere}.kbDetail button,.kbResults button{display:inline-block;white-space:normal;text-align:left;margin:3px;padding:6px 9px;font-size:11px}.kbDetail p{margin:5px 0 10px}.kbResults{margin-top:12px}@media(max-width:900px){.kbLayout{grid-template-columns:1fr}.kbDetail{max-height:360px}}
 </style>
 <script>
 (()=>{
@@ -122,7 +124,7 @@ const send=x=>parent.postMessage(x,'*');
 const el=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n};
 const button=(txt,fn,cls='')=>{let b=el('button',cls,txt);b.onclick=fn;return b};
 const tools=el('div','');tools.id='v2tools';
-const routes={campaign:'campagne',tower:'tour',arena:'arene0',raid:'raid',gear:'sanctuaire',cards:'collectionv2',sync:'synchrov2',home:'accueil'};
+const routes={campaign:'campagne',tower:'tour',arena:'arene0',raid:'raid',gear:'sanctuaire',cards:'collectionv2',sync:'synchrov2',brain:'brainv2',home:'accueil'};
 const navigate=m=>{if(routes[m])location.hash=routes[m]};
 window.v2RouteJob=action=>{
  const mode=({tour:'tower',raid:'raid',arene:'arena'})[action];
@@ -131,18 +133,19 @@ window.v2RouteJob=action=>{
 };
 const sidebar=document.querySelector('#nav .grp:nth-of-type(3)');
 const hosts={};
-for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['sync','Synchronisation']]){
+for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['sync','Synchronisation'],['brain','Kitsu Brain']]){
  const id=routes[page],section=el('section','page');section.id='p-'+id;
  PAGES[id]=['KitsuV2',label];
  document.querySelector('main').append(section);
  const link=el('a','');link.dataset.p=id;link.href='#'+id;
- const glyph={gear:'M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10',cards:'M4 4h12v17H4ZM9 1h11v16',sync:'M3 9a9 9 0 0 1 16-3l2 3h-6m6 6a9 9 0 0 1-16 3l-2-3h6'}[page];
+ const glyph={gear:'M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10',cards:'M4 4h12v17H4ZM9 1h11v16',sync:'M3 9a9 9 0 0 1 16-3l2 3h-6m6 6a9 9 0 0 1-16 3l-2-3h6',brain:'M12 5l7 4v7l-7 4-7-4V9ZM12 5v15M5 9l14 7M19 9 5 16'}[page];
  link.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="'+glyph+'"/></svg>'+label;
  sidebar.before(link);
  if(page==='sync')section.append(button('Importer un fichier JSON',()=>send('import-file')),button('Installer le coach',()=>send('install-coach'),'ghost'));
  tools.append(button(label,()=>navigate(page)));
 }
 root.before(tools);
+/*__BRAIN_DASHBOARD__*/
 let nativePending=false;
 const arenaWorldUI={marker:null,report:null,selected:null,loading:false};
 let activeCampaignRoster='owned',globalCampaignSettings=null;
@@ -445,17 +448,35 @@ function renderArenaWorld(r){
    ? a.observedValidationOpponents+' adversaires viennent de tes matchs réellement observés ; leurs cartes sont rejouées au compte de référence, sans équipement adverse connu.'
    : 'Aucun adversaire réellement observé sur ce patch.';
  const referenceNote='Aucune équipe fixe n’est imposée : les trios sont générés automatiquement à partir des liens, franchises et cartes du patch.';
+ const rulesNote='PV ×3 est appliqué par le simulateur, mais sa conformité aux règles PvP réelles n’est pas encore vérifiée.';
  w.info.textContent=(r.version!==w.installed?'Archive · moteur actuel '+w.installed+' · ':'Patch du moteur '+r.version+' · ')+
-  'Compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Les équipes candidates sont testées avec des plans de liens alternatifs et des modules du catalogue. '+observedNote+' '+referenceNote+' Modèle PvP local (PV ×3), pas un classement officiel.';
- w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes dans le catalogue',awNum(a.cardCount)),
-   awMetric('Cartes dans un trio testé',awNum(a.cardsCovered)),awMetric('Trios candidats',awNum(a.candidateCount)),
-   awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),awMetric('Ancrages automatiques',awNum(a.referenceAnchors?.length||0)),awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),
-   awMetric('Variantes de modules',awNum(a.moduleVariantsTested||0)),
-   awMetric('Nouvelles simulations',awNum(r.total)),awMetric('Simulations reprises',awNum(r.reused)),
+  'Compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Les équipes candidates sont testées avec des plans de liens alternatifs et des modules du catalogue. '+observedNote+' '+referenceNote+' '+rulesNote+' Modèle local, pas un classement officiel.';
+ const search=a.searchCoverage||{},sim=a.simulations||{};
+ w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes MR / LR-X / LR',awNum(a.cardCount)),
+   awMetric('Combinaisons théoriques',awNum(search.rawCombinations)),awMetric('Candidats uniques examinés',awNum(search.uniqueCandidatesExamined)),
+   awMetric('Candidats retenus par le modèle',awNum(search.legalCandidatesFound)),awMetric('Propositions répétées ignorées',awNum(search.duplicateProposals)),awMetric('Combinaisons non explorées',awNum(search.notExamined)),
+   awMetric('Cartes présentes dans un trio',awNum(a.cardsCovered)),awMetric('Duels réellement simulés',awNum(sim.newDuels??r.total)),
+   awMetric('Duels repris du cache',awNum(sim.reusedDuels??r.reused)),awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),
+   awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),awMetric('Variantes de modules',awNum(a.moduleVariantsTested||0)),
    awMetric('Adversaires de validation',awNum(a.validationOpponents)),...(a.auditOpponents?[awMetric('Adversaires d’audit',awNum(a.auditOpponents))]:[]));
  w.ranking.replaceChildren(el('h3','','Top '+rows.length+' · taux de victoire simulés'));
  if(a.uncoveredCards?.length)w.ranking.append(el('p','muted',a.uncoveredCards.length+' cartes sans trio légal trouvé dans le budget de recherche. Elles ne sont pas déclarées évaluées.'));
  w.ranking.append(el('p','muted',a.holdout?'Adversaires de validation distincts de la présélection. Intervalles à 95 % conditionnels à ce panel.':'Panel limité · pas de validation sur adversaires distincts.'));
+ if(a.searchCoverage){
+  const c=a.searchCoverage,details=el('details','');
+  details.append(el('summary','','Détail de la recherche et des exclusions'));
+  details.append(el('p','muted','Nombre exact de trios légaux : non calculé. La recherche est volontairement bornée et ne prétend pas explorer toutes les combinaisons.'));
+  details.append(el('p','muted','Rejets parmi les candidats examinés : '+awNum(c.rejectedDuplicateBase||0)+' doublons de base · '+awNum(c.rejectedByRole||0)+' incompatibilités de rôle · '+awNum(c.rejectedByPowerCap||0)+' dépassements du plafond · '+awNum(c.rejectedByOtherRules||0)+' autres règles natives · '+awNum(c.rejectedByRules||0)+' rejets au total.'));
+  details.append(el('p','muted','Les '+awNum(c.notExamined||0)+' combinaisons restantes ne sont pas déclarées illégales : elles n’ont simplement pas été proposées par l’échantillonnage.'));
+  details.append(el('p','muted',c.method||'Méthode de recherche non renseignée.'));
+  details.append(el('p','muted','Politique de combat : les deux équipes sont pilotées par auto() / BattleCore.autoChoice. Les taux mesurent donc un modèle auto contre auto, pas la performance contre des joueurs humains ou des stratégies manuelles.'));
+  details.append(el('p','muted','Génération des candidats : collectifs natifs, franchises et échantillonnage générique. Les passifs du moteur sont actifs pendant les simulations, mais leurs synergies ne sont pas encore indexées explicitement pour proposer les trios ; des équipes fondées uniquement sur ces synergies peuvent être manquées.'));
+  details.append(el('p','muted','Ordre des personnages : les trios sont normalisés par identifiant. Le moteur alterne les côtés et l’ordre global des équipes, mais ne teste pas encore les six permutations internes des trois positions.'));
+  details.append(el('p','muted','Variantes : l’Arène mondiale autorise actuellement deux identifiants distincts d’une même base dans un trio. Cette règle de composition n’a pas encore été confirmée en jeu.'));
+  w.ranking.append(details);
+ }
+ if(a.rulesVerification?.hpMultiplierVerifiedAgainstLiveGame!==true)
+  w.ranking.append(el('p','muted','À valider avant toute conclusion PvP : le multiplicateur PV ×3 est codé, mais aucune comparaison concluante avec un combat réel n’est enregistrée.'));
  if(a.auditOpponents)w.ranking.append(el('p','muted','Audit séparé : les adversaires d’audit ne servent ni au choix du Top 20 ni au réglage des modules. Les écarts ne modifient pas le rang.'));
  if(a.referenceAnchors?.length){
     const anchors=el('details','');

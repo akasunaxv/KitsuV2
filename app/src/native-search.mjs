@@ -10,6 +10,7 @@ import {optimizationProfile,arenaContext} from './lib/campaign.mjs';
 import {search} from './lib/v2search/search.mjs';
 import {worldArenaProfile,worldArenaCards,observedWorldOpponents} from './lib/v2search/arena-world.mjs';
 import {openScoreCache} from './lib/v2search/score-cache.mjs';
+import {motorProvenance} from './lib/brain-motors.mjs';
 
 import {readMemory,writeMemory} from './lib/team-memory-store.mjs';
 import {labels} from './lib/v2search/tactics.mjs';
@@ -91,6 +92,11 @@ try{
    peakRss=Math.max(peakRss,process.memoryUsage().rss);
    const cpu=process.cpuUsage(cpuStart);
    const result={...item.value,performance:{durationMs:Date.now()-started,cpuMs:(cpu.user+cpu.system)/1000,peakRssSampled:peakRss,startRss:memoryStart,journalEntries:J.taille(),cacheBackend:J.backend||'jsonl',cacheKiB:J.cacheKiB??null,reused},modelKey,trainingSamples:memory.length,proposed:proposals.length,fingerprint,version,date:Date.now(),reused,analysisKey:key,rosterMode:opt.roster,...(context?{arenaContext:context}:{})};
+   // Stamp the real producer identity, but never certify a simulation as observed truth.
+   const manifest=JSON.parse(readFileSync(path.join(engineDir(version),'manifest.json'),'utf8'));
+   result.brainProvenance=motorProvenance({mode:opt.mode,roster:opt.roster,patch:manifest.dom||version,engineVersion:version,
+    engineFingerprint:engineId,evaluatorFingerprint:sourceId,profile:fingerprint,context,analysisKey:key,
+    createdAt:result.date,newTrials:result.total,reusedTrials:reused});
    if(result.tactics)result.tactics.label=labels[result.tactics.active];
    mkdirSync(D('resultats'),{recursive:true});
    if(result.tactics||result.learned){
