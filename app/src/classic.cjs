@@ -2,13 +2,14 @@ const { join, basename } = require("node:path");
 const { mkdir, writeFile, readFile, rename, rm } = require("node:fs/promises");
 const { spawn } = require("node:child_process");
 const { fingerprint } = require("./assets.cjs");
-async function start(root, data, files, version, closed, save) {
-  const dom = Object.keys(files).find((f) => f.startsWith("clock-"));
+
+async function prepare(root, data, files) {
+  const dom = Object.keys(files).find((name) => name.startsWith("clock-"));
   if (!dom || typeof files[dom] !== "string")
     throw Error("Moteur Kitsu incomplet : module de combat introuvable.");
-  const ver = fingerprint(files);
+  const version = fingerprint(files);
   const engineRoot = join(data, "engine");
-  const dir = join(engineRoot, ver);
+  const dir = join(engineRoot, version);
   await mkdir(join(dir, "assets"), { recursive: true });
   await mkdir(join(data, "data"), { recursive: true });
   for (const [name, source] of Object.entries(files)) {
@@ -19,16 +20,22 @@ async function start(root, data, files, version, closed, save) {
   await writeFile(join(dir, "package.json"), '{"type":"module"}');
   await writeFile(
     join(dir, "manifest.json"),
-    JSON.stringify({ version: ver, dom, files: Object.keys(files).sort(), source: "https://kitsu.games" }),
+    JSON.stringify({
+      version,
+      dom,
+      files: Object.keys(files).sort(),
+      source: "https://kitsu.games",
+    }),
   );
+
   const current = join(engineRoot, "current.txt");
   const previous = await readFile(current, "utf8").catch(() => "");
   const oldVersion = previous.trim() || null;
-  if (oldVersion !== ver) {
+  if (oldVersion !== version) {
     await new Promise((resolve) => {
       const patch = spawn(
         process.execPath,
-        [join(root, "resumer-patch.mjs"), ver, oldVersion || ""],
+        [join(root, "resumer-patch.mjs"), version, oldVersion || ""],
         {
           cwd: root,
           windowsHide: true,
@@ -52,7 +59,8 @@ async function start(root, data, files, version, closed, save) {
       });
     });
   }
-  await writeFile(current + ".tmp", ver);
+
+  await writeFile(current + ".tmp", version);
   try {
     await rename(current + ".tmp", current);
   } catch (error) {
@@ -60,6 +68,13 @@ async function start(root, data, files, version, closed, save) {
     await rm(current, { force: true });
     await rename(current + ".tmp", current);
   }
+  return version;
+}
+
+async function startPrepared(root, data, version, appVersion, closed, save) {
+  const current = (await readFile(join(data, "engine", "current.txt"), "utf8")).trim();
+  if (current !== version)
+    throw Error("Le moteur a changé pendant le démarrage. Réessaie.");
   await seed(data, save);
   const child = spawn(process.execPath, [join(root, "serveur.mjs")], {
     cwd: root,
@@ -69,7 +84,7 @@ async function start(root, data, files, version, closed, save) {
       ELECTRON_RUN_AS_NODE: "1",
       KITSU_DATA: data,
       KITSU_PORT: "47124",
-      KITSU_APP_VERSION: version,
+      KITSU_APP_VERSION: appVersion,
     },
   });
   child.once("close", closed);
@@ -79,9 +94,9 @@ async function start(root, data, files, version, closed, save) {
       reject(Error("Délai du panneau dépassé"));
     }, 20000);
     child.once("error", reject);
-    child.stderr.on("data", (d) => console.error(String(d)));
-    child.stdout.on("data", (d) => {
-      if (String(d).includes("127.0.0.1:47124")) {
+    child.stderr.on("data", (chunk) => console.error(String(chunk)));
+    child.stdout.on("data", (chunk) => {
+      if (String(chunk).includes("127.0.0.1:47124")) {
         clearTimeout(timer);
         resolve();
       }
@@ -93,7 +108,11 @@ async function start(root, data, files, version, closed, save) {
   });
   return child;
 }
-module.exports = { start };
+
+async function start(root, data, files, appVersion, closed, save) {
+  const version = await prepare(root, data, files);
+  return startPrepared(root, data, version, appVersion, closed, save);
+}
 
 async function seed(data, save) {
   if (!save?.owned || !save?.lv) return;
@@ -105,9 +124,10 @@ async function seed(data, save) {
       { flag: "wx" },
     );
     return true;
-  } catch (e) {
-    if (e.code !== "EEXIST") throw e;
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
     return false;
   }
 }
-module.exports.seed = seed;
+
+module.exports = { start, prepare, startPrepared, seed };
