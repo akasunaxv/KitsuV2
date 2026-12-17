@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {worldArenaProfile,worldArenaCards,worldCandidates,worldCombinationCount,wilson,worldSummary,worldReferenceCompositions} from '../src/arena-world.mjs';
+import {worldArenaProfile,worldArenaCards,worldCandidates,worldCombinationCount,wilson,worldSummary,worldReferenceCompositions,worldFixedBatches} from '../src/arena-world.mjs';
 import {gearVariants} from '../src/arena-insights.mjs';
 import {inspect,scenes} from '../src/search.mjs';
 
@@ -97,5 +97,16 @@ test('World Arena reports raw combinations separately from bounded legal candida
  assert.equal(diagnostics.legalCandidates,rows.length);
  assert.equal(diagnostics.uniqueCandidatesExamined,diagnostics.legalCandidates+diagnostics.rejectedByRules);
  assert.ok(diagnostics.uniqueCandidatesExamined<=worldCombinationCount(cards.length));
- assert.ok(diagnostics.notExamined===undefined);
+ assert.ok(diagnostics.duplicateProposals>=0);
+});
+
+test('World Arena counts real duels separately from exact cached duel results',()=>{
+ const cache=new Map(),team=[{id:1},{id:2},{id:3}],enemy=[{id:4},{id:5},{id:6}];
+ let calls=0;
+ const evaluate=()=>{calls++;return {win:1,unresolved:0,fast:1,hp:1,turns:5};};
+ const first=worldFixedBatches(team,enemy,33,7,evaluate,cache);
+ assert.equal(first.newTrials,33);assert.equal(first.reusedTrials,0);assert.equal(calls,33);
+ const second=worldFixedBatches(team,enemy,33,7,evaluate,cache);
+ assert.equal(second.newTrials,0);assert.equal(second.reusedTrials,33);assert.equal(calls,33);
+ assert.equal(second.wins,33);assert.equal(second.n,33);
 });
