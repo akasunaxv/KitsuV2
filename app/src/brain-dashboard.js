@@ -24,7 +24,7 @@ if(brainHost){
  const scale=(factor,x=500,y=340)=>{const next=Math.max(.4,Math.min(5,zoom*factor));tx=x-(x-tx)*next/zoom;ty=y-(y-ty)*next/zoom;zoom=next;transform()};
  toolbar.append(button('−',()=>scale(.8),'ghost'),button('+',()=>scale(1.25),'ghost'),button('Centrer',()=>{zoom=1;tx=ty=0;transform()},'ghost'));
  graphBox.append(toolbar,svg);layout.append(graphBox,detail);
- const motorPanel=el('details','kvMore');motorPanel.open=true;section.append(intro,state,actions,stats,motorPanel,legend,layout,results);brainHost.append(section);
+ const motorPanel=el('details','kvMore');motorPanel.open=true;const mechanicsPanel=el('details','kvMore');section.append(intro,state,actions,stats,motorPanel,mechanicsPanel,legend,layout,results);brainHost.append(section);
  let focus='',request=0,timer=null,drag=null,dragged=false,shown=false;
  const point=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const matrix=svg.getScreenCTM();return matrix?p.matrixTransform(matrix.inverse()):p};
  svg.addEventListener('wheel',e=>{e.preventDefault();const p=point(e);scale(e.deltaY<0?1.12:.89,p.x,p.y)},{passive:false});
@@ -69,10 +69,19 @@ if(brainHost){
   const next=plan.priorities?.[0];if(next)motorPanel.append(el('h3','','Priorité · '+next.label),el('p','muted',next.reason));
   motorPanel.append(el('small','muted','Les anciens résultats restent disponibles dans leurs pages. Brain ne les utilise pas pour apprendre ni pour conseiller une dépense.'));
  }
+ function renderMechanics(data){
+  mechanicsPanel.replaceChildren(el('summary','','Mécaniques · interactions à vérifier'));
+  if(!data)return;
+  const s=data.summary,p=data.plan;
+  mechanicsPanel.append(el('p','muted',s.describedAbilities+' / '+s.abilities+' capacités décrites · '+s.describedModuleGrades+' / '+s.moduleGrades+' grades de modules décrits · '+s.collectives+' collectifs déclarés'),
+   el('p','muted',p.total+' hypothèses de test recensées · exécution automatique désactivée'));
+  const names={passive:'Passif / compétence',module:'Module',collective:'Collectif'};
+  for(const t of p.tasks){const item=el('div','kvMore');item.append(el('b','',names[t.kind]+' · '+(t.card||t.module||t.description.slice(0,100))),el('p','muted',t.description.slice(0,500)),el('small','muted','À vérifier · aucun gain mesuré'));mechanicsPanel.append(item)}
+ }
  function render(data){
   const v=data.view;state.textContent='Patch '+data.patch+' · '+(data.journalExcluded??0)+' observations insuffisantes · apprentissage non activé';
   stats.replaceChildren();for(const [label,value] of [['Cartes',data.summary.cards],['Nœuds',v.totalNodes],['Connexions',v.totalEdges],['Faits natifs',data.facts],['Hypothèses',data.hypotheses],['Contradictions',data.contradictions]]){const box=el('div','');box.append(el('strong','',String(value??0)),el('small','muted',label));stats.append(box)}
-  renderMotors(data.motors);renderGraph(v);renderDetails(v);results.replaceChildren(el('p','muted',v.nodes.length+' nœuds affichés sur '+v.totalNodes+' · '+v.matching+' résultats de recherche · affichage limité pour la fluidité.'));
+  renderMotors(data.motors);renderMechanics(data.mechanics);renderGraph(v);renderDetails(v);results.replaceChildren(el('p','muted',v.nodes.length+' nœuds affichés sur '+v.totalNodes+' · '+v.matching+' résultats de recherche · affichage limité pour la fluidité.'));
   if(search.value||filter.value!=='all')for(const n of v.matches)results.append(button(n.name+' · '+labels[n.kind],()=>selectNode(n.key),'ghost'));
  }
  async function load(reuse){const seq=++request;state.textContent='Chargement du cerveau…';try{const q=new URLSearchParams({roster:scope.value,query:search.value,kind:filter.value,focus,refresh:reuse?'0':'1'});const d=await api('/api/brain?'+q);if(seq===request)render(d)}catch(e){if(seq===request)state.textContent='Brain indisponible : '+e.message}}
