@@ -1023,7 +1023,7 @@
         let currentBattleRecord = null, battleJournalBusy = false, battleJournalSeq = 0;
         const finiteValue = v => v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
         const battleName = v => typeof v === 'string' ? v.slice(0,120) : null;
-        const battleDescription = (v,rank=1) => battleName(Array.isArray(v)?v[Math.max(0,Math.min(v.length-1,(Number(rank)||1)-1))]:v);
+        const battleDescription = (v,rank=null) => Array.isArray(v)?(Number.isFinite(Number(rank))&&Number(rank)>0?battleName(v[Math.max(0,Math.min(v.length-1,Number(rank)-1))]):null):battleName(v);
         const normalizePassiveRefs = raw => {
           if (raw == null) return null;
           const values = Array.isArray(raw) ? raw : [raw], out = [];
@@ -1056,7 +1056,7 @@
           if (owned && Array.isArray(gearState?.items) && S?.gear?.eq && Array.isArray(S.gear.eq[id])) {
             const byUid = new Map(gearState.items.map(m => [String(m.uid), m]));
             return S.gear.eq[id].map(uid => byUid.get(String(uid))).filter(Boolean)
-              .map(m => { const meta=G?.GEAR?.find(x=>String(x.id)===String(m.id)); return { id:String(m.id), name:battleName(meta?.name), description:battleName(meta?.pdesc||meta?.desc), rarity:finiteValue(m.r), level:finiteValue(m.lv) }; });
+              .map(m => { const meta=G?.GEAR?.find(x=>String(x.id)===String(m.id)); return { id:String(m.id), name:battleName(meta?.name), description:battleDescription(meta?.pdesc||meta?.desc,m.r), rarity:finiteValue(m.r), level:finiteValue(m.lv) }; });
           }
           return normalizeModuleRefs(unit?.gear ?? unit?.modules ?? unit?.equipment);
         };
