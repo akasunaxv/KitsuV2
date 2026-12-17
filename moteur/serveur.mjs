@@ -567,7 +567,7 @@ http.createServer(async (req, res) => {
     if (u.pathname === '/ping') {
       const versionScript = u.searchParams.get('v');
       if (versionScript) scriptsVus.record(versionScript);
-      return send(res, 200, { ok: true, version: VER, dom: MAN.dom, fils: NPOOL, busy: !!(job && !job.fin) || poolActifs > 0, poidsT: readJ(D('data', 'poids.json'))?.t || 0, scriptVu: scriptsVus.current() }, 'application/json', CORS);
+      return send(res, 200, { ok: true, version: VER, dom: MAN.dom, fils: NPOOL, busy: !!(job && !job.fin) || poolActifs > 0 || !!(lastConseil?.t && Date.now() - lastConseil.t < 30000), poidsT: readJ(D('data', 'poids.json'))?.t || 0, scriptVu: scriptsVus.current() }, 'application/json', CORS);
     }
     if (u.pathname === '/poids') { const p = readJ(D('data', 'poids.json')); return send(res, p ? 200 : 404, p || {}, 'application/json', CORS); }
     const duScript = req.headers['x-kitsu-script'] === '1';
