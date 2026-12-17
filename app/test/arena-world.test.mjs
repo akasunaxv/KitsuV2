@@ -147,11 +147,14 @@ test('World Arena cache keys isolate different teams, opponents and seed offsets
  assert.equal(calls,68);
 });
 test('World Arena rejects duplicate base variants unless explicitly allowed',()=>{
- const cards=[{id:1,base:10,power:10},{id:2,base:10,power:9},{id:3,base:30,power:8}];
- const strict=worldCandidates(cards,()=>true,4,0);
- const permissive=worldCandidates(cards,()=>true,4,0,{allowVariantDuplicates:true});
+ const cards=[{id:1,base:10,power:10},{id:2,base:10,power:9},{id:3,base:30,power:8}],strictDiagnostics={},openDiagnostics={};
+ const strict=worldCandidates(cards,()=>true,4,0,{diagnostics:strictDiagnostics});
+ const permissive=worldCandidates(cards,()=>true,4,0,{allowVariantDuplicates:true,diagnostics:openDiagnostics});
  assert.equal(strict.length,0);
+ assert.equal(strictDiagnostics.rejectedDuplicateBase,1);
+ assert.equal(strictDiagnostics.uniqueCandidatesExamined,1);
  assert.ok(permissive.some(t=>t.map(c=>c.id).join(',')==='1,2,3'));
+ assert.equal(openDiagnostics.legalCandidates,1);
 });
 
 test('Arena HP multiplier is centralized, explicitly unverified, and applied before links/modules',()=>{
