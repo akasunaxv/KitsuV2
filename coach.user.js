@@ -162,6 +162,7 @@
         let svRaw = null, svObj = {};
         const save = () => { try { const r = localStorage.getItem('shokan_save_v1'); if (r !== svRaw) { svObj = (r && JSON.parse(r)) || {}; svRaw = r; } return svObj; } catch { return {}; } };
         const assetUrl = re => performance.getEntriesByType('resource').map(r => r.name).find(n => re.test(n));
+        const fileName = u => { try { return new URL(u).pathname.split('/').pop(); } catch { return ''; } };
         // 5.61 : fichier du moteur du jeu trouve d'apres son CONTENU (un export avec setupBattle + ALL_WORLDS, un autre avec act + enemyAct),
         // plus d'apres son nom : la maj du 28/11 l'a sorti de dom-*.js (devenu un petit module graphique) vers clock-*.js, et les noms
         // d'export sont minifies. On essaie dom-*.js d'abord (anciennes versions), puis seulement les modules charges au demarrage par
@@ -178,7 +179,7 @@
           for (const u of ordre) {
             let m, vals; try { m = await import(u); vals = Object.values(m); } catch { continue; }
             const g = estG(m.g) ? m.g : vals.find(estG);
-            if (g && vals.some(estB)) return (MOTEUR = { url: u, file: u.split('/').pop(), mod: m, g });
+            if (g && vals.some(estB)) return (MOTEUR = { url: u, file: fileName(u), mod: m, g });
           }
           return null;
         };
@@ -857,7 +858,7 @@
           setTimeout(() => { if (localWait[id]) { delete localWait[id]; localPC.transportError = 'Relais Tampermonkey sans réponse'; res(null); } }, timeout + 1000);
         });
         // Nom du fichier du moteur du jeu (comme le manifeste du moteur local depuis 5.61), compare par le serveur du PC.
-        const domFile = () => MOTEUR?.file || (assetUrl(/\/assets\/(?:clock|dom|app)-[^/]+\.js(?:\?.*)?$/) || '').split('/').pop();
+        const domFile = () => MOTEUR?.file || fileName(assetUrl(/\/assets\/(?:clock|dom|app)-[^/]+\.js(?:\?.*)?$/));
         const localPing = async () => {
           const r = await localAsk('/ping?v=' + encodeURIComponent(window.KitsuAI?.__v || ''), null, 4000);
           if (r?.ok) try { await trouveMoteur(); } catch {} localPC.t = Date.now(); localPC.connected = !!r?.ok; localPC.ok = localPC.connected && (!r.dom || r.dom === domFile()); localPC.fils = r?.fils || 0;
