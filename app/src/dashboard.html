@@ -545,11 +545,12 @@ async function pollArenaObservations(){
  const w=arenaWorldUI;if(!w.observations||w.obsBusy||Date.now()-(w.obsAt||0)<10000)return;w.obsBusy=true;
  try{
   const x=await api('/api/arene-observations'),o=w.observations;
-  o.replaceChildren(el('p','',x.n+' matchs observés · '+x.wins+' victoires · '+awPct(x.n?x.wins/x.n:null)+' · '+x.verifiedPredictions+' prédictions vérifiées sur l’action réellement jouée.'));
+  o.replaceChildren(el('p','',x.n+' matchs journalisés · '+x.confirmed+' résultats serveur explicites · '+x.confirmedWins+' victoires confirmées · '+awPct(x.confirmed?x.confirmedWins/x.confirmed:null)+' · '+x.verifiedPredictions+' prédictions admissibles à la calibration.'));
+  o.append(el('p','muted','Validation de la relecture : '+x.replayCompared+' matchs comparables · '+x.replayMismatches+' divergences · les résultats sans preuve serveur restent indiqués comme reconstitués.'));
   o.append(el('p','muted',x.calibration?'Calibration active : génération '+x.calibration.generation+' · Brier validation '+x.calibration.baseline.toFixed(3)+' → '+x.calibration.candidate.toFixed(3):'Calibration inactive : pas encore assez de preuves indépendantes.'));
   const d=el('details','');d.append(el('summary','','Générations et résultats réels'));
   for(const g of x.generations||[])d.append(el('p','', 'G'+g.generation+' · '+(g.accepted?'acceptée':'rejetée')+' · '+g.train+' entraînement / '+g.test+' validation / '+g.unseen+' adversaires inconnus · Brier '+g.baseline.toFixed(3)+' → '+g.candidate.toFixed(3)));
-  for(const m of x.matches||[])d.append(el('p','',new Date(m.t).toLocaleString('fr-FR')+' · '+(m.win?'Victoire':'Défaite')+' · '+(m.teamNames||m.team).join(' / ')+' vs '+(m.enemyNames||m.enemy||['inconnu']).join(' / ')+' · '+(m.prediction==null?'prédiction non vérifiée':awPct(m.prediction)+' avant l’action jouée')));
+  for(const m of x.matches||[])d.append(el('p','',new Date(m.t).toLocaleString('fr-FR')+' · '+(m.win?'Victoire':'Défaite')+' ('+(m.outcomeSource==='server-winner-team'?'serveur':'relecture')+') · '+(m.teamNames||m.team).join(' / ')+' vs '+(m.enemyNames||m.enemy||['inconnu']).join(' / ')+' · '+(m.prediction==null?'prédiction non vérifiée':awPct(m.prediction)+' avant l’action jouée')));
   o.append(d,el('p','muted',x.reason));w.obsAt=Date.now();
  }catch(e){w.observations.textContent='Historique indisponible : '+e.message;w.obsAt=Date.now();}finally{w.obsBusy=false;}
 }
