@@ -51,7 +51,7 @@ export function scoreAreneTrios({ G, B }, save, teams, adversaires = [], options
     return 0.8 * ratio(0.02 + attack, 0.02 + defence) + 0.13 * ratio(1 + ally.spd, 1 + enemy.spd);
   };
   return teams.filter(t => Array.isArray(t) && t.length === 3 && new Set(t.map(Number)).size === 3 &&
-    t.every(id => cards[id] && ARENA_RARITIES.has(classeRarete(cards[id]))) && new Set(t.map(id => G.baseCardId?.(id) ?? id)).size === 3 && cap.ok(t)).map(team => {
+    t.every(id => cards[id] && ARENA_RARITIES.has(classeRarete(cards[id])) && (global || options.hypothetical || owned.has(id))) && new Set(t.map(id => G.baseCardId?.(id) ?? id)).size === 3 && cap.ok(t)).map(team => {
     const { state, units } = build(team);
     const roles = units.map(unit => ['skill', 'ult'].map(kind => B.kitRole(unit, kind) || {}));
     const support = roles.some(rs => rs.some(role => role.heal || role.shield || role.revive));
