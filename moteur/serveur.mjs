@@ -34,6 +34,8 @@ import { limitePuissance, eveilDe, PALIERS, RARETES_V2, classeRarete, raretesCho
 import { guidePalier } from './lib/guide.mjs';
 import { cartesAGarder, estOffice, peutLRX } from './lib/garder.mjs';
 import { albums as albumsDe } from './lib/albums.mjs';
+import { worldCandidates } from './lib/arena-world.mjs';
+import { probes } from './lib/sweep.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = +(process.env.KITSU_PORT || 47123), TOKEN = randomBytes(16).toString('hex');
 let FICHE = { v: null };
@@ -159,6 +161,35 @@ function prevision() {
     dernier: d ? { date: d.date, vitesse: d.vitesse, duree: d.duree, trios: d.trios, combatsSimules: d.combatsSimules, cartes: d.cartes, entonnoir: d.entonnoir || null, combats: d.combats || null,
       campSous100: d.etages?.specialistes?.campagneSous100 ?? null, minParCombat: d.etages?.specialistes?.minutesParCombat ?? null, dureeParCombat: d.etages?.duree ?? null } : null };
 }
+
+let GLOBAL_CAMPAIGN_PREVIEW={version:null,data:null};
+function previsionGlobal(){
+  const G=ENG.G,sv=readJ(D('data','sauvegarde.json'))||{};
+  if(GLOBAL_CAMPAIGN_PREVIEW.version!==VER){
+    const CH=G.CHAR_BY_ID||{};
+    const ids=Object.keys(CH).map(Number).filter(id=>{
+      const c=CH[id];return c&&!c.prototype&&['MR','LR-X','LR'].includes(classeRarete(c));
+    }).sort((a,b)=>a-b);
+    const LIM=limitePuissance(G,sv,{transcendance:9});
+    const cards=ids.map(id=>({id,base:G.baseCardId(id),power:(Number(G.cardPower(id))||Number(CH[id]?.pw)||0)*(String(classeRarete(CH[id])||'').endsWith('-X')?100/99:1)}));
+    const candidates=worldCandidates(cards,team=>LIM.ok(team.map(c=>c.id)),12,71);
+    const represented=new Set(candidates.flatMap(team=>team.map(c=>c.id)));
+    const worlds=G.ALL_WORLDS.filter(w=>w.id!=='halloween');
+    const suffixes=['@n','@hn','@xn','','@h','@x'];
+    const lists=suffixes.map(suffix=>worlds.flatMap(w=>w.fights.map(f=>f.id+suffix).filter(id=>{try{return !!G.findFight(id)}catch{return false}})));
+    const meta=id=>{let f;try{f=G.findFight(id)}catch{}return {index:f?.idx??0,boss:!!f?.boss}};
+    const keys=['normal','difficile','extreme','campNormal','campDifficile','campExtreme'];
+    GLOBAL_CAMPAIGN_PREVIEW={version:VER,data:{cards:ids.length,candidates:candidates.length,represented:represented.size,worlds:worlds.length,combatsByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,lists[i].length])),probesByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,probes([lists[i]],meta).length]))}};
+  }
+  let journalOctets=0;
+  try{for(const f of readdirSync(D('cache')).filter(x=>/^cauchemar3-global-.*\.jsonl$/.test(x)))journalOctets+=statSync(D('cache',f)).size}catch{}
+  const raw=readJ(D('resultats','cauchemar3-global.json'));
+  const last=raw&&(raw.rosterMode==='global'||raw.modulesV2?.manifest?.rosterMode==='global')?{date:raw.date||null,duration:raw.duree??Math.round((raw.modulesV2?.elapsedMs||0)/1000),cards:raw.cartes??null,trios:raw.trios??null,difficultyCount:raw.difficulties?.length||3,mode:raw.modulesV2?.mode||'quick',trials:raw.modulesV2?.n||64,specialistsMinutes:raw.modulesV2?.manifest?.specialistsMinutes??60,tests:raw.modulesV2?.tests||0,reused:raw.modulesV2?.reused||0,elapsedMs:raw.modulesV2?.elapsedMs||0,peakKiB:raw.modulesV2?.peakKiB||0,probeFights:raw.modulesV2?.scan?.fights?.length||0}:null;
+  const personal=readJ(D('resultats','cauchemar3.json')),speedReport=last||personal,speedModules=speedReport?.modulesV2;
+  const speed=speedModules?.elapsedMs>0?((speedModules.tests||0)+(speedModules.reused||0))/(speedModules.elapsedMs/1000):Number(speedReport?.vitesse)||0;
+  return {...GLOBAL_CAMPAIGN_PREVIEW.data,journalOctets,last,speed};
+}
+
 // Tour : meme principe (cartes SSR/UR/LR possedees, tous leurs trios), journal cache/tour-*.jsonl.
 // 5.42.1 : montees de 1re manche deja dans le journal, comptees comme tour.mjs les reprendra. Le journal ne sert que si le moteur
 // du jeu et l'IA n'ont pas change depuis (cache/tour-etat.json, ecrit par tour.mjs) ; un trio n'est repris que si ses 3 cartes ont
@@ -463,7 +494,7 @@ function lancerEtape(action, o = {}, apres = null, chaine = null) {
   // Priorite « inactive » pour tout calcul (prive compris) : YouTube, le jeu et le conseil en combat passent devant, sans perte quand le PC est libre.
   try { os.setPriority(p.pid, os.constants.priority.PRIORITY_LOW); } catch {}
   const prev = chaine && job ? job.lignes : [];
-  job = { id: Date.now(), action, nom: chaine ? `${chaine.nom} (${chaine.i + 1}/${chaine.etapes.length} : ${A.nom})` : A.nom, args: args.join(' '), debut: chaine ? chaine.debut : Date.now(), lignes: chaine ? [...prev, `=== ${A.nom} ===`] : [], fin: null, code: null, proc: p, chaine };
+  job = { id: Date.now(), action, roster: action === 'cauchemar3' ? (o.v2?.roster === 'global' ? 'global' : 'owned') : null, nom: chaine ? `${chaine.nom} (${chaine.i + 1}/${chaine.etapes.length} : ${A.nom})` : A.nom, args: args.join(' '), debut: chaine ? chaine.debut : Date.now(), lignes: chaine ? [...prev, `=== ${A.nom} ===`] : [], fin: null, code: null, proc: p, chaine };
   const add = d => { for (const l of String(d).split(/\r?\n/)) if (l.trim()) { job.lignes.push(l); if (job.lignes.length > 2000) job.lignes.shift(); } };
   p.stdout.on('data', add); p.stderr.on('data', add);
   p.on('close', async code => { if (apres && !(chaine && chaine.arretee)) { history.unshift({ nom: A.nom, debut: Date.now(), fin: Date.now(), code }); return apres(code); } job.fin = Date.now(); job.code = code; job.pause = code === 0 && job.lignes.slice(-20).some(l => /pause apres \d+ min/.test(l)); noterModele().catch(() => {}); history.unshift({ nom: job.nom, debut: job.debut, fin: job.fin, code }); history.length = Math.min(history.length, 20); alerter('calcul', 'job-' + job.id, code === 0 ? `${job.nom} : termine` : `${job.nom} : arrete`, `En ${Math.round((job.fin - job.debut) / 60000)} min.`); say(`${job.nom} : termine (${Math.round((job.fin - job.debut) / 1000)} s, code ${code})`);
@@ -507,7 +538,7 @@ function etat() {
     conseil: { n: nConseil, dernier: lastConseil }, port: PORT,
     sauvegarde: sv ? { t: sv.t, script: sv.script, cartes: own.length, lr: own.filter(i => CH[i]?.r === 'M').length, ur: own.filter(i => CH[i]?.r === 'L').length, ssr: own.filter(i => CH[i]?.r === 'E').length, equipe: (sv.team || []).map(i => CH[i]?.n), guilde: sv.guild?.boss ? `${sv.guild.boss.name} niv ${sv.guild.boss.lv}` : null, compte: sv.acct?.lv } : null,
     poids: pw ? { t: pw.t, gains: pw.gains } : null,
-    job: job ? { id: job.id, action: job.action, nom: job.nom, args: job.args, debut: job.debut, fin: job.fin, code: job.code, pause: !!job.pause, lignes: job.lignes.slice(-400), chaine: job.chaine ? { etapes: job.chaine.etapes, i: job.chaine.i } : null } : null,
+    job: job ? { id: job.id, action: job.action, roster: job.roster || null, nom: job.nom, args: job.args, debut: job.debut, fin: job.fin, code: job.code, pause: !!job.pause, lignes: job.lignes.slice(-400), chaine: job.chaine ? { etapes: job.chaine.etapes, i: job.chaine.i } : null } : null,
     script: scriptInfo(), appVersion: process.env.KITSU_APP_VERSION || null, reglages: reglages(), alertes: alertes.slice(-20), calculConseille: calculConseille(), patchs: (readJc(D('data', 'patchs.json')) || []).slice(0, 1), jeu, sauvegardeAuto: sv?.auto || false,
     historique: history, resultats: res.slice(0, 40), journal: logs.slice(-60),
     dernier: readJc(D('resultats', 'dernier.json')),
@@ -652,7 +683,7 @@ http.createServer(async (req, res) => {
         if (ALB.S !== S || ALB.v !== VER) ALB = { S, v: VER, j: albumsDe(ENG.G, S) }; return send(res, 200, ALB.j); }
       if (u.pathname === '/api/puissance') return send(res, 200, puissanceInfo(u.searchParams.get('raretes')));
       if (u.pathname === '/api/collection') { const sv = readJ(D('data', 'sauvegarde.json')); if (!sv?.owned) return send(res, 404, { err: 'aucune sauvegarde' }); return send(res, 200, { t: sv.t || null, owned: sv.owned, lv: Object.fromEntries(Object.entries(sv.lv || {}).map(([k, v]) => [k, v?.l || 1])), stars: sv.stars || {}, team: sv.team || [], pve: sv.pve?.stars || null, tour: sv.tower?.best ?? null }); }
-      if (u.pathname === '/api/campagne/prevision') return send(res, 200, prevision());
+      if (u.pathname === '/api/campagne/prevision') return send(res, 200, u.searchParams.get('roster')==='global' ? previsionGlobal() : prevision());
       if (u.pathname === '/api/tour/prevision') return send(res, 200, previsionTour(u.searchParams.get('niveaux')));
       if (u.pathname === '/api/investissement' && req.method === 'POST') {
         const q=JSON.parse(await body(req)),p=await planCalcule(ENG.G),iv=p?.invocation;

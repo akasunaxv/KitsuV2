@@ -2327,7 +2327,7 @@ function campProgres(L) {
 async function campCharger() { campPrev(); ptCharger(); CP.charge = true; try { CP.j = await api('/api/resultat?f=cauchemar3.json'); CP.err = ''; } catch (e) { CP.j = null; CP.err = String(e.message); } CP.charge = false; HC.delete('c3body'); HC.delete('c3tabs'); campRender(); ptCamp(); }
 function campEtat() {
   if (CP.j && CARTES && !CP.rc) { CP.rc = 1; campRender(); } // portraits arrives apres le premier rendu
-  const run = E?.job && !E.job.fin, moi = /^Campagne : 3 etoiles/.test(E?.job?.nom || '');
+  const run = E?.job && !E.job.fin, moi = /^Campagne : 3 etoiles/.test(E?.job?.nom || '') && (E?.job?.roster || 'owned') !== 'global';
   const t = !E?.job ? '' : moi ? (run ? `<span class="dot warn"></span> Calcul en cours depuis ${dur(Math.round((Date.now() - E.job.debut) / 1000))}. Le PC reste éveillé ; tu peux arrêter, la reprise repart du journal.` : E.job.code === 0 ? (E.job.pause ? '<span class="dot warn"></span> En pause (temps de travail choisi atteint) : relance le calcul pour finir, rien n’est refait.' : '<span class="dot"></span> Dernier calcul terminé.') : '<span class="dot bad"></span> Calcul arrêté avant la fin : relance-le, les combats déjà faits sont gardés.') : run ? `<span class="dot warn"></span> Une autre tâche tourne (${esc(E.job.nom)}).` : '';
   const pg = moi && run ? campProgres((E.job.lignes || []).filter(l => l.trim())) : null;
   setH('c3job', t + (run ? ' <a class="lnk" href="#journal">Voir le journal</a>' : '') + (pg ? `<div class="prog" style="margin-top:10px"><i style="width:${pg.pct}%"></i></div><div style="margin-top:6px;font-size:12.5px">${pg.pct} % environ. ${esc(pg.txt)}</div>` : ''));

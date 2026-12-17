@@ -6,6 +6,7 @@ const source = readFileSync(new URL("../src/dashboard.html", import.meta.url), "
 const panel = readFileSync(new URL("../../moteur/panneau/index.html", import.meta.url), "utf8");
 const prepare = readFileSync(new URL("../src/prepare.cjs", import.meta.url), "utf8");
 const engine = readFileSync(new URL("../../moteur/cauchemar3.mjs", import.meta.url), "utf8");
+const server = readFileSync(new URL("../../moteur/serveur.mjs", import.meta.url), "utf8");
 
 test("Le script du panneau unifié reste syntaxiquement valide", () => {
   const script = source.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -97,6 +98,25 @@ test('Les résultats de Campagne sont regroupés et les détails secondaires rep
  assert.ok(source.includes("podium.append(el('summary','','Podium et Top 10 · validation commune'),unifiedGlobal(data))"));
  assert.ok(source.includes("viewHeading.textContent='Composition recommandée · '+w.name"));
  assert.ok(!source.includes('launchingGlobalCampaign'));
+});
+
+
+test('Chaque analyse Campagne a son propre panneau de suivi sous son bouton',()=>{
+ assert.ok(source.includes("personalLaunch.after(personalProgress)"));
+ assert.ok(source.includes("personalProgress.append(el('h3','kvViewHeading','Suivi du calcul · Ma collection')"));
+ assert.ok(source.includes("globalProgressPanel.id='v2campaign-global-progress'"));
+ assert.ok(source.includes('globalBox.append(globalProgressPanel)'));
+ assert.ok(source.includes("api('/api/campagne/prevision?roster=global')"));
+ assert.ok(source.includes("job?.action==='cauchemar3'&&job.roster==='global'"));
+ assert.ok(source.includes("typeof campProgres==='function'?campProgres"));
+ assert.ok(server.includes("import { worldCandidates } from './lib/arena-world.mjs'"));
+ assert.ok(server.includes("import { probes } from './lib/sweep.mjs'"));
+ assert.ok(server.includes('function previsionGlobal()'));
+ assert.ok(server.includes('worldCandidates(cards,team=>LIM.ok(team.map(c=>c.id)),12,71)'));
+ assert.ok(server.includes("u.searchParams.get('roster')==='global' ? previsionGlobal() : prevision()"));
+ assert.ok(server.includes("roster: action === 'cauchemar3' ? (o.v2?.roster === 'global' ? 'global' : 'owned') : null"));
+ assert.ok(server.includes('roster: job.roster || null'));
+ assert.ok(panel.includes("(E?.job?.roster || 'owned') !== 'global'"));
 });
 
 test('Le bouton de mise à jour ouvre le téléchargement de secours dans le navigateur',()=>{

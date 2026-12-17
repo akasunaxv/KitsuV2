@@ -1,3 +1,13 @@
+## 6.12.9 — Suivi indépendant des calculs Campagne
+
+- **Suivi personnel déplacé sous son bouton** : statistiques, frise et progression regroupés dans un seul bloc.
+- **Suivi global ajouté sous son bouton** : cartes MR/LR-X/LR, trios candidats légaux, journal global repris, validations personnelles exclues, premier balayage, estimation et heure de fin.
+- **Progression globale en direct** : état du moteur, barre et étape lue dans le journal du calcul global, sans afficher sa progression dans le panneau personnel.
+- **Prévision globale exacte** : le nombre de cartes et de trios candidats utilise le même générateur et les mêmes règles de puissance que le moteur global.
+- **Traçabilité du périmètre** : l'état du calcul indique explicitement s'il utilise la collection personnelle ou le catalogue global.
+- Direction artistique, palette et composants visuels conservés.
+
+---
 ## 6.12.8 — Campagne globale fiabilisée et résultats réorganisés
 
 - **Lancement global corrigé :** il ne dépend plus des raretés cochées dans la collection personnelle et transmet explicitement le profil global au moteur.
