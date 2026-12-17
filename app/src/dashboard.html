@@ -158,7 +158,7 @@ function selector(section,mode,mount){
   line.append(el('strong','','Collection'),roster);
   rosters.set(mode,roster);
  }
- line.append(el('strong','','Modules'),sel,el('small','muted',mode==='arena'?'Mondial : catalogue entier, compte de référence indépendant et modules théoriques. Personnel : collection et inventaire synchronisés.':'Global : toutes les raretés jouables (MR, LR-X, LR, UR-X, UR, SSR-X, SSR) · absentes niv. 99, 0 étoile · cartes X éveillées · modules à farmer.'));
+ line.append(el('strong','','Modules'),sel,el('small','muted',mode==='arena'?'Mondial : toutes les cartes MR, LR-X et LR du jeu, compte de référence indépendant et modules théoriques. Personnel : collection et inventaire synchronisés.':'Global : toutes les raretés jouables (MR, LR-X, LR, UR-X, UR, SSR-X, SSR) · absentes niv. 99, 0 étoile · cartes X éveillées · modules à farmer.'));
  sel.add(new Option('Équipés dans la sauvegarde','equipped'));
  if(mode!=='all')sel.add(new Option('Trio conseillé','podium'));
  sel.add(new Option('Sans module','off'));
