@@ -768,7 +768,7 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
   const last=preview?.last;if(!last?.duration)return null;
   const weight={quick:48,wide:180,deep:432,night:3072,custom:1152};
   const mode=globalProfile.value,lastMode=last.mode||'quick',diffs=globalDifficulty.value==='cauchemar'?3:6;
-  const target=globalScanCount(preview),previous=Number(last.scanTested)||Number(last.trios)||0;
+  const target=globalScanCount(preview),previous=Number(last.scanTested)||0;
   if(!target||!previous)return null;
   const candidateScale=target/previous,difficultyScale=diffs/Math.max(1,last.difficultyCount||3);
   const trialsScale=(+globalTrials.value||64)/Math.max(1,last.trials||64),modeScale=(weight[mode]||48)/(weight[lastMode]||48);
