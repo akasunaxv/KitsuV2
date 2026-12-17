@@ -32,11 +32,12 @@ export async function runDiagnosticBatch(spec,{runAll,validate,maxSamples=256}={
  const combined=interaction?{...await executeInteraction(interaction,{validate,simulate,maxPairs:32}),subject:interaction.subject}:null;
  return {results,interaction:combined,samples:unique.size,eligibleForLearning:false};
 }
-export function readDiagnostic(dir,{patch,profile,mode}){
+export function readDiagnostic(dir,{patch,profile,mode,patchChange=null}){
  const path=join(dir,'diagnostic-'+mode+'.json');
  if(!['campaign','tower','raid','arena'].includes(mode)||!existsSync(path))return null;
- const x=JSON.parse(readFileSync(path,'utf8'));
- return x.schema===1&&x.patch===patch&&x.profile===profile&&x.mode===mode?x:null;
+ let x;try{x=JSON.parse(readFileSync(path,'utf8'))}catch{return null}
+ if(patchChange?.patch===patch&&patchChange.state==='same-patch-drift'&&(!Number.isFinite(x?.date)||x.date<patchChange.observedAt))return null;
+ return x?.schema===1&&x.patch===patch&&x.profile===profile&&x.mode===mode?x:null;
 }
 export function storeDiagnostic(dir,{patch,profile,mode,result}){
  if(!['campaign','tower','raid','arena'].includes(mode)||!patch||!profile||result?.eligibleForLearning!==false)throw Error('Diagnostic incompatible');
