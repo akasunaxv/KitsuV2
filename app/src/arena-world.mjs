@@ -8,7 +8,7 @@ export function worldArenaCards(G){
     .map(([id,c])=>{
       id=+id;
       const rarity=c.appearanceRarity||(c.r==='M'?(c.awakenX?'LR-X':'LR'):c.r==='L'?(c.awakenX?'UR-X':'UR'):c.r==='E'?(c.awakenX?'SSR-X':'SSR'):c.r);
-      const awakened=rarity==='LR-X',lv=awakened?100:99;
+      const awakened=String(rarity).endsWith('-X'),lv=awakened?100:99;
       return {id,name:c.n,img:c.img,rarity,base:G.baseCardId(id),awakened,aw:0,slots:Math.min(awakened?2:1,G.gearSlots(awakened)),stars:0,lv,level:lv,power:G.cardPower(id)};
     }).sort((a,b)=>a.id-b.id);
 }
