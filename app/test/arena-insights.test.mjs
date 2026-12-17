@@ -36,9 +36,11 @@ test('Arena match history deduplicates stable match IDs; replay-only cannot cali
  assert.equal(arenaHistory([normalizeObservation(replay)],'v').verifiedPredictions,0);
 });
 test('Calibration needs fresh independent matches and unseen opponents',()=>{
- const rows=Array.from({length:80},(_,i)=>({version:'v',mode:'arena',t:i+1,prediction:.9,win:i%2,predictionVerified:true,outcomeSource:'server-winner-team',replayMatches:true,enemy:i<56?[1,2,3]:[4,5,6]}));
+ const rows=Array.from({length:80},(_,i)=>({version:'v',mode:'arena',t:i+1,prediction:.9,win:i%2,predictionVerified:true,outcomeSource:'server-winner-team',replayMatches:true,enemy:i<56?[1,2,3]:[4,5,6+(i%3)]}));
  const insufficient=learnArenaCalibration(rows.slice(0,20),'v');assert.equal(insufficient.active,null);
- const model=learnArenaCalibration(rows,'v');assert.ok(model.active?.accepted);
+ const model=learnArenaCalibration(rows,'v');assert.ok(model.active?.accepted);assert.equal(model.active.unseenCompositions,3);
+ const repeated=rows.map((x,i)=>({...x,enemy:i<56?[1,2,3]:[4,5,6]}));assert.equal(learnArenaCalibration(repeated,'v').active,null);
+ const history=arenaHistory(rows,'v',model);assert.equal(history.opponents.length,4);assert.equal(history.opponents.reduce((n,x)=>n+x.n,0),80);
  assert.equal(learnArenaCalibration(rows,'v',model),model);
  const replay=rows.map(x=>({...x,outcomeSource:'replay-only'}));assert.equal(learnArenaCalibration(replay,'v').active,null);
  const mismatch=rows.map(x=>({...x,replayMatches:false}));assert.equal(learnArenaCalibration(mismatch,'v').active,null);

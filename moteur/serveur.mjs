@@ -58,6 +58,22 @@ const readJ = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch {
 const jCache = new Map();
 let ALB = { S: null, v: null, j: null };
 const readJc = f => { let st; try { st = statSync(f); } catch { jCache.delete(f); return null; } const c = jCache.get(f), k = st.mtimeMs + ':' + st.size; if (c && c.k === k) return c.v; const v = readJ(f); jCache.set(f, { k, v }); return v; };
+// Arena archives can include many thousands of observations and detailed simulations.
+// Cache only their metadata, not one full decoded report per historical patch.
+const arenaArchiveMeta=new Map();
+function arenaHistoryIndex(dir){
+ const names=existsSync(dir)?readdirSync(dir).filter(f=>/^[a-f0-9]{64}\.json$/.test(f)):[];
+ const alive=new Set(names.map(f=>path.join(dir,f)));
+ for(const f of arenaArchiveMeta.keys())if(!alive.has(f))arenaArchiveMeta.delete(f);
+ return names.map(name=>{
+  const file=path.join(dir,name);let st;try{st=statSync(file)}catch{return null}
+  const signature=st.mtimeMs+':'+st.size,old=arenaArchiveMeta.get(file);
+  if(old?.signature===signature)return old.value;
+  const x=readJ(file);
+  const value=x?.worldArena&&x.analysisKey+'.json'===name?{key:x.analysisKey,version:x.version,date:x.date,trials:x.opt?.trials,cards:x.worldArena.cardCount,leader:x.podium?.[0]?.t?.map(c=>c.name),count:x.podium?.length||0}:null;
+  arenaArchiveMeta.set(file,{signature,value});return value;
+ }).filter(Boolean).sort((a,b)=>b.date-a.date);
+}
 const scriptsVus = createScriptPresence();
 let jeu = null;
 // ---------- plan d'XP et de banniere (5.21) : tous les modes, a partir des resultats deja calcules, sans simulation ----------
@@ -315,7 +331,7 @@ function garderCalcule() {
   let palier = reel + 1, c3 = lire(palier); if (!c3) { palier = reel; c3 = lire(reel); }
   if (!c3) return { err: 'calcul Campagne absent', palierSuivant: reel + 1 };
   const scope=c3.rosterMode==='global'?'global':'owned';
-  const nativeReport=mode=>{const x=R('optimisation-'+mode+(scope==='global'?'-global':'')+'.json');return x&&x.rosterMode===scope&&x.version===VER&&(mode==='arena'&&scope==='global'?!!x.worldArena:x.fingerprint===optimizationProfile(S))?x:null};
+  const nativeReport=mode=>{const x=R('optimisation-'+mode+(scope==='global'?'-global':'')+'.json');return x&&x.rosterMode===scope&&x.version===VER&&(mode==='arena'&&scope==='global'?!!x.worldArena:x.fingerprint===optimizationProfile(S)&&(mode!=='arena'||x.arenaContext===arenaContext(S)))?x:null};
   const teams=(report,mode)=>{
     const rows=[...(report?.podium||[]),...(report?.globalValidated||[])],seen=new Set(),out=[];
     for(const row of rows){
@@ -585,21 +601,17 @@ http.createServer(async (req, res) => {
         const rows=readJ(D('data','combats-observes.json'))||[];
         const h=arenaHistory(rows,MAN?.dom,arenaLearningState(rows)),name=id=>ENG?.G?.CHAR_BY_ID?.[id]?.n||String(id);
         h.matches=h.matches.map(m=>({...m,teamNames:m.team.map(name),enemyNames:m.enemy?.map(name)||null}));
+        h.opponents=h.opponents.map(m=>({...m,enemyNames:m.enemy.map(name)}));
         return send(res,200,h);
       }
       if (u.pathname === '/api/arene-world' && req.method==='GET'){
         const dir=D('resultats','arena-world-history'),key=u.searchParams.get('key');
         if(key){
           if(!/^[a-f0-9]{64}$/.test(key))return send(res,400,{err:'Identifiant invalide'});
-          const report=readJc(path.join(dir,key+'.json'));
+          const report=readJ(path.join(dir,key+'.json'));
           return report?.worldArena&&report.analysisKey===key?send(res,200,report):send(res,404,{err:'Classement introuvable'});
         }
-        const history=existsSync(dir)?readdirSync(dir).filter(f=>/^[a-f0-9]{64}\.json$/.test(f)).map(f=>{
-          const x=readJc(path.join(dir,f));
-          if(!x?.worldArena||x.analysisKey+'.json'!==f)return null;
-          return {key:x.analysisKey,version:x.version,date:x.date,trials:x.opt?.trials,cards:x.worldArena.cardCount,
-            leader:x.podium?.[0]?.t?.map(c=>c.name),count:x.podium?.length||0};
-        }).filter(Boolean).sort((a,b)=>b.date-a.date):[];
+        const history=arenaHistoryIndex(dir);
         const latest=readJc(D('resultats','optimisation-arena-global.json'));
         return send(res,200,{installed:VER,history,latest:latest?.worldArena?latest.analysisKey:null});
       }

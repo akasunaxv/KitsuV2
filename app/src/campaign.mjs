@@ -10,6 +10,11 @@ export function optimizationProfile(s){
  if(!s?.owned)return null;
  return createHash('sha256').update(JSON.stringify([s.owned,s.lv,s.stars,s.lk,s.rb?.n,s.eveil,s.gear,s.lrx,s.cardAwakenings,s.puissance])).digest('hex');
 }
+// The personal PvP report depends on which equipped items are protected by other teams.
+export function arenaContext(s){
+ const ids=x=>Array.isArray(x)?x.map(Number).filter(n=>Number.isSafeInteger(n)&&n>0):null;
+ return createHash('sha256').update(JSON.stringify([ids(s?.team),ids(s?.pve?.team),ids(s?.tower?.team),ids(s?.raid?.team)])).digest('hex');
+}
 export function completion(map,stars={}){
  const suffix=['@n','@hn','@xn','','@h','@x'];
  const keys=['normal','difficile','extreme','campNormal','campDifficile','campExtreme'];

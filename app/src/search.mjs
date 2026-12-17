@@ -1,7 +1,7 @@
 import {train,move} from './tactics.mjs';
 import {observed} from './roster.mjs';
-import {worldArenaProfile,worldArenaCards,worldCandidates,worldSummary,wilson} from './arena-world.mjs';
-import {pairedCardResult,rankCardResults,styleRankings,gearVariants} from './arena-insights.mjs';
+import {worldArenaProfile,worldArenaCards,worldCandidates,worldSummary,wilson,worldTrialPlan,worldFixedBatches,splitWorldPanels,diverseWorldRows} from './arena-world.mjs';
+import {pairedCardResult,rankCardResults,styleRankings,gearVariants,jointUpgradePlans} from './arena-insights.mjs';
 import {trainDuel} from './learner.mjs';
 import {recommend} from './opening.mjs';
 import { climb } from "./tower.mjs";
@@ -105,9 +105,10 @@ export function* combinations(cards) {
         yield [cards[i], cards[j], cards[k]];
 }
 export function valid(G, t, cap, pvp = false) {
+  if(!Array.isArray(t)||t.length!==3||t.some(x=>!x||!Number.isSafeInteger(x.id)||x.id<=0)||Number.isNaN(cap))return false;
   const ids = t.map((x) => x.id);
   if (
-    new Set(t.map((x) => x.base)).size !== 3 ||
+    new Set(ids).size!==3 || new Set(t.map((x) => x.base)).size !== 3 ||
     (pvp && G.pvpRoleOver(ids)) ||
     G.teamPowerSum(ids) > cap
   )
@@ -135,8 +136,9 @@ export function auto(G, st, pvp = false, choose = null, tactic = null) {
       lost = true;
   };
   for (let i = 0; i < 2000 && !B.outcome(st); i++) {
-    const u = B.nextActor(st),
-      turn = B.startTurn(st, u);
+    const u = B.nextActor(st);
+    if(!u)break; // Unresolved is not a win; do not throw on a terminal/no-actor state.
+    const turn = B.startTurn(st, u);
     check(turn.ev);
     if (!u.alive || turn.skip || B.outcome(st)) {
       B.skipTurn(u);
@@ -148,6 +150,8 @@ export function auto(G, st, pvp = false, choose = null, tactic = null) {
     }
     const item = B.autoGear(st, u);
     if (item) check(B.castGear(st, u, item.id, item.target));
+    if(B.outcome(st))break;
+    if(!u.alive){B.skipTurn(u);continue;}
     if (B.outcome(st)) break;
     const normal=choose && u.side==='ally'?choose(st,u):B.autoChoice(st,u),a=tactic?tactic(B,st,u,normal):normal;
     check(
@@ -344,8 +348,8 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     panels = scenes(G, {...opt,cap}),
     pvp = opt.mode === "arena",world=pvp&&opt.roster==='global',worldRanking=world&&!opt.enemy?.some(Boolean);
   const holdout=worldRanking&&panels.length>=4;
-  const list=holdout?panels.filter((_,i)=>i%2===1):panels;
-  const screenList=holdout?panels.filter((_,i)=>i%2===0):list;
+  const split=worldRanking?splitWorldPanels(panels):{screen:panels,ranking:panels,audit:[]};
+  const list=split.ranking,screenList=split.screen,auditList=split.audit;
   const partners=opt.mode==='raid'?partnerRoster(G,opt.partners,opt.players).map(({id},i)=>{
     const stats=opt.partnerStats?.[i];return observed(G,id,stats,[stats?.first,stats?.second]);
   }):[];
@@ -367,7 +371,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
             .map((x) => ({ ...x, lv: m.lv, stockId: m.uid })),
         )
       : opt.gear === "farm"
-        ? catalog
+        ? (world?catalog.map(({id,r,lv,name,grade})=>({id,r,lv,name,grade})):catalog)
         : [];
   // Index module effects once, not for each slot of each finalist.
   const optionKeys=new Set(),slotOptions=pvp?available.slice().sort((a,b)=>b.lv-a.lv||b.r-a.r).filter(m=>{const key=JSON.stringify([m.id,m.r,m.lv,m.stockId]);if(optionKeys.has(key))return false;optionKeys.add(key);return true;}):available;
@@ -399,8 +403,17 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     const learnedIds=new Set(proposals.map(ids=>[...ids].sort((a,b)=>a-b).join())),extras=[];
     const pool = [],
       n = cards.length;
+    function fixedWorld(t,enemy,num,offset){
+      const r=worldFixedBatches(t,enemy,num,offset,(seed,swap,reverse)=>worldVersus(G,t,enemy,seed,swap,true,reverse),memo?.world);
+      total+=r.newTrials;memo?.hit(r.reusedTrials);return r;
+    }
     function grade(t, num, offset, final = false, scene = null) {
       focus(t);
+      if(worldRanking&&scene){
+        const r=fixedWorld(t,scene.team,num,offset);
+        const rows=final?[{title:scene.title,id:scene.x?.id,points:r.wins,n:r.n,unresolved:r.unresolved,fast:r.fast,hp:r.hp,turns:r.turns,enemies:scene.team.map(c=>({lv:c.lv,stars:c.stars,awakened:c.awakened,id:c.id,name:G.CHAR_BY_ID[c.id]?.n,img:G.CHAR_BY_ID[c.id]?.img,gear:c.g,links:c.lk}))}]:[];
+        return {t,score:r.wins/num,turns:0,rows,num,unresolved:r.unresolved,coverage:final&&r.wins>=.9*opt.trials?1/list.length:0};
+      }
       const cacheKey=memo?JSON.stringify([t,num,offset,final,scene?list.indexOf(scene):-1]):null;
       const cached=cacheKey&&memo.get(cacheKey);
       if(cached){memo.hit(num);return {...cached,t};}
@@ -410,8 +423,10 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       const rows = [],floors=[];
       const field=final||scene?list:screenList;
       for (let i = 0; i < num; i++) {
+        const wp=world?worldTrialPlan(i,num,field.length,!!scene||final):null;
         const j = final
           ? Math.floor(i / opt.trials)
+          : wp?wp.index
           : Math.floor(
               (((i % Math.min(num, field.length)) + 0.5) * field.length) /
                 Math.min(num, field.length),
@@ -421,7 +436,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
             (Math.imul(i + 1, 1580030173) ^ Math.imul(offset, 2971215073)) >>>
             0;
         let value,raidResult,unresolved=0,worldMetrics;
-        if(world){const r=worldVersus(G,t,a.team,seed,i%2===1,final,Math.floor(i/2)%2===1);value=r.win;unresolved=r.unresolved;worldMetrics=r;}
+        if(world){const r=worldVersus(G,t,a.team,seed,wp.swap,final,wp.reverse);value=r.win;unresolved=r.unresolved;worldMetrics=r;}
         else if (pvp) value = versus(G, t, a.team, seed);
         else if (opt.mode === "tower") value = climb(G, G.BC, t, seed);
         else if (opt.mode === "raid") {
@@ -441,7 +456,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
           rows[j].points += value;
           if(world){rows[j].n=(rows[j].n||0)+1;rows[j].unresolved=(rows[j].unresolved||0)+unresolved;
             rows[j].fast=(rows[j].fast||0)+worldMetrics.fast;rows[j].hp=(rows[j].hp||0)+worldMetrics.hp;rows[j].turns=(rows[j].turns||0)+worldMetrics.turns;}
-          if(pvp)rows[j].enemies=a.team.map(c=>({lv:c.lv,stars:c.stars,awakened:c.awakened,id:c.id,name:G.CHAR_BY_ID[c.id]?.n,img:G.CHAR_BY_ID[c.id]?.img,gear:c.g,links:c.lk}));
+          if(pvp&&!rows[j].enemies)rows[j].enemies=a.team.map(c=>({lv:c.lv,stars:c.stars,awakened:c.awakened,id:c.id,name:G.CHAR_BY_ID[c.id]?.n,img:G.CHAR_BY_ID[c.id]?.img,gear:c.g,links:c.lk}));
           if(opt.mode==='tower')(rows[j].floors??=[]).push(value);
           if(raidResult){
             const r=rows[j].raid??={units:[...t,...partners].map((c,i)=>({id:c.id,name:c.name||G.CHAR_BY_ID[c.id].n,owner:Math.floor(i/3),lv:c.lv,stars:c.stars,awakened:c.awakened,g:c.g,damage:0,breaks:0,guards:0})),profiles:{},damage:0,turns:0,breaks:0,guards:0,revives:0,hpGain:0,failures:{}};
@@ -476,9 +491,19 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     // Use paired seeds for bare and equipped variants before pruning.
     const sampled=world?worldCandidates(cards,t=>valid(G,t,cap,true),opt.trials===64?4:opt.trials===256?16:8):null;
     const covered=sampled?new Set(sampled.flatMap(t=>t.map(c=>c.id))):null;
-    const max = sampled?.length??(n * (n - 1) * (n - 2)) / 6;
-    const seeded=seeds.map(ids=>ids.map(id=>cards.find(c=>c.id===id))).filter(t=>t.length===3&&t.every(Boolean)).map(t=>t.sort((a,b)=>cards.indexOf(a)-cards.indexOf(b)));
-    const known=new Set(seeded.map(t=>t.map(c=>c.id).sort((a,b)=>a-b).join(',')));
+    const cardIndex=new Map(cards.map((c,i)=>[c.id,{c,i}]));
+    const seeded=[],seedKeys=new Set();
+    // Historical trios are explicit challengers, not merely a filter on the new sample.
+    for(const ids of [...seeds,...proposals]){
+      if(!Array.isArray(ids)||ids.length!==3||new Set(ids).size!==3||ids.some(id=>!cardIndex.has(id)))continue;
+      const t=ids.map(id=>cardIndex.get(id)).sort((a,b)=>a.i-b.i).map(x=>x.c);
+      if(!valid(G,t,cap,pvp)||t.some(c=>banned.has(c.base)))continue;
+      const key=t.map(c=>c.id).sort((a,b)=>a-b).join(',');if(seedKeys.has(key))continue;
+      seedKeys.add(key);seeded.push(t);
+      if(covered)for(const c of t)covered.add(c.id);
+    }
+    const known=seedKeys;
+    const max=sampled?seeded.length+sampled.filter(t=>!known.has(t.map(c=>c.id).sort((a,b)=>a-b).join(','))).length:(n*(n-1)*(n-2))/6;
     function* candidates(){yield* seeded;for(const t of sampled??combinations(cards))if(!known.has(t.map(c=>c.id).sort((a,b)=>a-b).join(',')))yield t;}
     for (const trio of candidates()) {
       count++;
@@ -523,18 +548,28 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         if(learnedIds.has([...ids].sort((a,b)=>a-b).join()))extras.push(tested);
         pool.push(tested);
         if (pool.length > 256) {
-          pool.sort(order);
-          pool.length = 96;
+          if(worldRanking)pool.splice(0,pool.length,...diverseWorldRows(pool,96,order));
+          else{pool.sort(order);pool.length=96;}
         }
       }
       if (count % 16 === 0 || opt.mode === "tower")
         yield progress("Sélection des trios", count, max);
     }
+    yield progress('Sélection des trios',count,max);
     if (!pool.length) throw Error("Aucun trio valide dans cette collection.");
-    const short = pool.sort(order).slice(0, 48),
-      tuned = [];
+    let short;
+    if(worldRanking){
+      const broad=diverseWorldRows(pool,96,order),refined=[];
+      for(const [i,x] of broad.entries()){
+        refined.push(grade(x.t,32,2));
+        yield progress('Présélection approfondie',i+1,broad.length);
+      }
+      short=diverseWorldRows(refined,48,order);
+    }else short=pool.sort(order).slice(0,48);
+    const tuned=[];
     // Never evict a normal finalist to admit a historical challenger.
-    for(const x of extras)if(!short.includes(x))short.push(x);
+    const shortlistedKeys=new Set(short.map(y=>JSON.stringify(y.t)));
+    for(const x of extras){const k=JSON.stringify(x.t);if(!shortlistedKeys.has(k)){shortlistedKeys.add(k);short.push(x);}}
     for (const [i, x] of short.entries()) {
       let best = grade(x.t, opt.mode === "tower" ? 3 : 32, 2);
       const replanned=G.linkPlan(x.t.map(c=>c.id),{}).kept;
@@ -614,6 +649,18 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         (opt.mode === "campaign" ? b.coverage - a.coverage : 0) ||
         b.score - a.score,
     );
+    // Independent audit AFTER ranking. Never change rank or equipment based on this panel.
+    if(auditList.length){
+      for(const [i,row] of podium.entries()){
+        const audit=[];
+        for(const [j,scene] of auditList.entries()){
+          const r=fixedWorld(row.t,scene.team,opt.trials,51000+j);
+          audit.push({title:scene.title,n:r.n,points:r.wins,unresolved:r.unresolved});
+          yield progress('Audit indépendant',i*auditList.length+j+1,podium.length*auditList.length);
+        }
+        row.audit={...worldSummary(audit),score:audit.reduce((n,x)=>n+x.points,0)/(audit.length*opt.trials)};
+      }
+    }
     // Separate head-to-head matrix: measured once per unordered pair, with both sides.
     // It does not replace the ranking against the independent validation opponents.
     const matrix=[];
@@ -621,19 +668,8 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       const size=podium.length,max=size*(size-1)/2;
       for(let i=0;i<size;i++)for(let j=i+1;j<size;j++){
         const a=podium[i].t,b=podium[j].t,n=opt.trials;
-        const key=JSON.stringify(['world-matrix-v1',a,b,n]);
-        const cached=memo?.get(key);let row;
-        if(cached&&cached.n===n&&Number.isInteger(cached.wins)&&Number.isInteger(cached.unresolved)){
-          memo.hit(n);row=cached;
-        }else{
-          let wins=0,unresolved=0;
-          for(let k=0;k<n;k++){
-            const seed=(Math.imul(k+1,1580030173)^Math.imul(97513,2971215073))>>>0;
-            const r=worldVersus(G,a,b,seed,k%2===1,false,Math.floor(k/2)%2===1);wins+=r.win;unresolved+=r.unresolved;total++;
-          }
-          row={n,wins,losses:n-wins-unresolved,unresolved,score:wins/n,interval:wilson(wins,n)};
-          memo?.set(key,row);
-        }
+        const r=fixedWorld(a,b,n,97513);
+        const row={n,wins:r.wins,losses:n-r.wins-r.unresolved,unresolved:r.unresolved,score:r.wins/n,interval:wilson(r.wins,n)};
         matrix.push({...row,a:i,b:j});
         yield progress('Matrice des affrontements',matrix.length,max);
       }
@@ -664,17 +700,27 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
           });
         }
     }
-    const upgrades=[];
-    if(pvp&&!world&&inventory){
+    const upgrades=[],jointUpgrades=[];
+    if(pvp&&!world&&inventory&&['stock','equipped'].includes(opt.gear)){
       // Actual stock only. Simulate one upgrade in isolation, report costs in separate currencies.
       for(const [k,c] of leader.t.entries())for(const [slot,item] of (c.g||[]).entries()){
-        const uid=item.stockId??item.uid;if(uid==null||protectedStock.has(String(uid))||!inventory.some(m=>String(m.uid)===String(uid)))continue;
+        const uid=item.stockId??item.uid;if(uid==null||protectedStock.has(String(uid))||!inventory.some(m=>String(m.uid)===String(uid)&&m.id===item.id&&m.r===item.r&&m.lv===item.lv))continue;
         if(!Number.isInteger(item.lv)||item.lv>=G.gearLvMax(item.r))continue;
         const next=leader.t.map((other,i)=>i===k?{...other,g:other.g.map((m,j)=>j===slot?{...m,lv:m.lv+1}:m)}:other);
         if(!valid(G,next,cap,true))continue;
         const shards=G.gearUpCost({r:item.r,lv:item.lv}),frags=G.gearUpFrags({r:item.r,lv:item.lv});
         let wins=0;for(const [j,scene] of list.entries()){wins+=grade(next,opt.trials,1000+j,true,scene).rows[0].points;yield progress('Sanctuaire : amélioration isolée',j+1,list.length);}
-        upgrades.push({id:c.id,item,from:item.lv,to:item.lv+1,cost:{shards:Number.isFinite(shards)?shards:null,frags:Number.isFinite(frags)?frags:null},delta:wins/(opt.trials*list.length)-leader.score,n:opt.trials*list.length});
+        upgrades.push({id:c.id,slot,item,from:item.lv,to:item.lv+1,cost:{shards:Number.isFinite(shards)&&shards>=0?shards:null,frags:Number.isFinite(frags)&&frags>=0?frags:null},delta:wins/(opt.trials*list.length)-leader.score,n:opt.trials*list.length});
+      }
+      const plans=jointUpgradePlans(leader.t,upgrades,t=>valid(G,t,cap,true),s.gear||{});
+      for(const [i,plan] of plans.entries()){
+        let wins=0;
+        for(const [j,scene] of list.entries()){
+          wins+=grade(plan.t,opt.trials,1000+j,true,scene).rows[0].points;
+          yield progress('Sanctuaire : investissement combiné',i*list.length+j+1,plans.length*list.length);
+        }
+        const n=opt.trials*list.length,delta=wins/n-leader.score;
+        jointUpgrades.push({actions:plan.actions,cost:plan.cost,affordable:plan.affordable,n,wins,score:wins/n,baseline:leader.score,delta,interaction:delta-plan.actions.reduce((v,a)=>v+a.delta,0)});
       }
     }
     let cardInsights=null;
@@ -689,7 +735,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       const opponents=list.length>1?[list[0],list[Math.floor(list.length/2)]]:[list[0]],trials=opt.trials===64?16:opt.trials===256?64:32,results=[];
       const appearances=new Map();for(const row of podium)for(const c of row.t)appearances.set(c.id,(appearances.get(c.id)||0)+1);
       for(const [index,c] of cards.entries()){
-        let wins=0,referenceWins=0,n=0,used=0;const pairs=new Set();
+        let wins=0,referenceWins=0,unresolved=0,referenceUnresolved=0,n=0,used=0;const pairs=new Set();
         for(const [ctxIndex,ctx] of contexts.entries()){
           if(used>=3||ctx.base[ctx.slot].base===c.base)continue;
           const pair=ctx.base.filter((_,k)=>k!==ctx.slot).map(x=>x.base).sort((a,b)=>a-b).join(',');if(pairs.has(pair))continue;
@@ -697,10 +743,10 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
           pairs.add(pair);used++;
           for(const [j,scene] of opponents.entries()){
             const offset=81000+ctxIndex*31+j,ref=grade(ctx.base,trials,offset,false,scene),test=grade(candidate,trials,offset,false,scene);
-            referenceWins+=Math.round(ref.score*trials);wins+=Math.round(test.score*trials);n+=trials;
+            referenceWins+=Math.round(ref.score*trials);wins+=Math.round(test.score*trials);unresolved+=test.unresolved||0;referenceUnresolved+=ref.unresolved||0;n+=trials;
           }
         }
-        results.push(pairedCardResult({id:c.id,name:c.name,rarity:c.rarity,img:c.img,wins,referenceWins,n,contexts:used,appearances:appearances.get(c.id)||0}));
+        results.push(pairedCardResult({id:c.id,name:c.name,rarity:c.rarity,img:c.img,wins,referenceWins,unresolved,referenceUnresolved,n,contexts:used,appearances:appearances.get(c.id)||0}));
         if(index%8===7||index===cards.length-1)yield progress('Tier list : remplacements appariés',index+1,cards.length);
       }
       cardInsights={...rankCardResults(results),style:styleRankings(podium),trials,opponents:opponents.map(x=>x.title),method:'Remplacement légal à coéquipiers identiques, sans modules pour les deux trios ; contexte et graines communs, jusqu’à trois paires. Le gain est conditionnel.'};
@@ -722,9 +768,9 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     return {
       counters,
       ...(worldRanking?{matrix,cardInsights}:{}),
-      ...(pvp?{sanctuary:{protectedItems:protectedStock.size,upgrades:upgrades.sort((a,b)=>b.delta-a.delta),method:'Recherche bornée : ajouts, retraits, transferts et échanges validés par les règles du moteur. Aucun transfert exécuté.',stockKnown:!!inventory}}:{}),
+      ...(pvp?{sanctuary:{protectedItems:protectedStock.size,upgrades:upgrades.sort((a,b)=>b.delta-a.delta),jointUpgrades:jointUpgrades.sort((a,b)=>b.delta-a.delta),method:'Recherche bornée : ajouts, retraits, transferts et échanges validés par les règles du moteur. Aucun transfert exécuté.',stockKnown:!!inventory}}:{}),
       policy:'auto-6.9.5',
-      ...(world?{worldArena:{approximate:true,cardCount:cards.length,cardsCovered:covered.size,uncoveredCards:cards.filter(c=>!covered.has(c.id)).map(c=>c.id),candidateCount:count,trainingOpponents:screenList.length,validationOpponents:list.length,holdout,cap,reference:{level:99,lrXLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:3},interval:'Wilson 95%, conditional on the simulated opponents and policies'}}:{}),
+      ...(world?{worldArena:{approximate:true,cardCount:cards.length,cardsCovered:covered.size,uncoveredCards:cards.filter(c=>!covered.has(c.id)).map(c=>c.id),candidateCount:count,trainingOpponents:screenList.length,validationOpponents:list.length,auditOpponents:auditList.length,holdout,cap,reference:{level:99,lrXLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:3},interval:'Wilson 95%, conditional on the simulated opponents and policies'}}:{}),
       podium,
       total,
       count,
