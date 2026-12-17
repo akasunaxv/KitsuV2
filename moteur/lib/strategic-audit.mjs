@@ -39,14 +39,18 @@ export function nativeFarm(G,S,now=Date.now(),budget=null){
  }
  return {rows:rankFarm(rows,budget),reason:'XP par énergie, combats déjà réussis, récompenses natives. Victoire future non garantie ; drops de modules non vérifiés.'};
 }
-export function nativeAwakenings(G,S,now=Date.now()){
- if(typeof G?.cardAwakeningStatus!=='function')return {available:false,rows:[]};
+export function nativeAwakenings(G,S,now=Date.now(),observed=null){
+ // The reduced desktop save is not sufficient to infer readiness from missing fields.
+ if(!Array.isArray(observed))return {available:false,rows:[],reason:'Synchroniser le Coach pour lire les conditions natives sur la sauvegarde complète.'};
  const rows=[];
- for(const id of Object.keys(S?.owned||{}).map(Number)){
-  if(!(S.owned[id]>0)||!G.CHAR_BY_ID?.[id])continue;
-  try{const x=G.cardAwakeningStatus(S,id,now);if(!x)continue;rows.push({id,name:G.CHAR_BY_ID[id].n,ready:x.ready===true,cost:Number.isFinite(x.cost)?x.cost:null,balance:Number.isFinite(x.balance)?x.balance:null});}catch{}
+ for(const x of observed){if(!Number.isSafeInteger(x?.id)||!(S?.owned?.[x.id]>0)||!G?.CHAR_BY_ID?.[x.id])continue;
+  rows.push({id:x.id,name:G.CHAR_BY_ID[x.id].n,ready:x.ready===true,cost:Number.isFinite(x.cost)&&x.cost>=0?x.cost:null,balance:Number.isFinite(x.balance)&&x.balance>=0?x.balance:null});
  }
- return {available:true,rows:rows.filter(x=>x.ready||x.cost!=null).sort((a,b)=>Number(b.ready)-Number(a.ready)||a.id-b.id)};
+ return {available:true,rows:rows.sort((a,b)=>Number(b.ready)-Number(a.ready)||a.id-b.id)};
+}
+export function nativeModuleCost(G,row){
+ if(row?.type!=='upgrade'||!Number.isInteger(row.from)||![1,2,3].includes(row.grade))return null;
+ try{const item={r:row.grade,lv:row.from},shards=G.gearUpCost(item),frags=G.gearUpFrags(item);return [shards,frags].every(x=>Number.isFinite(x)&&x>=0)?{shards,frags}:null;}catch{return null;}
 }
 // Exact enumeration of a bounded list of isolated scenarios. No additive gain claim.
 export function budgetScenarios(actions,budget,goal='balanced'){
@@ -74,7 +78,7 @@ export function calendar(jeu,now=Date.now()){
  return rows.sort((a,b)=>a.end-b.end);
 }
 export function regressionReport(previous,current){
- if(!previous||!current||previous.profile!==current.profile||previous.scenario!==current.scenario)return {comparable:false,changes:[]};
+ if(!previous?.scenario||!current?.scenario||previous.profile!==current.profile||previous.scenario!==current.scenario)return {comparable:false,changes:[]};
  const changes=[];
  for(const k of ['campagne','arene','tour','raid']){
   const a=previous.modes?.[k],b=current.modes?.[k];if(!Number.isFinite(a)||!Number.isFinite(b))continue;
