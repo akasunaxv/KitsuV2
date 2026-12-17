@@ -167,4 +167,5 @@ test('Global exhaustive count visits every legal triple exactly once',()=>{
  assert.equal(countLegalWorldTeams(4,()=>true),4);
  assert.equal(countLegalWorldTeams(4,(a,b,c)=>a===0||b===0||c===0),3);
  assert.equal(countLegalWorldTeams(3,()=>false),0);
+ assert.equal(countLegalWorldTeams(587,()=>true),33538245);
 });
