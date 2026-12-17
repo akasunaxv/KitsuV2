@@ -43,13 +43,14 @@ const OBJS = [{ k: 'Normal', d: [0], e: 1 }, { k: 'Difficile', d: [1], e: 1 }, {
   ...(TOUTES ? [{ k: 'CampNormal', d: [3] }, { k: 'CampDifficile', d: [4] }, { k: 'CampExtreme', d: [5] }, { k: 'Les6', d: [0, 1, 2, 3, 4, 5] }] : [])], OBJ = OBJS.map(o => o.k), IMOY = 3;
 const DIS_TOUTES = DIFF.map((_, i) => i), DIS_ELIM = DIS_TOUTES.filter(i => i < 3), DIS_CAMP = DIS_TOUTES.filter(i => i >= 3);
 // 5.62 : Eveil (V2) : une carte eveillee monte au niveau 100 et joue avec aw / awakened (lus par setupBattle).
-const EV = eveilDe(SAVE, G, limitePuissance(G, SAVE)); // 5.64 : Eveil du compte du palier calcule
-const AW = id => EV.eveillee(id) || (ROSTER_MODE === 'global' && !OWNED_IDS.has(id) && String(classeRarete(CH[id]) || '').endsWith('-X'));
-const LV = id => ROSTER_MODE === 'global'
-  ? (OWNED_IDS.has(id) ? (AW(id) ? 100 : (SAVE.lv?.[id]?.l || 1)) : (AW(id) ? 100 : 99))
+const EV = ROSTER_MODE === 'global' ? eveilDe({ eveil: { aw: 0, cartes: [] } }) : eveilDe(SAVE, G, limitePuissance(G, SAVE));
+const AW = id => ROSTER_MODE === 'global'
+  ? String(classeRarete(CH[id]) || '').endsWith('-X')
+  : EV.eveillee(id);
+const LV = id => ROSTER_MODE === 'global' ? (AW(id) ? 100 : 99)
   : (NIV === '99' ? EV.niveauMax(id) : (SAVE.lv?.[id]?.l || 1)),
-  ET = id => OWNED_IDS.has(id) ? (SAVE.stars?.[id] || 0) : 0,
-  LK = id => OWNED_IDS.has(id) ? (SAVE.lk?.[id] || null) : null;
+  ET = id => ROSTER_MODE === 'global' ? 0 : (OWNED_IDS.has(id) ? (SAVE.stars?.[id] || 0) : 0),
+  LK = id => ROSTER_MODE === 'global' ? null : (OWNED_IDS.has(id) ? (SAVE.lk?.[id] || null) : null);
 const nom = id => CH[id]?.n || String(id), noms = t => t.map(nom).join(' / ');
 // Partage des calculs (Reglages > Partage, coupe par defaut) : seulement avec les reglages standard du calcul,
 // et toujours avec l'IA commune (poids-communs.json), sinon les resultats ne se recoupent pas d'un PC a l'autre.
