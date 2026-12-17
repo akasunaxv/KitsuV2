@@ -25,7 +25,7 @@ import { garderEveille } from './lib/eveil.mjs';
 import { parCombat } from './lib/etages.mjs';
 import { diagnostiquer } from './lib/diagnostic.mjs';
 import { chercherLiens, ciblesDuPlan } from './lib/liens.mjs';
-import { limitePuissance, decrireLimite, eveilDe, nomResultat, classeRarete, raretesChoisies } from './lib/puissance.mjs';
+import { limitePuissance, decrireLimite, eveilDe, nomResultat, classeRarete, raretesChoisies, RARETES_V2 } from './lib/puissance.mjs';
 import { collectionSignature } from './lib/plan.mjs';
 
 const GEAR_REQUEST=JSON.parse(process.env.KITSU_GEAR||'null')||{};
@@ -61,10 +61,10 @@ const WA = PARTAGE_OK ? WCX : WA_PC;
 const COUPE = PARTAGE_OK ? null : arg('sans-partage') ? 'lance sans partage' : !PART_ON ? 'base commune coupee au lancement du calcul (Reglages)' : MIENNE ? 'ton IA est nettement meilleure que l IA commune : calcul avec la tienne' : !WCX ? 'IA commune absente' : 'reglages de test ou paquet non standard';
 // 5.44 : raretes essayees (--raretes LR,UR,SSR, toutes par defaut ; codes du jeu M = LR, L = UR, E = SSR) et pause au bout d'un temps
 // de travail (--pause-apres minutes, 0 = jusqu'au bout) : le travail fait reste dans le journal, la relance reprend sans rien refaire.
-const RARETES = ROSTER_MODE==='global' ? ['MR','LR-X','LR'] : raretesChoisies(arg('raretes', '')); // Global : MR, LR-X et LR uniquement.
+const RARETES = ROSTER_MODE === 'global' ? RARETES_V2 : raretesChoisies(arg('raretes', '')); // Global : toutes les raretes jouables, pour trouver des trios valides sous le plafond.
 const PAUSE = Math.max(0, +arg('pause-apres', 0) || 0);
 const IDS = (ROSTER_MODE==='global' ? Object.keys(CH||{}).map(Number) : [...OWNED_IDS]).filter(id => CH[id] && !CH[id].prototype && (ROSTER_MODE==='global'||OWNED_IDS.has(id)) && RARETES.includes(classeRarete(CH[id]))).sort((a, b) => a - b);
-if (IDS.length < 3) { console.log(ROSTER_MODE==='global' ? 'Moins de trois cartes MR/LR-X/LR dans le catalogue du moteur.' : 'Il faut au moins 3 cartes MR/LR-X/LR dans la sauvegarde exportée.'); process.exit(1); }
+if (IDS.length < 3) { console.log(ROSTER_MODE === 'global' ? 'Moins de trois cartes jouables dans le catalogue du moteur.' : 'Il faut au moins 3 cartes dans la sauvegarde exportée.'); process.exit(1); }
 
 // ---------- trios, combats, cles du journal ----------
 const sigCarte = makeSigCarte(G, B), sigG = signatureCombat(G, B, SIM, WA), wKey = h53(JSON.stringify(WA));
