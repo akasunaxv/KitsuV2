@@ -108,7 +108,7 @@ test('Chaque analyse Campagne a son propre panneau de suivi sous son bouton',()=
  assert.ok(source.includes('globalBox.append(globalProgressPanel)'));
  assert.ok(source.includes("api('/api/campagne/prevision?roster=global')"));
  assert.ok(source.includes("Tous les trios légaux · auto"));
- assert.ok(source.includes("Tous les trios légaux passent un test court"));
+ assert.ok(source.includes("tous les trios légaux passent un test court"));
  assert.ok(source.includes("job?.action==='cauchemar3'&&job.roster==='global'"));
  assert.ok(source.includes("typeof campProgres==='function'?campProgres"));
  assert.ok(server.includes("import { worldCampaignCandidates, countLegalWorldTeams } from './lib/arena-world.mjs'"));
