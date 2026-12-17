@@ -38,4 +38,7 @@ test('Le Coach journalise les combats PvE/PvP sans actions de jeu ni capture ré
  const journal=source.slice(source.indexOf('let curLog = null;'),source.indexOf('const observedFightId'));
  assert.doesNotMatch(journal, /\.click\s*\(|fetch\s*\(|GM_xmlhttpRequest|kitsu_token|Authorization/);
  assert.ok(journal.includes("localAsk('/jeu'"));
+ assert.ok(journal.includes('sent=new Map(batch.map(x=>[x.id,JSON.stringify(x)]))'));
+ assert.ok(journal.includes('JSON.stringify(x)!==sent.get(x.id)'));
+ assert.ok(journal.includes('sentBattleRecords=new Map(battleBatch.map(x=>[x.id,JSON.stringify(x)]))'));
 });
