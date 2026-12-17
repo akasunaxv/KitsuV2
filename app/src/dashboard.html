@@ -1006,7 +1006,7 @@ function exportUnified(data,world){
  telecharger(c,'kitsuv2-campagne-auto'+(world?'-monde':'-planche')+'.png');
 }
 function refreshCampaign(){
- const data=CP.j?.modulesV2,profile=E?.sauvegarde?.profil,reportScope=data?.rosterMode||'owned';
+ const data=CP.j?.modulesV2,profile=E?.sauvegarde?.profil,reportScope=data?.rosterMode||CP.j?.rosterMode||(data?.manifest?'owned':campaignRoster.value);
  const key=[profile,CP.j?.date,CP.prev?.gearCount,reportScope,CP.j?.modulesV2?.manifest?.algorithm].join('|');if(lastCampaign===key)return;
  lastCampaign=key;hintText();selectedWorld=null;
  const heading=el('div','kvCampaignHeading');
