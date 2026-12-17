@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {worldArenaProfile,worldArenaCards,worldCandidates,worldCombinationCount,wilson,worldSummary,worldReferenceCompositions,worldFixedBatches} from '../src/arena-world.mjs';
+import {worldArenaProfile,worldArenaCards,worldCandidates,worldCombinationCount,wilson,worldSummary,worldReferenceCompositions,worldTrialPlan,worldFixedBatches} from '../src/arena-world.mjs';
 import {gearVariants} from '../src/arena-insights.mjs';
 import {inspect,scenes} from '../src/search.mjs';
 
@@ -109,4 +109,47 @@ test('World Arena counts real duels separately from exact cached duel results',(
  const second=worldFixedBatches(team,enemy,33,7,evaluate,cache);
  assert.equal(second.newTrials,0);assert.equal(second.reusedTrials,33);assert.equal(calls,33);
  assert.equal(second.wins,33);assert.equal(second.n,33);
+});
+
+test('World Arena trial planning covers the opponent panel and balances sides',()=>{
+ const n=128,field=24,plan=Array.from({length:n},(_,i)=>worldTrialPlan(i,n,field,false));
+ assert.deepEqual(new Set(plan.map(x=>x.index)),new Set(Array.from({length:field},(_,i)=>i)));
+ for(let i=0;i<n;i+=2){
+  assert.equal(plan[i].index,plan[i+1].index);
+  assert.equal(plan[i].swap,false);
+  assert.equal(plan[i+1].swap,true);
+  assert.equal(plan[i].reverse,plan[i+1].reverse);
+ }
+ assert.equal(plan.filter(x=>x.swap).length,n/2);
+});
+test('World Arena explicit duels alternate sides and unit order',()=>{
+ const plan=Array.from({length:16},(_,i)=>worldTrialPlan(i,16,24,true));
+ assert.ok(plan.every(x=>x.index===0));
+ for(let i=0;i<16;i++){
+  assert.equal(plan[i].swap,i%2===1);
+  assert.equal(plan[i].reverse,Math.floor(i/2)%2===1);
+ }
+});
+test('World Arena cache keys isolate different teams, opponents and seed offsets',()=>{
+ const cache=new Map(),team=[{id:1},{id:2},{id:3}],enemy=[{id:4},{id:5},{id:6}];
+ let calls=0;
+ const evaluate=()=>{calls++;return {win:1,unresolved:0,fast:1,hp:1,turns:5};};
+ const first=worldFixedBatches(team,enemy,17,7,evaluate,cache);
+ const same=worldFixedBatches(team,enemy,17,7,evaluate,cache);
+ const otherTeam=worldFixedBatches([{id:1},{id:2},{id:7}],enemy,17,7,evaluate,cache);
+ const otherEnemy=worldFixedBatches(team,[{id:4},{id:5},{id:8}],17,7,evaluate,cache);
+ const otherOffset=worldFixedBatches(team,enemy,17,8,evaluate,cache);
+ assert.equal(first.newTrials,17);
+ assert.equal(same.newTrials,0);assert.equal(same.reusedTrials,17);
+ assert.equal(otherTeam.newTrials,17);
+ assert.equal(otherEnemy.newTrials,17);
+ assert.equal(otherOffset.newTrials,17);
+ assert.equal(calls,68);
+});
+test('World Arena rejects duplicate base variants unless explicitly allowed',()=>{
+ const cards=[{id:1,base:10,power:10},{id:2,base:10,power:9},{id:3,base:30,power:8}];
+ const strict=worldCandidates(cards,()=>true,4,0);
+ const permissive=worldCandidates(cards,()=>true,4,0,{allowVariantDuplicates:true});
+ assert.equal(strict.length,0);
+ assert.ok(permissive.some(t=>t.map(c=>c.id).join(',')==='1,2,3'));
 });
