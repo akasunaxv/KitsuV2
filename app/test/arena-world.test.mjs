@@ -111,6 +111,13 @@ test('World Arena counts real duels separately from exact cached duel results',(
  assert.equal(second.wins,33);assert.equal(second.n,33);
 });
 
+test('World Arena raw trio count uses combinations of three distinct card IDs',()=>{
+ assert.equal(worldCombinationCount(0),0);
+ assert.equal(worldCombinationCount(2),0);
+ assert.equal(worldCombinationCount(3),1);
+ assert.equal(worldCombinationCount(7579),72529142829);
+ assert.equal(worldCombinationCount(-1),null);
+});
 test('World Arena trial planning covers the opponent panel and balances sides',()=>{
  const n=128,field=24,plan=Array.from({length:n},(_,i)=>worldTrialPlan(i,n,field,false));
  assert.deepEqual(new Set(plan.map(x=>x.index)),new Set(Array.from({length:field},(_,i)=>i)));
