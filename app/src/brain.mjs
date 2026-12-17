@@ -1,26 +1,21 @@
 import {createHash} from 'node:crypto';
-import {appendFileSync,existsSync,mkdirSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
-export const BRAIN_SCHEMA=1;
+// v1 graphs contain unverified legacy simulation statistics. Never restore them as trusted memory.
+export const BRAIN_SCHEMA=2;
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const readJson=file=>{try{return JSON.parse(readFileSync(file,'utf8'))}catch{return null}};
 const safeName=value=>String(value||'owned').replace(/[^a-z0-9_-]/gi,'_').slice(0,48)||'owned';
-const writeAtomic=(file,value)=>{
- mkdirSync(join(file,'..'),{recursive:true});
- const stage=file+'.new';
- try{writeFileSync(stage,JSON.stringify(value),{mode:0o600});renameSync(stage,file)}
- finally{try{if(existsSync(stage))writeFileSync(stage,'')}catch{}}
-};
 const text=(...values)=>values.find(x=>typeof x==='string'&&x.trim())?.trim()||'';
-const finite=value=>Number.isFinite(Number(value))?Number(value):null;
+const finite=value=>value!=null&&value!==''&&Number.isFinite(Number(value))?Number(value):null;
 const seriesOf=c=>{
  const x=c?.seriesKey??c?.series??c?.serie??c?.franchise??null;
  if(typeof x==='string'||typeof x==='number')return String(x);
  return x?.id??x?.name??x?.n??null;
 };
 const rarityOf=c=>{
- if(c?.appearanceRarity==='MR'||c?.appearanceRarity==='LR-X')return c.appearanceRarity;
+ if(['MR','LR-X','LR','UR-X','UR','SSR-X','SSR'].includes(c?.appearanceRarity))return c.appearanceRarity;
  return c?.r==='M'?(c.awakenX?'LR-X':'LR'):c?.r==='L'?(c.awakenX?'UR-X':'UR'):c?.r==='E'?(c.awakenX?'SSR-X':'SSR'):c?.r||'Inconnue';
 };
 function safeValue(value,depth=0,seen=new WeakSet()){
@@ -48,7 +43,7 @@ function abilityRows(kit){
   if(Array.isArray(value)){value.slice(0,24).forEach((v,i)=>visit(v,path+'['+i+']',depth+1));return}
   if(typeof value!=='object')return;
   const name=text(value.name,value.n,value.title,value.label,value.nom);
-  const description=text(value.description,value.desc,value.text,value.effectText,value.tooltip);
+  const description=text(value.description,value.desc,value.text,value.effectText,value.tooltip,value.effet);
   if(name||description){
    const key=hash([path,name,description]).slice(0,18);
    if(!seen.has(key)){seen.add(key);rows.push({key,name:name||path.split('.').at(-1)||'Capacité',type:path.split('.').at(-1)||'capacité',description:description||'',data:safeValue(value)})}
@@ -64,8 +59,17 @@ const pair=(a,b)=>Number(a)<Number(b)?[Number(a),Number(b)]:[Number(b),Number(a)
 
 export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',report=null,version=null,signature=null}={}){
  if(!G?.CHAR_BY_ID)throw Error('Catalogue natif indisponible pour le cerveau Kitsu.');
+ if(!['owned','global'].includes(rosterMode))throw Error('Catalogue Brain invalide.');
+ // Historical campaign results are quarantined; native catalogue only.
+ report=null;
+ const rarity=id=>{
+  const c=G.CHAR_BY_ID[id];
+  if(rosterMode==='owned')try{return G.cardRarityForOwner?.(c,SAVE)?.name||rarityOf(c)}catch{}
+  return rarityOf(c);
+ };
  const chosen=[...new Set((ids.length?ids:Object.keys(G.CHAR_BY_ID).map(Number)).map(Number))]
-  .filter(id=>G.CHAR_BY_ID[id]&&!G.CHAR_BY_ID[id].prototype).sort((a,b)=>a-b);
+  .filter(id=>Number.isSafeInteger(id)&&id>0&&G.CHAR_BY_ID[id]&&!G.CHAR_BY_ID[id].prototype&&
+    (rosterMode==='global'||Number(SAVE.owned?.[id])>0)&&['MR','LR-X','LR'].includes(rarity(id))).sort((a,b)=>a-b);
  const chosenSet=new Set(chosen),baseToIds=new Map(),cards=[],nodes=[],edges=[],edgeIndex=new Map(),nodeIndex=new Set(),seriesGroups=new Map(),linkGroups=new Map(),gearById=new Map();
  const addNode=node=>{if(!nodeIndex.has(node.key)){nodeIndex.add(node.key);nodes.push(node)}return node};
  const addEdge=(from,to,type,label='',weight=1,source='native',extra={})=>{
@@ -79,13 +83,13 @@ export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',
  for(const id of chosen){
   const c=G.CHAR_BY_ID[id],base=Number(G.baseCardId?.(id)??id),series=seriesOf(c);
   const group=baseToIds.get(base)||[];group.push(id);baseToIds.set(base,group);
-  const kit=B?.KITS?.[id]??B?.KITS?.[String(id)]??c.kit??c.skills??c.passives??null;
+  const kit=B?.kitOf?.({id})??B?.KITS?.[id]??B?.KITS?.[String(id)]??c.kit??c.skills??c.passives??null;
   const abilities=abilityRows(kit);
   const stats={};
   for(const key of ['hp','maxHp','atk','def','spd','crit','energy','pw','power']){
    const value=finite(c[key]??c.stats?.[key]);if(value!=null)stats[key]=value;
   }
-  const node=addNode({key:'card:'+id,id,kind:'card',name:text(c.n,c.name,String(id)),rarity:rarityOf(c),base,
+  const node=addNode({key:'card:'+id,id,kind:'card',name:text(c.n,c.name,String(id)),rarity:rarity(id),base,
    series:series==null?null:String(series),image:c.img||null,owned:Number(SAVE.owned?.[id]||0)>0,
    level:Number(SAVE.lv?.[id]?.l||SAVE.lv?.[id]||0)||null,stars:Number(SAVE.stars?.[id]||0),
    awakened:!!(SAVE.eveil?.cartes?.map(Number).includes(id)||c.awakenX),stats,abilities,
@@ -107,7 +111,7 @@ export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',
   const sorted=group.slice().sort((a,b)=>(finite(G.cardPower?.(b.id))||0)-(finite(G.cardPower?.(a.id))||0)||a.id-b.id).slice(0,16);
   for(let i=0;i<sorted.length;i++)for(let j=i+1;j<sorted.length;j++){
    const [a,b]=pair(sorted[i].id,sorted[j].id);
-   addEdge('card:'+a,'card:'+b,'series',key,.2,'native',{a,b});
+   addEdge('card:'+a,'card:'+b,'series',key,0,'native-affiliation',{a,b,causal:false});
   }
  }
  const links=Array.isArray(G.LINKS)?G.LINKS:[];
@@ -122,7 +126,7 @@ export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',
   }
   const pools=idsForLink.map(base=>baseToIds.get(base)||[]).filter(x=>x.length);
   for(let i=0;i<pools.length;i++)for(let j=i+1;j<pools.length;j++)for(const a of pools[i])for(const b of pools[j]){
-   addEdge('card:'+a,'card:'+b,'collective',name,Math.max(.05,pct/100),'native',{a,b,stat:link.stat||null,pct});
+   addEdge('card:'+a,'card:'+b,'collective',name,0,'native-declaration',{a,b,stat:link.stat||null,pct,causal:false,requiresValidation:true});
   }
   linkGroups.set(key,link);
  }
@@ -192,8 +196,10 @@ export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',
  for(const item of modules?.globalValidated||[]){
   addTeam(item.cards||[],'global-validation',{points:item.points,attempts:item.attempts,safe:item.safe},'validation');
  }
+ const degrees=new Map();
+ for(const edge of edges)for(const key of [edge.from,edge.to])degrees.set(key,(degrees.get(key)||0)+1);
  for(const node of cards){
-  node.degree=edges.filter(edge=>(edge.from===node.key||edge.to===node.key)).length;
+  node.degree=degrees.get(node.key)||0;
   node.usage.rate=node.usage.attempts?node.usage.points/node.usage.attempts:null;
  }
  const summary={cards:cards.length,collectives:links.length,abilities:cards.reduce((n,c)=>n+c.abilities.length,0),
@@ -205,7 +211,8 @@ export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',
 
 function memoryPath(dir,rosterMode){return join(dir,'memory-'+safeName(rosterMode)+'.json')}
 export function readBrainTeams(dir,{rosterMode='owned',ids=[],version=null,limit=96}={}){
- const memory=readJson(memoryPath(dir,rosterMode));if(memory?.schema!==BRAIN_SCHEMA)return [];
+ // No historical simulated teams are eligible until an independent validation policy exists.
+ const memory=readJson(memoryPath(dir,rosterMode));if(memory?.schema!==BRAIN_SCHEMA||memory.validationPolicy!=='independent-v1')return [];
  const allowed=ids.length?new Set(ids.map(Number)):null;
  const rows=Object.values(memory.teams||{}).filter(x=>Array.isArray(x.ids)&&x.ids.length===3&&(!allowed||x.ids.every(id=>allowed.has(Number(id)))));
  rows.sort((a,b)=>{
@@ -220,50 +227,11 @@ export function readBrainGraph(dir,rosterMode='global'){
  const graph=readJson(join(dir,'knowledge-'+safeName(rosterMode)+'.json'));
  return graph?.schema===BRAIN_SCHEMA?graph:null;
 }
-export function rememberCampaign(dir,graph,report,{version=null,signature=null,rosterMode='owned'}={}){
+export function rememberCampaign(dir,graph,report){
  if(!dir||!graph||!report?.modulesV2)return {stored:false,reason:'rapport incomplet'};
- mkdirSync(dir,{recursive:true});
- const now=Date.now(),v=String(version||report.version||'unknown'),mode=safeName(rosterMode);
- const rosterIds=graph.cards.map(c=>c.id),rosterKey=hash([mode,rosterIds]);
- const eventId=hash([v,signature||report.signatureCombat||null,mode,report.date||now]);
- const worlds=(report.modulesV2.worlds||[]).map(world=>{
-  const ids=(world.cards||[]).map(c=>Number(c.id)).filter(Number.isSafeInteger).sort((a,b)=>a-b);
-  return {world:world.id,ids,points:world.points,attempts:world.attempts,safe:world.safe,total:world.total,
-   failures:(world.details||[]).filter(row=>Number(row.points)<.9*Number(row.attempts||report.modulesV2.n||0)).map(row=>({
-    fight:row.f,title:row.title,cause:row.wins<(row.attempts||report.modulesV2.n||0)?'defeat':row.ko>0?'ko':row.late>0?'cycle':'unknown',
-    points:row.points,attempts:row.attempts||report.modulesV2.n||0,ko:row.ko||0,late:row.late||0
-   }))};
- });
- const event={id:eventId,createdAt:now,reportDate:report.date||null,version:v,signature:signature||report.signatureCombat||null,
-  rosterMode:mode,rosterKey,summary:graph.summary,tests:report.modulesV2.tests||0,reused:report.modulesV2.reused||0,
-  elapsedMs:report.modulesV2.elapsedMs||0,worlds};
- const memory=readJson(memoryPath(dir,mode))||{schema:BRAIN_SCHEMA,rosterMode:mode,rosterKey,teams:{},diagnostics:{},events:0};
- if(memory.schema!==BRAIN_SCHEMA||memory.rosterKey!==rosterKey)return {stored:false,reason:'catalogue incompatible'};
- if(memory.lastEventId!==eventId){
-  for(const world of worlds){
-   if(world.ids.length!==3)continue;
-   const key=world.ids.join('-'),entry=memory.teams[key]||{ids:world.ids,runs:0,firstSeen:now,lastSeen:now,byVersion:{}};
-   entry.runs++;entry.lastSeen=now;
-   const previous=entry.byVersion[v]||{runs:0,bestScore:null,attempts:0,points:0,failures:0};
-   previous.runs++;previous.attempts+=Number(world.attempts)||0;previous.points+=Number(world.points)||0;
-   previous.failures+=world.failures.length;
-   const score=world.attempts?world.points/world.attempts:null;
-   if(score!=null&&(previous.bestScore==null||score>previous.bestScore))previous.bestScore=score;
-   previous.lastSeen=now;entry.byVersion[v]=previous;memory.teams[key]=entry;
-   for(const failure of world.failures){
-    const fk=world.world+'|'+failure.fight,record=memory.diagnostics[fk]||{world:world.world,fight:failure.fight,causes:{},attempts:0,points:0,lastSeen:now};
-    record.causes[failure.cause]=(record.causes[failure.cause]||0)+1;
-    record.attempts+=failure.attempts;record.points+=failure.points;record.lastSeen=now;
-    memory.diagnostics[fk]=record;
-   }
-  }
-  memory.events=(memory.events||0)+1;memory.lastEventId=eventId;
-  const month=new Date(now).toISOString().slice(0,7).replace('-','');
-  appendFileSync(join(dir,'events-'+mode+'-'+month+'.jsonl'),JSON.stringify(event)+'\n',{mode:0o600});
- }
- memory.updatedAt=now;writeAtomic(memoryPath(dir,mode),memory);
- writeAtomic(join(dir,'knowledge-'+mode+'.json'),graph);
- return {stored:true,eventId,teams:Object.keys(memory.teams).length,events:memory.events,diagnostics:Object.keys(memory.diagnostics).length};
+ // No current caller can certify these legacy reports. Keep them intact outside Brain.
+ return {stored:false,reason:'simulation non validée : mémoire protégée'};
+
 }
 export function brainStatus(dir,rosterMode='global'){
  const memory=readJson(memoryPath(dir,rosterMode));
