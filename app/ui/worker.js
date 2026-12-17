@@ -111,12 +111,11 @@ self.onmessage = async ({ data }) => {
         );
         return urls[name];
       }
-      for (const name of Object.keys(data.files)) await moduleUrl(name);
-      const engineName = Object.keys(urls).find((name) =>
+      const engineName = Object.keys(data.files).find((name) =>
         name.startsWith("clock-"),
       );
       if (!engineName) throw Error("Module de combat Kitsu introuvable.");
-      const m = await import(urls[engineName]);
+      const m = await import(await moduleUrl(engineName));
       G = Object.values(m).find((x) => x?.BC && x?.setupBattle);
       if (!G) throw Error("Moteur incompatible");
       postMessage({ ready: true });
