@@ -190,9 +190,9 @@ patch("lib/worker.mjs","if (j.type === 'tower')",`if(j.type==='v2auto'){
         return result;
       }
       if (j.type === 'tower')`);
-patch("serveur.mjs","function prevision() {","import {profile as profileV2,optimizationProfile,completion} from './lib/campaign.mjs';\nfunction prevision() {");
+patch("serveur.mjs","function prevision() {","import {profile as profileV2,optimizationProfile,completion,arenaContext} from './lib/campaign.mjs';\nfunction prevision() {");
 patch("serveur.mjs","return { valides, cartes, puissance:", "return { ...completion(COMBATS_DIFF.carte,sv?.pve?.stars), profil:profileV2(sv), gearCount:sv?.gear?.items?.length??null, cartes, puissance:");
-patch("serveur.mjs","sauvegarde: sv ? { t: sv.t,", "sauvegarde: sv ? { profil:profileV2(sv), optimisationProfil:optimizationProfile(sv), t: sv.t,");
+patch("serveur.mjs","sauvegarde: sv ? { t: sv.t,", "sauvegarde: sv ? { profil:profileV2(sv), optimisationProfil:optimizationProfile(sv), arenaContext:arenaContext(sv), t: sv.t,");
 patch("serveur.mjs","const p = D('resultats', f); if (!existsSync(p))",`const p = D('resultats', f);
         if(/^cauchemar3(?:-global)?(?:-p[0-9]+)?[.]json$/.test(f)){
           const data=readJc(p),sv=readJc(D('data','sauvegarde.json'));
