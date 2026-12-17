@@ -94,8 +94,7 @@
     };
     installPvpSocketObserver();
     // 5.61 : le moteur du jeu n'est plus forcement dans dom-*.js (maj du 28/11 : clock-*.js) : on attend seulement app-*.js.
-    const ready = () => window.BattleCore && window.CHAR_BY_ID
-      && performance.getEntriesByType('resource').some(r => /\/assets\/app-[^/]+\.js$/.test(r.name));
+    const ready = () => !!(document.head && document.body && window.BattleCore && window.CHAR_BY_ID);
     const boot = () => {
       // KitsuAI v5.17.0 : conseiller de combat, d'equipe et de tirage pour kitsu.games
       // Lecture seule : ne clique rien, n'envoie rien au serveur. Tout est simule localement
@@ -161,7 +160,11 @@
         // (avant : JSON.parse complet a chaque appel, donc beaucoup de travail et de memoire a ramasser pendant que tu joues).
         let svRaw = null, svObj = {};
         const save = () => { try { const r = localStorage.getItem('shokan_save_v1'); if (r !== svRaw) { svObj = (r && JSON.parse(r)) || {}; svRaw = r; } return svObj; } catch { return {}; } };
-        const assetUrl = re => performance.getEntriesByType('resource').map(r => r.name).find(n => re.test(n));
+        const assetUrls = () => [...new Set([
+          ...performance.getEntriesByType('resource').map(r => r.name),
+          ...[...document.querySelectorAll('script[type="module"][src], link[rel="modulepreload"][href]')].map(e => e.src || e.href)
+        ])].filter(n => { try { const u=new URL(n,location.href); return u.origin===location.origin && /\/assets\/[^/]+\.js$/.test(u.pathname); } catch { return false; } });
+        const assetUrl = re => assetUrls().find(n => re.test(new URL(n).pathname));
         // 5.61 : fichier du moteur du jeu trouve d'apres son CONTENU (un export avec setupBattle + ALL_WORLDS, un autre avec act + enemyAct),
         // plus d'apres son nom : la maj du 28/11 l'a sorti de dom-*.js (devenu un petit module graphique) vers clock-*.js, et les noms
         // d'export sont minifies. On essaie dom-*.js d'abord (anciennes versions), puis seulement les modules charges au demarrage par
@@ -171,13 +174,15 @@
         let MOTEUR = null;
         const trouveMoteur = async () => {
           if (MOTEUR) return MOTEUR;
-          const urls = [...new Set(performance.getEntriesByType('resource').map(r => r.name).filter(n => /\/assets\/[^/]+\.js$/.test(n)))];
+          const urls = assetUrls();
           const page = new Set([...document.querySelectorAll('script[type="module"][src], link[rel="modulepreload"][href]')].map(e => e.src || e.href));
-          const ordre = [...urls.filter(u => /\/dom-[^/]+\.js$/.test(u)), ...urls.filter(u => page.has(u) && !/\/(dom|app)-[^/]+\.js$/.test(u))];
+          const isDom=u=>/\/dom-[^/]+\.js$/.test(new URL(u).pathname);
+          const isApp=u=>/\/app-[^/]+\.js$/.test(new URL(u).pathname);
+          const ordre = [...urls.filter(isDom), ...urls.filter(u => page.has(u) && !isDom(u) && !isApp(u)), ...urls.filter(u=>!page.has(u)&&!isDom(u)&&!isApp(u))];
           for (const u of ordre) {
             let m, vals; try { m = await import(u); vals = Object.values(m); } catch { continue; }
             const g = estG(m.g) ? m.g : vals.find(estG);
-            if (g && vals.some(estB)) return (MOTEUR = { url: u, file: u.split('/').pop(), mod: m, g });
+            if (g && (vals.some(estB)||estB(window.BattleCore))) return (MOTEUR = { url: u, file: new URL(u).pathname.split('/').pop(), mod: m, g });
           }
           return null;
         };
@@ -1631,8 +1636,14 @@
           _train: null,
 
           async start() {
-            await loadModules();
             this.dock();
+            let lastError;
+            for(let attempt=0;attempt<12;attempt++){
+              try{await loadModules();lastError=null;break;}
+              catch(e){lastError=e;window.__kitsuCoachBoot={stage:'waiting-modules',attempt:attempt+1,message:String(e.message||e)};await sleep(2500);}
+            }
+            if(lastError){window.__kitsuCoachBoot={stage:'modules-unavailable',message:String(lastError.message||lastError)};throw lastError;}
+            window.__kitsuCoachBoot={stage:'starting-advisors'};
             this.live(); this.teamAdvisor(); this.pullAdvisor(); this.rewardTracker(); this.planAdvisor(); this.roadAdvisor(); if (lsGet('kitsu_ai_guide', true) !== false) this.guide(true); this.healthPanel(); this.arenaDraftAdvisor(); this.forecast(); this.energyAlert(); this.raidAdvisor();
             this.checkVersion();
             const tw = lsGet('kitsu_ai_tower', null); if (!tw || Date.now() - tw.t > 86400000) setTimeout(() => this.tower(8, 4).catch(() => {}), 20000);
@@ -1648,6 +1659,7 @@
             setTimeout(() => this.selfCheck().catch(() => {}), 15000);
             const lvSnap = () => { const S0 = save(), h = lsGet('kitsu_ai_lvhist', []); if (!h.length || Date.now() - h[h.length - 1].t > 6 * 3600000) { h.push({ t: Date.now(), lv: Object.fromEntries(Object.keys(S0.owned || {}).filter(id => ['E', 'L', 'M'].includes(window.CHAR_BY_ID?.[id]?.r)).map(id => [id, S0.lv?.[id]?.l || 1])) }); lsSet('kitsu_ai_lvhist', h.filter(x => Date.now() - x.t < 3 * 86400000).slice(-12)); } };
             lvSnap(); clearInterval(window.__kitsuLvT); window.__kitsuLvT = setInterval(lvSnap, 3600000);
+            window.__kitsuCoachBoot={stage:'ready'};
             return 'KitsuAI v5.74.11 actif';
           },
 
@@ -2130,6 +2142,7 @@
             });
             clearInterval(window.__kitsuDockT);
             const dockPas = () => {
+              if(!d.isConnected && document.body && !document.getElementById('kitsuDock'))document.body.appendChild(d);
               // 5.58 : le dock tourne aussi onglet cache (demande d'Adrien du 21/11)
               adopt();
               const rel = {}; for (const [k, , id] of tabs) { const el = document.getElementById(id); rel[k] = !!el && el.style.display !== 'none' && (!!el.firstElementChild || el.textContent.trim() !== ''); }
@@ -2144,6 +2157,10 @@
               if (kc == null && !priv && d.dataset.voir) delete d.dataset.voir;
               if (d.classList.contains('exact') !== exact) d.classList.toggle('exact', exact);
               let ctx = '· ' + (tabs.find(t => t[0] === d.dataset.tab)?.[1] || '');
+              const bootStage=window.__kitsuCoachBoot?.stage;
+              if(bootStage==='waiting-modules')ctx='· Chargement du moteur';
+              if(bootStage==='modules-unavailable')ctx='· Moteur non détecté';
+              if(bootStage==='failed')ctx='· Erreur Coach';
               if (priv) ctx = '· ' + String(privEl.firstElementChild.dataset.ctx || 'Privé').replace(/[&<>"]/g, '');
               if (exact) { const c = window.__kitsuCoup, same = !!c && c.kind + '|' + (c.tgt || '') === kc; ctx = !kc || !c ? '· Public · conseil exact du privé' : `· Public · ${c.label}<span class="k-chip ${same ? 'ok' : 'warn'}">${same ? '=' : '≠'}</span>`; }
               if (ctxEl._v !== ctx) { ctxEl._v = ctx; ctxEl.innerHTML = ctx; }
@@ -3907,13 +3924,19 @@
         console.log('KitsuAI v3 pret : await KitsuAI.start()');
       })();
 
-      window.KitsuAI.start().then(m => console.log('KitsuAI :', m)).catch(e => console.warn('KitsuAI :', e.message));
+      window.KitsuAI.start().then(m => console.log('KitsuAI :', m)).catch(e => {
+        if(window.__kitsuCoachBoot?.stage!=='modules-unavailable')window.__kitsuCoachBoot={stage:'failed',message:String(e.message||e)};
+        console.warn('KitsuAI :', e.message);
+      });
     };
     let tries = 0;
-    const t = setInterval(() => {
-      if (ready()) { clearInterval(t); boot(); }
-      else if (++tries > 240) { clearInterval(t); console.warn('KitsuAI : jeu non detecte'); }
-    }, 500);
+    window.__kitsuCoachBoot={stage:'waiting-game'};
+    const checkReady = () => {
+      if (ready()) { try { boot(); } catch(e) {window.__kitsuCoachBoot={stage:'failed',message:String(e.message||e)};console.warn('KitsuAI :',e.message);} return; }
+      if (++tries===240)console.warn('KitsuAI : jeu non detecte, nouvelle tentative automatique');
+      setTimeout(checkReady,tries<240?500:5000);
+    };
+    checkReady();
   }
   // Début du relais KitsuV2 : exécuté dans le contexte privilégié de Tampermonkey.
   const allowedLocal = new Set(['/conseil','/poids','/equipes','/sauvegarde','/jeu','/raid','/plan','/arene-contre']);
