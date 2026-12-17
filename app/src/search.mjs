@@ -197,10 +197,18 @@ export function duel(G, t, opponents, seed) {
 function versus(G,t,opponents,seed){
   return +auto(G,duel(G,t,opponents,seed),true).win;
 }
+function worldTeamPower(G,t){
+ const ids=t.map(c=>c.id),items=[],eq={};
+ for(const c of t)for(const m of c.g||[]){
+   const uid=items.length+1;items.push({...m,uid});
+   if(G.gearPlace(items,eq,c.id,(eq[c.id]||[]).length,uid,c.slots))throw Error('Équipement mondial invalide');
+ }
+ return G.teamPowerSum(ids)+G.gearPower({items,eq},ids);
+}
 function worldVersus(G,t,enemy,seed,swap){
  const st=duel(G,swap?enemy:t,swap?t:enemy,seed);auto(G,st,true);
  const outcome=G.BC.outcome(st);
- if(!outcome||outcome==='draw'||outcome==='tie')return {win:0,unresolved:1};
+ if(!['win','lose','loss','defeat'].includes(outcome))return {win:0,unresolved:1};
  return {win:Number(swap?outcome!=='win':outcome==='win'),unresolved:0};
 }
 export function scenes(G, opt) {
@@ -227,7 +235,7 @@ export function scenes(G, opt) {
       for(let j=0;j<n;j++){
         const raw=candidates[Math.floor((j+.5)*candidates.length/n)],ids=raw.map(c=>c.id),plan=G.linkPlan(ids,{}).kept;
         let team=raw.map(c=>({...c,lk:(plan[c.id]||[]).map(G.linkKey),g:[]}));
-        if(j%2&&gear.length)for(let k=0;k<3;k++)for(let slot=0;slot<team[k].slots;slot++){
+        if(j%4>=2&&gear.length)for(let k=0;k<3;k++)for(let slot=0;slot<team[k].slots;slot++){
           if(team[k].g.length!==slot)break;
           for(let offset=0;offset<gear.length;offset++){
             const m=gear[(j+k+slot+offset)%gear.length];
@@ -475,7 +483,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
           lk: opt.mode==='raid'?[]:plan.kept[c.id].map(G.linkKey),
           g: [],
         }));
-        const rounds=opt.mode==='tower'?1:opt.mode==='arena'&&!opt.enemy?.some(Boolean)?3:12;
+        const rounds=opt.mode==='tower'?1:worldRanking?8:opt.mode==='arena'&&!opt.enemy?.some(Boolean)?3:12;
         let pick=t;
         if(equipped){
           for(let k=0;k<3;k++){
@@ -575,7 +583,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         steady:opt.mode==='tower'?regularity(rows[0].floors):0,
         targetRate:opt.mode==="tower"&&opt.target>0?rows[0].floors.filter(f=>f>=opt.target).length/opt.trials:0,
         t: x.t,
-        ...(world?{...worldSummary(rows),power:G.teamPowerSum(x.t.map(c=>c.id)),powerCap:cap}:{}),
+        ...(world?{...worldSummary(rows),power:worldTeamPower(G,x.t),powerCap:cap}:{}),
         rows,
         score:
           rows.reduce((v, r) => v + r.points, 0) / list.length / opt.trials,
