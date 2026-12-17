@@ -262,7 +262,7 @@ else
           if (child || starting) {
             pendingClassicFiles = files;
             notify({
-              engineStatus: "Nouveau moteur détecté · installation après le calcul en cours",
+              engineStatus: "Nouveau moteur détecté · installation après le démarrage ou le calcul en cours",
               engineVersion: current,
             });
           } else {
