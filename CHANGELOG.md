@@ -1,3 +1,15 @@
+## 6.13.0 — Moteur Kitsu automatiquement actualisé
+
+- **Détection automatique** : vérification du moteur du jeu au démarrage puis toutes les 15 minutes, sans intervention manuelle.
+- **Téléchargement complet** : découverte des scripts chargés par Kitsu.games et de leurs dépendances JavaScript, même lorsque les noms de fichiers changent.
+- **Empreinte de contenu** : chaque version est identifiée par le contenu réel de ses modules, pas uniquement par le nom du fichier principal.
+- **Validation avant installation** : contrôle du module de combat, des fichiers, de leur taille et de leur origine ; une version inconnue ou incomplète ne remplace jamais le moteur valide.
+- **Application sans interrompre les calculs** : le Coach attend la fin des simulations actives avant de recharger son moteur. L'application attend également que son propre worker soit disponible.
+- **Historique automatique** : génération du résumé et comparaison avec le moteur précédent, pour alimenter le journal des patchs.
+- **Secours et conservation** : la dernière version validée reste utilisable en cas de panne réseau ou de mise à jour incompatible.
+
+---
+
 ## 6.12.9 — Suivi indépendant des calculs Campagne
 
 - **Suivi personnel déplacé sous son bouton** : statistiques, frise et progression regroupés dans un seul bloc.
