@@ -1,7 +1,7 @@
 // Strategic audit and planning. Never changes the game or certifies hypothetical gains.
 import {objectiveScore,goalOf} from './strategie.mjs';
 export function auditPredictions(rows,version){
- const valid=(rows||[]).filter(x=>x.version===version&&Number.isFinite(x.prediction)&&x.prediction>=0&&x.prediction<=1&&[0,1].includes(x.win));
+ const valid=(rows||[]).filter(x=>x.version===version&&Number.isFinite(x.prediction)&&x.prediction>=0&&x.prediction<=1&&[0,1].includes(x.win)&&(x.mode!=='arena'||x.predictionVerified===true&&x.outcomeSource==='server-winner-team'&&x.replayMatches===true));
  return ['campaign','arena','tower','raid'].map(mode=>{
   const data=valid.filter(x=>x.mode===mode).sort((a,b)=>a.t-b.t),n=data.length;
   const bins=Array.from({length:5},(_,i)=>({from:i/5,to:(i+1)/5,n:0,p:0,w:0}));
@@ -18,7 +18,7 @@ export function auditPredictions(rows,version){
 }
 export function weaknessReport(rows,version){
  const map=new Map();
- for(const x of (rows||[]).filter(x=>x.version===version&&[0,1].includes(x.win))){
+ for(const x of (rows||[]).filter(x=>x.version===version&&[0,1].includes(x.win)&&(x.mode!=='arena'||x.outcomeSource==='server-winner-team'))){
   const k=JSON.stringify([x.mode,x.fight,x.team]);const a=map.get(k)||{mode:x.mode,fight:x.fight,team:x.team,n:0,losses:0,unexpected:0,ko:0,late:0,enemySurvivors:0,details:0};
   a.n++;if(!x.win){a.losses++;if(x.prediction>=.8)a.unexpected++;if(x.final){a.details++;a.ko+=x.final.ko;a.late+=Number(x.final.turns>8);a.enemySurvivors+=x.final.enemies;}}map.set(k,a);
  }
