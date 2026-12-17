@@ -50,3 +50,24 @@ test('Le Coach journalise les combats PvE/PvP sans actions de jeu ni capture ré
  assert.ok(source.includes('selectedCards.length?selectedCards:(Array.isArray(link.ids)'));
  assert.ok(source.includes('collectiveRows.filter(x=>x.selected&&x.cardIds?.includes(cardId)).map(x=>x.id)'));
 });
+
+test('Coach startup no longer depends on the app resource timing buffer or abandons a slow page',()=>{
+ const source=read('../../coach.user.js');
+ const expression=source.match(/const ready = \(\) => ([^;]+);/)[1];
+ const ready=new Function('document','window','return '+expression);
+ assert.equal(ready({head:{},body:null},{BattleCore:{},CHAR_BY_ID:{}}),false);
+ assert.equal(ready({head:{},body:{}},{BattleCore:{},CHAR_BY_ID:{}}),true);
+ assert.equal(ready({head:{},body:{}},{BattleCore:{}}),false);
+ assert.ok(source.includes('setTimeout(checkReady,tries<240?500:5000)'));
+ assert.ok(source.includes('document.querySelectorAll(\'script[type="module"][src], link[rel="modulepreload"][href]\')'));
+});
+test('Coach dock is created before module load and survives a detached DOM',()=>{
+ const source=read('../../coach.user.js');
+ const start=source.slice(source.indexOf('async start() {'),source.indexOf('const tw = lsGet'));
+ assert.ok(start.indexOf('this.dock()')>=0&&start.indexOf('this.dock()')<start.indexOf('await loadModules()'));
+ assert.ok(start.includes('attempt<12'));
+ assert.ok(source.includes("stage:'modules-unavailable'"));
+ assert.ok(source.includes("if(!d.isConnected && document.body && !document.getElementById('kitsuDock'))document.body.appendChild(d)"));
+ const script=coachBrowser(source,read('../src/search.mjs'),read('../src/coach-engine.mjs'));
+ assert.doesNotThrow(()=>new Function(script));
+});
