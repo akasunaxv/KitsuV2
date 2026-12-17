@@ -103,6 +103,7 @@ function storeObserved(incoming){
 }
 function storeBattleRecords(incoming){
   const file=D('data','combats-complets.json'),old=readJ(file)||[];
+  if(!Array.isArray(incoming)||!incoming.length)return battleJournalCoverage(old);
   const next=mergeBattleRecords(old,incoming,10000);
   if(JSON.stringify(old)!==JSON.stringify(next)){
     mkdirSync(D('data'),{recursive:true});
