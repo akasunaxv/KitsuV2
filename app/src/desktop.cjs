@@ -233,7 +233,12 @@ else
       try {
         const files = await engine(true);
         const current = fingerprint(files);
-        if (previous && current !== previous) {
+        if (files.__stale) {
+          notify({
+            engineStatus: "Vérification impossible · moteur précédent conservé",
+            engineVersion: current,
+          });
+        } else if (previous && current !== previous) {
           pendingClassicFiles = files;
           notify({
             engineStatus: "Nouveau moteur Kitsu détecté · application après le calcul",
@@ -255,7 +260,9 @@ else
     engineTimer.unref();
     engine().then((files) => {
       notify({
-        engineStatus: "Moteur Kitsu vérifié",
+        engineStatus: files.__stale
+          ? "Vérification impossible · moteur précédent conservé"
+          : "Moteur Kitsu vérifié",
         engineVersion: fingerprint(files),
       });
     }).catch(() => {
