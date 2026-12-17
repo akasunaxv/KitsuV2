@@ -219,7 +219,7 @@ export async function finishCampaign({priorStudies=[],priorTeams=[],G,SAVE,carte
      const available=kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>String(x.uid)===String(uid))).filter(Boolean):options;
      gearNote=vacancy(G,dressed,c,available,cap,kind,Array.isArray(SAVE.gear?.items));
     }
-    return {id:c.id,base:G.baseCardId?.(c.id)??c.id,name:x.n,img:x.img,rarity:(SAVE.owned?.[c.id]>0?G.cardRarityForOwner(x,SAVE)?.name:null)||x.appearanceRarity||(x.r==='M'&&x.awakenX?'LR-X':x.r==='M'?'LR':x.r==='L'?'UR':x.r==='E'?'SSR':x.r),lv:c.lv,stars:c.stars,awakened:!!c.awakened,slots,gearNote,lk,
+    return {id:c.id,base:G.baseCardId?.(c.id)??c.id,name:x.n,img:x.img,rarity:(rosterMode==='owned'&&SAVE.owned?.[c.id]>0?G.cardRarityForOwner(x,SAVE)?.name:null)||x.appearanceRarity||(x.r==='M'&&x.awakenX?'LR-X':x.r==='M'?'LR':x.r==='L'?'UR':x.r==='E'?'SSR':x.r),ownership:rosterMode==='global'?(SAVE.owned?.[c.id]>0?'owned':'missing'):null,lv:c.lv,stars:c.stars,awakened:!!c.awakened,slots,gearNote,lk,
      activate:lk.filter(l=>!prev.includes(l)),remove:prev.filter(l=>!lk.includes(l)),
      excluded:kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>String(x.uid)===String(uid))).filter(m=>m&&!gear.some(x=>String(x.uid)===String(m.uid))).map(m=>G.GEAR_BY_ID[m.id]?.name||m.id):[],
      gear:gear.map(g=>{
