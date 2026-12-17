@@ -42,6 +42,38 @@ Le module app/src/brain.mjs existe sur la branche séparée feat/6.13-kitsu-brai
 - Le conseiller de bannières lit les compositions mondiales du moteur de jeu courant et conserve ses simulations de gain personnel séparées. La présence d'une carte dans une composition classée ne constitue pas un classement individuel.
 - Page intégrée : classement, fiches, illustrations quand disponibles, modules réellement utilisés, liens (identifiants du moteur), matrice, archive, comparaison de rangs entre patchs et export PNG Top 10/20.
 
+## Chemins de données Windows — application KitsuV2
+
+Dans l'application Windows installée, `desktop.cjs` définit `classicData = join(app.getPath("userData"), "classique")`, puis transmet ce chemin à `classic.cjs` comme variable `KITSU_DATA`. Le `productName` de `app/package.json` est `KitsuV2`.
+
+Le dossier du moteur est donc :
+
+- Racine des données classiques : `%APPDATA%\\KitsuV2\\classique`
+- Moteur : `%APPDATA%\\KitsuV2\\classique\\engine`
+- Version active : `%APPDATA%\\KitsuV2\\classique\\engine\\current.txt`
+- Fichiers d'une version : `%APPDATA%\\KitsuV2\\classique\\engine\\<version>\\`
+
+Le chemin historique `%APPDATA%\\KitsuAI\\engine` ne doit pas être indiqué pour KitsuV2. En mode développeur, si `KITSU_DATA` n'est pas défini, `chemins.mjs` utilise le dossier `moteur/` du projet.
+
+## Protocole de mesure de la précision du simulateur
+
+Les 10 à 20 premiers combats réels forment un **lot pilote de diagnostic uniquement** : ils servent à détecter des écarts de règles, de PV, de modules, de déroulement ou de conditions initiales. Ils ne seront pas présentés comme une preuve de précision. Si ces combats servent à corriger le moteur, ils seront exclus du jeu de validation final.
+
+Pour chaque combat exploitable, conserver un instantané pris avant le résultat : patch du jeu, trois cartes de chaque côté, variantes, niveaux, étoiles, éveils, passifs/collectifs, modules, côté, statistiques et règles visibles. Enregistrer séparément les valeurs de PV maximum avant combat et au début du combat ; ne pas confondre PV actuels et PV maximum. Conserver aussi le résultat réel, les tours, les K.O. et les PV restants si ces informations sont visibles.
+
+Sur chaque instantané, exécuter **6.12.9 et la version candidate sur exactement les mêmes entrées**, avec des graines appariées. Estimer la probabilité de victoire par plusieurs simulations par entrée (départ à 1 000 graines, puis augmenter jusqu'à ce que la demi-largeur de l'intervalle Monte-Carlo à 95 % soit au plus de 2 points de pourcentage). Cet intervalle mesure seulement l'incertitude due aux simulations ; il ne remplace jamais l'incertitude liée au nombre de vrais combats observés.
+
+La mesure prédictive finale se fera sur un **jeu de combats réels indépendant et tenu à l'écart des corrections** :
+
+1. **Calibration des probabilités** : comparer chaque probabilité prédite (p_i) au résultat observé (y_i\in\{0,1\}), avec score de Brier moyen et log-loss. Produire une courbe fiabilité (probabilité annoncée contre fréquence réelle), ainsi que pente et intercept de calibration.
+2. **Décision victoire/défaite** : mesurer l'exactitude au seuil 50 %, avec intervalle de Wilson à 95 %. Cette métrique reste secondaire : un modèle peut classer correctement sans fournir de bonnes probabilités.
+3. **Comparaison 6.12.9 / candidate** : calculer les deux scores sur les mêmes combats et la différence appariée `score_candidate - score_6.12.9`. Estimer son intervalle de confiance à 95 % par bootstrap apparié au niveau du combat (et par joueur/adversaire si plusieurs combats sont corrélés). Une différence négative du Brier/log-loss favorise la candidate.
+4. **Diagnostic par sous-groupes** : publier séparément les résultats par patch, côté, tranche de puissance et type de composition, sans masquer les groupes trop petits.
+
+À titre de repère, pour estimer une simple proportion de victoires avec une marge d'environ ±5 points à 95 % dans le cas le plus défavorable (proportion proche de 50 %), il faut environ 385 combats indépendants ; ±3 points en demande environ 1 068. Ces seuils ne garantissent pas à eux seuls une calibration précise : le nombre final sera déterminé par les intervalles des scores de Brier/log-loss et par la taille des sous-groupes. Mille graines de simulation sur un seul combat ne comptent toujours que comme **un combat réel observé**.
+
+Aucun taux de précision, gain ou validation n'est déclaré tant que les résultats du jeu de validation indépendant et leurs intervalles de confiance ne sont pas disponibles.
+
 ## Validation et limites
 
 Les tests unitaires synthétiques couvrent le profil indépendant, l'inclusion exclusive MR / LR-X / LR, l'exclusion des autres raretés et prototypes, les emplacements de modules LR-X, la légalité des candidats, les liens indexés par identifiant de base, les ancrages dynamiques sans équipe imposée, la reproductibilité, les combats non résolus et les intervalles. La CI Windows de la PR #27 a réussi : lint, 180 tests sur 180, build Windows et tests de puissance. Aucun classement réel de joueurs n'a été calculé pendant cette modification ; le classement reste une simulation locale.
