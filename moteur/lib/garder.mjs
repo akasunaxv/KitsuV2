@@ -30,8 +30,8 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
     const modules = Math.max(0, Math.min(2, Math.trunc(Number(raw.modules) || 0)));
     const moduleLevels = Math.max(0, Number(raw.moduleLevels) || 0);
     const awakened = !!raw.awakened;
-    // A real 7-star investment wins a no-combat tie; measured saved fights still take priority.
-    const score = stars * 100000000 + level * 100000 + modules * 10000 + moduleLevels * 1000 + (awakened ? 100000 : 0);
+    // Seven-star LR investments receive a meaningful retention priority; large measured combat gains can still override it.
+    const score = stars * 250000000 + level * 100000 + modules * 10000 + moduleLevels * 1000 + (awakened ? 100000 : 0);
     return { stars, level, modules, moduleLevels, awakened, score };
   };
   const priority = id => progression(id).score + (Number(force(id)) || 0);
@@ -132,7 +132,7 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
         for (const id of lr) {
           if (selected.includes(id)) continue;
           const trial = evaluateAdd([id]);
-          const score = trial.score + priority(id) / 1e9;
+          const score = trial.score;
           if (!best || score > best.score) best = { ...trial, missing: [id], score };
         }
       }
