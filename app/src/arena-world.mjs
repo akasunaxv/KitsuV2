@@ -33,7 +33,7 @@ export function worldReferenceCompositions(cards){
     const value=String(key);
     if(!bySeries.has(value))bySeries.set(value,card);
   }
-  const selected=[...bySeries.values().slice(0,12),...sorted.slice(0,8)];
+  const selected=[...[...bySeries.values()].slice(0,12),...sorted.slice(0,8)];
   const anchors=[...new Map(selected.map(c=>[c.id,c])).values()];
   return {teams:[],anchors:anchors.map(c=>c.id),anchorNames:anchors.map(c=>c.name||String(c.id)),groups:[]};
 }
