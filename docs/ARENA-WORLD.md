@@ -14,13 +14,17 @@ Les compteurs de duels distinguent les nouvelles simulations exécutées du nomb
 
 Le code applique actuellement PV ×3 aux deux équipes dans le simulateur. Cette implémentation est vérifiée dans le code, mais sa conformité aux règles PvP réelles n'est pas confirmée par des matchs indépendants. Aucun taux de victoire ni gain PvP ne peut donc être certifié avant cette vérification.
 
-## Ordre des chantiers conservé
+## Roadmap officielle — ordre verrouillé
 
-1. **Valider l'Arène PvP** : vérifier les règles réelles du jeu (dont PV ×3), les conditions de victoire, les tours, les rôles, le plafond et l'équipement. Tant que cette étape n'est pas prouvée, les taux PvP restent exploratoires.
-2. **Analyse des passifs et synergies** : lire les compétences/passifs réels des cartes, mesurer leurs effets en combat, relier les passifs aux collectifs, modules, rôles et contres. Distinguer les synergies prouvées des hypothèses textuelles.
-3. **Connexion de tous les modes** : réutiliser le même catalogue et les connaissances dans la Campagne, la Tour, les Raids et l'Arène, tout en conservant les règles, objectifs et contraintes propres à chaque mode. Vérifier la cohérence des résultats entre les écrans.
-4. **Mémoire Kitsu Brain** : stocker localement les équipes, résultats, versions de patch, signatures de combat et causes d'échec ; réutiliser uniquement les données encore compatibles.
-5. **Apprentissage évolutif** : apprendre des combats réels vérifiés, repérer les cartes sous-estimées et ajuster les recommandations, uniquement après validation des étapes 1 à 4.
+1. **Arène PvP (en cours)** : vérifier les règles réelles, la couverture des trios, les modules et la comparaison appariée avec la 6.12.9. La PR #31 reste ouverte et non fusionnée jusqu'à confirmation des PV ×3 et d'un intervalle de confiance apparié.
+2. **Moteur global et estimation des durées** : réparer le moteur de recherche global, mesurer la couverture et les temps réels, séparer simulation/cache et expliquer les trios écartés sans présenter les estimations comme des mesures.
+3. **Analyse des passifs, collectifs, synergies et modules** : relier les effets réellement présents dans le jeu aux équipes, mesurer leur contribution et distinguer les effets prouvés des hypothèses.
+4. **Connexion de tous les modes et bannières** : rendre cohérents Campagne, Tour, Raids, Arène et recommandations de bannières, sans effacer les règles propres à chaque mode.
+5. **Mémoire permanente** : historique local extensible, gestion de l'espace disque, signatures de moteur/patch et invalidation des résultats obsolètes.
+6. **Graphe interactif façon Obsidian** : graphe lisible et filtrable, liens explicables au clic, navigation entre cartes, passifs, collectifs, modules, équipes et résultats ; pas une illustration décorative.
+7. **Apprentissage évolutif** : apprentissage seulement après validation des étapes 1 à 6, sur des combats indépendants et des résultats vérifiés.
+
+Aucun point ne peut être retiré, fusionné avec un autre ou déclaré terminé sans tests et preuve mesurable.
 
 ## Kitsu Brain déjà créé
 
