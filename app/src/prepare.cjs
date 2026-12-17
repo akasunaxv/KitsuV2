@@ -18,6 +18,9 @@ const coach = fs
   .replaceAll("panneau KitsuAI", "panneau KitsuV2")
   .replaceAll("KITSUAI", "KITSUV2")
   .replaceAll("#ff7a2f", "#ff3155")
+  .replaceAll(".kitsu-tgt{outline:3px solid #ff3155", ".kitsu-tgt{outline:3px solid #ff7a2f")
+  .replaceAll(".kitsu-all{outline:2px dashed #ff3155", ".kitsu-all{outline:2px dashed #ff7a2f")
+  .replaceAll(".kitsu-btn{outline:3px solid #ff3155", ".kitsu-btn{outline:3px solid #ff7a2f")
   .replaceAll("Exporter pour le moteur local", "Exporter la sauvegarde JSON")
   .replaceAll("Colle-le dans ta conversation avec Claude (Ctrl+V).", "Conserve ce rapport pour le diagnostic KitsuV2.")
   .replaceAll("47123", "47124")
@@ -158,7 +161,7 @@ patch(
 patch(
   "panneau/index.html",
   "JSON.stringify({ action, options: o })",
-  "JSON.stringify({ action, options: { ...o, v2:window.v2Loadout?.(action) } })",
+  "JSON.stringify({ action, options: { ...o, v2:o.v2 || window.v2Loadout?.(action) } })",
 );
 patch(
   "serveur.mjs",
@@ -167,8 +170,8 @@ patch(
 );
 patch(
   "panneau/index.html",
-  "async function lancer(action, confirme) {",
-  "async function lancer(action, confirme, enqueue=false) {\n  if(window.v2RouteJob?.(action))return;\n  if(!enqueue&&window.v2Busy)return toast('Termine ou arrête l’optimisation en cours.');",
+  "async function lancer(action, confirme, extra = {}) {",
+  "async function lancer(action, confirme, extra = {}, enqueue=false) {\n  if(window.v2RouteJob?.(action))return;\n  if(!enqueue&&window.v2Busy)return toast('Termine ou arrête l’optimisation en cours.');",
 );
 fs.copyFileSync(path.join(__dirname,'raid-strategy.mjs'),path.join(filesRoot,'lib/raid.mjs'));
 fs.copyFileSync(path.join(__dirname,"campaign.mjs"),path.join(filesRoot,"lib/campaign.mjs"));
@@ -427,7 +430,7 @@ patch('lib/worker.mjs','const out = jobs.map(j => {',`const out = jobs.map(j => 
 // Native optimization tasks use the same local scheduler and journal as historical analyses.
 const searchRoot=path.join(filesRoot,'lib','v2search');
 fs.mkdirSync(searchRoot,{recursive:true});
-for(const f of ['search','roster','learner','paired','opening','tower','raid','raid-strategy','tactics'])fs.copyFileSync(path.join(__dirname,f+'.mjs'),path.join(searchRoot,f+'.mjs'));
+for(const f of ['search','roster','learner','paired','opening','tower','raid','raid-strategy','tactics','arena-world','arena-insights'])fs.copyFileSync(path.join(__dirname,f+'.mjs'),path.join(searchRoot,f+'.mjs'));
 fs.copyFileSync(path.join(__dirname,'native-search.mjs'),path.join(filesRoot,'optimiser-v2.mjs'));
 
 fs.copyFileSync(path.join(__dirname,'fast.cjs'),path.join(filesRoot,'lib/fast.cjs'));
@@ -456,9 +459,11 @@ patch('serveur.mjs',"if(u.pathname==='/api/attente'&&req.method==='POST')",`if(u
       if(u.pathname==='/api/attente'&&req.method==='POST')`);
 
 fs.copyFileSync(path.join(__dirname,'coach-engine.mjs'),path.join(filesRoot,'lib/coach-engine.mjs'));
-patch('lib/worker.mjs',"import {auto as autoV2} from './auto.mjs';", "import {auto as autoV2} from './auto.mjs';\nimport {coachFight,coachRoll} from './coach-engine.mjs';\nimport {duel as duelV2} from './v2search/search.mjs';");
+patch('lib/worker.mjs',"import {auto as autoV2} from './auto.mjs';", "import {auto as autoV2} from './auto.mjs';\nimport {coachFight,coachRoll} from './coach-engine.mjs';\nimport {duel as duelV2} from './v2search/search.mjs';\nimport {climb as invocationClimb} from './v2search/tower.mjs';\nimport {playRaid as invocationRaid} from './v2search/raid.mjs';");
 patch('lib/worker.mjs',"if (j.type === 'roll') return roll(j);",`if(j.type==='coachFight')return coachFight(G,autoV2,j);
       if(j.type==='coachRoll')return coachRoll(G,autoV2,j);
+      if(j.type==='invocationTower')return {n:j.seeds.length,floors:j.seeds.reduce((sum,seed)=>sum+invocationClimb(G,B,j.team,seed),0)};
+      if(j.type==='invocationRaid')return {n:j.seeds.length,win:j.seeds.reduce((sum,seed)=>sum+Number(invocationRaid(G,j.team,j.raid,seed,false,3,j.partners)),0)};
       if(j.type==='coachDuel')return {n:j.seeds.length,win:j.seeds.reduce((sum,seed)=>sum+Number(autoV2(G,duelV2(G,j.team,j.enemy,seed),true).win),0)};
       if (j.type === 'roll') return roll(j);`);
 patch('serveur.mjs',"async function conseil0(pool, { st, key, cands, W, budget, objectif }) {","async function conseil0(pool, { st, key, cands, W, budget, objectif }) {\n  const pvp=objectif==='arene';");
@@ -477,11 +482,7 @@ patch('serveur.mjs',"const r = await avecPool(pool => pool.runAll(q.equipes.map(
       const rows=jobs.length?await avecPool(pool=>pool.runAll(jobs,{}, {},4)):[];
       let i=0;const r=teams.map(t=>t?rows[i++]:{n:0,invalid:true});
       return send(res,200,{source:'kitsuv2-auto',inventoryKnown:Array.isArray(save.gear?.items),ms:Date.now()-t0,res:r},'application/json',CORS);`);
-patch('serveur.mjs',"try { return send(res, 200, analyserArene(ENG, save, ids), 'application/json', CORS); }",`try {
-        await moteur();
-        const {quickArena}=await import('./lib/coach-engine.mjs'),{inspect,valid,scenes}=await import('./lib/v2search/search.mjs');
-        const result=await avecPool(pool=>quickArena({G:ENG.G,save,ids,pool,inspect,valid,scenes}));
-        return send(res,200,result,'application/json',CORS);
-      }`);
+// /arene-contre is now implemented natively in serveur.mjs via nativeCounters.
+// Keep that route; the coachDuel worker adapter above supplies its simulation jobs.
 
 patch('panneau/index.html',"if (SCRV.v !== (sc.version || null) || SCRV.vu !== (vu?.v || null)) { SCRV = { v: sc.version || null, vu: vu?.v || null }; majSide(MAJDISPO); }","const liveScript=vu&&Date.now()-vu.t<150000?vu.v:null; if (SCRV.v !== (sc.version || null) || SCRV.vu !== liveScript) { SCRV = { v: sc.version || null, vu: liveScript }; majSide(MAJDISPO); }");

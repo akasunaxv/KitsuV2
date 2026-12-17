@@ -134,7 +134,7 @@ t('--raretes : noms V2, ancien LR,UR,SSR et vide', raretesChoisies('SSR,MR').joi
   t('invocation : banniere la mieux mesuree, pas la premiere de la liste', P.choix?.serie === 'Naruto' && P.choix.souvenir && P.choix.utile);
   t('invocation : offerte puis tickets x10 (31 -> 3 fois)', P.etapes.map(e => e.quoi).join() === 'offerte,tickets' && P.etapes[1].fois === 3);
   t('invocation : gemmes gardees si la LR garantie ne bat pas le bruit', P.gemmes.verdict === 'garder');
-  const inv2 = { ...inv, bannieres: [{ ...inv.bannieres[1], garantie: 6 }] };
+  const inv2 = { ...inv, bannieres: [{ ...inv.bannieres[1], garantie: 6, parX10: 0.3, verdict: 'Prioritaire', probabilitesVerifiees: true }] };
   const P2 = planInvocation({ S, conseils: { invocation: inv2 }, jeu: { invoc: { ...jeu.invoc, multis: 0, tickets: 4, pity: { Kingdom: 10 } } } });
   t('invocation : gemmes jusqu a la pity si la LR garantie vaut le coup', P2.gemmes.verdict === 'tirer' && P2.gemmes.fois === 40 && P2.gemmes.prix === 2000);
   const P3 = planInvocation({ S, conseils: { invocation: inv2 }, jeu: { invoc: { ...jeu.invoc, multis: 0, tickets: 4, ki: 500 } } });

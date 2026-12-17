@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { collectionSignature, planInvocation, plan } from "../../moteur/lib/plan.mjs";
-import { isOwnedCard, nativeCampaignTeams } from "../../moteur/lib/invocation.mjs";
+import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, invocationGains, invocationUtility, legalInvocationTrios, bannerValue, collectiveUnlocks, retainCandidates, invocationStage, invocationCatalogue, memoryShortlist, catalogueProgress, catalogueChanges, strategicRoadmap } from "../../moteur/lib/invocation.mjs";
 
 const save = () => ({
   owned: { 1: 1, 2: 1 },
@@ -61,7 +61,8 @@ test("Les conseils de gemmes sont bloqués après un changement de collection", 
       fin: now + 10000,
       parX10: 1,
       garantie: 5,
-      meilleure: { id: 5, carte: "Carte manquante", rarete: "LR", gain: 8.9, chanceX10: 2, equipe: [1, 2, 5] },
+      verdict: "Prioritaire",
+      meilleure: { id: 5, carte: "Carte manquante", rarete: "LR", gain: 8.9, chanceX10: 2 },
     }],
     ticketLR: { lr: 10, moyenne: 1, utiles: [] },
   };
@@ -100,8 +101,10 @@ test("Progresser ne présente plus les classements historiques ni l'équipe idé
   const panel = readFileSync(new URL("../../moteur/panneau/index.html", import.meta.url), "utf8");
   assert.doesNotMatch(panel, /id="idlBox"|function idlRender|tabsNiv|tabsCat|id="rescat"|Vers le modèle parfait|Équipe idéale \(toutes les cartes du jeu\)/);
   assert.match(panel, /Priorité XP/);
-  assert.match(panel, /Gain moyen du pity/);
+  assert.match(panel, /Valeur \/ ×10/);
+  assert.match(panel, /Rentabilité/);
   assert.match(panel, /Remesurer les bannières/);
+  assert.doesNotMatch(panel, /o_cequipes|Équipes PVE\/PVP|Meilleur trio avec elle|equipePve|equipePvp/);
 });
 
 test("Le plan XP ignore les rapports Campagne, Tour et Raid d'une ancienne collection", () => {
@@ -169,4 +172,154 @@ test("Le plan XP accepte Tour et Raid uniquement avec une empreinte de collectio
     conseils: null, jeu: null,
   });
   assert.deepEqual(stale.modes, []);
+});
+
+test("La priorité d'invocation conserve plusieurs cartes par bannière et leurs valeurs PVE/PVP", () => {
+  const S=save(),now=1000;
+  const invocation={
+    collection:collectionSignature(S),palier:2,version:"engine-test",date:new Date(now).toISOString(),bruit:3,
+    reference:{source:"kitsuv2-auto"},
+    bannieres:[{
+      serie:"Bannière test",fin:now+10000,parX10:1,garantie:8,verdict:"Prioritaire",
+      meilleure:{id:5,carte:"Cible PVE",rarete:"LR",gain:9,gainPve:12,pveRank:1,pveLabel:'Top 1 PVE global',pvpRank:1,pvpLabel:'Top 1 PVP global'},
+      cartes:[
+        {id:5,carte:"Cible PVE",rarete:"LR",gain:9,gainPve:12,pvpRank:1,pvpLabel:'Top 1 PVP global'},
+        {id:6,carte:"Cible PVP",rarete:"MR",gain:7,gainPve:3,pveRank:2,pveLabel:'Top 2 PVE global',pvpRank:2,pvpLabel:'Top 2 PVP global'},
+        {id:7,carte:"Doublon LR",rarete:"LR",gain:6,gainPve:6,possedee:true,duplicate:true,currentStars:6,nextStars:7,copiesToSeven:1,evolution:"7★ : éveil LR-X possible",eveilPossible:true,gainDoublon:4,gainEveil:6},
+        {id:8,carte:"LR à préparer",rarete:"LR",gain:1,gainPve:1,possedee:true,duplicate:true,currentStars:5,nextStars:6,copiesToSeven:2,evolution:"2 copie(s) pour 7★ puis éveil LR-X possible",eveilPossible:true,gainDoublon:1,gainEveil:8},
+      ],
+    }],
+    ticketLR:{lr:10,moyenne:1,utiles:[]},
+  };
+  const result=planInvocation({
+    S,conseils:{invocation},
+    jeu:{invoc:{ki:5000,tickets:0,cap:10,multis:0,ticketsLR:0,ouvertes:[{serie:"Bannière test"}],pity:{"Bannière test":0}}},
+    now,
+  });
+  assert.equal(result.aRefaire,false);
+  assert.equal("equipe" in result.reference,false);
+  assert.equal(result.bannieres[0].cartes.length,4);
+  assert.equal(result.bannieres[0].cartes[1].gainPve,3);
+  assert.equal(result.bannieres[0].cartes[1].pveRank,2);
+  assert.equal(result.bannieres[0].cartes[1].pveLabel,'Top 2 PVE global');
+  assert.equal(result.bannieres[0].cartes[1].pvpRank,2);
+  assert.equal(result.bannieres[0].cartes[1].pvpLabel,'Top 2 PVP global');
+  assert.equal(result.bannieres[0].cartes[2].duplicate,true);
+  assert.equal(result.bannieres[0].cartes[2].eveilPossible,true);
+  assert.equal(result.bannieres[0].cartes[2].gainEveil,6);
+  assert.equal(result.bannieres[0].cartes[3].copiesToSeven,2);
+  assert.equal(result.bannieres[0].cartes[3].gainEveil,8);
+  assert.equal(result.choix.carte.pveRank,1);
+  assert.equal(result.choix.carte.pvpRank,1);
+});
+
+test("Les rangs PVE/PVP reconnaissent une carte LR-X par son identifiant de base", () => {
+  const G = { baseCardId: id => ({ 101: 1, 103: 3 })[id] ?? id };
+  const ranks = globalCardRanks([{ ids: [101, 2, 103] }, { ids: [1, 4, 5] }], G);
+  assert.equal(ranks.get(1), 1);
+  assert.equal(ranks.get(3), 1);
+  assert.equal(ranks.get(4), 2);
+});
+
+test("Le calcul des doublons distingue progression d'étoiles et éveil LR-X", () => {
+  assert.deepEqual(nextDuplicatePlan(5, "LR"), {
+    currentStars: 5, nextStars: 6, starGain: 1, copiesToSeven: 2, awakeningPathPossible: true, awakeningPossible: false, alreadyAwakened: false,
+  });
+  assert.equal(nextDuplicatePlan(6, "LR").awakeningPossible, true);
+  assert.equal(nextDuplicatePlan(5, "LR").copiesToSeven, 2);
+  assert.equal(nextDuplicatePlan(5, "LR").awakeningPathPossible, true);
+  assert.equal(nextDuplicatePlan(7, "LR").starGain, 0);
+  assert.equal(nextDuplicatePlan(7, "LR").awakeningPossible, true);
+  assert.equal(nextDuplicatePlan(7, "LR-X").alreadyAwakened, true);
+  assert.equal(nextDuplicatePlan(7, "LR-X").awakeningPossible, false);
+});
+
+test("Le moteur d'invocation n'impose plus un catalogue partenaire de 18 cartes et conserve les doublons", () => {
+  const source = readFileSync(new URL("../../moteur/conseils.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /filter\(possede\)\.slice\(0,\s*18\)/);
+  assert.match(source, /const strategicMine = mine\.filter/);
+  assert.match(source, /if \(possede\(id\)\)/);
+  assert.match(source, /nextDuplicatePlan/);
+  assert.match(source, /globalCardRanks/);
+  assert.match(source, /const verdict\s*=/);
+});
+
+test("Les gains des quatre modes gardent des unités explicites et les données manquantes", () => {
+  const g=invocationGains({v:.5,pvp:.4,tower:100,raid:.3},{v:.6,pvp:.5,tower:120,raid:.4});
+  assert.deepEqual(g,{gainPve:10,gainPvp:10,gainTour:20,gainRaid:10});
+  assert.equal(invocationUtility(g),10);
+  assert.equal(invocationGains({v:.5},{v:.6}).gainRaid,null);
+  assert.equal(invocationUtility({gainPve:10,gainPvp:null}),null);
+});
+test("Le parcours des trios exclut les formes de la même carte", () => {
+  const identify=id=>id===101?1:id;
+  assert.deepEqual([...legalInvocationTrios([1,101,2,3],identify,()=>true)],[[1,2,3],[101,2,3]]);
+  assert.deepEqual([...legalInvocationTrios([1,2,3],identify,()=>true,101)],[[101,2,3]]);
+});
+test("Une distribution d'invocation non vérifiée ne produit pas de rendement garanti", () => {
+  const cards=[{id:1,gain:10,chanceX10:20},{id:2,gain:0,chanceX10:30}];
+  assert.equal(bannerValue(cards,[1,2]).expected,null);
+  assert.equal(bannerValue(cards,[1,2],true).expected,2);
+  assert.equal(bannerValue(cards,[1,3],true).complete,false);
+});
+test("Un collectif requiert une activation native et identifie les cartes manquantes", () => {
+  const l={name:"Lien",ids:[1,4],stat:"atk",pct:15};
+  const G={CHAR_BY_ID:{1:{},2:{},3:{},4:{}},LINKS:[l],baseCardId:id=>id,linkKey:x=>x.name,activeLinks:t=>t.includes(1)&&t.includes(4)?[l]:[]};
+  const rows=collectiveUnlocks(G,{owned:{1:1,2:1,3:1,4:0}},[[1,2,3]],()=>true);
+  assert.equal(rows.length,2);
+  assert.ok(rows.every(x=>x.missing.join()==="4"&&x.added===4&&x.bonus===15));
+});
+test("Un patch et des probabilités inconnues empêchent une recommandation de dépense",()=>{
+  const S=save(),invocation={collection:collectionSignature(S),palier:2,version:"old",reference:{source:"kitsuv2-auto"},bannieres:[{serie:"B",garantie:10,parX10:2,verdict:"Prioritaire",probabilitesVerifiees:false,meilleure:{gain:10}}]};
+  const jeu={invoc:{ki:10000,ouvertes:[{serie:"B"}]}};
+  assert.equal(planInvocation({S,conseils:{invocation},jeu,engineVersion:"new"}).aRefaire,true);
+  assert.equal(planInvocation({S,conseils:{invocation},jeu,engineVersion:"old"}).gemmes.verdict,"garder");
+});
+
+test("La présélection reste bornée et ignore les scores invalides",()=>{
+  const a={t:[{id:1}],v:.8},b={t:[{id:2}],v:.6},c={t:[{id:3}],v:.9};
+  assert.deepEqual(retainCandidates([a,b],[c,{...a,v:.7},{t:[],v:NaN}],2),[c,a]);
+});
+test("La validation finale utilise des graines distinctes de la sélection",()=>{
+  const seeds=stage=>{const x=invocationStage(stage);return Array.from({length:x.count},(_,i)=>x.seed+i*7919)};
+  const training=['screen','refine','tune','select'].flatMap(seeds);
+  assert.ok(seeds('holdout').every(s=>!training.includes(s)));
+  assert.equal(invocationStage('holdout').count,8);
+});
+test("Le catalogue ne classe pas les cartes non testées ni les projections LR-X",()=>{
+  const cards=[{id:1,n:'A',r:'LR'},{id:2,n:'B',r:'MR'},{id:101,n:'A-X',r:'LR-X'},{id:3,n:'C',r:'LR'}];
+  const values=new Map([[1,{gainPve:12,gainPvp:4,gainEveil:8,duplicate:true}],[2,{gainPve:5,gainPvp:7}]]);
+  const result=invocationCatalogue(cards,values,c=>c.r,id=>id===1||id===101,id=>id===101?1:id);
+  assert.equal(result.total,4);assert.equal(result.mesurees,2);
+  assert.equal(result.cartes.find(c=>c.id===2).rangs.gainPve,1);
+  assert.equal(result.cartes.find(c=>c.id===3).gainPve,null);
+  assert.equal(result.cartes.find(c=>c.id===101).projection.gainPve,8);
+  assert.deepEqual(result.cartes.find(c=>c.id===101).rangs,{});
+});
+
+test("La mémoire propose des candidats sans inventer leurs scores",()=>{
+  const rows=Array.from({length:20},(_,i)=>({t:[{id:i+1}],v:20-i}));
+  const proposed=[{...rows[19],prior:99},{...rows[18],prior:98}];
+  const chosen=memoryShortlist(rows,proposed,8,2);
+  assert.equal(chosen.length,8);
+  assert.ok(chosen.some(x=>x.t[0].id===20&&x.v===1));
+});
+test("Le catalogue complet distingue les tentatives et les mesures manquantes",()=>{
+  const cards=[{id:1,r:'MR'},{id:2,r:'LR-X'},{id:3,r:'UR'}];
+  assert.deepEqual(catalogueProgress(cards,new Map([[1,{}]]),c=>c.r),{total:2,attempted:1,pending:[2]});
+  const result=invocationCatalogue(cards.map(c=>({...c,n:String(c.id)})),new Map([[2,{projectionOnly:true,projection:{gainPve:8}}]]),c=>c.r,()=>false,id=>id);
+  assert.equal(result.projections,1);assert.equal(result.cartes.find(c=>c.id===2).gainPve,null);
+  assert.equal(result.cartes.find(c=>c.id===2).rangsEveil.gainPve,1);
+});
+test("Le rapport de patch ne compare pas des collections différentes",()=>{
+  const old={profile:'A',version:'1',catalogue:{cartes:[{id:1,gainPve:2}]}};
+  const next={profile:'A',version:'2',catalogue:{cartes:[{id:1,gainPve:9},{id:2}]}};
+  assert.equal(catalogueChanges(old,{...next,profile:'B'}),null);
+  assert.equal(catalogueChanges(old,next).changes[0].delta,7);
+  assert.equal(catalogueChanges(old,next).added.length,1);
+});
+test("La roadmap conserve les ressources inconnues et ne recommande aucune dépense non vérifiée",()=>{
+  const inv={catalogue:{total:1,mesurees:1,cartes:[{id:1,carte:'A',mesuree:true,possedee:false,gainPve:9}]},coverage:{attempted:1,total:1}};
+  const r=strategicRoadmap(inv,[],{ki:2000});
+  assert.equal(r.gemmes,'garder');assert.equal(r.resources.tickets,null);assert.equal(r.actions[0].id,1);assert.equal(r.actions[0].cost,null);
 });

@@ -1,4 +1,7 @@
-import { analyserArene } from './lib/arene.mjs';
+import { analyserArene, nativeCounters } from './lib/arene.mjs';
+import { goalOf, mergeObservations, observedModel, investmentPreview } from './lib/strategie.mjs';
+import {learnArenaCalibration,arenaHistory} from './lib/arena-learning.mjs';
+import { auditPredictions, weaknessReport, nativeFarm, nativeAwakenings, budgetScenarios, calendar, diagnostic, transcendencePreview } from './lib/strategic-audit.mjs';
 import { validateSnapshot } from './lib/sync-save.mjs';
 import { createScriptPresence } from './lib/script-presence.mjs';
 // KitsuV2, panneau local et serveur du conseil en combat.
@@ -60,12 +63,32 @@ let jeu = null;
 // ---------- plan d'XP et de banniere (5.21) : tous les modes, a partir des resultats deja calcules, sans simulation ----------
 // Le script prive (extension) peut ajouter sa part : Tour exacte, Arene, cartes a guetter (EXT.planPrive). Sans lui : public seul.
 // 5.70 : plan d'invocation pour le script (banniere conseillee, ordre de paiement, LR utiles du ticket LR et de la boutique).
-const invocationScript = v => !v?.mesure ? { mesure: false } : { mesure: true, aRefaire: !!v.aRefaire, choix: v.choix ? { serie: v.choix.serie, index: v.choix.index, souvenir: v.choix.souvenir, carte: v.choix.carte && { nom: v.choix.carte.nom, rarete: v.choix.carte.rarete, gain: v.choix.carte.gain }, utile: v.choix.utile } : null, gemmes: v.gemmes?.verdict || 'garder', gemmesTxt: v.gemmes?.txt || '', utilesLR: (v.ticketLR?.utiles || []).map(c => c.id), date: v.date || null, palier: v.palier ?? null, bruit: v.bruit ?? 3, bannieres: (v.bannieres || []).slice(0, 6).map(b => ({ serie: b.serie, souvenir: !!b.souvenir, carte: b.carte, rarete: b.rarete, gain: b.gain, pity: b.pity })) };
+const invocationScript = v => !v?.mesure ? { mesure: false } : { mesure: true, strategicGoal:v.strategicGoal??'balanced', objectiveGain:v.objectiveGain??null, aRefaire: !!v.aRefaire, choix: v.choix ? { serie: v.choix.serie, index: v.choix.index, souvenir: v.choix.souvenir, carte: v.choix.carte && { nom: v.choix.carte.nom, rarete: v.choix.carte.rarete, gain: v.choix.carte.gain, gainPve:v.choix.carte.gainPve,gainPvp:v.choix.carte.gainPvp,gainTour:v.choix.carte.gainTour,gainRaid:v.choix.carte.gainRaid,gainEveilTour:v.choix.carte.gainEveilTour,gainEveilRaid:v.choix.carte.gainEveilRaid,gainEveilPvp:v.choix.carte.gainEveilPvp, pveRank:v.choix.carte.pveRank, pveLabel:v.choix.carte.pveLabel, pvpRank:v.choix.carte.pvpRank, pvpLabel:v.choix.carte.pvpLabel, possedee:v.choix.carte.possedee, duplicate:v.choix.carte.duplicate, evolution:v.choix.carte.evolution, copiesToSeven:v.choix.carte.copiesToSeven, eveilPossible:v.choix.carte.eveilPossible, gainDoublon:v.choix.carte.gainDoublon, gainEveil:v.choix.carte.gainEveil }, utile: v.choix.utile } : null, gemmes: v.gemmes?.verdict || 'garder', gemmesTxt: v.gemmes?.txt || '', utilesLR: (v.ticketLR?.utiles || []).map(c => c.id), date: v.date || null, roadmap:v.roadmap??null, coverage:v.coverage??null, palier: v.palier ?? null, bruit: v.bruit ?? 3, bannieres: (v.bannieres || []).map(b => ({ serie: b.serie, souvenir: !!b.souvenir, carte: b.carte, rarete: b.rarete, gain: b.gain, pity: b.pity, garantie:b.garantie, parX10:b.parX10, meilleurGain:b.meilleurGain, verdict:b.verdict,probabilitesVerifiees:b.probabilitesVerifiees, cartes:(b.cartes||[]).map(c=>({id:c.id,carte:c.carte,rarete:c.rarete,gain:c.gain,gainPve:c.gainPve,gainPvp:c.gainPvp,gainTour:c.gainTour,gainRaid:c.gainRaid,gainEveilTour:c.gainEveilTour,gainEveilRaid:c.gainEveilRaid,gainEveilPvp:c.gainEveilPvp,pveRank:c.pveRank,pveLabel:c.pveLabel,pvpRank:c.pvpRank,pvpLabel:c.pvpLabel,possedee:c.possedee,duplicate:c.duplicate,evolution:c.evolution,copiesToSeven:c.copiesToSeven,eveilPossible:c.eveilPossible,gainDoublon:c.gainDoublon,gainEveil:c.gainEveil})) })) };
+function arenaLearningState(rows=readJ(D('data','combats-observes.json'))||[]){
+  const version=MAN?.dom;
+  if(!version)return {version:null,active:null,generations:[]};
+  const file=D('data','arena-calibration.json'),bank=readJ(file)||{},previous=bank[version]||null;
+  const model=learnArenaCalibration(rows,version,previous);
+  if(previous!==model&&model.generations.length){
+    const next=Object.fromEntries(Object.entries({...bank,[version]:model}).slice(-30));
+    mkdirSync(D('data'),{recursive:true});writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});renameSync(file+'.new',file);
+  }
+  return model;
+}
+function storeObserved(incoming){
+  if(!Array.isArray(incoming)||!incoming.length)return;
+  const file=D('data','combats-observes.json'),old=readJ(file)||[],next=mergeObservations(old,incoming);
+  if(JSON.stringify(old)===JSON.stringify(next))return;
+  mkdirSync(D('data'),{recursive:true});writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});renameSync(file+'.new',file);
+  arenaLearningState(next);
+}
 const planCalcule = async G => {
   const S = readJc(D('data', 'sauvegarde.json')); if (!S?.owned) return { err: 'aucune sauvegarde : ouvre le jeu avec le script, ou importe-la' };
   let prive = null; if (EXT?.planPrive) { try { prive = await EXT.planPrive({ D, readJ: readJc, S }); } catch (e) { say('plan prive : ' + e.message); } }
   const R = f => readJc(D('resultats', f));
-  return planXp({ G, S, campagne: R('cauchemar3.json'), tour: R('tour.json'), raid: R('raid.json'), conseils: R('conseils-ia.json'), jeu, prive });
+  const records=readJ(D('data','combats-observes.json'))||[],engine=MAN?.dom;
+  const p=planXp({ G, S, engineVersion:VER, strategicGoal:goalOf(reglages().strategicGoal), observations:observedModel(records,engine), campagne: R('cauchemar3.json'), tour: R('tour.json'), raid: R('raid.json'), conseils: R('conseils-ia.json'), jeu, prive });
+  return p;
 };
 // Le modele vivant (5.28) : instantane apres chaque calcul et a l'ouverture de la page, ajoute seulement si quelque chose a change.
 let MODELE_EN_COURS = null;
@@ -149,7 +172,7 @@ function previsionTour(niv) {
     dernier: d?.methode === 'course' ? { date: d.date, vitesse: d.vitesse, duree: d.duree, trios: d.triosEssayes, montees: d.monteesSimulees, entonnoir: d.entonnoir } : null };
 }
 // ---------- reglages (onglet Reglages du panneau) ----------
-const REG_DEF = { conseilMs: 700, filsReserves: 2, objectif: 's2', partage: { utiliser: false, envoyer: false, verifier: false, controler: true }, alertes: { energie: true, guilde: true, evenements: true, bannieres: true, patch: true, calcul: true, calculConseille: true } };
+const REG_DEF = { strategicGoal:'balanced', conseilMs: 700, filsReserves: 2, objectif: 's2', partage: { utiliser: false, envoyer: false, verifier: false, controler: true }, alertes: { energie: true, guilde: true, evenements: true, bannieres: true, patch: true, calcul: true, calculConseille: true } };
 const reglages = () => { const r = readJ(D('data', 'reglages.json')) || {}; return { ...REG_DEF, ...r, alertes: { ...REG_DEF.alertes, ...(r.alertes || {}) } }; };
 // ---------- alertes : file lue par l'application (notifications Windows) et par le panneau ----------
 const alertes = []; const vues = new Set(readJ(D('data', 'alertes-vues.json')) || []);
@@ -250,6 +273,7 @@ async function raidConseil(q) {
   }
   if (q.fin) { // raid termine : garde pour l'onglet Raids (50 derniers)
     const f = D('data', 'raids.json'), all = readJ(f) || [], x = q.fin; if (!x?.id || all.some(r => r.id === x.id)) return { ok: true };
+    if(['WON','LOST','FAILED'].includes(x.status)&&typeof x.ver==='string')storeObserved([{source:'observed-game',mode:'raid',f:String(x.id).slice(0,200),ver:x.ver,t:Date.now(),team:(x.trio||[]).map(Number),result:x.status==='WON'?'win':'lose',preds:[]}]);
     all.unshift({ id: String(x.id).slice(0, 60), t: Date.now(), gagne: !!x.gagne, etape: x.etape | 0, phase: x.phase | 0, tour: x.tour | 0, trio: (x.trio || []).slice(0, 3).map(Number), partenaires: (x.partenaires || []).slice(0, 6).map(Number), joueurs: x.joueurs | 0, suivis: x.suivis | 0, conseils: x.conseils | 0 });
     mkdirSync(D('data'), { recursive: true }); writeFileSync(f, JSON.stringify(all.slice(0, 50))); say(`raid ${x.gagne ? 'gagne' : 'perdu'} enregistre`); return { ok: true };
   }
@@ -291,7 +315,7 @@ function garderCalcule() {
   let palier = reel + 1, c3 = lire(palier); if (!c3) { palier = reel; c3 = lire(reel); }
   if (!c3) return { err: 'calcul Campagne absent', palierSuivant: reel + 1 };
   const scope=c3.rosterMode==='global'?'global':'owned';
-  const nativeReport=mode=>{const x=R('optimisation-'+mode+(scope==='global'?'-global':'')+'.json');return x&&x.rosterMode===scope&&x.version===VER&&x.fingerprint===optimizationProfile(S)?x:null};
+  const nativeReport=mode=>{const x=R('optimisation-'+mode+(scope==='global'?'-global':'')+'.json');return x&&x.rosterMode===scope&&x.version===VER&&(mode==='arena'&&scope==='global'?!!x.worldArena:x.fingerprint===optimizationProfile(S))?x:null};
   const teams=(report,mode)=>{
     const rows=[...(report?.podium||[]),...(report?.globalValidated||[])],seen=new Set(),out=[];
     for(const row of rows){
@@ -360,10 +384,10 @@ const ACTIONS = {
   raid: { nom: 'Raid : meilleur trio', cmd: ['raid.mjs'], opts: o => ['--niveaux', o.niveaux === '99' ? '99' : 'actuel', '--tirages', String(Math.max(2, Math.min(40, +o.tirages || 8)))] },
   comparerIA: { nom: "Comparer ton IA a l'IA commune", cmd: ['comparer-ia.mjs'], admin: true },
   deployerPartage: { nom: 'Mettre a jour le serveur de la base commune', cmd: ['partage-deployer.mjs'], admin: true },
-  conseils: { nom: 'Conseils de cartes', cmd: ['conseils.mjs'], opts: o => ['--parties', o.parties || 'collectifs,xp,duos,marche'] },
+  conseils: { nom: 'Conseils de cartes', cmd: ['conseils.mjs'], opts: o => ['--parties', [...new Set(String(o.parties || 'collectifs,xp,marche').split(',').filter(Boolean).map(x => x === 'tirage' ? 'invocation' : x).filter(x => x !== 'equipes'))].join(',')] },
   // 5.63 : MR des Souvenirs (7 jours apres une Transcendance) mesurees au palier vise (1 par defaut : apres ta 1re Transcendance).
   // 5.70 : quelle banniere ouvrir (normales et Souvenirs) et valeur d'un ticket LR, avec les cartes que tu possedes.
-  invocation: { nom: 'Bannieres : quoi invoquer', cmd: ['conseils.mjs'], opts: () => ['--parties', 'invocation'] },
+  invocation: { nom: 'Bannieres : quoi invoquer', cmd: ['conseils.mjs'], opts: o => ['--parties','invocation','--invocation-search',o.search==='quick'?'quick':'exhaustive'] },
   souvenirs: { nom: 'Souvenirs : MR a viser', cmd: ['conseils.mjs'], opts: o => ['--parties', 'souvenirs', '--transcendance', String(Number.isInteger(+o.palier) && +o.palier >= 0 ? +o.palier : 1)] },
 };
 // Chaine complete : moteur a jour, entrainement de l'IA, puis analyse complete avec les nouveaux reglages.
@@ -485,7 +509,11 @@ http.createServer(async (req, res) => {
       }
       return send(res, 200, { ok: true }, 'application/json', CORS);
     }
-    if (u.pathname === '/jeu' && req.method === 'POST') { jeu = { ...JSON.parse(await body(req)), t: Date.now() }; verifierAlertes(); return send(res, 200, { ok: true }, 'application/json', CORS); }
+    if (u.pathname === '/jeu' && req.method === 'POST') {
+      const {observations,...state}=JSON.parse(await body(req));
+      storeObserved(observations);
+      jeu={...state,t:Date.now()};verifierAlertes();const calibration=arenaLearningState();return send(res,200,{ok:true,arenaCalibration:{version:calibration.version,active:calibration.active}},'application/json',CORS);
+    }
     if (u.pathname === '/arene-contre' && req.method === 'POST') {
       const q = JSON.parse(await body(req));
       const ids = q?.ids;
@@ -493,7 +521,7 @@ http.createServer(async (req, res) => {
         return send(res, 400, { err: 'Choisis de une à trois cartes adverses.' }, 'application/json', CORS);
       }
       const save = readJ(D('data', 'sauvegarde.json')) || {};
-      try { return send(res, 200, analyserArene(ENG, save, ids), 'application/json', CORS); }
+      try { const eng=await moteur(),initial=analyserArene(eng,save,ids,{limit:12});const result=ids.length===3?await nativeCounters(eng.G,save,initial,ids,jobs=>avecPool(pool=>pool.runAll(jobs,W_DEFAUT,{},2))):initial;return send(res,200,result,'application/json',CORS); }
       catch (error) { return send(res, 422, { err: error.message }, 'application/json', CORS); }
     }
     if (u.pathname === '/equipes' && req.method === 'POST') {
@@ -535,6 +563,9 @@ http.createServer(async (req, res) => {
     // Application (notifications Windows) : secret partage au demarrage
     if (u.pathname === '/app/alertes' && process.env.KITSU_APP_SECRET && req.headers['x-kitsu-app'] === process.env.KITSU_APP_SECRET) { const depuis = +(u.searchParams.get('depuis') || 0); return send(res, 200, alertes.filter(a => a.id > depuis)); }
     // Panneau
+    if (u.pathname === '/mobile.html') return send(res, 200, readFileSync(path.join(here, 'panneau', 'mobile.html'), 'utf8'), 'text/html; charset=utf-8');
+    if (u.pathname === '/mobile.webmanifest') return send(res,200,readFileSync(path.join(here,'panneau','mobile.webmanifest'),'utf8'),'application/manifest+json');
+    if (u.pathname === '/mobile-sw.js') return send(res,200,readFileSync(path.join(here,'panneau','mobile-sw.js'),'utf8'),'text/javascript; charset=utf-8');
     if (u.pathname === '/' || u.pathname === '/index.html') return send(res, 200, readFileSync(path.join(here, 'panneau', 'index.html'), 'utf8').replace('__TOKEN__', TOKEN).replace('<!--EXT-->', EXT?.panneau?.() || ''), 'text/html; charset=utf-8');
     if (u.pathname.startsWith('/api/')) {
       await moteur();
@@ -543,13 +574,35 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/lancer' && req.method === 'POST') { const q = JSON.parse(await body(req)); return send(res, 200, { id: lancer(q.action, q.options || {}) }); }
       if (u.pathname === '/api/arreter' && req.method === 'POST') { if (job && !job.fin) { if (job.chaine) job.chaine.arretee = true; job.proc.kill(); say(job.nom + ' : arrete'); } return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/script') return send(res, 200, scriptInfo(false));
-      if (u.pathname === '/api/reglages' && req.method === 'POST') { const r = { ...reglages(), ...JSON.parse(await body(req)) }; mkdirSync(D('data'), { recursive: true }); writeFileSync(D('data', 'reglages.json'), JSON.stringify(r, null, 1)); say('reglages enregistres'); return send(res, 200, r); }
+      if (u.pathname === '/api/reglages' && req.method === 'POST') { const r = { ...reglages(), ...JSON.parse(await body(req)) }; r.strategicGoal=goalOf(r.strategicGoal); mkdirSync(D('data'), { recursive: true }); writeFileSync(D('data', 'reglages.json'), JSON.stringify(r, null, 1)); say('reglages enregistres'); return send(res, 200, r); }
       // Fiches des cartes pour l'affichage (nom, rarete, serie, adresse du portrait). Les portraits ne sont pas copies :
       // le panneau les affiche depuis leur adresse d'origine, comme le jeu.
       // 5.63 : limite de puissance (V2) : trios acceptes sur le total, pour ton palier et pour chaque palier du guide.
       // 5.63 : guide d'un palier de Transcendance (resultats deja calcules, sans simulation).
       // 5.69 : cartes a garder a la prochaine Transcendance (calcul Campagne et Tour du palier suivant, sans simulation).
       if (u.pathname === '/api/garder') return send(res, 200, garderCalcule());
+      if (u.pathname === '/api/arene-observations' && req.method==='GET'){
+        const rows=readJ(D('data','combats-observes.json'))||[];
+        const h=arenaHistory(rows,MAN?.dom,arenaLearningState(rows)),name=id=>ENG?.G?.CHAR_BY_ID?.[id]?.n||String(id);
+        h.matches=h.matches.map(m=>({...m,teamNames:m.team.map(name),enemyNames:m.enemy?.map(name)||null}));
+        return send(res,200,h);
+      }
+      if (u.pathname === '/api/arene-world' && req.method==='GET'){
+        const dir=D('resultats','arena-world-history'),key=u.searchParams.get('key');
+        if(key){
+          if(!/^[a-f0-9]{64}$/.test(key))return send(res,400,{err:'Identifiant invalide'});
+          const report=readJc(path.join(dir,key+'.json'));
+          return report?.worldArena&&report.analysisKey===key?send(res,200,report):send(res,404,{err:'Classement introuvable'});
+        }
+        const history=existsSync(dir)?readdirSync(dir).filter(f=>/^[a-f0-9]{64}\.json$/.test(f)).map(f=>{
+          const x=readJc(path.join(dir,f));
+          if(!x?.worldArena||x.analysisKey+'.json'!==f)return null;
+          return {key:x.analysisKey,version:x.version,date:x.date,trials:x.opt?.trials,cards:x.worldArena.cardCount,
+            leader:x.podium?.[0]?.t?.map(c=>c.name),count:x.podium?.length||0};
+        }).filter(Boolean).sort((a,b)=>b.date-a.date):[];
+        const latest=readJc(D('resultats','optimisation-arena-global.json'));
+        return send(res,200,{installed:VER,history,latest:latest?.worldArena?latest.analysisKey:null});
+      }
       if (u.pathname === '/api/arene') return send(res, 200, readJc(D('resultats', 'arene.json')) || {});
       if (u.pathname === '/api/guide') { const S = readJc(D('data', 'sauvegarde.json')); if (!S?.owned) return send(res, 404, { err: 'aucune sauvegarde' });
         let prive = null; if (EXT?.planPrive) { try { prive = await EXT.planPrive({ D, readJ: readJc, S }); } catch {} }
@@ -563,6 +616,50 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/collection') { const sv = readJ(D('data', 'sauvegarde.json')); if (!sv?.owned) return send(res, 404, { err: 'aucune sauvegarde' }); return send(res, 200, { t: sv.t || null, owned: sv.owned, lv: Object.fromEntries(Object.entries(sv.lv || {}).map(([k, v]) => [k, v?.l || 1])), stars: sv.stars || {}, team: sv.team || [], pve: sv.pve?.stars || null, tour: sv.tower?.best ?? null }); }
       if (u.pathname === '/api/campagne/prevision') return send(res, 200, prevision());
       if (u.pathname === '/api/tour/prevision') return send(res, 200, previsionTour(u.searchParams.get('niveaux')));
+      if (u.pathname === '/api/investissement' && req.method === 'POST') {
+        const q=JSON.parse(await body(req)),p=await planCalcule(ENG.G),iv=p?.invocation;
+        if(!iv?.mesure||iv.aRefaire)return send(res,409,{err:'Mesure actuelle requise'});
+        if(!['carte','eveil','module'].includes(q?.type))return send(res,400,{err:'Type invalide'});
+        const card=iv.catalogue?.cartes?.find(c=>c.id===q.id);
+        const mod=iv.moduleComparisons?.find(m=>m.key===q.id);
+        const gains=q.type==='module'?mod?.gains:q.type==='eveil'?card?.projection:card;
+        if(!gains)return send(res,404,{err:'Action non mesurée'});
+        const cost=q.cost==null?null:Number(q.cost);
+        if(cost!=null&&(!Number.isFinite(cost)||cost<0))return send(res,400,{err:'Coût invalide'});
+        const available=q.available==null?null:Number(q.available);
+        if(available!=null&&(!Number.isFinite(available)||available<0))return send(res,400,{err:'Budget invalide'});
+        const goal=q.type==='module'?({pve:'campaign',pvp:'pvp',tower:'tower',raid:'raid'}[mod.mode]||iv.strategicGoal):iv.strategicGoal;
+        if(q.type==='module'&&mod?.type==='impact')return send(res,400,{err:'Le retrait mesure un impact, pas un investissement'});
+        const result=investmentPreview({gains,cost,available,goal,conditional:q.type!=='carte'||!card?.possedee});
+        return send(res,200,{...result,gains,goal,unit:q.unit==='gemmes'?'gemmes':q.unit==='essences'?'essences':q.unit==='fragments'?'fragments':'ressources'});
+      }
+      if(u.pathname==='/api/strategie'){
+        const S=readJc(D('data','sauvegarde.json')),p=await planCalcule(ENG.G),iv=p?.invocation;
+        const now=Date.now(),fresh=jeu&&now-jeu.t<15*60000?jeu:null,records=readJ(D('data','combats-observes.json'))||[];
+        let installed=null,guide=null;try{installed=readFileSync(D('engine','current.txt'),'utf8').trim()}catch{}try{guide=garderCalcule()}catch{}
+        const raw=readJc(D('resultats','conseils-ia.json'))?.invocation;
+        return send(res,200,{audit:auditPredictions(records,MAN?.dom),weakness:weaknessReport(records,MAN?.dom),
+          observedCounts:Object.fromEntries(['campaign','arena','tower','raid'].map(mode=>[mode,records.filter(x=>x.version===MAN?.dom&&x.mode===mode).length])),
+          farm:nativeFarm(ENG.G,S,now,fresh?.energie?.v??null),awakening:nativeAwakenings(ENG.G,S,now,fresh?.awakeningStatus),
+          calendar:calendar(fresh,now),calendarFresh:!!fresh,transcendence:transcendencePreview(ENG.G,S,guide),
+          diagnostic:diagnostic({engine:VER,installed,save:S,script:scriptInfo(),invocation:iv,job,now}),
+          regression:iv?.mesure&&!iv.aRefaire?raw?.regression??null:null,experimental:{autoPromotion:false}});
+      }
+      if(u.pathname==='/api/investissements'&&req.method==='POST'){
+        const q=JSON.parse(await body(req)),p=await planCalcule(ENG.G),iv=p?.invocation;
+        if(!iv?.mesure||iv.aRefaire)return send(res,409,{err:'Mesure actuelle requise'});
+        if(!Array.isArray(q.actions)||q.actions.length>24||!Number.isFinite(q.budget)||q.budget<0)return send(res,400,{err:'Actions ou budget invalides'});
+        const actions=[];
+        for(const x of q.actions){
+          if(!['carte','eveil','module'].includes(x?.type)||!Number.isFinite(x.cost)||x.cost<0)continue;
+          const card=iv.catalogue?.cartes?.find(c=>c.id===x.id);
+          const mod=iv.moduleComparisons?.find(m=>m.key===x.id&&m.type!=='impact');
+          const gains=x.type==='module'?mod?.gains:x.type==='eveil'?card?.projection:card;
+          if(!gains)continue;
+          actions.push({key:x.type+':'+x.id,label:mod?.label||card?.carte||String(x.id),conflict:x.type==='module'?'module:'+mod.card:'card:'+x.id,cost:x.cost,gains});
+        }
+        return send(res,200,budgetScenarios(actions,q.budget,goalOf(reglages().strategicGoal)));
+      }
       if (u.pathname === '/api/plan') return send(res, 200, await planCalcule(ENG.G));
       // Repond tout de suite avec l'historique ; s'il manque un instantane, il est pris apres la reponse (le panneau redemande ensuite).
       if (u.pathname === '/api/modele') { const enCours = !MODELE.aJour(); send(res, 200, { historique: MODELE.historique(), adn: MODELE.adn(), enCours }); if (enCours) setImmediate(() => noterModele().catch(e => say('modele : ' + e.message))); return; }

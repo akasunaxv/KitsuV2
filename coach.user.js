@@ -228,7 +228,7 @@
             const read = key => layers.find(layer => layer[key] != null)?.[key];
             if (Array.isArray(value.units) && value.units.length >= 2 && Array.isArray(read('actions'))) {
               return { ...value, actions: read('actions'), me: read('me'), seed: read('seed'),
-                players: read('players'), id: read('id') };
+                players: read('players'), id: read('id'), result:read('result') };
             }
             if (parents.length < 4) for (const child of Object.values(value)) {
               if (child && typeof child === 'object' && !Array.isArray(child)) {
@@ -325,6 +325,10 @@
           try { window.onPvpEvent = wrapped; } catch {}
         };
         let arenaApiCache = { signature: '', until: 0, battle: null };
+        // Only use an explicitly named team-winner field; an unknown result format stays unknown.
+        const officialArenaOutcome=match=>{const winner=match?.result?.winnerTeam??match?.winnerTeam,me=match?.me;
+          if(winner==null||me==null||winner===''||me===''||![0,1].includes(Number(winner))||![0,1].includes(Number(me)))return null;
+          return Number(winner)===Number(me)?'win':'lose';};
         const replayArenaMatch = (match, diagnostic) => {
           // La page PvP ne stocke pas un BattleState avec side/cycle dans sa
           // réponse API. Le client Kitsu construit cet état depuis match.units,
@@ -367,7 +371,7 @@
             }
             diagnostic.replayStage = 'joueur_actif';
             const active = nextActor();
-            if (!active) return null;
+            if (!active && !B.outcome(st)) return null;
             diagnostic.replayStage = 'ok';
             return { st, active, over: !!B.outcome(st), actionsReplayed: actions.length };
           } catch { return null; }
@@ -409,21 +413,25 @@
             }
           }
           for (const frame of matchFrames) {
-            if (document.querySelectorAll('[data-unit]').length < 2) { d.replayStage = 'unites_non_affichees'; break; }
             const match = frame.payload?.match;
             const replayed = replayArenaMatch(match, d);
             if (replayed) {
+              const observedMatch=match.id!=null&&String(match.id).length>0;
+              const id='arena-'+(match.id||'live');
+              const officialOutcome=officialArenaOutcome(match);
+              if(replayed.over&&(!observedMatch||curLog?.f!==id||curLog.done&&(!officialOutcome||curLog.outcomeSource==='server-winner-team')))continue;
+              if(!replayed.over&&document.querySelectorAll('[data-unit]').length<2){d.replayStage='unites_non_affichees';continue;}
               let label = '';
               try { label = (document.body?.innerText || '').match(/(?:À|A)\s+(.{2,120}?)\s+de jouer/i)?.[1] || ''; } catch {}
               const norm = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-              const actorName = norm(replayed.active.name), turnName = norm(label);
-              if (domActor ? String(replayed.active.key) !== domActor : actorName && turnName && actorName !== turnName) {
-                d.replayActor = String(replayed.active.name || '').slice(0, 100);
+              const actorName = norm(replayed.active?.name), turnName = norm(label);
+              if (!replayed.over && (domActor ? String(replayed.active?.key) !== domActor : actorName && turnName && actorName !== turnName)) {
+                d.replayActor = String(replayed.active?.name || '').slice(0, 100);
                 d.visibleActor = label.slice(0, 120); d.replayMismatch = true;
                 continue; // Ignore une ancienne réponse qui ne correspond plus au tour affiché.
               }
-              pvpBattle = { st: replayed.st, active: replayed.active, over: replayed.over, actions: match.actions, pvp: true, fid: `arena-${match.id || 'live'}` };
-              d.apiCandidates++; d.stateFound = true; d.actor = String(replayed.active.name || '').slice(0, 100);
+              pvpBattle = { st: replayed.st, active: replayed.active, over: replayed.over, actions: match.actions, pvp: true, fid: id, observedMatch, officialOutcome };
+              d.apiCandidates++; d.stateFound = true; d.actor = String(replayed.active?.name || '').slice(0, 100);
               d.actorLabel = label.slice(0, 120); d.unitCount = replayed.st.units.length; d.actionsReplayed = replayed.actionsReplayed; d.source = 'api-match';
               foundPath = frame.path; break;
             }
@@ -546,7 +554,9 @@
         };
         const liveArenaBattle = () => {
           if (!isArenaRoute()) return null;
-          return findExport(v => combatShape(v) && isPvp(v), 'arenaCombat') || liveArenaFromApi() || liveArenaFromReact();
+          const api=liveArenaFromApi();
+          if(api?.observedMatch)return api;
+          return findExport(v => combatShape(v) && isPvp(v), 'arenaCombat') || api || liveArenaFromReact();
         };
         const liveAdviceBattle = () => isArenaRoute() ? liveArenaBattle() : liveBattle();
         const prepScreen = () => findExport(estPrep, 'prep');
@@ -602,8 +612,8 @@
           if (!B.legal(st, u, c.kind, c.target || null)) B.act(st, u, 'rest');
           else B.act(st, u, c.kind, c.target && B.needsTarget(u, c.kind) ? c.target : undefined);
         };
-        const cands = (st, u) => {
-          const out = [{ kind: 'rest' }], foes = B.foes(st, u);
+        const cands = (st, u, arena=false) => {
+          const out = arena?(B.legal(st,u,'rest',null)?[{kind:'rest'}]:[]):[{ kind: 'rest' }], foes = arena?st.units:B.foes(st, u);
           for (const k of ['basic', 'skill', 'ult']) {
             if (B.needsTarget(u, k)) { for (const t of foes) if (B.legal(st, u, k, t)) out.push({ kind: k, target: t }); }
             else if (B.legal(st, u, k, null)) out.push({ kind: k });
@@ -883,7 +893,9 @@
             const evs = openEvents(now).map(e => ({ titre: e.banner?.series || e.title, fin: e.banner?.until || null, reste: evr.filter(r => r.evId === e.id && !r.fait && !S.ev?.clear?.[r.id] && r.kind !== 'farm').length }));
             const bans = (G.BANNERS || []).filter(b => b.until && b.until > now && (b.opens || b.from || 0) <= now).map(b => ({ serie: b.series, fin: b.until, pity: `${S.pity?.[b.series] || 0}/${(() => { try { return G.pityMax ? G.pityMax(b) : 50; } catch { return 50; } })()}` }));
             let invoc = null; try { invoc = invocEtat(S, now); } catch {}
-            await localAsk('/jeu', { energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc }, 3000);
+            const awakeningStatus=[];if(typeof G.cardAwakeningStatus==='function')for(const id of Object.keys(S.owned||{}).map(Number)){if(!(S.owned[id]>0))continue;try{const x=G.cardAwakeningStatus(S,id,now);if(x&&(x.ready||Number.isFinite(x.cost)))awakeningStatus.push({id,ready:x.ready===true,cost:Number.isFinite(x.cost)?x.cost:null,balance:Number.isFinite(x.balance)?x.balance:null});}catch{}}
+            const stateReply=await localAsk('/jeu', { awakeningStatus, energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc, observations: lsGet(LS.log, []).filter(x=>x.source==='observed-game'&&x.done).slice(-300) }, 3000);
+            if(stateReply?.arenaCalibration?.version===domFile())lsSet('kitsu_arena_calibration',stateReply.arenaCalibration);
             // Plan d'XP du PC (5.21) : tous les modes (Campagne, Tour, Raid, Arene en prive). Relu toutes les 10 min,
             // chaque minute sur l'ecran des bannieres (5.70.1 : une mesure toute fraiche du launcher est vue tout de suite).
             const pxT = lsGet('kitsu_ai_planxp', null)?.t || 0, surBan = /^#(invocation|boosters|lr)(\/|$)/.test(location.hash);
@@ -931,6 +943,7 @@
           const t0 = performance.now(), u0 = st.units.find(x => x.key === key);
           const makePolicy = () => arena ? arenaPolicy(W) : smartPol(W);
           const sync = () => { const t = performance.now(), r = arena ? evalArena(st, key, W) : evalLive(st, key, makePolicy()); perfAdd(arena ? 'evalArena' : 'evalLive', performance.now() - t); return r; };
+          if(arena&&!worker){await getWorker().catch(()=>null);if(!worker)return [];}
           if (!worker) { if (worker === null) getWorker().catch(() => {}); return sync(); }
           const w = worker, id = ++wSeq; wBusy++; wUse = Date.now();
           let msg; try { msg = { id, W, live: { st: clone(st), key, arena } }; } catch { wBusy--; return sync(); }
@@ -938,11 +951,11 @@
           w.postMessage(msg); perfAdd(arena ? 'evalArena' : 'evalLive', performance.now() - t0);
           let r; try { r = await p; } finally { wBusy--; wUse = Date.now(); }
           perfAdd('evalLive:aller-retour', performance.now() - t0);
-          if (!r.ok) { health.err('conseil worker : ' + r.err); return sync(); }
-          const t1 = performance.now(), cl = cands(st, u0);
+          if (!r.ok) { health.err('conseil worker : ' + r.err); return arena?[]:sync(); }
+          const t1 = performance.now(), cl = cands(st, u0,arena);
           const res = r.out.map(o => ({ ...o, c: cl.find(c => c.kind === o.kind && (c.target?.key ?? null) === o.tgt) })).filter(o => o.c);
           perfAdd('evalLive', performance.now() - t1);
-          return res.length ? res : sync();
+          return res.length||arena ? res : sync();
         };
 
         // Pourquoi ce coup : traduit en clair les criteres qui ont le plus pese.
@@ -972,7 +985,7 @@
         const binOf = p => BINS.findIndex(([a, b]) => p >= a && p < b);
         const calibration = () => {
           const log = lsGet(LS.log, []), bins = BINS.map(() => ({ n: 0, pred: 0, win: 0 }));
-          for (const g of log) { const p = g.preds[0] ?? 0, b = bins[binOf(p)]; b.n++; b.pred += p; if (g.result === 'win') b.win++; }
+          for (const g of log) { if(g.mode&&g.mode!=='campaign')continue; if(g.ver!==domFile())continue; const p = g.preds[0] ?? 0, b = bins[binOf(p)]; if(!b)continue; b.n++; b.pred += p; if (g.result === 'win') b.win++; }
           return { total: log.length, bins };
         };
         // Correction des pourcentages affiches, seulement quand une tranche a au moins 10 combats.
@@ -985,17 +998,53 @@
           return Math.max(0, Math.min(1, p + shift * Math.min(1, c.n / 30)));
         };
         let curLog = null;
-        const logDecision = (T, res) => {
-          const id = T.f?.id; if (!id) return;
-          if (!curLog || curLog.f !== id || curLog.done) curLog = { f: id, t: Date.now(), ver: lsGet(LS.ver, {})?.dom, preds: [], done: false };
-          curLog.preds.push(+res[0].win.toFixed(2));
-          if (curLog.s3 == null) { const r0 = res[0]; curLog.s3 = r0.s3n != null ? +(r0.s3n / r0.n).toFixed(2) : null; }
+        const observedFightId=T=>{const id=String(T.f?.id||T.fid||'');return isPvp(T)&&T.observedMatch!==true?'':id;};
+        const beginObservedArena=T=>{
+          if(!T||!isPvp(T)||!observedFightId(T))return;
+          const id=observedFightId(T),team=B.allies(T.st).map(u=>Number(u.id)),enemy=B.enemies(T.st).map(u=>Number(u.id));
+          if(team.length!==3||new Set(team).size!==3||!team.every(x=>Number.isSafeInteger(x)&&x>0))return;
+          if(!curLog||curLog.f!==id)curLog={f:id,t:Date.now(),ver:domFile(),preds:[],done:false,source:'observed-game',mode:'arena',team,
+            enemy:enemy.length===3&&enemy.every(x=>Number.isSafeInteger(x)&&x>0)?enemy:null,decisions:[]};
         };
-        const logEnd = T => {
-          if (!curLog || curLog.done || !curLog.preds.length) return;
-          curLog.result = B.outcome(T.st) === 'win' ? 'win' : 'lose'; curLog.done = true;
-          curLog.etoiles = curLog.result === 'win' ? (B.allies(T.st).every(u => u.alive) && T.st.cycle <= 8 ? 3 : 'moins de 3') : 0;
-          const log = lsGet(LS.log, []); log.push(curLog); lsSet(LS.log, log.slice(-300)); calibCache = null;
+        const logDecision = (T, res) => {
+          const id=observedFightId(T);if(!id||!Number.isFinite(res[0]?.win))return;
+          if(isPvp(T)){
+            beginObservedArena(T);
+            if(!curLog||curLog.f!==id||curLog.done||!T.active||!Array.isArray(T.actions))return;
+            const index=T.actions.length,options=res.filter(r=>Number.isFinite(r.win)&&Number.isSafeInteger(r.n)&&r.n>0).map(r=>({kind:r.c.kind,target:r.c.target?.key==null?null:String(r.c.target.key),prediction:r.win,samples:r.n}));
+            const row={index,actor:String(T.active.key),card:Number(T.active.id),options};
+            curLog.decisions=curLog.decisions.filter(x=>x.index!==index).concat(row).slice(-80);
+            return;
+          }
+          if(!curLog||curLog.f!==id||curLog.done)curLog={f:id,t:Date.now(),ver:domFile(),preds:[],done:false,source:'observed-game',mode:T.tower?'tower':'campaign',team:B.allies(T.st).map(u=>Number(u.id))};
+          curLog.preds.push(+res[0].win.toFixed(2));
+          if(curLog.s3==null){const r0=res[0];curLog.s3=r0.s3n!=null?+(r0.s3n/r0.n).toFixed(2):null;}
+        };
+        const logEnd=T=>{
+          if(!curLog||curLog.f!==observedFightId(T)||curLog.done&&!(curLog.mode==='arena'&&T.officialOutcome&&curLog.outcomeSource!=='server-winner-team'))return;
+          const replayOutcome=B.outcome(T.st);if(!['win','lose'].includes(replayOutcome))return;
+          const outcome=curLog.mode==='arena'&&T.officialOutcome?T.officialOutcome:replayOutcome;
+          if(JSON.stringify(curLog.team)!==JSON.stringify(B.allies(T.st).map(u=>Number(u.id))))return;
+          if(curLog.mode==='arena'&&!curLog.done){
+            const actions=[...(T.actions||[])].sort((a,b)=>(+a.n||0)-(+b.n||0));
+            curLog.evidence=(curLog.decisions||[]).flatMap(d=>{
+              const a=actions[d.index];if(!a||String(a.unit)!==d.actor)return [];
+              const target=a.target==null?null:String(a.target),chosen=d.options.find(x=>x.kind===a.kind&&x.target===target);
+              return chosen?[{index:d.index,card:d.card,kind:chosen.kind,prediction:chosen.prediction,samples:chosen.samples,recommended:chosen===d.options[0]}]:[];
+            }).slice(0,32);
+            curLog.preds=curLog.evidence.map(x=>x.prediction);
+            curLog.predictionVerified=curLog.evidence.length>0;
+            delete curLog.decisions;
+          }else if(curLog.mode!=='arena'&&!curLog.preds.length)return;
+          if(curLog.mode==='arena'){curLog.outcomeSource=T.officialOutcome?'server-winner-team':'replay-only';curLog.replayOutcome=replayOutcome;curLog.replayMatches=T.officialOutcome?T.officialOutcome===replayOutcome:null;}
+          curLog.result=outcome;curLog.done=true;
+          curLog.final={ko:B.allies(T.st).filter(u=>!u.alive).length,enemies:B.enemies(T.st).filter(u=>u.alive).length,turns:Math.max(0,Math.floor(T.st.cycle||0))};
+          curLog.etoiles=curLog.result==='win'?(B.allies(T.st).every(u=>u.alive)&&T.st.cycle<=8?3:'moins de 3'):0;
+          const log=lsGet(LS.log,[]);
+          const previous=log.findIndex(x=>x.mode==='arena'&&curLog.mode==='arena'&&x.f===curLog.f&&x.ver===curLog.ver);
+          if(previous<0)log.push(curLog);else if(curLog.outcomeSource==='server-winner-team')log[previous]=curLog;
+          lsSet(LS.log,log.slice(-300));
+          calibCache=null;
         };
 
         // ---------- Interface ----------
@@ -1301,7 +1350,7 @@
         const planInv = () => { const p = lsGet('kitsu_ai_planxp', null); return p && Date.now() - p.t < 6 * 3600000 && p.invocation ? p.invocation : null; };
         const slugBan = n => String(n || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
         // Bannieres ouvertes (normales et Souvenirs) et etat des moyens de paiement, envoyes au PC dans /jeu.
-        const invocEtat = (S, now = Date.now()) => { const ouv = []; for (const b of G?.BANNERS || []) { let n = false, m = false; try { n = typeof G.bannersOpen === 'function' ? !!G.bannersOpen(now, b) : b.until > now; } catch {} try { m = typeof G.memoryBannerOpen === 'function' && !!G.memoryBannerOpen(S, now, b); } catch {} if (n || m) ouv.push({ serie: b.series, souvenir: m }); }
+        const invocEtat = (S, now = Date.now()) => { const ouv = []; for (const b of G?.BANNERS || []) { let n = false, m = false; try { n = typeof G.bannersOpen === 'function' ? !!G.bannersOpen(now, b) : b.until > now; } catch {} try { m = typeof G.memoryBannerOpen === 'function' && !!G.memoryBannerOpen(S, now, b); } catch {} if (n || m) {let pityMax=null;try{const x=G.pityMax?.(b);if(Number.isSafeInteger(x)&&x>0)pityMax=x;}catch{}ouv.push({serie:b.series,souvenir:m,pityMax});} }
           const pk = packsNow(S, now); return { tickets: pk.v, cap: pk.cap, multis: Math.max(0, +S.multis || 0), ki: +S.ki || 0, ticketsLR: Math.max(0, Math.round(+S.gold || 0)), pity: S.pity || {}, ouvertes: ouv }; };
         // Salle de l'Esprit et du Temps : toujours ouverte, XP de combat x10, 3 essais par jour.
         const SALLE = { id: 'ev-salle', title: "Salle de l'Esprit et du Temps", farm: { give: [{}] }, boss: { give: { s: 2 } } };
@@ -2734,7 +2783,11 @@
           live() {
             const { box, badge } = ui();
             let last = '', cur = null, wasOver = true, attente = 0, arenaDiagUiSig = '';
-            let arenaChoice = null;
+            let arenaPending=false,missingAt=0;
+            const arenaActions=()=>[...document.querySelectorAll('button.act[data-act]')].filter(button=>!button.disabled&&button.getClientRects().length);
+            const arenaFingerprint=T=>JSON.stringify([T.f?.id||T.fid,T.active?.key,T.actions?.length||0,arenaActions().map(b=>b.dataset.act),T.st.elapsed,T.st.cycle,T.st.end,T.st.end1,T.st.end2,T.st.end3,T.st.turnOf,T.st.units.map(u=>[u.key,u.hp,u.maxHp,u.alive,u.energy,u.tough,u.charging,u.av,u.atk,u.def,u.spd,u.status,u.effects,u.cooldowns,u.gear])]);
+            const calibratedArena=r=>{const m=lsGet('kitsu_arena_calibration',null);return m?.version===domFile()&&m.active?.accepted===true&&Number.isFinite(m.active.shift)?Math.round(100*Math.max(0,Math.min(1,r.win+m.active.shift))):null;};
+            const liveCI=r=>{const z=1.96,n=r.n,p=r.win,d=1+z*z/n,m=(p+z*z/(2*n))/d,h=z*Math.sqrt((p*(1-p)+z*z/(4*n))/n)/d;return [Math.max(0,m-h),Math.min(1,m+h)].map(v=>Math.round(v*100)).join('–')+' %';};
             clearInterval(window.__kitsuArenaDraftT);
             document.getElementById('kitsuArenaDraft')?.remove();
             clearInterval(window.__kitsuAdvT);
@@ -2763,14 +2816,17 @@
                 // Hors combat, le scan normal garde son pas de 600 ms. En Arène,
                 // on sonde tous les 150 ms afin d'afficher le coach dès le tour.
                 if (wasOver && !force && !isArenaRoute() && (++tick & 3)) return;
+                if(isArenaRoute()&&wasOver&&!force&&Date.now()-missingAt<450)return;
                 const T = liveAdviceBattle();
                 if (!T || T.over) {
-                  if (!wasOver && T?.over && !isPvp(T)) logEnd(T);
+                  missingAt=Date.now();
+                  if(T?.over)logEnd(T);
+                  if(!T&&!wasOver&&!isArenaRoute())curLog=null;
                   if (isArenaRoute() && !T) showArenaMissing();
                   else { box.style.display = 'none'; box.style.pointerEvents = 'none'; arenaDiagUiSig = ''; }
                   if (!wasOver) { last = ''; cur = null; window.__kitsuCoup = null; window.__kitsuAvis = null; clearMarks(badge); }
                   window.__kitsuArenaCoach = null;
-                  if (!isArenaRoute() || T?.over) arenaChoice = null;
+                  if(!isArenaRoute()&&curLog?.mode==='arena')curLog=null;
                   if (isArenaRoute()) delete document.documentElement.dataset.kitsuArenaCoach;
                   if (isArenaRoute() && T?.over) window.__kitsuArenaCoachState = { at: Date.now(), phase: 'combat_termine' };
                   else if (!isArenaRoute()) window.__kitsuArenaCoachState = null;
@@ -2785,10 +2841,9 @@
                 wasOver = false; box.style.display = 'block'; box.style.pointerEvents = 'none'; arenaDiagUiSig = '';
                 const st = T.st, a = T.active;
                 const arena = isArenaRoute() && isPvp(T);
-                const arenaActions = () => [...document.querySelectorAll('button.act[data-act]')]
-                  .filter(button => !button.disabled && button.getClientRects().length);
-                const arenaTurnIsCurrent = () => isArenaRoute() && !!a &&
-                  unitEl(a.key)?.matches('.ally.active') && arenaActions().length > 0;
+                const arenaTurnIsCurrent = () => isArenaRoute() && !!a && unitEl(a.key)?.matches('.ally.active') && arenaActions().length>0;
+                const arenaStateSig=arena?arenaFingerprint(T):'';
+                if(arena){beginObservedArena(T);if(cur&&cur.stateSig!==arenaStateSig){cur=null;clearMarks(badge);window.__kitsuArenaCoach=null;window.__kitsuCoup=null;window.__kitsuAvis=null;}}
                 if (arena && a?.side === 'ally' && !arenaTurnIsCurrent()) {
                   last = ''; cur = null; window.__kitsuArenaCoach = null;
                   window.__kitsuCoup = null; window.__kitsuAvis = null;
@@ -2812,15 +2867,13 @@
                 window.__kitsuCoup = cur;
                 if (!a || a.side !== 'ally') { if (isArenaRoute()) { last = ''; window.__kitsuArenaCoach = null; window.__kitsuArenaCoachState = { at: Date.now(), phase: 'tour_adverse', actor: a?.name || '' }; box.style.display = 'block'; box.style.pointerEvents = 'none'; box.innerHTML = `<div class="k-who"><b>COACH ARÈNE</b> · lecture seule</div><div class="k-move" style="font-size:18px">Tour adverse</div><div class="k-why">${a?.name ? `${a.name} joue. ` : ''}Le prochain conseil apparaîtra à ton tour.</div>`; clearMarks(badge); delete document.documentElement.dataset.kitsuArenaCoach; } cur = null; return; }
                 const fightId = String(T.f?.id || T.fid || '');
-                const arenaTurn = arena
-                  ? JSON.stringify([fightId, a.key, T.actions?.length || 0, T.actions?.length ? null : st.elapsed])
-                  : '';
-                const arenaStateSig = arena ? JSON.stringify([arenaActions().map(button => button.dataset.act), st.elapsed, st.cycle, st.end, st.units.map(u => [u.key, u.hp, u.energy, u.tough, u.charging, Object.keys(u.status || {}).sort().join(',')])]) : '';
+
                 const sig = location.hash + '|' + fightId + '|' + a.key + '|' + (T.actions?.length || 0) + '|' + st.elapsed + '|' + arenaStateSig;
                 if (sig === last) {
                   if (arena && window.__kitsuArenaCoach?.fightId === fightId && window.__kitsuArenaCoach.actor === a.name) { window.__kitsuArenaCoach.at = Date.now(); window.__kitsuArenaCoachState = { at: Date.now(), phase: 'conseil_pret', actor: a.name }; }
                   return;
                 }
+                if(arena&&arenaPending){last='';return;}
                 last = sig;
                 if (T.tower) st.__tower = 1;
                 cur = null; // le classement arrive du worker en quelques dizaines de ms : pas d'ancien contour sur le nouveau personnage
@@ -2832,10 +2885,12 @@
                   box.textContent = 'Coach Arène · calcul pour ' + a.name;
                 }
                 const strictCombat = !arena && !T.tower && isNightmareFight(T.f?.id || T.fid);
+                if(arena)arenaPending=true;
                 evalLiveA(st, a.key, this.W, arena).then(res => { try {
                   if (last !== sig) return;
                   if (arena) {
-                    if (!arenaTurnIsCurrent()) { last = ''; return; }
+                    const fresh=liveAdviceBattle();
+                    if(!fresh||fresh.over||arenaFingerprint(fresh)!==arenaStateSig||!arenaTurnIsCurrent()){last='';clearMarks(badge);return;}
                     const legal = new Set(arenaActions().map(button => button.dataset.act));
                     res = res.filter(({ c }) => legal.has(c.kind) && (!c.target || unitEl(c.target.key)));
                     if (!res.length) {
@@ -2843,24 +2898,19 @@
                       box.textContent = 'Coach Arène · aucun conseil pour les actions disponibles';
                       return;
                     }
-                    // A renewed estimate can reorder two moves during the same turn.
-                    // Keep the displayed move as long as it is still available.
-                    const fixed = arenaChoice?.turn === arenaTurn
-                      ? res.findIndex(({ c }) => c.kind === arenaChoice.kind && c.target?.key === arenaChoice.target)
-                      : -1;
-                    if (fixed > 0) res.unshift(...res.splice(fixed, 1));
-                    arenaChoice = { turn: arenaTurn, kind: res[0].c.kind, target: res[0].c.target?.key };
+                    res=res.filter(r=>r.n>0&&Number.isFinite(r.win)).sort((a,b)=>b.win-a.win||b.n-a.n);
+                    if(!res.length){last='';return;}
                   } else {
                     if (strictCombat) res.sort((a, b) => (b.s3n || 0) / b.n - (a.s3n || 0) / a.n || b.mean - a.mean);
-                    logDecision(T, res);
-                  }
+                    }
+                  logDecision(T, res);
                   const b0 = res[0].c, m0 = mv(a, b0.kind);
                   const shortcut = arena ? ({ basic: 'Q', skill: 'E', ult: 'R', rest: 'F' })[b0.kind] || '' : '';
-                  cur = { me: a.key, kind: b0.kind, tgt: b0.target?.key, all: b0.kind !== 'rest' && b0.kind !== 'basic' && !b0.target && B.kitRole(a, b0.kind).aoe > 0, label: m0.name };
+                  cur = { stateSig:arenaStateSig, me: a.key, kind: b0.kind, tgt: b0.target?.key, all: b0.kind !== 'rest' && b0.kind !== 'basic' && !b0.target && B.kitRole(a, b0.kind).aoe > 0, label: m0.name };
                   window.__kitsuArenaCoach = arena ? {
                     at: Date.now(), fightId, actor: a.name, action: b0.kind, shortcut, move: m0.name,
                     target: b0.target?.name || '', reason: why(st, a, b0, res), description: m0.desc, source: 'coach-maison',
-                    ranked: res.slice(0, 4).map(r => ({ action: r.c.kind, move: mv(a, r.c.kind).name, target: r.c.target?.name || '', score: +r.mean.toFixed(3), win: +r.win.toFixed(3), samples: r.n })),
+                    ranked: res.slice(0, 4).map(r => ({ action: r.c.kind, move: mv(a, r.c.kind).name, target: r.c.target?.name || '', score: +r.mean.toFixed(3), win: +r.win.toFixed(3), samples: r.n, interval:liveCI(r) })),
                   } : null;
                   window.__kitsuArenaCoachState = arena ? { at: Date.now(), phase: 'conseil_pret', actor: a.name } : null;
                   // 5.32 : avis du public et du calcul du PC pour le script prive (un seul cadre quand il a le coup exact). Lecture seule.
@@ -2872,7 +2922,8 @@
                   box.innerHTML = `<div class="k-who"><b>${arena ? 'COACH ARÈNE · ' : ''}${a.name}</b> joue</div><div class="k-move">${shortcut ? shortcut + ' · ' : ''}${m0.name}${b0.target ? ` <i>→ ${b0.target.name}</i>` : ''}</div>`
                     + `<div class="k-chips">${arena ? '<span class="k-chip warn">Choisis ce coup, puis sa cible si nécessaire</span>' : ''}${decisive && !arena ? '<span class="k-chip hot">Coup décisif</span>' : ''}<span class="k-chip acc">${TAG[b0.kind]} · ${COSTS[b0.kind] ? COSTS[b0.kind] + ' END' : 'gratuit'}</span>${charging.length ? `<span class="k-chip warn">${charging.join(', ')} charge !</span>` : ''}</div>`
                     + `<div class="k-why">${why(st, a, b0, res)}</div><div class="k-desc">${m0.desc}</div>`
-                    + (arena ? '' : `<div class="k-sec"><span>Coups classés</span><span>${strictCombat ? '3 étoiles' : 'victoire'}</span></div>`
+                    + (arena ? `<div class="k-sec"><span>Victoire simulée · ${res[0].n} essais</span><span>${Math.round(res[0].win*100)} %</span></div><div class="k-desc">IC 95 % : ${liveCI(res[0])} · adversaire simulé, pas une garantie.${calibratedArena(res[0])==null?'':' · Calibration observée : '+calibratedArena(res[0])+' % (indication séparée)'}</div>` : '')
+                    + (`<div class="k-sec"><span>Coups classés</span><span>${strictCombat ? '3 étoiles' : 'victoire'}</span></div>`
                     + res.slice(0, 4).map((r, i) => { const p = arena ? Math.round(r.win * 100) : pct(r); return `<div class="k-row${i ? ' k-dim' : ''}"><span class="n">${i + 1}</span><span class="l">${nm(r.c)}</span><span class="p">${p} %<small>(${r.n})</small></span><span class="k-bar"><b style="width:${p}%"></b></span></div>`; }).join(''))
                     + `<div class="k-foot"><span>Endurance <b>${st.end}</b></span><span>Énergie <b>${a.energy ?? 0}/100</b></span><span>${arena ? 'Mode' : 'IA'} <b>${arena ? 'Arène' : modeName(st)}</b></span></div>`;
                   // Anticipation poussee sur le PC (serveur local) : objectif 2 etoiles, puis 3 (en Tour : victoire puis PV gardes). Remplace le conseil s'il est meilleur.
@@ -2897,7 +2948,7 @@
                       if (changed) { const mvEl = box.querySelector('.k-move'); if (mvEl) mvEl.innerHTML = `${mv(a, c1.kind).name}${c1.target ? ` <i>→ ${c1.target.name}</i>` : ''}`; }
                     });
                   }
-                } catch (e) { box.textContent = 'Conseiller : ' + e.message; health.err('conseiller : ' + e.message); } });
+                } catch (e) { if(last===sig){last='';box.textContent = 'Conseiller : ' + e.message;} health.err('conseiller : ' + e.message); } }).catch(e=>{if(last===sig){last='';clearMarks(badge);box.textContent='Calcul indisponible';}health.err('conseiller : '+e.message);}).finally(()=>{if(arena)arenaPending=false;});
               } catch (e) { box.textContent = 'Conseiller : ' + e.message; health.err('conseiller : ' + e.message); }
               finally { if (t0) perfAdd('conseil:onglet-cache', performance.now() - t0); }
             };
@@ -3505,7 +3556,7 @@
               effacer(); const C = w.combat || {}, b = box(); b.style.display = 'block';
               if (!finis.has(w.id)) { finis.add(w.id); lsSet('kitsu_ai_raids_finis', [...finis].slice(-50));
                 const mines = (C.battle?.units || []).filter(u => u.side === 'ally' && u.owner === me).map(u => +u.id).filter(Boolean), autres = (C.battle?.units || []).filter(u => u.side === 'ally' && u.owner !== me).map(u => +u.id).filter(Boolean);
-                localAsk('/raid', { fin: { id: w.id, gagne: w.status === 'WON', etape: C.stage, phase: C.phase, tour: C.turn, trio: mines, partenaires: autres, joueurs: (w.players || []).length, suivis, conseils: nConseils } }, 5000); }
+                localAsk('/raid', { fin: { id: w.id, ver:domFile(), status:w.status, gagne: w.status === 'WON', etape: C.stage, phase: C.phase, tour: C.turn, trio: mines, partenaires: autres, joueurs: (w.players || []).length, suivis, conseils: nConseils } }, 5000); }
               b.innerHTML = `<div class="k-who">Raid termine</div><div class="k-move">${w.status === 'WON' ? 'Raid gagne' : 'Expedition terminee'}</div><div class="k-mute">${esc(String((C.config?.bosses || w.config?.bosses || ['Cioccolata', 'Secco', 'Diavolo'])[C.stage] || '').split(' \u2014 ')[0])}${C.stage === 2 ? ', phase ' + C.phase : ''} · tour ${C.turn || '-'} · conseils suivis ${suivis}/${nConseils}</div>`;
               accents(b);
             };
@@ -3565,7 +3616,7 @@
               button.disabled = true;
               output.textContent = 'Analyse de ta collection…';
               try {
-                const result = await localAsk('/arene-contre', { ids }, 12000);
+                const result = await localAsk('/arene-contre', { ids }, 28000);
                 if (!result?.ranking?.length) {
                   output.textContent = result?.err || 'Ouvre KitsuV2 et vérifie que ta collection est synchronisée.';
                   return;
@@ -3573,10 +3624,10 @@
                 const list = document.createElement('ol');
                 for (const trio of result.ranking.slice(0, 3)) {
                   const row = document.createElement('li');
-                  row.textContent = trio.noms.join(' / ') + ' · ' + trio.score + ' pts';
+                  row.textContent = trio.noms.join(' / ') + ' · ' + (result.native&&trio.winRate!=null?trio.winRate+' % simulés ('+trio.samples+' essais)':trio.score+' pts théoriques');
                   list.appendChild(row);
                 }
-                output.replaceChildren(list, 'Niveaux adverses estimés à 99.');
+                output.replaceChildren(list, result.native?result.enemyAssumptions:'Niveaux adverses estimés à 99 ; classement théorique.');
               } finally { button.disabled = false; }
             });
             const update = () => {

@@ -1,3 +1,10 @@
+# Préparation 6.11.0 — 17 décembre 2026
+
+- Intégration cumulative des PR #22 et #23 (219 commits en avance sur main avant versionnage).
+- Builds de référence [#288](https://github.com/akasunaxv/KitsuV2/actions/runs/49988138646) et [#309](https://github.com/akasunaxv/KitsuV2/actions/runs/49993274975) réussis.
+- Version application et lockfile 6.11.0 ; le préparateur génère les scripts distribués avec le même numéro.
+- Publication conditionnée au build final et à l'autorisation de publication. Les essais réels en jeu et les mesures de performance avant/après restent non validés.
+
 ## Progresser — recommandations vérifiées
 
 - La page conserve deux actions compréhensibles : priorité XP et priorité d'invocation.

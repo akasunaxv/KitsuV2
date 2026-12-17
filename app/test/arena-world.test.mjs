@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {worldArenaProfile,worldArenaCards,worldCandidates,wilson,worldSummary} from '../src/arena-world.mjs';
+
+const G={CHAR_BY_ID:{
+  1:{n:'MR',r:'M',appearanceRarity:'MR'},
+  2:{n:'LR-X',r:'M',awakenX:true},
+  3:{n:'LR',r:'M'},
+  4:{n:'UR',r:'L'},
+  5:{n:'SSR',r:'E'},
+  6:{n:'Low rarity',r:'C'},
+  7:{n:'Prototype',r:'M',prototype:true}
+},baseCardId:id=>id,gearSlots:awakened=>awakened?2:1,cardPower:()=>10};
+test('World Arena uses every playable catalogue card without a synchronized collection',()=>{
+ const cards=worldArenaCards(G);
+ assert.deepEqual(cards.map(c=>c.id),[1,2,3,4,5,6]);
+ assert.equal(cards[1].lv,100);
+ assert.equal(cards[1].slots,2);
+ assert.ok(cards.every(c=>c.stars===0&&c.aw===0&&!('owned' in c)));
+ assert.deepEqual(worldArenaProfile().owned,{});
+ assert.equal(worldArenaProfile().rb.n,9);
+});
+test('World Arena reference profile is isolated and repeatable',()=>{
+ const local=worldArenaProfile();
+ local.owned[1]=7;local.eveil.aw=5;local.rb.n=0;
+ assert.deepEqual(worldArenaProfile(),{owned:{},lv:{},stars:{},lk:{},rb:{n:9},eveil:{aw:0,cartes:[]}});
+});
+test('Bounded deterministic sampling includes every card with a sampled legal partner set',()=>{
+ const cards=worldArenaCards(G),legal=t=>t.length===3&&new Set(t.map(c=>c.base)).size===3&&t.reduce((a,c)=>a+c.power,0)<=64;
+ const a=worldCandidates(cards,legal,8),b=worldCandidates(cards,legal,8);
+ assert.deepEqual(a,b);assert.ok(a.every(legal));
+ assert.equal(new Set(a.flatMap(t=>t.map(c=>c.id))).size,cards.length);
+ assert.equal(new Set(a.map(t=>t.map(c=>c.id).join(','))).size,a.length);
+ assert.deepEqual(worldCandidates(cards,()=>false),[]);
+});
+test('Unresolved matches are not reported as losses or guaranteed victories',()=>{
+ const summary=worldSummary([{n:100,points:75,unresolved:5},{n:100,points:20,unresolved:1}]);
+ assert.equal(summary.n,200);assert.equal(summary.wins,95);assert.equal(summary.losses,99);
+ assert.equal(summary.unresolved,6);assert.equal(summary.duelsWon,1);
+ assert.ok(summary.interval[0]<95/200&&summary.interval[1]>95/200);
+ assert.ok(wilson(100,100)[0]<1);
+ assert.equal(wilson(0,0),null);
+});
