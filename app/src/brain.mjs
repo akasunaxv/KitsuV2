@@ -74,7 +74,7 @@ export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',
  const addNode=node=>{if(!nodeIndex.has(node.key)){nodeIndex.add(node.key);nodes.push(node)}return node};
  const addEdge=(from,to,type,label='',weight=1,source='native',extra={})=>{
   if(!from||!to||from===to)return;
-  const key=[from,to,type].sort().join('|');const old=edgeIndex.get(key);
+  const key=JSON.stringify([[from,to].sort(),type,label,source]);const old=edgeIndex.get(key);
   if(old){old.weight+=Math.max(0,Number(weight)||0);old.observations++;return}
   const edge={from,to,type,label,weight:Math.max(0,Number(weight)||0),source,observations:1,...extra};
   edgeIndex.set(key,edge);edges.push(edge);
@@ -83,8 +83,12 @@ export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',
  for(const id of chosen){
   const c=G.CHAR_BY_ID[id],base=Number(G.baseCardId?.(id)??id),series=seriesOf(c);
   const group=baseToIds.get(base)||[];group.push(id);baseToIds.set(base,group);
-  const kit=B?.kitOf?.({id})??B?.KITS?.[id]??B?.KITS?.[String(id)]??c.kit??c.skills??c.passives??null;
-  const abilities=abilityRows(kit);
+  let kit=null,passive=null;
+  try{kit=B?.kitOf?.({id})}catch{}
+  kit=kit??B?.KITS?.[id]??B?.KITS?.[String(id)]??c.kit??c.skills??null;
+  try{passive=G.passiveOf?.(id)}catch{}
+  passive=passive??c.passives??c.passive??null;
+  const abilities=abilityRows({kit,passive});
   const stats={};
   for(const key of ['hp','maxHp','atk','def','spd','crit','energy','pw','power']){
    const value=finite(c[key]??c.stats?.[key]);if(value!=null)stats[key]=value;
@@ -108,7 +112,7 @@ export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',
   });
  }
  for(const [key,group] of seriesGroups){
-  const sorted=group.slice().sort((a,b)=>(finite(G.cardPower?.(b.id))||0)-(finite(G.cardPower?.(a.id))||0)||a.id-b.id).slice(0,16);
+  const sorted=group.slice().sort((a,b)=>a.id-b.id).slice(0,16);
   for(let i=0;i<sorted.length;i++)for(let j=i+1;j<sorted.length;j++){
    const [a,b]=pair(sorted[i].id,sorted[j].id);
    addEdge('card:'+a,'card:'+b,'series',key,0,'native-affiliation',{a,b,causal:false});
