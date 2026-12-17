@@ -422,7 +422,7 @@ function mountArenaWorld(form,host,footer,note){
 .kv-arena-world .aw-matrix td.win{background:#173627;color:#72e6a8}.kv-arena-world .aw-matrix td.loss{background:#431725;color:#ff9da7}
 .kv-arena-world .aw-matrix td.tie{background:#241e20;color:#ddd}
 `);
- box.append(style,el('h2','','Classement arène mondial'));
+ box.append(style,el('h2','','Classement arène mondial · MR / LR-X / LR'));
  const controls=el('div','aw-controls'),budget=el('select','');
  for(const [n,name] of [[64,'Rapide · 64 essais/duel'],[128,'Approfondi · 128 essais/duel'],[256,'Expert · 256 essais/duel']])budget.add(new Option(name,n));
  budget.value='128';
