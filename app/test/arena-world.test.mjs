@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {worldArenaProfile,worldArenaCards,worldCandidates,worldCombinationCount,wilson,worldSummary,worldReferenceCompositions,worldTrialPlan,worldFixedBatches} from '../src/arena-world.mjs';
 import {gearVariants} from '../src/arena-insights.mjs';
-import {inspect,scenes} from '../src/search.mjs';
+import {inspect,scenes,duel,ARENA_RULES} from '../src/search.mjs';
 
 const G={CHAR_BY_ID:{
   1:{n:'MR',r:'M',appearanceRarity:'MR'},
@@ -152,4 +152,29 @@ test('World Arena rejects duplicate base variants unless explicitly allowed',()=
  const permissive=worldCandidates(cards,()=>true,4,0,{allowVariantDuplicates:true});
  assert.equal(strict.length,0);
  assert.ok(permissive.some(t=>t.map(c=>c.id).join(',')==='1,2,3'));
+});
+
+test('Arena HP multiplier is centralized, explicitly unverified, and applied before links/modules',()=>{
+ assert.deepEqual(ARENA_RULES,{hpMultiplier:3,hpMultiplierStage:'before-links-and-modules',verifiedAgainstLiveGame:false,source:'inherited-6.12.9'});
+ const calls=[];
+ const B={
+  ally(base){return {...base};},
+  create({allies,enemies}){return {units:[...allies,...enemies]};},
+  seeded(seed){return seed;}
+ };
+ const G={
+  BC:B,
+  CHAR_BY_ID:Object.fromEntries([1,2,3,4,5,6].map(id=>[id,{id}])),
+  allyBase(){return {maxHp:100,hp:100};},
+  withLk(u){calls.push(['links',u.maxHp]);u.maxHp+=10;},
+  gearUp(u){calls.push(['gear',u.maxHp]);u.maxHp+=5;},
+  applyBonuses(team){calls.push(['bonus',team[0].maxHp]);for(const u of team){u.maxHp+=20;u.hp=u.maxHp;}}
+ };
+ const team=[1,2,3].map(id=>({id,lv:99,stars:0,lk:[],aw:0,awakened:false,g:[]}));
+ const enemy=[4,5,6].map(id=>({id,lv:99,stars:0,lk:[],aw:0,awakened:false,g:[]}));
+ const state=duel(G,team,enemy,7,false);
+ assert.equal(calls[0][0],'links');assert.equal(calls[0][1],300);
+ assert.equal(calls[6][0],'gear');assert.equal(calls[6][1],310);
+ assert.equal(calls[12][0],'bonus');assert.equal(calls[12][1],315);
+ assert.ok(state.units.every(u=>u.maxHp===335&&u.hp===335));
 });
