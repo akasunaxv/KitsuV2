@@ -279,8 +279,11 @@ patch("panneau/index.html",
 fs.copyFileSync(path.join(__dirname,'race.mjs'),path.join(filesRoot,'lib/race.mjs'));
 patch('cauchemar3.mjs',"if (arg('max-trios')) rangs =",`import {sampleRanks,raceLimit,reduceRace} from './lib/race.mjs';
 const raceMode=JSON.parse(process.env.KITSU_GEAR||'null')?.mode;
-const eligibleCount=rangs?.length??NTOT;
-if(eligibleCount>raceLimit(raceMode)){
+const exhaustiveGlobal=ROSTER_MODE==='global'&&raceMode==='wide'&&!arg('max-trios');
+const candidateCount=rangs?.length??NTOT;
+const eligibleCount=ROSTER_MODE==='global'?(exhaustiveGlobal?countLegalWorldTeams(NI,legalPosition):null):candidateCount;
+if(rosterCoverage)rosterCoverage={...rosterCoverage,eligible:eligibleCount,exhaustive:exhaustiveGlobal};
+if(!exhaustiveGlobal&&candidateCount>raceLimit(raceMode)){
  const prior=[SAVE.team,SAVE.pve?.team].filter(Array.isArray);
  try{
   const prev=JSON.parse(readFileSync(D('resultats',F3),'utf8')).modulesV2;
@@ -289,7 +292,7 @@ if(eligibleCount>raceLimit(raceMode)){
  rangs=sampleRanks({ranks:rangs,tri:TRI,ids:IDS,limit:raceLimit(raceMode),priority:prior,
   power:id=>{const x=CH[id];return ((x.atk||0)+(x.def||0))*(1+ET(id)*.04)*LV(id)},
   series:id=>CH[id].series?.id});
- log('Recherche approchée · '+rangs.length+' trios présélectionnés sur '+eligibleCount);
+ log('Recherche approchée · '+rangs.length+' trios présélectionnés sur '+candidateCount);
 }
 if (arg('max-trios')) rangs =`);
 patch('cauchemar3.mjs','alive = eliminer(alive, pi); entonnoir.push',`alive = eliminer(alive, pi);
@@ -302,7 +305,7 @@ patch('cauchemar3.mjs','let alive = DIRECT ? [] : [...Array(T).keys()]; const en
 if(unifiedCampaign){
  const {finishCampaign,projectCampaign}=await import('./lib/campaign.mjs');
  const {storeReport}=await import('./lib/report.mjs');
- const request={...GEAR_REQUEST,nativeSelection:true,selectionLimited:ROSTER_MODE==='global'||!!arg('max-trios'),specialistsMinutes:+arg('budget-specialistes',60)};
+ const request={...GEAR_REQUEST,nativeSelection:true,selectionLimited:!!arg('max-trios'),specialistsMinutes:+arg('budget-specialistes',60)};
  if(ROSTER_MODE==='global')request.kind='farm';
  const MONDES=G.ALL_WORLDS.filter(w=>w.id!=='halloween').map(w=>({id:w.id,nom:w.name||w.title||w.id}));
  const mondeDe=new Map();
@@ -318,7 +321,7 @@ if(unifiedCampaign){
   mode:'auto-unified',valides:VALIDES.size,partage:{coupe:'Politique auto KitsuV2 : scores historiques non interchangeables'}};
  try{
   if(!T)throw Error('Aucun trio admissible pour cette collection.');
-  log('Moteur KitsuV2 : présélection et validation automatiques, sans course historique');
+  log(ROSTER_MODE==='global'&&request.mode==='wide'&&!request.selectionLimited?'Balayage exhaustif : tous les trios légaux sur les combats représentatifs':'Moteur KitsuV2 : recherche structurée et validation automatiques, sans course historique');
   out.modulesV2=await finishCampaign({priorStudies,priorTeams,G,SAVE,carte,trios,idsAll:IDS,legal:legalPosition,cap:LIM.plafond,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,request,rosterMode:ROSTER_MODE,check:async()=>{if(PAUSE&&Date.now()-T0>PAUSE*60000)await pause()}});
   Object.assign(out,projectCampaign(out));
   out.duree=Math.round((Date.now()-T0)/1000);out.combatsSimules=out.modulesV2.tests;out.paquetsRepris=out.modulesV2.reused;
