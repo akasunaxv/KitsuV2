@@ -427,7 +427,7 @@ patch('lib/worker.mjs','const out = jobs.map(j => {',`const out = jobs.map(j => 
 // Native optimization tasks use the same local scheduler and journal as historical analyses.
 const searchRoot=path.join(filesRoot,'lib','v2search');
 fs.mkdirSync(searchRoot,{recursive:true});
-for(const f of ['search','roster','learner','paired','opening','tower','raid','raid-strategy','tactics','arena-world'])fs.copyFileSync(path.join(__dirname,f+'.mjs'),path.join(searchRoot,f+'.mjs'));
+for(const f of ['search','roster','learner','paired','opening','tower','raid','raid-strategy','tactics','arena-world','arena-insights'])fs.copyFileSync(path.join(__dirname,f+'.mjs'),path.join(searchRoot,f+'.mjs'));
 fs.copyFileSync(path.join(__dirname,'native-search.mjs'),path.join(filesRoot,'optimiser-v2.mjs'));
 
 fs.copyFileSync(path.join(__dirname,'fast.cjs'),path.join(filesRoot,'lib/fast.cjs'));
