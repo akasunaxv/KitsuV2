@@ -24,7 +24,54 @@ if(brainHost){
  const scale=(factor,x=500,y=340)=>{const next=Math.max(.4,Math.min(5,zoom*factor));tx=x-(x-tx)*next/zoom;ty=y-(y-ty)*next/zoom;zoom=next;transform()};
  toolbar.append(button('−',()=>scale(.8),'ghost'),button('+',()=>scale(1.25),'ghost'),button('Centrer',()=>{zoom=1;tx=ty=0;transform()},'ghost'));
  graphBox.append(toolbar,svg);layout.append(graphBox,detail);
- const motorPanel=el('details','kvMore');motorPanel.open=true;const mechanicsPanel=el('details','kvMore');section.append(intro,state,actions,stats,motorPanel,mechanicsPanel,legend,layout,results);brainHost.append(section);
+ const motorPanel=el('details','kvMore');motorPanel.open=true;const mechanicsPanel=el('details','kvMore');
+ const assistantPanel=el('div','kvMore'),conversation=el('div',''),askInput=el('input','');askInput.placeholder='Demande à Kitsu Brain…';askInput.setAttribute('aria-label','Question à Kitsu Brain');
+ const askRow=el('div','kvLine kbControls'),askButton=button('Demander',()=>askBrain(),'ghost');
+ askRow.append(askInput,askButton);assistantPanel.append(el('h3','','JARVIS · assistant local'),el('small','muted','Consultation du catalogue et des preuves, sans modèle génératif ni accès externe.'),askRow,conversation);
+ const patchPanel=el('div','kvMore'),diagnosticPanel=el('details','kvMore'),diagOutput=el('div','');
+ const diagButton=button('Lancer un diagnostic natif',()=>runDiagnostic(),'ghost');
+ diagnosticPanel.append(el('summary','','Laboratoire · tests contrôlés'),el('p','muted','Campagne personnelle · jusqu’à 256 simulations locales. Aucun combat réel, aucun achat.'),diagButton,diagOutput);
+ section.append(intro,state,assistantPanel,actions,stats,patchPanel,motorPanel,mechanicsPanel,diagnosticPanel,legend,layout,results);brainHost.append(section);
+ let asking=false,diagnosing=false;
+ askInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();askBrain()}});
+ async function askBrain(){
+  const q=askInput.value.trim();if(!q||asking)return;asking=true;askButton.disabled=true;
+  const askedScope=scope.value;
+  conversation.replaceChildren(el('p','muted',q),el('p','muted','Consultation des connaissances…'));
+  try{
+   const d=await api('/api/brain?'+new URLSearchParams({roster:askedScope,ask:q}));
+   if(scope.value!==askedScope)return;
+   conversation.replaceChildren(el('p','muted',q),el('p','',d.assistant?.answer||'Réponse indisponible.'));
+   for(const link of d.assistant?.links||[])conversation.append(button(link.name,()=>selectNode(link.key),'ghost'));
+  }catch(e){if(scope.value===askedScope)conversation.replaceChildren(el('p','muted','Assistant indisponible : '+e.message))}
+  finally{asking=false;askButton.disabled=false}
+ }
+ function renderDiagnostic(d){
+  if(diagnosing)return;
+  diagButton.disabled=scope.value!=='owned';
+  diagOutput.replaceChildren();
+  if(!d){diagOutput.append(el('p','muted','Aucun diagnostic compatible avec le patch et la collection active.'));return}
+  const r=d.result;diagOutput.append(el('p','muted',r.samples+' simulations natives · exploratoires, non certifiées'));
+  if(!r.results.length)diagOutput.append(el('p','muted','Aucune variation équipée légale à isoler.'));
+  for(const x of r.results){
+   const item=el('div','kvMore');item.append(el('b','',x.kind==='module'?'Module retiré':'Collectif retiré'),el('p','',String(x.subject?.module||x.subject?.link||'')+' · '+x.pairs+' paires · variation '+(x.delta*100).toFixed(1)+' points de réussite'),el('small','muted','Comparaison locale, pas une recommandation.'));diagOutput.append(item);
+  }
+  if(r.interaction)diagOutput.append(el('p','', 'Interaction mesurée localement : '+(r.interaction.interaction*100).toFixed(1)+' points · '+r.interaction.simulations+' conditions simulées (avec reprises internes).'));
+ }
+ async function runDiagnostic(){
+  if(diagnosing||scope.value!=='owned')return;diagnosing=true;diagButton.disabled=true;
+  diagOutput.replaceChildren(el('p','muted','Calcul natif local en cours…'));
+  try{const d=await api('/api/brain/diagnostic',{method:'POST',body:JSON.stringify({})});diagnosing=false;renderDiagnostic(d);}
+  catch(e){diagnosing=false;diagOutput.replaceChildren(el('p','muted',e.message));}
+  finally{diagnosing=false;diagButton.disabled=scope.value!=='owned'}
+ }
+ function renderPatch(d){
+  patchPanel.replaceChildren(el('h3','','Veille des patchs'));
+  const p=d.patchChange;
+  patchPanel.append(el('p','muted',!p||p.patch!==d.patch?'Aucune référence globale pour ce patch.':p.state==='first'?'Première référence du catalogue enregistrée.':'Patch '+p.previous+' → '+p.patch+' · '+p.added+' ajoutés, '+p.removed+' retirés, '+p.changed+' modifiés.'));
+  if(p?.invalidates)patchPanel.append(el('p','','Les résultats antérieurs doivent être revérifiés.'));
+  if(d.quarantinedObservations)patchPanel.append(el('p','muted',d.quarantinedObservations+' observations contradictoires isolées.'));
+ }
  let focus='',request=0,timer=null,drag=null,dragged=false,shown=false;
  const point=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const matrix=svg.getScreenCTM();return matrix?p.matrixTransform(matrix.inverse()):p};
  svg.addEventListener('wheel',e=>{e.preventDefault();const p=point(e);scale(e.deltaY<0?1.12:.89,p.x,p.y)},{passive:false});
@@ -81,12 +128,12 @@ if(brainHost){
  function render(data){
   const v=data.view;state.textContent='Patch '+data.patch+' · '+(data.journalExcluded??0)+' observations insuffisantes · apprentissage non activé';
   stats.replaceChildren();for(const [label,value] of [['Cartes',data.summary.cards],['Nœuds',v.totalNodes],['Connexions',v.totalEdges],['Faits natifs',data.facts],['Hypothèses',data.hypotheses],['Contradictions',data.contradictions]]){const box=el('div','');box.append(el('strong','',String(value??0)),el('small','muted',label));stats.append(box)}
-  renderMotors(data.motors);renderMechanics(data.mechanics);renderGraph(v);renderDetails(v);results.replaceChildren(el('p','muted',v.nodes.length+' nœuds affichés sur '+v.totalNodes+' · '+v.matching+' résultats de recherche · affichage limité pour la fluidité.'));
+  renderPatch(data);renderDiagnostic(data.diagnostic);renderMotors(data.motors);renderMechanics(data.mechanics);renderGraph(v);renderDetails(v);results.replaceChildren(el('p','muted',v.nodes.length+' nœuds affichés sur '+v.totalNodes+' · '+v.matching+' résultats de recherche · affichage limité pour la fluidité.'));
   if(search.value||filter.value!=='all')for(const n of v.matches)results.append(button(n.name+' · '+labels[n.kind],()=>selectNode(n.key),'ghost'));
  }
  async function load(reuse){const seq=++request;state.textContent='Chargement du cerveau…';try{const q=new URLSearchParams({roster:scope.value,query:search.value,kind:filter.value,focus,refresh:reuse?'0':'1'});const d=await api('/api/brain?'+q);if(seq===request)render(d)}catch(e){if(seq===request)state.textContent='Brain indisponible : '+e.message}}
  function searchNow(){focus='';clearTimeout(timer);timer=setTimeout(()=>load(true),250)}
- search.addEventListener('input',searchNow);filter.onchange=searchNow;scope.onchange=()=>{focus='';search.value='';load(true)};
+ search.addEventListener('input',searchNow);filter.onchange=searchNow;scope.onchange=()=>{focus='';search.value='';conversation.replaceChildren();load(true)};
  function onRoute(){if(location.hash==='#brainv2'&&!shown){shown=true;load(false)}else if(location.hash!=='#brainv2'){shown=false;++request;clearTimeout(timer)}}
- window.addEventListener('hashchange',onRoute);onRoute();
+ window.addEventListener('hashchange',onRoute);setInterval(()=>{if(shown&&!diagnosing&&!asking&&!document.hidden)load(true)},60000);onRoute();
 }
