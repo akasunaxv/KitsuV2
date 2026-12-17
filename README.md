@@ -3,6 +3,7 @@
 ## 6.13.0 — Moteur Kitsu automatiquement actualisé
 
 - Le moteur du jeu est vérifié au démarrage puis toutes les 15 minutes.
+- Le Coach Tampermonkey reconnaît les bundles `app-*` et `clock-*` du jeu.
 - Les scripts et dépendances sont découverts automatiquement depuis Kitsu.games ; aucun numéro de version ni empreinte à modifier manuellement.
 - Les nouveaux fichiers sont validés avant installation. Une mise à jour incompatible laisse le dernier moteur fonctionnel en place.
 - Les calculs en cours ne sont pas interrompus : le Coach applique le nouveau moteur dès que le serveur est libre, et le worker de l’application attend la fin de son calcul.
