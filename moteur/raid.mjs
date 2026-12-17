@@ -49,7 +49,6 @@ const N = +arg('tirages', 8), TAILLES = [3, 2];
 log(LIM.actif ? decrireLimite(LIM) : 'raid : pas de limite de puissance (le jeu ne la verifie pas pour les raids)');
 log(`${LISTE.length} raid${LISTE.length > 1 ? 's' : ''} : ${LISTE.map(r => r.nom).join(', ')}`);
 log(`moteur ${version}, ${IDS.length} cartes ${ROSTER_MODE === 'global' ? 'du catalogue global (toutes raretes)' : (NIV === '99' ? 'niveau 99' : 'niveau ' + MIN + ' ou plus')}, ${pool.n} fils`);
-if (ROSTER_MODE === 'global') log(`Catalogue global : ${rosterCoverage.represented}/${rosterCoverage.cards} cartes representees dans ${rosterCoverage.candidates} trios`);
 const S_ = [...IDS].sort((a, b) => a - b);
 const cle = t => t.slice().sort((a, b) => a - b).join('-');
 let tr = [], rosterCoverage = null;
@@ -70,6 +69,8 @@ if (ROSTER_MODE === 'global') {
 }
 if (actuelle.length === 3 && LIM.ok(actuelle) && !tr.some(t => cle(t) === cle(actuelle))) tr.push(actuelle);
 if (ROSTER_MODE === 'global') rosterCoverage = { ...rosterCoverage, represented: new Set(tr.flat()).size, candidates: tr.length };
+if (ROSTER_MODE === 'global') log(`Catalogue global : ${rosterCoverage.represented}/${rosterCoverage.cards} cartes representees dans ${rosterCoverage.candidates} trios`);
+if (!tr.length) { log('Aucun trio legal dans ce perimetre.'); await pool.close(); process.exit(1); }
 // Cases : groupe de coequipiers x nombre de joueurs. Memes coequipiers pour tous les trios (comparaison juste).
 // 5.66 : x raids. Premier tour avec plusieurs raids : coequipiers « bons » seulement (6 fois moins de raids), finale : tous les cas.
 const cases = (n, graine, tous = true) => LISTE.flatMap(r => GROUPES.filter(g => tous || LISTE.length === 1 || g.id === 'bons').flatMap(g => { const gi = GROUPES.indexOf(g);
