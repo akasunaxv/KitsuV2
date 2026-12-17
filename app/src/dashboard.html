@@ -302,15 +302,15 @@ setInterval(async()=>{
  const preferred=current();
  const modes=[preferred,'tower','arena','raid'].filter(x=>['arena','tower','raid'].includes(x));
  const m=modes.find(x=>{
-  const scope=rosters.get(x)?.value||'owned',marker=[E.sauvegarde.optimisationProfil,E.moteur,job?.id,job?.fin,scope].join('|');
+  const scope=rosters.get(x)?.value||'owned',marker=[E.sauvegarde.optimisationProfil,E.sauvegarde.arenaContext,E.moteur,job?.id,job?.fin,scope].join('|');
   return nativeSeen.get(x+'|'+scope)!==marker;
  });if(!m)return;
- const scope=rosters.get(m)?.value||'owned',marker=[E.sauvegarde.optimisationProfil,E.moteur,job?.id,job?.fin,scope].join('|');
+ const scope=rosters.get(m)?.value||'owned',marker=[E.sauvegarde.optimisationProfil,E.sauvegarde.arenaContext,E.moteur,job?.id,job?.fin,scope].join('|');
  nativeReading=true;
  try{
   const suffix=scope==='global'?'-global':'';
   const result=await api('/api/resultat?f=optimisation-'+m+suffix+'.json');
-  if(result.fingerprint!==E.sauvegarde.optimisationProfil||result.version!==E.moteur||(result.rosterMode||'owned')!==scope)return;
+  if(result.fingerprint!==E.sauvegarde.optimisationProfil||result.version!==E.moteur||(result.rosterMode||'owned')!==scope||m==='arena'&&scope==='owned'&&result.arenaContext!==E.sauvegarde.arenaContext)return;
   projectModel(result);send({type:'native-result',result});
  }catch{/* No completed native report for this mode and collection yet. */}
  finally{nativeSeen.set(m+'|'+scope,marker);nativeReading=false;}
