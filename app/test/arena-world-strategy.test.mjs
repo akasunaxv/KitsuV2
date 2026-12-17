@@ -139,7 +139,7 @@ test('PvP link policies resolve links stored on base IDs for awakened variants',
   const plans=worldLinkVariants(G,[11,12,13,14],6);
   assert.ok(plans.some(p=>p[12].includes('off')));
   assert.ok(plans.some(p=>p[12].includes('def')));
-  const detailed=worldLinkDetails(G,[{id:12,lk:plans.at(-1)[12]}]);
+  const detailed=worldLinkDetails(G,[{id:12,lk:plans.at(-1)[12]},{id:13,lk:plans.at(-1)[13]},{id:14,lk:plans.at(-1)[14]}]);
   assert.ok(detailed[0].linkDetails.length>0);
 });
 
