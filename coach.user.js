@@ -1023,18 +1023,19 @@
         let currentBattleRecord = null, battleJournalBusy = false, battleJournalSeq = 0;
         const finiteValue = v => v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
         const battleName = v => typeof v === 'string' ? v.slice(0,120) : null;
+        const battleDescription = (v,rank=1) => battleName(Array.isArray(v)?v[Math.max(0,Math.min(v.length-1,(Number(rank)||1)-1))]:v);
         const normalizePassiveRefs = raw => {
           if (raw == null) return null;
           const values = Array.isArray(raw) ? raw : [raw], out = [];
           for (const p of values.slice(0,16)) {
             if (typeof p === 'string' || typeof p === 'number') {
               const key = String(p), def = G?.PASSIVES?.[key];
-              out.push({ id:key.slice(0,100), name:battleName(def?.name), description:battleName(def?.pdesc||def?.desc||def?.description) });
+              out.push({ id:key.slice(0,100), name:battleName(def?.name), description:battleDescription(def?.pdesc||def?.desc||def?.description,1) });
             } else if (p && typeof p === 'object') {
               const key = p.id ?? p.key ?? p.passiveId;
               if (key == null && !p.name && !p.label) continue;
               const def = G?.PASSIVES?.[String(key)] || p;
-              out.push({ id:key == null ? null : String(key).slice(0,100), name:battleName(def.name || p.label), description:battleName(def.pdesc||def.desc||def.description||p.pdesc||p.desc) });
+              out.push({ id:key == null ? null : String(key).slice(0,100), name:battleName(def.name || p.label), description:battleDescription(def.pdesc||def.desc||def.description||p.pdesc||p.desc,p.r||p.rank||1) });
             }
           }
           return out;
@@ -1043,12 +1044,12 @@
           if (raw == null) return null;
           const values = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? Object.values(raw) : []);
           return values.slice(0,8).map(m => {
-            if (typeof m === 'string' || typeof m === 'number') { const meta=G?.GEAR?.find(x=>String(x.id)===String(m)); return { id:String(m).slice(0,80), name:battleName(meta?.name), description:battleName(meta?.pdesc||meta?.desc), rarity:null, level:null }; }
+            if (typeof m === 'string' || typeof m === 'number') { const meta=G?.GEAR?.find(x=>String(x.id)===String(m)); return { id:String(m).slice(0,80), name:battleName(meta?.name), description:battleDescription(meta?.pdesc||meta?.desc,m.r), rarity:null, level:null }; }
             if (!m || typeof m !== 'object') return null;
             const key = m.id ?? m.moduleId ?? m.key;
             if (key == null) return null;
             const meta=G?.GEAR?.find(x=>String(x.id)===String(key));
-            return { id:String(key).slice(0,80), name:battleName(m.name||meta?.name), description:battleName(m.pdesc||m.desc||meta?.pdesc||meta?.desc), rarity:finiteValue(m.rarity ?? m.r), level:finiteValue(m.level ?? m.lv) };
+            return { id:String(key).slice(0,80), name:battleName(m.name||meta?.name), description:battleDescription(m.pdesc||m.desc||meta?.pdesc||meta?.desc,m.rarity??m.r), rarity:finiteValue(m.rarity ?? m.r), level:finiteValue(m.level ?? m.lv) };
           }).filter(Boolean);
         };
         const battleGearFor = (unit, id, owned, S, gearState) => {
