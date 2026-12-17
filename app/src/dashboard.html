@@ -712,10 +712,21 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
  const globalTrials=globalField('Essais par combat en finale','v2global-trials',[64,128,256].map(n=>[n,n]));
  const globalPractice=globalField('Tactiques manuelles','v2global-practice',[['reuse','Conserver le modèle'],['train','Entraîner sous 90 %']]);
  const globalScope=globalField('Périmètre','v2global-scope',[['remaining','Combats restants'],['all','Tous · inclure les 3★']]);
- const globalProfile=globalField('Recherche','v2global-profile',[['quick','Rapide'],['wide','Tous les trios · auto'],['deep','Approfondie'],['night','Nocturne'],['custom','Personnalisée']]);
+ const globalProfile=globalField('Recherche','v2global-profile',[['quick','Rapide'],['wide','Tous les trios légaux · auto'],['deep','Approfondie'],['night','Nocturne'],['custom','Personnalisée']]);
  globalTrials.value='64';globalProfile.value='quick';
- globalProfile.onchange=()=>{if(globalProfile.value!=='custom')globalTrials.value=String(({quick:64,wide:128,deep:128,night:256})[globalProfile.value]);};
- globalTrials.onchange=()=>{globalProfile.value='custom';};
+ const globalSearchHint=el('p','muted');
+ function updateGlobalSearchHint(){
+  globalSearchHint.textContent=({
+   quick:'Rapide · jusqu’à 768 candidats structurés, puis sélection et validation des finalistes.',
+   wide:'Exhaustif · tous les trios légaux passent un test court sur les combats représentatifs. Les finalistes sont ensuite validés sur tous les mondes et difficultés. Peut durer plusieurs heures.',
+   deep:'Approfondie · jusqu’à 6 144 candidats structurés, puis recherche et validation approfondies. Pas exhaustive de toutes les combinaisons légales.',
+   night:'Nocturne · toute la présélection structurée et davantage de recherche spécialisée. Pas exhaustive de toutes les combinaisons légales.',
+   custom:'Personnalisée · toute la présélection structurée avec le nombre d’essais choisi. Pas exhaustive de toutes les combinaisons légales.'
+  })[globalProfile.value];
+ }
+ globalFields.after(globalSearchHint);updateGlobalSearchHint();
+ globalProfile.onchange=()=>{if(globalProfile.value!=='custom')globalTrials.value=String(({quick:64,wide:128,deep:128,night:256})[globalProfile.value]);updateGlobalSearchHint();};
+ globalTrials.onchange=()=>{globalProfile.value='custom';updateGlobalSearchHint();};
  globalCampaignSettings={difficulty:globalDifficulty,specialists:globalSpecialists,trials:globalTrials,practice:globalPractice,scope:globalScope,profileMode:globalProfile};
 
  const globalRunButton=button('Lancer le calcul global',()=>{
