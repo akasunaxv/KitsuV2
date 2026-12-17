@@ -36,7 +36,7 @@ test('Arena match history deduplicates stable match IDs; replay-only cannot cali
  assert.equal(arenaHistory([normalizeObservation(replay)],'v').verifiedPredictions,0);
 });
 test('Calibration needs fresh independent matches and unseen opponents',()=>{
- const rows=Array.from({length:80},(_,i)=>({version:'v',mode:'arena',t:i+1,prediction:.9,win:i%2,predictionVerified:true,outcomeSource:'server-winner-team',replayMatches:true,enemy:i<50?[1,2,3]:[4,5,6]}));
+ const rows=Array.from({length:80},(_,i)=>({version:'v',mode:'arena',t:i+1,prediction:.9,win:i%2,predictionVerified:true,outcomeSource:'server-winner-team',replayMatches:true,enemy:i<56?[1,2,3]:[4,5,6]}));
  const insufficient=learnArenaCalibration(rows.slice(0,20),'v');assert.equal(insufficient.active,null);
  const model=learnArenaCalibration(rows,'v');assert.ok(model.active?.accepted);
  assert.equal(learnArenaCalibration(rows,'v',model),model);
