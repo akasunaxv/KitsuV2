@@ -188,7 +188,7 @@ else
           engineVersion: fingerprint(files),
         });
         return true;
-      } catch (error) {
+      } catch {
         pendingClassicFiles = files;
         notify({
           engineStatus: "Mise à jour téléchargée · redémarrage du Coach à réessayer",
