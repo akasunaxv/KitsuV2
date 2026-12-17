@@ -212,7 +212,7 @@ export async function finishCampaign({priorStudies=[],priorTeams=[],G,SAVE,carte
   const dressed=G.v2Dress?G.v2Dress(t):t;
   const kept=G.linkPlan(dressed.map(c=>c.id),Object.fromEntries(dressed.map(c=>[c.id,c.lk]))).kept;
   return dressed.map(c=>{
-    const x=G.CHAR_BY_ID[c.id],lk=(kept[c.id]||[]).map(G.linkKey),prev=SAVE.lk?.[c.id]||[];
+    const x=G.CHAR_BY_ID[c.id],lk=(kept[c.id]||[]).map(G.linkKey),prev=rosterMode==='owned'?(SAVE.lk?.[c.id]||[]):[];
     const slots=G.gearSlots(!!c.awakened),gear=(c.g||[]);
     let gearNote=null;
     if(gear.length<slots){
