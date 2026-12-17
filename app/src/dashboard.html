@@ -360,6 +360,11 @@ function mountArenaWorld(form,host,footer,note){
 .kv-arena-world .aw-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .kv-arena-world .aw-hot{background:#c8072d;color:white;border:1px solid #ed264a}
 .kv-arena-world .aw-detail img{width:100%;max-height:210px;object-fit:contain}
+.kv-arena-world .aw-matrix{overflow-x:auto;margin:12px 0}
+.kv-arena-world .aw-matrix table{border-collapse:collapse;min-width:100%}
+.kv-arena-world .aw-matrix td,.kv-arena-world .aw-matrix th{text-align:center;padding:7px;min-width:36px;font-size:12px;border:1px solid #34232b}
+.kv-arena-world .aw-matrix td.win{background:#173627;color:#72e6a8}.kv-arena-world .aw-matrix td.loss{background:#431725;color:#ff9da7}
+.kv-arena-world .aw-matrix td.tie{background:#241e20;color:#ddd}
 `);
  box.append(style,el('h2','','Classement arène mondial'));
  const controls=el('div','aw-controls'),budget=el('select','');
@@ -373,8 +378,10 @@ function mountArenaWorld(form,host,footer,note){
  },'aw-hot');
  const history=el('select','');history.onchange=()=>loadArenaWorld(history.value);
  const format=el('select','');format.add(new Option('Paysage 1600 × 900','landscape'));format.add(new Option('Portrait 1080 × 1350','portrait'));
- const exportBtn=button('Exporter le PNG',()=>exportArenaWorld(format.value),'ghost');
- controls.append(budget,run,history,format,exportBtn);
+ const count=el('select','');count.add(new Option('Top 10','10'));count.add(new Option('Top 20','20'));
+ const exportBtn=button('Exporter le PNG',()=>exportArenaWorld(format.value,+count.value),'ghost');
+ const compare=button('Comparer au patch précédent',()=>compareArenaWorld(),'ghost');
+ controls.append(budget,run,history,compare,format,count,exportBtn);
  const info=el('p','muted'),metrics=el('div','aw-metrics'),ranking=el('div',''),detail=el('div','aw-detail');
  detail.hidden=true;exportBtn.disabled=true;
  box.append(controls,info,metrics,ranking,detail);
@@ -400,7 +407,8 @@ async function pollArenaWorld(){
  w.loading=true;
  try{
    const data=await api('/api/arene-world');w.installed=data.installed;
-   const keys=(data.history||[]).map(x=>x.key);
+   w.historyData=data.history||[];
+   const keys=w.historyData.map(x=>x.key);
    const previous=w.selected;
    w.history.replaceChildren();
    for(const x of data.history||[])w.history.add(new Option(x.version+' · '+x.trials+' essais · '+new Date(x.date).toLocaleDateString('fr-FR'),x.key));
@@ -441,7 +449,43 @@ function renderArenaWorld(r){
   const pct=el('div','aw-pct',awPct(row.score));pct.append(el('small','muted',awNum(row.n)+' essais'));
   line.append(el('span','aw-rank','#'+(i+1)),team,pct);w.ranking.append(line);
  });
+ if(r.matrix?.length){
+   const details=el('details',''),summary=el('summary','','Matrice des affrontements · Top '+rows.length);
+   const box=el('div','aw-matrix'),table=el('table',''),head=el('tr','');
+   head.append(el('th','','Équipe'));
+   rows.forEach((_,i)=>head.append(el('th','','#'+(i+1))));table.append(head);
+   const map=new Map(r.matrix.map(x=>[x.a+':'+x.b,x]));
+   rows.forEach((_,i)=>{
+     const tr=el('tr','');tr.append(el('th','','#'+(i+1)));
+     rows.forEach((_,j)=>{
+       const x=map.get(Math.min(i,j)+':'+Math.max(i,j)),wins=x?(i<j?x.wins:x.losses):null;
+       const p=x?wins/x.n:null,cell=el('td',p==null?'':p>.5?'win':p<.5?'loss':'tie',p==null?'—':awPct(p));
+       if(x)cell.title=wins+'/'+x.n+' victoires · '+x.unresolved+' non résolus';
+       tr.append(cell);
+     });table.append(tr);
+   });
+   box.append(table);details.append(summary,el('p','muted','Lignes contre colonnes · côtés alternés · '+r.opt.trials+' essais par paire. La matrice ne détermine pas le classement sur le panel indépendant.'),box);w.ranking.append(details);
+ }
  w.detail.hidden=true;w.exportBtn.disabled=!rows.length;
+}
+async function compareArenaWorld(){
+ const w=arenaWorldUI,r=w.report;if(!r)return toast('Aucun classement à comparer.');
+ const old=(w.historyData||[]).find(x=>x.version!==r.version&&x.date<r.date&&x.trials===r.opt.trials);
+ if(!old)return toast('Aucun patch précédent calculé avec ce budget.');
+ try{
+  const prev=await api('/api/arene-world?key='+encodeURIComponent(old.key));if(w.report!==r)return;
+  const key=row=>row.t.map(c=>c.id).sort((a,b)=>a-b).join(',');
+  const before=new Map(prev.podium.map((row,i)=>[key(row),i+1]));
+  const after=new Set(r.podium.map(key)),d=w.detail;d.hidden=false;
+  d.replaceChildren(el('h3','','Méta · '+prev.version+' → '+r.version),
+    el('p','muted','Évolution de rang dans les compositions mesurées ; le panel adverse peut avoir changé. Pas une mesure causale du buff/nerf.'));
+  r.podium.forEach((row,i)=>{
+    const prior=before.get(key(row));d.append(el('p','', '#'+(i+1)+' · '+row.t.map(c=>c.name).join(' + ')+' · '+(prior?'avant #'+prior+' ('+(prior-i-1>=0?'+':'')+(prior-i-1)+')':'nouvelle dans ce classement')));
+  });
+  const fallen=prev.podium.filter(row=>!after.has(key(row)));
+  if(fallen.length){d.append(el('h3','','Sorties du classement'));fallen.forEach(row=>d.append(el('p','',row.t.map(c=>c.name).join(' + '))));}
+  d.scrollIntoView({block:'nearest'});
+ }catch(e){toast(e.message);}
 }
 function arenaWorldDetail(r,row,i){
  const w=arenaWorldUI,d=w.detail;d.hidden=false;d.replaceChildren(el('h3','','#'+(i+1)+' · '+row.t.map(c=>c.name).join(' + ')),
@@ -457,22 +501,23 @@ function arenaWorldDetail(r,row,i){
  }
  d.scrollIntoView({block:'nearest'});
 }
-function exportArenaWorld(format){
+function exportArenaWorld(format,count=10){
  const r=arenaWorldUI.report;if(!r?.podium?.length)return toast('Aucun classement à exporter.');
  const portrait=format==='portrait',canvas=document.createElement('canvas');
  canvas.width=portrait?1080:1600;canvas.height=portrait?1350:900;
  const ctx=canvas.getContext('2d');if(!ctx)return toast('Export indisponible.');
- const width=canvas.width,height=canvas.height,rows=r.podium.slice(0,10),left=48;
+ const width=canvas.width,height=canvas.height,rows=r.podium.slice(0,count),left=48;
  ctx.fillStyle='#0b090b';ctx.fillRect(0,0,width,height);ctx.fillStyle='#ff3155';ctx.fillRect(0,0,12,height);
  ctx.fillStyle='#fff';ctx.font='bold 44px sans-serif';ctx.fillText('KITSU V2 · TOP ARÈNE',left,75,width-2*left);
  ctx.fillStyle='#ffcc58';ctx.font='24px sans-serif';ctx.fillText('Patch '+r.version+' · '+new Date(r.date).toLocaleDateString('fr-FR'),left,118,width-2*left);
- const step=(height-220)/rows.length;
+ const step=(height-220)/rows.length,compact=step<62;
  rows.forEach((row,i)=>{
   const y=145+i*step;ctx.fillStyle='#201318';ctx.fillRect(left,y,width-2*left,step-7);
-  ctx.fillStyle='#ffcc58';ctx.font='bold 24px sans-serif';ctx.fillText('#'+(i+1),left+14,y+32);
-  ctx.fillStyle='#fff';ctx.font='bold 23px sans-serif';ctx.fillText(row.t.map(c=>c.name).join(' + '),left+77,y+31,width-300);
-  ctx.textAlign='right';ctx.fillText(awPct(row.score),width-left-16,y+31);ctx.textAlign='left';
-  ctx.font='15px sans-serif';ctx.fillStyle='#cbbfc4';ctx.fillText(row.t.map(c=>(c.g||[]).map(m=>m.name).join('/')).filter(Boolean).join(' · ')+' · '+row.n+' essais',left+77,y+50,width-170);
+  const baseline=y+(compact?Math.max(14,step*.6):31);
+  ctx.fillStyle='#ffcc58';ctx.font='bold '+(compact?16:24)+'px sans-serif';ctx.fillText('#'+(i+1),left+14,baseline);
+  ctx.fillStyle='#fff';ctx.font='bold '+(compact?16:23)+'px sans-serif';ctx.fillText(row.t.map(c=>c.name).join(' + '),left+77,baseline,width-300);
+  ctx.textAlign='right';ctx.fillText(awPct(row.score),width-left-16,baseline);ctx.textAlign='left';
+  if(!compact){ctx.font='15px sans-serif';ctx.fillStyle='#cbbfc4';ctx.fillText(row.t.map(c=>(c.g||[]).map(m=>m.name).join('/')).filter(Boolean).join(' · ')+' · '+row.n+' essais',left+77,y+50,width-170);}
  });
  ctx.fillStyle='#cbbfc4';ctx.font='16px sans-serif';ctx.fillText('Simulation locale · recherche approchée · plafond '+r.worldArena.cap+' · '+r.opt.trials+' essais par adversaire · non officiel',left,height-28,width-2*left);
  canvas.toBlob(blob=>{if(!blob)return toast('Export impossible.');const url=URL.createObjectURL(blob),a=el('a','');a.href=url;a.download='kitsu-arene-'+String(r.version).replace(/[^a-zA-Z0-9_-]/g,'')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);},'image/png');
