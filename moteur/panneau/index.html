@@ -2755,7 +2755,7 @@ function evRender() {
 const COL = { j: null, charge: false };
 let COL_Q = '', COL_RARITY = 'all';
 async function colCharger() { COL.charge = true; try { COL.j = await api('/api/collection'); } catch { COL.j = null; } COL.charge = false; colRender(); if (CP.j) { tcRender(); cmRender(); } }
-const RORD = { LR: 6, UR: 5, SSR: 4, SR: 3, R: 2, N: 1 }, KORD = { MR: 9, 'LR-X': 8, LR: 7, 'UR-X': 6, UR: 5, 'SSR-X': 4.5, SSR: 4, SR: 3, R: 2, N: 1 }, sansAcc = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const sansAcc = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function colSet(k,v) { if (k === 'q') COL_Q = String(v || ''); else if (k === 'rarity') COL_RARITY = v || 'all'; colRender(); }
 function colRender() {
   if (pageAct() !== 'sauvegarde') return;
