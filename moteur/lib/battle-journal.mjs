@@ -68,6 +68,6 @@ export function mergeBattleRecords(old,incoming,limit=10000){
 export function battleJournalCoverage(records){
  const rows=(Array.isArray(records)?records:[]).map(normalizeBattleRecord).filter(Boolean);
  const units=rows.flatMap(r=>[...r.ownTeam,...r.enemyTeam]);
- const count=key=>units.filter(u=>u[key]!=null&&(Array.isArray(u[key])?u[key].length>0:true)).length;
+ const count=key=>units.filter(u=>u[key]!=null).length;
  return {records:rows.length,units:units.length,levels:count('level'),stars:count('stars'),modules:count('modules'),passives:count('passives'),hpOutsideCombat:count('hpOutsideCombat'),hpMaxAtStart:count('hpMaxAtStart')};
 }
