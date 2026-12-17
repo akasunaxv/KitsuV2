@@ -1,12 +1,12 @@
-import { classeRarete, eveilDe, limitePuissance } from './puissance.mjs';
+import { classeRarete, eveilDe, limitePuissance, RARETES_V2 } from './puissance.mjs';
 
 const average = values => values.reduce((sum, value) => sum + value, 0) / values.length;
 const ratio = (a, b) => a / (a + b);
 
-const STRATEGIC = new Set(['MR', 'LR-X', 'LR']);
+const ARENA_RARITIES = new Set(RARETES_V2);
 export function catalogueArene(G) {
   return Object.entries(G?.CHAR_BY_ID || {})
-    .filter(([, card]) => STRATEGIC.has(classeRarete(card)))
+    .filter(([, card]) => !card?.prototype && ARENA_RARITIES.has(classeRarete(card)))
     .map(([id]) => Number(id))
     .filter(Number.isSafeInteger);
 }
@@ -21,7 +21,7 @@ export function scoreAreneTrios({ G, B }, save, teams, adversaires = [], options
     const specs = team.map(id => {
       const global = options.rosterMode === 'global' || (options.hypothetical && !owned.has(+id));
       if (opponent || global) {
-        const x = classeRarete(cards[id]) === 'LR-X';
+        const x = String(classeRarete(cards[id]) || '').endsWith('-X');
         return { id, lv: x ? 100 : 99, stars: 0, ...awakening.champs(id), ...(x ? { awakened: true } : {}) };
       }
       return { id, lv: save.lv?.[id]?.l || Number(save.lv?.[id]) || 1, stars: save.stars?.[id] || 0,
@@ -142,7 +142,7 @@ export async function nativeCounters(G,save,report,enemyIds,run){
  const byId=new Map((stock?.items||[]).map(x=>[String(x.uid),x]));
  const links=(ids,selected)=>G.linkPlan(ids,selected).kept;
  const foeLinks=links(enemyIds,{});
- const enemy=enemyIds.map(id=>({...observed(G,id,{lv:classeRarete(G.CHAR_BY_ID[id])==='LR-X'?100:99,awakened:classeRarete(G.CHAR_BY_ID[id])==='LR-X'},[]),lk:(foeLinks[id]||[]).map(G.linkKey)}));
+ const enemy=enemyIds.map(id=>({...observed(G,id,{lv:String(classeRarete(G.CHAR_BY_ID[id])||'').endsWith('-X')?100:99,awakened:String(classeRarete(G.CHAR_BY_ID[id])||'').endsWith('-X')},[]),lk:(foeLinks[id]||[]).map(G.linkKey)}));
  if(!valid(G,enemy,Infinity,true))return {...report,native:false,reason:'Trio adverse non valide'};
  const teams=[];
  for(const x of report.ranking){
