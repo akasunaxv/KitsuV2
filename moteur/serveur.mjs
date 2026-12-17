@@ -661,8 +661,15 @@ http.createServer(async (req, res) => {
         const {graph,knowledge,journalExcluded}=data;
         const view=projectBrainGraph(graph,{query:(u.searchParams.get('query')||'').slice(0,120),focus:(u.searchParams.get('focus')||'').slice(0,240),kind:u.searchParams.get('kind')||'all'});
         const subjects=new Set(graph.nodes.map(n=>n.key));
+        const {brainMotorPlan}=await import('./lib/brain-motors.mjs');
+        const suffix=roster==='global'?'-global':'';
+        const motors=brainMotorPlan({patch,engineVersion:VER,roster,journal:journal||[],
+          reports:{campaign:readJc(D('resultats','cauchemar3'+suffix+'.json')),
+            ...Object.fromEntries(['arena','tower','raid'].map(mode=>[mode,readJc(D('resultats','optimisation-'+mode+suffix+'.json'))]))},
+          profiles:roster==='owned'?{campaign:profileV2(save),...Object.fromEntries(['arena','tower','raid'].map(mode=>[mode,optimizationProfile(save)]))}:{},
+          arenaContext:roster==='owned'?arenaContext(save):null});
         return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,
-          facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
+          motors,facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
           contradictions:knowledge.contradictions.filter(f=>subjects.has(f.subject)).length,learningReady:false});
       }
       if (u.pathname === '/api/etat') return send(res, 200, etat());
