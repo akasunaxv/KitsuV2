@@ -4,8 +4,8 @@ import {normalizeBattleRecord,mergeBattleRecords,battleJournalCoverage} from '..
 
 const unit=(cardId,side='ally')=>({
  cardId,name:'Gojo',rarity:'LR',level:99,stars:7,awakened:false,
- modules:[{id:'amulet',rarity:3,level:12,uid:'private-instance-id'}],
- passives:[{id:'passive-a',name:'Passive A'}],collectives:[{id:'link-a',name:'Link A',cardIds:[1,2,3]}],
+ modules:[{id:'amulet',name:'Amulette',description:'Bonus de PV',rarity:3,level:12,uid:'private-instance-id'}],
+ passives:[{id:'passive-a',name:'Passive A',description:'Effet passif'}],collectives:[{id:'link-a',name:'Link A',description:'Bonus collectif',cardIds:[1,2,3],selected:true}],
  hpOutsideCombat:24000,hpOutsideSolo:21000,hpMaxAtStart:63000,hpAtCapture:63000,atkAtStart:5000,defAtStart:4000,spdAtStart:300,
  effects:['shield'],side
 });
@@ -27,6 +27,10 @@ test('Battle journal keeps only allow-listed gameplay fields and drops credentia
  assert.equal(row.ownTeam[0].modules[0].id,'amulet');
  assert.equal(row.ownTeam[0].passives[0].id,'passive-a');
  assert.equal(row.ownTeam[0].modules[0].level,12);
+ assert.equal(row.ownTeam[0].modules[0].description,'Bonus de PV');
+ assert.equal(row.ownTeam[0].passives[0].description,'Effet passif');
+ assert.equal(row.ownTeam[0].collectives[0].description,'Bonus collectif');
+ assert.equal(row.ownTeam[0].collectives[0].selected,true);
  assert.equal(row.ownTeam[0].collectives[0].id,'link-a');
 });
 test('Battle journal rejects incomplete/invalid records and deduplicates by local id',()=>{
