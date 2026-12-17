@@ -24,7 +24,7 @@ export function normalizeBattleUnit(x){
   cardId:card,name:text(x.name),rarity:text(x.rarity,20),
   level:number(x.level,1,200),stars:number(x.stars,0,30),awakened:typeof x.awakened==='boolean'?x.awakened:null,
   modules,passives,collectives,selectedLinks:list(x.selectedLinks,12)?.map(v=>text(v,100)).filter(Boolean)??null,
-  hpOutsideCombat:number(x.hpOutsideCombat,0,1e9),hpOutsideSource:text(x.hpOutsideSource,80),
+  hpOutsideCombat:number(x.hpOutsideCombat,0,1e9),hpOutsideSolo:number(x.hpOutsideSolo,0,1e9),hpOutsideSource:text(x.hpOutsideSource,100),
   hpMaxAtStart:number(x.hpMaxAtStart,0,1e9),hpAtCapture:number(x.hpAtCapture,0,1e9),
   atkAtStart:number(x.atkAtStart,0,1e9),defAtStart:number(x.defAtStart,0,1e9),spdAtStart:number(x.spdAtStart,0,1e9),
   effects
@@ -71,5 +71,5 @@ export function battleJournalCoverage(records){
  const rows=(Array.isArray(records)?records:[]).map(normalizeBattleRecord).filter(Boolean);
  const units=rows.flatMap(r=>[...r.ownTeam,...r.enemyTeam]);
  const count=key=>units.filter(u=>u[key]!=null).length;
- return {records:rows.length,pve:rows.filter(r=>r.mode==='pve').length,pvp:rows.filter(r=>r.mode==='pvp').length,completed:rows.filter(r=>r.result!=='unknown').length,unknown:rows.filter(r=>r.result==='unknown').length,start:rows.filter(r=>r.captureQuality==='start').length,firstObserved:rows.filter(r=>r.captureQuality==='first-observed').length,endOnly:rows.filter(r=>r.captureQuality==='end-only').length,units:units.length,levels:count('level'),stars:count('stars'),modules:count('modules'),passives:count('passives'),hpOutsideCombat:count('hpOutsideCombat'),hpMaxAtStart:count('hpMaxAtStart')};
+ return {records:rows.length,pve:rows.filter(r=>r.mode==='pve').length,pvp:rows.filter(r=>r.mode==='pvp').length,completed:rows.filter(r=>r.result!=='unknown').length,unknown:rows.filter(r=>r.result==='unknown').length,start:rows.filter(r=>r.captureQuality==='start').length,firstObserved:rows.filter(r=>r.captureQuality==='first-observed').length,endOnly:rows.filter(r=>r.captureQuality==='end-only').length,units:units.length,levels:count('level'),stars:count('stars'),modules:count('modules'),passives:count('passives'),hpOutsideCombat:count('hpOutsideCombat'),hpOutsideSolo:count('hpOutsideSolo'),hpMaxAtStart:count('hpMaxAtStart')};
 }
