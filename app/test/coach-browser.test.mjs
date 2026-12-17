@@ -25,6 +25,10 @@ test('Le Coach journalise les combats PvE/PvP sans actions de jeu ni capture ré
  assert.ok(source.includes('beginBattleJournal(T)'));
  assert.ok(source.includes('finishBattleJournal(T)'));
  assert.ok(source.includes('battleHpOutside('));
+ assert.ok(source.includes('battleHpOutsideTeam('));
+ assert.ok(source.includes('G.withLk(unit'));
+ assert.ok(source.includes('G.gearUp(unit,modules)'));
+ assert.ok(source.includes('G.applyBonuses(team,[])'));
  assert.ok(source.includes('battleRecords:battleBatch'));
  assert.ok(source.includes("localAsk('/jeu',{battleRecords:batch}"));
  assert.ok(source.includes("G.activeLinks(ids)"));
