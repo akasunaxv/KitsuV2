@@ -1068,7 +1068,8 @@ const panel = $("panel");
 const originPanel = "http://127.0.0.1:47124";
 let panelReady = false,
   target = "accueil",
-  opening = false;
+  opening = false,
+  panelReloadPending = false;
 function sendPanel(where) {
   if (!panelReady) return;
   const teams = modes.map((m) => {
@@ -1141,7 +1142,10 @@ api.onPanelReload?.(() => {
   const reopen = panel.hasAttribute("src") && !panel.hidden;
   panelReady = false;
   panel.removeAttribute("src");
-  if (reopen) openPanel(target);
+  if (reopen) {
+    if (opening) panelReloadPending = true;
+    else openPanel(target);
+  }
 });
 async function openPanel(where) {
   target = where;
@@ -1167,6 +1171,10 @@ async function openPanel(where) {
     error(e.message);
   } finally {
     opening = false;
+    if (panelReloadPending) {
+      panelReloadPending = false;
+      openPanel(target);
+    }
   }
 }
 window.addEventListener("message", (e) => {
