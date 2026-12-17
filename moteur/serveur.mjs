@@ -551,6 +551,8 @@ http.createServer(async (req, res) => {
     if (u.pathname === '/app/alertes' && process.env.KITSU_APP_SECRET && req.headers['x-kitsu-app'] === process.env.KITSU_APP_SECRET) { const depuis = +(u.searchParams.get('depuis') || 0); return send(res, 200, alertes.filter(a => a.id > depuis)); }
     // Panneau
     if (u.pathname === '/mobile.html') return send(res, 200, readFileSync(path.join(here, 'panneau', 'mobile.html'), 'utf8'), 'text/html; charset=utf-8');
+    if (u.pathname === '/mobile.webmanifest') return send(res,200,readFileSync(path.join(here,'panneau','mobile.webmanifest'),'utf8'),'application/manifest+json');
+    if (u.pathname === '/mobile-sw.js') return send(res,200,readFileSync(path.join(here,'panneau','mobile-sw.js'),'utf8'),'text/javascript; charset=utf-8');
     if (u.pathname === '/' || u.pathname === '/index.html') return send(res, 200, readFileSync(path.join(here, 'panneau', 'index.html'), 'utf8').replace('__TOKEN__', TOKEN).replace('<!--EXT-->', EXT?.panneau?.() || ''), 'text/html; charset=utf-8');
     if (u.pathname.startsWith('/api/')) {
       await moteur();
