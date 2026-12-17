@@ -120,7 +120,7 @@ export function worldReferenceCompositions(cards,legal=()=>true){
           groupKeys.add(key);candidateCount++;
           if(add(team))legalCount++;else rejectedCount++;
         }
-      }}else if(!missing.length)missing.push('au moins trois cartes distinctes');
+      }else if(!missing.length)missing.push('au moins trois cartes distinctes');
     }
     groups.push({label:spec.label,matched:matched.map(c=>c.name),missing,candidateCount,legalCount,rejectedCount,status:legalCount?'candidates':missing.length?'incomplet':'aucune équipe légale'});
   }
