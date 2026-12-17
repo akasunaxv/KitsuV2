@@ -1215,7 +1215,7 @@ async function refresh() {
   const tile = (k, v, sub, cls = '') => `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
   // bandeaux : patch du jeu non vu, calcul conseille
   const pk = (E.patchs || [])[0], cc = E.calculConseille || [];
-  hp('bandeaux').innerHTML = (pk && !pk.vu && !pk.vide ? `<div class="banner patch"><b>Patch KITSU détecté</b><div class="t">${esc(resumePatch(pk))}<div>moteur ${esc(pk.de)} puis ${esc(pk.vers)}</div></div><button onclick="go('nouveautes')">Voir le détail</button><button class="ghost" onclick="api('/api/patch-vu',{method:'POST',body:JSON.stringify({de:'${esc(pk.de)}',vers:'${esc(pk.vers)}'})}).then(refresh)">Vu</button></div>` : '')
+  hp('bandeaux').innerHTML = (pk && !pk.vu && !pk.vide ? `<div class="banner patch"><b>Patch KITSU détecté</b><div class="t">${esc(resumePatch(pk))}<div>moteur ${esc(pk.de)} puis ${esc(pk.vers)}</div></div><button onclick="go('nouveautes')">Voir le détail</button><button class="ghost" onclick="api('/api/patch-vu',{method:'POST',body:JSON.stringify({de:${JSON.stringify(pk.de)},vers:${JSON.stringify(pk.vers)}})}).then(refresh)">Vu</button></div>` : '')
     + (cc.length && !run ? `<div class="banner calc"><b>Calcul conseillé</b><div class="t">${esc(cc.join(' ; '))}<div>Lance « Mettre à jour l’IA » pour remettre les équipes à jour.</div></div></div>` : '');
   $('btnTout').classList.toggle('blink', !!cc.length && !run);
   // alertes
@@ -1372,7 +1372,7 @@ function renderPatchs() {
     if (filter === 'changes' && !(p.cartesModifiees || []).length) return false;
     if (filter === 'banners' && !(p.nouvellesBannieres || []).length) return false;
     if (query) {
-      const text = [p.de, p.vers, ...(p.resumeNouvelles || []).map(x => x.serie), ...(p.nouvellesCartes || []).map(x => x.n), ...(p.cartesModifiees || []).map(x => x.n), ...(p.nouvellesBannieres || []).map(x => x.serie)].join(' ').toLocaleLowerCase('fr');
+      const text = [p.de, p.vers, ...(p.resumeNouvelles || []).map(x => x.serie), ...(p.nouvellesCartes || []).map(x => x.n), ...(p.cartesModifiees || []).map(x => x.n), ...(p.cartesRetirees || []).map(x => x.n), ...(p.nouveauxMondes || []).map(x => x.nom), ...(p.nouveauxEvenements || []).map(x => x.titre), ...(p.nouvellesBannieres || []).map(x => x.serie)].join(' ').toLocaleLowerCase('fr');
       if (!text.includes(query)) return false;
     }
     return true;
