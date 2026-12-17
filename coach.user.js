@@ -1029,12 +1029,12 @@
           for (const p of values.slice(0,16)) {
             if (typeof p === 'string' || typeof p === 'number') {
               const key = String(p), def = G?.PASSIVES?.[key];
-              out.push({ id:key.slice(0,100), name:battleName(def?.name), description:battleName(def?.desc||def?.description) });
+              out.push({ id:key.slice(0,100), name:battleName(def?.name), description:battleName(def?.pdesc||def?.desc||def?.description) });
             } else if (p && typeof p === 'object') {
               const key = p.id ?? p.key ?? p.passiveId;
               if (key == null && !p.name && !p.label) continue;
               const def = G?.PASSIVES?.[String(key)] || p;
-              out.push({ id:key == null ? null : String(key).slice(0,100), name:battleName(def.name || p.label), description:battleName(def.desc||def.description||p.desc) });
+              out.push({ id:key == null ? null : String(key).slice(0,100), name:battleName(def.name || p.label), description:battleName(def.pdesc||def.desc||def.description||p.pdesc||p.desc) });
             }
           }
           return out;
