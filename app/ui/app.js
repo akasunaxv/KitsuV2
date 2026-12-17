@@ -1131,6 +1131,12 @@ api.ended?.(() => {
   closePanel();
   error("Panneau interrompu. Clique sur Tableau de bord pour le relancer.");
 });
+api.onPanelReload?.(() => {
+  const reopen = panelReady && !panel.hidden;
+  panelReady = false;
+  panel.removeAttribute("src");
+  if (reopen) openPanel(target);
+});
 async function openPanel(where) {
   target = where;
   if (panelReady) {
