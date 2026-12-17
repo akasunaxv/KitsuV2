@@ -16,6 +16,7 @@ test("Le classement mondial Arène ne retient que MR, LR-X et LR, même hors col
     8:{r:"E",awakenX:true},
     9:{r:"S"},
     10:{r:"M",prototype:true},
+    11:{r:"M",appearanceRarity:"UR-X"},
   }};
   assert.deepEqual(catalogueArene(G),[1,2,3,4]);
 });
@@ -31,7 +32,8 @@ test("Les collections personnelle et globale ne proposent que MR, LR-X et LR", (
     6:{n:"UR-X",r:"L",awakenX:true},
     7:{n:"SSR",r:"E"},
     8:{n:"SSR-X",r:"E",awakenX:true},
-    9:{n:"Prototype",r:"M",prototype:true}
+    9:{n:"Prototype",r:"M",prototype:true},
+    10:{n:"Rareté UR-X explicite",r:"M",appearanceRarity:"UR-X"}
   },
   baseCardId:id=>id,gearSlots:()=>1,cardPower:()=>100,
   cardRarityForOwner:c=>({name:c.appearanceRarity||({M:c.awakenX?"LR-X":"LR",L:c.awakenX?"UR-X":"UR",E:c.awakenX?"SSR-X":"SSR"})[c.r]}),
