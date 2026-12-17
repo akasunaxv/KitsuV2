@@ -93,7 +93,7 @@ if (ROSTER_MODE === 'global') {
   const cards = IDS.map((id,i) => ({
     id,
     base: BASES[i],
-    power: ((CH[id].atk || 0) + (CH[id].def || 0)) * (1 + ET(id) * 0.04) * LV(id),
+    power: (Number(G.cardPower(id)) || Number(CH[id]?.pw) || 0) * (1 + ET(id) * 0.04) * (LV(id) / 99),
   }));
   const candidates = worldCandidates(cards, team => LIM.ok(team.map(c => c.id)), 12, 71);
   TRI = new Uint16Array(candidates.length * 3);
@@ -102,8 +102,8 @@ if (ROSTER_MODE === 'global') {
     TRI[i * 3 + j] = POS.get(card.id);
     represented.add(card.id);
   }));
-  NTOT = candidates.length;
-  rangs = Int32Array.from({length:NTOT},(_,i)=>i);
+  NTOT = debutA[NI];
+  rangs = Int32Array.from({length:candidates.length},(_,i)=>i);
   rosterCoverage = { cards: IDS.length, represented: represented.size, candidates: candidates.length, perCard: 12, exhaustive: false };
   log(`Catalogue global : ${IDS.length} cartes, ${represented.size} representees dans ${candidates.length} trios legaux`);
 } else {
@@ -119,11 +119,16 @@ if (ROSTER_MODE === 'global') {
 }
 if (arg('max-trios')) rangs = shuffle(rangs ? Array.from(rangs) : [...Array(NTOT).keys()], 5).slice(0, +arg('max-trios'));
 if (rangs) {
-  const t2 = new Uint16Array(3 * rangs.length); rangVers = new Int32Array(NTOT).fill(-1);
-  for (let i = 0; i < rangs.length; i++) { const r = rangs[i]; t2.set(TRI.subarray(3*r, 3*r+3), 3*i); rangVers[r] = i; }
+  const t2 = new Uint16Array(3 * rangs.length);
+  if (ROSTER_MODE !== 'global') rangVers = new Int32Array(NTOT).fill(-1);
+  for (let i = 0; i < rangs.length; i++) {
+    const r = rangs[i]; t2.set(TRI.subarray(3*r, 3*r+3), 3*i);
+    if (rangVers) rangVers[r] = i;
+  }
   TRI = t2;
 }
-const T = TRI.length / 3;
+const T = TRI.length / 3, eligibleCount = T;
+if (!T) { log('Aucun trio legal dans ce perimetre et ce palier.'); await pool.close(); process.exit(1); }
 if (ROSTER_MODE === 'global') {
   globalIndex = new Map();
   for (let t = 0; t < T; t++) {
@@ -167,9 +172,10 @@ const NCOMB = paquets.map(p => p.reduce((s, x) => s + x.f.length, 0)), TOURS = M
 // sont les durs, la course n'y elimine plus personne (81 combats : 161 700 trios encore en course apres 3 tours, 1 038 s, avant la
 // finale) ; recherche directe 1 090 s pour ces 81, 334 s pour 30. --course : course quand meme.
 const NREST = NCOMB.slice(0, 3).reduce((a, b) => a + b, 0), SEUIL_DIRECT = +arg('seuil-direct', 100), DIRECT = VALIDES.size > 0 && NREST < SEUIL_DIRECT && !arg('course');
-const FJ = D('cache', `cauchemar3-${sigG}-${wKey}.jsonl`), J = ouvrirJournal(FJ);
+const CACHE_PREFIX = ROSTER_MODE === 'global' ? 'cauchemar3-global-' : 'cauchemar3-';
+const FJ = D('cache', `${CACHE_PREFIX}${sigG}-${wKey}.jsonl`), J = ouvrirJournal(FJ);
 // 5.42 : journaux d'un ancien code de combat ou d'une ancienne IA, inutilises depuis 30 jours, supprimes.
-const ANCIENS = nettoyerAnciens(D('cache'), 'cauchemar3-', FJ);
+const ANCIENS = nettoyerAnciens(D('cache'), CACHE_PREFIX, FJ);
 const cle = (di, pi, seed, ck) => h53(`${sigG}|${wKey}|${paquets[di][pi].cle}|${seed}|${ck}`);
 
 // ---------- base commune : recuperer, envoyer, controler ----------
