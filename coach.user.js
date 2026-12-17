@@ -93,9 +93,9 @@
       } catch {}
     };
     installPvpSocketObserver();
-    // 5.61 : le moteur du jeu n'est plus forcement dans dom-*.js (maj du 28/11 : clock-*.js) : on attend seulement app-*.js.
+    // 6.13 : Kitsu peut servir son entree sous app-*.js ou clock-*.js selon le patch.
     const ready = () => window.BattleCore && window.CHAR_BY_ID
-      && performance.getEntriesByType('resource').some(r => /\/assets\/app-[^/]+\.js$/.test(r.name));
+      && performance.getEntriesByType('resource').some(r => /\\/assets\\/(?:app|clock)-[^/?]+\\.js(?:\\?.*)?$/.test(r.name));
     const boot = () => {
       // KitsuAI v5.17.0 : conseiller de combat, d'equipe et de tirage pour kitsu.games
       // Lecture seule : ne clique rien, n'envoie rien au serveur. Tout est simule localement
