@@ -63,5 +63,5 @@ export function goalBanner(b,goal,legacy=false){
   const cards=(b.cartes||[]).map(c=>({...c,objectiveGain:objectiveScore(c,goal)}));
   const ranked=cards.filter(c=>Number.isFinite(c.objectiveGain)).sort((a,b)=>b.objectiveGain-a.objectiveGain||a.id-b.id);
   if(!ranked.length&&legacy&&b.meilleure)return {...b,objectiveGain:b.meilleure.gain??null};
-  return {...b,cartes,meilleure:ranked[0]??null,objectiveGain:ranked[0]?.objectiveGain??null};
+  return {...b,cartes:cards,meilleure:ranked[0]??null,objectiveGain:ranked[0]?.objectiveGain??null};
 }
