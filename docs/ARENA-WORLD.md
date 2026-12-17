@@ -122,7 +122,7 @@ Règle de budget proposée, alignée sur le comportement déjà décrit dans la 
 - Employer une séquence d'intervalles valide sous vérifications successives (confidence sequence ou dépense d'alpha pré-définie), plutôt que de réutiliser naïvement un IC 95 % ordinaire à chaque palier.
 - Si le seuil n'est pas atteint dans le budget de calcul disponible, conserver le résultat comme précision Monte-Carlo insuffisante et ne pas le présenter comme validé. Les graines ne sont jamais comptées comme des combats réels supplémentaires.
 
-Un test de rejeu Arène a été ajouté à `moteur/tests.mjs` : il appelle la vraie chaîne `duel() → B.seeded(seed) → auto()`, compare la trace d'actions et l'état final de deux exécutions, et fait échouer le test si `Math.random` global est appelé. **Ce test n'a pas encore été exécuté avec le moteur installé** ; la CI standard ne charge pas les assets du moteur local. Les tests existants de Campagne et de Raid à graine identique ne remplacent pas ce test PvP.
+Un test de rejeu Arène a été ajouté à `moteur/tests.mjs` : il appelle la vraie chaîne `duel() → B.seeded(seed) → auto()`, compare la trace d'actions et l'état final de deux exécutions, et fait échouer le test si `Math.random` global est appelé. **Ce test n'a pas encore été exécuté avec le moteur installé.** Une tentative de CI dédiée a été bloquée avant le test : `kitsu.games` répond HTTP 403 depuis les runners GitHub Actions. La CI standard vérifie uniquement la syntaxe de `moteur/tests.mjs` et ne charge pas les assets du moteur local. Aucun résultat de rejeu natif n'est donc revendiqué. Les tests existants de Campagne et de Raid à graine identique ne remplacent pas ce test PvP.
 
 ### Collecte, calendrier et exclusions
 
