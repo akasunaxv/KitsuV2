@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { ouvrirJournal, h53 } from './lib/journal.mjs';
 import { loadEngine, engineDir } from './lib/charger.mjs';
 import { observedModel, observedPrior, moduleDelta } from './lib/strategie.mjs';
-import { regressionReport } from './lib/strategic-audit.mjs';
+import { regressionReport, nativeModuleCost } from './lib/strategic-audit.mjs';
 import { makePool } from './lib/pool.mjs';
 import { dir as D } from './lib/chemins.mjs';
 import { readJ, arg, log, SAVE, POIDS, W0, WA, lvOf, stOf, fightSets, shuffle, ecrire } from './lib/commun.mjs';
@@ -469,9 +469,10 @@ if (PARTS.includes('invocation')) {
     const valuation=bannerValue(cartes,lr,false);
     const garantie=valuation.guarantee,parX10=valuation.expected;
     // The exported game pool is known, but its exact draw distribution is not yet verified.
+    let pityMax=null;try{const p=G.pityMax?.(b);if(Number.isSafeInteger(p)&&p>0)pityMax=p;}catch{}
     const meilleurGain=Math.max(0,...cartes.map(c=>c.gain??0));
     const verdict = !inventoryKnown||!base.t||base.pvp==null||!valuation.complete?'Mesure incomplète':meilleurGain<=3?'Peu rentable':'À considérer';
-    bannieres.push({serie:b.series,index:(G.BANNERS||[]).indexOf(b),souvenir:souv&&!norm,souvenirAussi:souv&&norm,fin:b.until||null,garantie,parX10,meilleurGain,verdict,probabilitesVerifiees:false,meilleure:cartes[0]||null,cartes});
+    bannieres.push({serie:b.series,index:(G.BANNERS||[]).indexOf(b),souvenir:souv&&!norm,souvenirAussi:souv&&norm,fin:b.until||null,garantie,parX10,meilleurGain,verdict,pityMax,probabilitesVerifiees:false,meilleure:cartes[0]||null,cartes});
     log(`invocation ${souv && !norm ? 'Souvenirs ' : ''}${b.series} : ${cartes[0]?.carte} (${cartes[0]?.gain}), garantie indicative ${garantie??'non mesurée'}, taux à vérifier`);
   }
   bannieres.sort((x,y)=>(y.parX10??-1)-(x.parX10??-1)||y.meilleurGain-x.meilleurGain||(y.garantie??-1)-(x.garantie??-1));
@@ -525,7 +526,7 @@ if (PARTS.includes('invocation')) {
     const measured=await measure(candidates.map(x=>x.t),mode,'holdout');
     for(const [i,x] of candidates.entries()){
       const v=measured[i]?.v,delta=deltaFor(mode,original,v);if(delta==null)continue;
-      moduleComparisons.push({key:[mode,x.type,x.id,x.card,i].join(':'),mode,type:x.type,label:x.label,id:x.id,card:x.card,grade:x.grade,from:x.from,to:x.to,before:original,after:v,gains:{[key]:delta},impact:x.type==='impact'?-delta:null,conditional:x.type!=='impact',cost:null});
+      moduleComparisons.push({key:[mode,x.type,x.id,x.card,i].join(':'),mode,type:x.type,label:x.label,id:x.id,card:x.card,grade:x.grade,from:x.from,to:x.to,before:original,after:v,gains:{[key]:delta},impact:x.type==='impact'?-delta:null,conditional:x.type!=='impact',cost:nativeModuleCost(G,x)});
     }
     // Measure each enabled collective while keeping all three cards and their modules identical.
     const topCard=[...vu.entries()].filter(([,v])=>!v.possedee&&Number.isFinite(v[key])&&v[key]>(mode==='tower'?12:3)&&v.validatedTeams?.[mode]).sort((a,b)=>b[1][key]-a[1][key])[0];
