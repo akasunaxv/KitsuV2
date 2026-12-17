@@ -127,7 +127,7 @@ if (rangs) {
   }
   TRI = t2;
 }
-const T = TRI.length / 3, eligibleCount = T;
+const T = TRI.length / 3;
 if (!T) { log('Aucun trio legal dans ce perimetre et ce palier.'); await pool.close(); process.exit(1); }
 if (ROSTER_MODE === 'global') {
   globalIndex = new Map();
