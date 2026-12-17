@@ -1043,7 +1043,20 @@ function renderCampaignResult(report,target,scope){
  for(const w of data.worlds)list.append(button(w.name,()=>choose(w)));
  choose(selected&&data.worlds.find(w=>w.id===selected.id)||data.worlds[0]);
 }
-function refreshCampaign(){renderCampaignResult(CP.j,result,'owned');}
+let personalCampaignReport=null,personalCampaignLoading=false,personalCampaignErrorShown=false;
+async function refreshCampaign(){
+ if(personalCampaignLoading)return;personalCampaignLoading=true;
+ try{
+  const pal=CHX?.c3?.pal,real=E?.sauvegarde?.rb?.n??CP.prev?.puissance?.palier;
+  const suffix=pal!=null&&pal!==''&&Number(pal)!==Number(real)?'-p'+Number(pal):'';
+  const report=await api('/api/resultat?f=cauchemar3'+suffix+'.json');
+  if(report?.date!==personalCampaignReport?.date){personalCampaignReport=report;lastCampaigns.delete('owned');}
+  renderCampaignResult(personalCampaignReport,result,'owned');
+  personalCampaignErrorShown=false;
+ }catch(e){
+  if(!personalCampaignReport&&!personalCampaignErrorShown){personalCampaignErrorShown=true;renderCampaignResult(null,result,'owned');}
+ }finally{personalCampaignLoading=false;}
+}
 let globalCampaignReport=null,globalCampaignLoading=false,globalCampaignErrorShown=false;
 async function refreshGlobalCampaign(){
  if(globalCampaignLoading)return;globalCampaignLoading=true;

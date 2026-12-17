@@ -225,11 +225,11 @@ patch("panneau/index.html","badge('nbCamp', C3 ? nbE(C3.fait) + ' / ' + nbE(C3.p
   $('nbCamp').title='Combats à 3★ sur les six difficultés, tous mondes permanents';`);
 patch("panneau/index.html","(E.sauvegarde?.t || '');\n  if (k === SY.k)", "(E.sauvegarde?.profil || E.sauvegarde?.t || '');\n  if (k === SY.k)");
 patch("panneau/index.html","if (!premier) { COL.j = null;", "if (!premier) { CP.j=null;campCharger(); COL.j = null;");
-patch("panneau/index.html","Tous les trios de tes cartes SSR, UR et LR sont essayés.", "Les raretés cochées et le plafond du palier déterminent les trios admissibles. La finale automatique compare les modules par monde sur les combats qui restent.");
+patch("panneau/index.html","Tous les trios de tes cartes MR, LR-X et LR sont essayés.", "Seules les cartes MR, LR-X et LR sont analysées. Le palier détermine les trios admissibles; la finale compare les modules par monde.");
 patch("panneau/index.html","const o = {};\n  if (action === 'tout')","const o = {};\n  if(action==='cauchemar3' && window.v2Check && !window.v2Check())return;\n  if (action === 'tout')");
 patch("panneau/index.html","CP.j = await api('/api/resultat?f=cauchemar3.json')",`const pal=CHX.c3.pal, real=E?.sauvegarde?.rb?.n??CP.prev?.puissance?.palier;
- const suffix=pal!=null&&pal!==''&&Number(pal)!==Number(real)?'-p'+Number(pal):'';
  const prefix=window.v2Loadout?.('cauchemar3')?.roster==='global'?'cauchemar3-global':'cauchemar3';
+ const suffix=prefix==='cauchemar3-global'?'':(pal!=null&&pal!==''&&Number(pal)!==Number(real)?'-p'+Number(pal):'');
  CP.j = await api('/api/resultat?f='+prefix+suffix+'.json')`);
 patch("panneau/index.html","CHX[k].pal = v; chxSave(); chxMaj(k);","CHX[k].pal = v; chxSave(); chxMaj(k); if(k==='c3')campCharger();");
 patch("serveur.mjs","out.actuel = statsUnite(G, B, id, lv, stars); out.max = statsUnite(G, B, id, 99, stars);",`
