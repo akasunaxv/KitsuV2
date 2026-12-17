@@ -1202,7 +1202,7 @@
           if(currentBattleRecord?.signature===signature)return;
           if(currentBattleRecord&&!currentBattleRecord.record.endedAt){
             currentBattleRecord.record.endedAt=Date.now();currentBattleRecord.record.result='unknown';currentBattleRecord.record.resultSource='unknown';
-            queueBattleJournal(currentBattleRecord.record);
+            queueBattleJournal(currentBattleRecord.record);currentBattleRecord=null;
           }
           const endOnly=!!T.over,record=battleSnapshot(T,endOnly);
           if(!record?.ownTeam?.length||!record?.enemyTeam?.length)return;
