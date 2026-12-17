@@ -111,9 +111,10 @@ self.onmessage = async ({ data }) => {
         );
         return urls[name];
       }
-      const engineName = Object.keys(data.files).find((name) =>
-        name.startsWith("clock-"),
-      );
+      const names = Object.keys(data.files);
+      const engineName =
+        names.find((name) => name.startsWith("clock-kitsu-engine-")) ||
+        names.find((name) => name.startsWith("clock-"));
       if (!engineName) throw Error("Module de combat Kitsu introuvable.");
       const m = await import(await moduleUrl(engineName));
       G = Object.values(m).find((x) => x?.BC && x?.setupBattle);
