@@ -55,3 +55,12 @@ La provenance est stockée dans `hpOutsideSource`. Ces valeurs proviennent du mo
 - Le journal ne déclenche aucun clic, choix, combat, dépense ou requête de mutation vers Kitsu Games. Il observe les états déjà reçus et écrit uniquement dans la file locale / le serveur local KitsuV2.
 
 Le journal complet est distinct de l'ancien historique de calibration (300 entrées navigateur / archive d'observations normalisée jusqu'à 3 000 entrées). Il ne modifie pas les données de connexion et n'est pas publié avec une release sans validation explicite.
+
+
+## Diagnostic automatique du multiplicateur PvP (étape 1)
+
+Le Coach relève les PV max initiaux, le patch et la configuration personnelle pendant les combats normalement joués. Les PV PvP ne sont admissibles au diagnostic que si le match est observé et si l'unité de départ est identifiée par sa clé exacte et son identifiant de carte. Un rapprochement par seul identifiant de carte ou un état rejoué ne suffit pas. En PvE seuls les états initiaux de Campagne sont retenus.
+
+Le serveur local calcule automatiquement `battleJournal.hpDiagnostic` dans la réponse existante à `POST /jeu` ; le Coach conserve ce résumé dans `window.__kitsuBattleJournalStatus`. Les rapprochements PvE/PvP utilisent le même patch, le même trio ordonné, les niveaux, étoiles, éveils, progression du compte, modules et liens connus de la sauvegarde, et une fenêtre de 24 heures. Chaque combat est utilisé au plus une fois. Les données insuffisantes sont comptées comme exclusions. Les rapports donnent le nombre de comparaisons et les ratios médians/min/max, sans exporter les identités ni les trames de jeu.
+
+Le rapport compare aussi les PV PvP à la référence reconstruite hors combat. Il ne valide jamais automatiquement ×3 : la configuration de la sauvegarde peut différer de celle du match, et les effets dépendant de l'adversaire et l'ordre des bonus peuvent modifier les PV. Il faut confronter ces observations à la règle native dans les assets ou à un contrôle réellement apparié. Aucun changement de DA, aucune action de jeu automatique. La collecte est passive et n'est pas active sur la version publique tant que la branche n'a pas été distribuée.
