@@ -1,3 +1,4 @@
+/* global el, button, api */
 /* Injected inside existing dashboard IIFE; uses its local authenticated API. */
 const brainHost=document.getElementById('p-brainv2');
 if(brainHost){
