@@ -440,16 +440,17 @@ function renderArenaWorld(r){
   'Compte de référence : niveau 99 / LR-X 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Modules théoriques légaux, jusqu’à 2 pour LR-X selon les règles. Recherche approchée · modèle PvP local (PV ×3), pas un classement réel des joueurs.';
  w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes dans le catalogue',awNum(a.cardCount)),
    awMetric('Cartes dans un trio testé',awNum(a.cardsCovered)),awMetric('Trios candidats',awNum(a.candidateCount)),
-   awMetric('Nouvelles simulations',awNum(r.total)),awMetric('Simulations reprises',awNum(r.reused)),awMetric('Adversaires de validation',awNum(a.validationOpponents)));
+   awMetric('Nouvelles simulations',awNum(r.total)),awMetric('Simulations reprises',awNum(r.reused)),awMetric('Adversaires de validation',awNum(a.validationOpponents)),...(a.auditOpponents?[awMetric('Adversaires d’audit',awNum(a.auditOpponents))]:[]));
  w.ranking.replaceChildren(el('h3','','Top '+rows.length+' · taux de victoire simulés'));
  if(a.uncoveredCards?.length)w.ranking.append(el('p','muted',a.uncoveredCards.length+' cartes sans trio légal trouvé dans le budget de recherche. Elles ne sont pas déclarées évaluées.'));
  w.ranking.append(el('p','muted',a.holdout?'Adversaires de validation distincts de la présélection. Intervalles à 95 % conditionnels à ce panel.':'Panel limité · pas de validation sur adversaires distincts.'));
+ if(a.auditOpponents)w.ranking.append(el('p','muted','Audit séparé : les adversaires d’audit ne servent ni au choix du Top 20 ni au réglage des modules. Les écarts ne modifient pas le rang.'));
  rows.forEach((row,i)=>{
   const line=el('div','aw-line'),team=button('',()=>arenaWorldDetail(r,row,i),'aw-team');
   for(const c of row.t||[]){const tile=el('span','aw-card');tile.dataset.rarity=c.rarity||'';
     const name=el('span','',c.name||String(c.id));name.append(el('small','muted',' · '+(c.rarity||'')));
     tile.append(img(c.img,c.name||''),name);team.append(tile);}
-  const pct=el('div','aw-pct',awPct(row.score));pct.append(el('small','muted',awNum(row.n)+' essais'));
+  const pct=el('div','aw-pct',awPct(row.score));pct.append(el('small','muted',awNum(row.n)+' essais'));if(row.audit)pct.append(el('small','muted','Audit '+awPct(row.audit.score)));
   line.append(el('span','aw-rank','#'+(i+1)),team,pct);w.ranking.append(line);
  });
  if(r.matrix?.length){
@@ -470,7 +471,7 @@ function renderArenaWorld(r){
    box.append(table);details.append(summary,el('p','muted','Lignes contre colonnes · côtés alternés · '+r.opt.trials+' essais par paire. La matrice ne détermine pas le classement sur le panel indépendant.'),box);w.ranking.append(details);
  }
  if(r.cardInsights)renderArenaInsights(w.ranking,r);
- if(r.performance){const p=r.performance;w.ranking.append(el('p','muted','Mesure du processus : '+Math.round(p.durationMs/1000)+' s · CPU '+Math.round(p.cpuMs/1000)+' s · RSS échantillonnée max '+Math.round(p.peakRssSampled/1048576)+' Mio · '+awNum(p.journalEntries)+' entrées de cache.'))}
+ if(r.performance){const p=r.performance;w.ranking.append(el('p','muted','Mesure du processus : '+Math.round(p.durationMs/1000)+' s · CPU '+Math.round(p.cpuMs/1000)+' s · RSS échantillonnée max '+Math.round(p.peakRssSampled/1048576)+' Mio · '+awNum(p.journalEntries)+' entrées de cache · '+(p.cacheBackend==='sqlite'?'SQLite sur disque (cache de pages '+Math.round(p.cacheKiB/1024)+' Mio)':p.cacheBackend==='jsonl'?'journal local':'journal historique')+'.'))}
  w.detail.hidden=true;w.exportBtn.disabled=!rows.length;w.copyBtn.disabled=!rows.length;
 }
 async function compareArenaWorld(){
@@ -495,6 +496,7 @@ async function compareArenaWorld(){
 function arenaWorldDetail(r,row,i){
  const w=arenaWorldUI,d=w.detail;d.hidden=false;d.replaceChildren(el('h3','','#'+(i+1)+' · '+row.t.map(c=>c.name).join(' + ')),
   el('p','muted',awPct(row.score)+' · IC 95 % '+awInterval(row)+' · '+row.wins+' victoires / '+row.losses+' défaites / '+row.unresolved+' non résolus · '+row.power+' / '+row.powerCap+' puissance · '+row.duelsWon+'/'+row.duels+' adversaires battus'));
+ if(row.audit)d.append(el('p','muted','Audit indépendant : '+awPct(row.audit.score)+' · IC 95 % '+awInterval(row.audit)+' · '+row.audit.n+' essais · '+row.audit.unresolved+' non résolus. Ce panel ne détermine pas le classement.'));
  const cards=el('div','aw-details');
  for(const c of row.t){const card=el('div','aw-detail');card.append(img(c.img,c.name||''),el('h3','',c.name),el('p','muted',(c.rarity||'')+' · niveau '+c.lv+' · '+c.stars+' étoile(s)'+(c.awakened?' · éveillée':'')),
  el('p','','Modules : '+(c.g||[]).map(m=>m.name+' N'+m.lv).join(' · ')),el('p','muted',(c.g||[]).length+'/'+c.slots+' emplacements · liens moteur : '+(c.lk||[]).map(String).join(', ')));cards.append(card);}
@@ -517,7 +519,7 @@ function renderArenaInsights(parent,r){
    all.slice(page*30,page*30+30).forEach((c,i)=>{
     const line=el('div','aw-line'),card=el('span','aw-card'),name=el('span','',c.name||String(c.id));
     const delta=v=>(v>=0?'+':'')+(100*v).toFixed(1)+' pts';
-    name.append(el('small','muted',' · '+c.rarity+' · tier '+(c.tier||'—')+' · '+c.contexts+' contextes · '+c.n+' paires d’essais · IC '+c.interval.map(delta).join(' à ')));
+    name.append(el('small','muted',' · '+c.rarity+' · tier '+(c.tier||'—')+' · '+c.contexts+' contextes · '+c.n+' paires d’essais · '+((c.unresolved||0)+(c.referenceUnresolved||0))+' résultats non résolus (deux variantes) · IC '+c.interval.map(delta).join(' à ')));
     card.append(img(c.img,c.name||''),name);line.append(el('span','aw-rank','#'+(page*30+i+1)),card,el('strong','',delta(c.delta)));list.append(line);
    });
    pager.replaceChildren(button('Précédent',()=>{page--;draw();},'ghost'),el('span','muted',(page+1)+' / '+max),button('Suivant',()=>{page++;draw();},'ghost'));
