@@ -59,7 +59,14 @@ test('La Campagne ne présente plus les archives et les anciens classements',()=
  assert.ok(source.includes('result.before(shared)'));
  assert.ok(source.includes('syCampRender=actualCampaignProgress'));
  assert.ok(source.includes('!Array.isArray(data.globalValidated)'));
- assert.ok(source.includes('result.append(extra,unifiedGlobal(data),audit)'));
+ assert.ok(source.includes('target.append(extra,unifiedGlobal(data),audit)'));
+ assert.ok(source.includes("Campagne · Ma collection"));
+ assert.ok(source.includes("Campagne · Global"));
+ assert.ok(source.includes("renderCampaignResult(CP.j,result,'owned')"));
+ assert.ok(source.includes("renderCampaignResult(globalCampaignReport,globalResult,'global')"));
+ assert.ok(source.includes("w.box.hidden=false"));
+ assert.ok(source.includes("form.append(box)"));
+ assert.ok(!source.includes("campaignRoster"));
  assert.doesNotMatch(source,/kvPlanTable|Non simulé|Ton trio, combat par combat/);
  assert.ok(source.includes('Étapes concernées'));
  assert.ok(source.includes('Combats à corriger'));

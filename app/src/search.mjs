@@ -31,7 +31,7 @@ export function rosterCards(G, s, roster = "owned", mode = null) {
     const awakened = roster === "global"
       ? rarity === "LR-X"
       : (G.cardIsAwakened(s, id) || !!s.eveil?.cartes?.includes(id) || rarity.endsWith("-X"));
-    const level = roster === "global" ? (awakened ? 100 : 99) : (s.lv?.[id]?.l || 1);
+    const level = roster === "global" ? 99 : (s.lv?.[id]?.l || 1);
     cards.push({
       id,
       name: x.n,

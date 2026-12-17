@@ -951,7 +951,8 @@ function strategyReport(data){
  }
  return box;
 }
-function exportUnified(data,world,scope='owned'){
+function exportUnified(data,world){
+ const scope=arguments[2]||'owned';
  const rows=world?[world]:data.worlds;
  const c=document.createElement('canvas'),x=c.getContext('2d');
  c.width=1500;c.height=180+rows.length*230;
