@@ -69,7 +69,7 @@ export function analyserArene({ G, B }, save, adversaires = [], options = {}) {
   const build = (team, opponent = false) => {
     const specs = team.map(id => {
       if (opponent || global) {
-        const x = classeRarete(cards[id]) === 'LR-X';
+        const x = String(classeRarete(cards[id]) || '').endsWith('-X');
         return { id, lv: x ? 100 : 99, stars: 0, ...awakening.champs(id), ...(x ? { awakened: true } : {}) };
       }
       return { id, lv: save.lv?.[id]?.l || Number(save.lv?.[id]) || 1, stars: save.stars?.[id] || 0,
