@@ -59,3 +59,37 @@ export async function executeExperiment(input,{validate,simulate,maxPairs=512}={
   delta:mean,approximate95:[mean-margin,mean+margin],wins:deltas.filter(x=>x>0).length,losses:deltas.filter(x=>x<0).length,
   source:'controlled-local-simulation',status:'exploratory',eligibleForLearning:false,independentValidation:false};
 }
+
+// Factorial interaction: measures whether two isolated changes add up, rather than
+// calling any two strong cards synergistic. Only changes on distinct team members
+// are supported in this first diagnostic implementation.
+export function designInteraction({patch,roster,mode,control,a,b,combined,kindA,kindB,seeds,subject=null}={}){
+ if(!['module','collective'].includes(kindA)||!['module','collective'].includes(kindB))throw Error('Interaction non instrumentée');
+ const x=designExperiment({patch,roster,mode,kind:kindA,control,candidate:a,seeds,subject});
+ const y=designExperiment({patch,roster,mode,kind:kindB,control,candidate:b,seeds,subject});
+ const slots=c=>control.team.map((u,i)=>!equal(u,c.team[i])?i:-1).filter(i=>i>=0);
+ const sa=slots(a),sb=slots(b);
+ if(sa.length!==1||sb.length!==1||sa[0]===sb[0])throw Error('Facteurs non indépendants');
+ const expected=clone(control);expected.team[sa[0]]=clone(a.team[sa[0]]);expected.team[sb[0]]=clone(b.team[sb[0]]);
+ if(!equal(expected,combined))throw Error('La combinaison contient des changements supplémentaires');
+ const plan={patch,roster,mode,subject,control:clone(control),a:clone(a),b:clone(b),combined:expected,seeds:[...seeds],kindA,kindB,factors:[x.id,y.id]};
+ return {...plan,id:hash(canon(plan)),status:'exploratory'};
+}
+export async function executeInteraction(input,{validate,simulate,maxPairs=256}={}){
+ const plan=designInteraction(input);
+ if(typeof validate!=='function'||typeof simulate!=='function')throw Error('Adaptateur natif obligatoire');
+ if(plan.seeds.length>maxPairs)throw Error('Budget dépassé');
+ const configs=[plan.control,plan.a,plan.b,plan.combined];
+ for(const config of configs)if(!await validate(clone(config),plan))throw Error('Configuration refusée par le validateur');
+ const sums=[0,0,0,0],effects=[];
+ for(const seed of plan.seeds){
+  const values=[];
+  for(let i=0;i<4;i++){const j=(i+effects.length)%4,r=await simulate(clone(configs[j]),seed,plan);if(typeof r!=='number'||!Number.isFinite(r))throw Error('Résultat natif invalide');values[j]=r;sums[j]+=r;}
+  effects.push(values[3]-values[1]-values[2]+values[0]);
+ }
+ const n=effects.length,mean=effects.reduce((a,b)=>a+b,0)/n;
+ const margin=1.96*Math.sqrt(effects.reduce((s,x)=>s+(x-mean)**2,0)/(n*(n-1)));
+ return {id:plan.id,patch:plan.patch,mode:plan.mode,roster:plan.roster,pairs:n,simulations:n*4,means:sums.map(v=>v/n),
+  interaction:mean,approximate95:[mean-margin,mean+margin],source:'controlled-local-simulation',status:'exploratory',
+  eligibleForLearning:false,independentValidation:false};
+}
