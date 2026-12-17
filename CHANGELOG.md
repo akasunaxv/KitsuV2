@@ -1,3 +1,15 @@
+## 6.12.0 — Intelligence évolutive et optimisation des ressources
+
+- Arène : Top 20 conservé, présélection plus approfondie et diversifiée, audit indépendant sur des adversaires distincts.
+- Recherche de trios légaux uniques et réévaluation des compositions historiques. Simulation des deux côtés contre le même adversaire ; arrêt propre des duels non résolus.
+- Tier list : intervalles tenant compte des résultats non résolus ; apprentissage soumis à une validation sur plusieurs compositions adverses inédites.
+- Sanctuaire PvP : simulations combinées de deux améliorations de modules réellement possédés, coûts natifs et budget disponible ; pas d'addition fictive des gains.
+- Cache de duels par blocs réutilisables de 16 tirages, SQLite sur disque lorsque disponible, journal de secours ; archives historiques conservées, métadonnées seules en mémoire côté serveur.
+- Invalidation des rapports personnels lorsque les équipes protégées changent. Statistiques par adversaire confirmé et métriques de cache/audit.
+- Les fonctionnalités PVE, le Coach, les recommandations d'invocation, la collection et la Transcendance sont conservées.
+
+Les gains CPU/RAM du moteur complet et les mécaniques PvP restent à valider en jeu sur une vraie collection. Voir [le chantier technique](docs/CHANTIER-6.12.md).
+
 ## 6.11.0 — Arène mondiale et intelligence stratégique
 
 ### Arène PvP
