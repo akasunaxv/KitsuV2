@@ -468,7 +468,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
             (Math.imul(i + 1, 1580030173) ^ Math.imul(offset, 2971215073)) >>>
             0;
         let value,raidResult,unresolved=0,worldMetrics;
-        if(world){const r=worldVersus(G,t,a.team,seed,wp.swap,final,wp.reverse);total++;value=r.win;unresolved=r.unresolved;worldMetrics=r;}
+        if(world){const r=worldVersus(G,t,a.team,seed,wp.swap,final,wp.reverse);value=r.win;unresolved=r.unresolved;worldMetrics=r;}
         else if (pvp) value = versus(G, t, a.team, seed);
         else if (opt.mode === "tower") value = climb(G, G.BC, t, seed);
         else if (opt.mode === "raid") {
