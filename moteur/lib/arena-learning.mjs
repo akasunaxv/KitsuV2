@@ -1,7 +1,7 @@
 // Learning from observed matches: only actual played-action predictions are eligible.
 // This calibrates probability displays, not the tactical policy or the game.
 const clamp=p=>Math.max(0,Math.min(1,p));
-const eligible=x=>x?.mode==='arena'&&x.predictionVerified===true&&Number.isFinite(x.prediction)&&x.prediction>=0&&x.prediction<=1&&[0,1].includes(x.win)&&Number.isSafeInteger(x.t);
+const eligible=x=>x?.mode==='arena'&&x.predictionVerified===true&&x.outcomeSource==='server-winner-team'&&x.replayMatches===true&&Number.isFinite(x.prediction)&&x.prediction>=0&&x.prediction<=1&&[0,1].includes(x.win)&&Number.isSafeInteger(x.t);
 const opponentKey=x=>Array.isArray(x.enemy)&&x.enemy.length===3&&x.enemy.every(Number.isSafeInteger)?x.enemy.slice().sort((a,b)=>a-b).join(','):null;
 const brier=(rows,shift)=>rows.length?rows.reduce((s,x)=>s+(clamp(x.prediction+shift)-x.win)**2,0)/rows.length:null;
 export function learnArenaCalibration(rows,version,previous=null){
@@ -24,8 +24,9 @@ export function learnArenaCalibration(rows,version,previous=null){
 export function arenaHistory(rows,version,model){
  const current=(rows||[]).filter(x=>x.version===version&&x.mode==='arena'&&[0,1].includes(x.win)).sort((a,b)=>b.t-a.t);
  const paired=current.filter(eligible);
- return {version,n:current.length,wins:current.reduce((s,x)=>s+x.win,0),verifiedPredictions:paired.length,
+ const confirmed=current.filter(x=>x.outcomeSource==='server-winner-team'),compared=confirmed.filter(x=>typeof x.replayMatches==='boolean');
+ return {version,n:current.length,wins:current.reduce((s,x)=>s+x.win,0),confirmed:confirmed.length,confirmedWins:confirmed.reduce((s,x)=>s+x.win,0),replayCompared:compared.length,replayMismatches:compared.filter(x=>!x.replayMatches).length,verifiedPredictions:paired.length,
    brier:brier(paired,0),calibration:model?.active||null,generations:model?.generations||[],
-   matches:current.slice(0,100).map(x=>({t:x.t,team:x.team,enemy:x.enemy||null,win:x.win,prediction:x.predictionVerified?x.prediction:null,final:x.final,evidenceCount:x.evidence?.length||0})),
-   reason:'Résultats observés par le Coach, séparés des simulations. Une calibration validée ne constitue pas un apprentissage causal des actions.'};
+   matches:current.slice(0,100).map(x=>({t:x.t,team:x.team,enemy:x.enemy||null,win:x.win,prediction:x.predictionVerified?x.prediction:null,final:x.final,evidenceCount:x.evidence?.length||0,outcomeSource:x.outcomeSource||'replay-only',replayMatches:x.replayMatches??null})),
+   reason:'Historique observé ou reconstitué par relecture, explicitement distingué. Seuls les résultats serveur explicites concordants avec la relecture et les actions confirmées servent à la calibration. La calibration ne prouve pas une amélioration causale des actions.'};
 }
