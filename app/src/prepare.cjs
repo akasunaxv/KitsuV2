@@ -226,7 +226,7 @@ patch("panneau/index.html","badge('nbCamp', C3 ? nbE(C3.fait) + ' / ' + nbE(C3.p
 patch("panneau/index.html","(E.sauvegarde?.t || '');\n  if (k === SY.k)", "(E.sauvegarde?.profil || E.sauvegarde?.t || '');\n  if (k === SY.k)");
 patch("panneau/index.html","if (!premier) { COL.j = null;", "if (!premier) { CP.j=null;campCharger(); COL.j = null;");
 patch("panneau/index.html","Tous les trios de tes cartes MR, LR-X et LR sont essayés.", "Seules les cartes MR, LR-X et LR sont analysées. Le palier détermine les trios admissibles; la finale compare les modules par monde.");
-patch("panneau/index.html","const o = {};\n  if (action === 'tout')","const o = {};\n  if(action==='cauchemar3' && window.v2Check && !window.v2Check())return;\n  if (action === 'tout')");
+patch("panneau/index.html","const o = {};\n  if (action === 'tout')","const o = {};\n  if(action==='cauchemar3' && window.v2Check && !window.v2Check(extra?.roster))return;\n  if (action === 'tout')");
 patch("panneau/index.html","CP.j = await api('/api/resultat?f=cauchemar3.json')",`const pal=CHX.c3.pal, real=E?.sauvegarde?.rb?.n??CP.prev?.puissance?.palier;
  const prefix=window.v2Loadout?.('cauchemar3')?.roster==='global'?'cauchemar3-global':'cauchemar3';
  const suffix=prefix==='cauchemar3-global'?'':(pal!=null&&pal!==''&&Number(pal)!==Number(real)?'-p'+Number(pal):'');

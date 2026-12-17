@@ -1,3 +1,14 @@
+## 6.12.8 — Campagne globale fiabilisée et résultats réorganisés
+
+- **Lancement global corrigé :** il ne dépend plus des raretés cochées dans la collection personnelle et transmet explicitement le profil global au moteur.
+- **Paramètres globaux indépendants :** difficulté, recherche, essais, tactiques et budget de spécialistes sont transmis au calcul global.
+- **Résultats mieux rangés :** la carte des mondes devient le sélecteur unique ; la liste de mondes redondante est retirée.
+- **Lecture simplifiée :** diagnostics, podium/Top 10 et audit sont repliés par défaut ; la composition du monde sélectionné reste visible.
+- **Base commune :** déplacée sous les deux analyses, dans une section repliable.
+- Charte graphique conservée. Tests de non-régression ajoutés sur le lancement global et l'organisation des résultats.
+
+---
+
 ## 6.12.7 — Campagne et Arène personnelles + globales
 
 - Campagne : deux panneaux indépendants, Ma collection puis Global, sur la même page.

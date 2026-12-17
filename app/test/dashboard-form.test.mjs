@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../src/dashboard.html", import.meta.url), "utf8");
 const panel = readFileSync(new URL("../../moteur/panneau/index.html", import.meta.url), "utf8");
+const prepare = readFileSync(new URL("../src/prepare.cjs", import.meta.url), "utf8");
+const engine = readFileSync(new URL("../../moteur/cauchemar3.mjs", import.meta.url), "utf8");
 
 test("Le script du panneau unifié reste syntaxiquement valide", () => {
   const script = source.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -56,10 +58,13 @@ test('La présélection historique ne relance pas les spécialistes du flux unif
 test('La Campagne ne présente plus les archives et les anciens classements',()=>{
  assert.ok(source.includes('historical.remove()'));
  assert.ok(source.includes('oldWorlds.remove()'));
- assert.ok(source.includes('result.before(shared)'));
+ assert.ok(source.includes('globalResult.after(sharedDetails)'));
+ assert.ok(!source.includes('result.before(shared)'));
  assert.ok(source.includes('syCampRender=actualCampaignProgress'));
  assert.ok(source.includes('!Array.isArray(data.globalValidated)'));
- assert.ok(source.includes('target.append(extra,unifiedGlobal(data),audit)'));
+ assert.ok(source.includes('target.append(extra,podium,audit)'));
+ assert.ok(source.includes('extraBody.replaceChildren(diagnostics(w,data))'));
+ assert.ok(!source.includes("const list=el('div','v2worlds')"));
  assert.ok(source.includes("Campagne · Ma collection"));
  assert.ok(source.includes("Campagne · Global"));
  assert.ok(source.includes("renderCampaignResult(personalCampaignReport,result,'owned')"));
@@ -73,6 +78,27 @@ test('La Campagne ne présente plus les archives et les anciens classements',()=
  assert.ok(source.includes('c.gearNote'));
  assert.ok(source.includes('emplacement(s) libre(s)'));
 });
+
+test('Le calcul global de Campagne est indépendant des raretés de la collection',()=>{
+ assert.ok(source.includes("lancer('cauchemar3',true,{roster:'global'})"));
+ assert.ok(source.includes('window.v2Loadout=(action,rosterOverride)=>'));
+ assert.ok(source.includes("rosterOverride==='global'||activeCampaignRoster==='global'"));
+ assert.ok(source.includes("if(rosterOverride==='global'||activeCampaignRoster==='global')return true"));
+ assert.ok(!source.includes('personalRun?.click()'));
+ assert.ok(panel.includes("const globalRoster=action==='cauchemar3'&&(extra?.roster==='global'||window.v2Loadout?.('cauchemar3')?.roster==='global')"));
+ assert.ok(panel.includes('if (P?.parRarete && !globalRoster)'));
+ assert.ok(prepare.includes('window.v2Check(extra?.roster)'));
+ assert.ok(engine.includes("ROSTER_MODE === 'global' ? ['MR', 'LR-X', 'LR']"));
+ assert.ok(engine.includes("ROSTER_MODE==='global' ? Object.keys(CH||{}).map(Number)"));
+});
+test('Les résultats de Campagne sont regroupés et les détails secondaires repliés',()=>{
+ assert.ok(source.includes('globalResult.after(sharedDetails)'));
+ assert.ok(source.includes("extra.append(el('summary','','Diagnostic du monde sélectionné'),extraBody)"));
+ assert.ok(source.includes("podium.append(el('summary','','Podium et Top 10 · validation commune'),unifiedGlobal(data))"));
+ assert.ok(source.includes("viewHeading.textContent='Composition recommandée · '+w.name"));
+ assert.ok(!source.includes('launchingGlobalCampaign'));
+});
+
 test('Le bouton de mise à jour ouvre le téléchargement de secours dans le navigateur',()=>{
  const ui=readFileSync(new URL('../ui/app.js',import.meta.url),'utf8');
  assert.ok(source.includes("type:'download-release'"));

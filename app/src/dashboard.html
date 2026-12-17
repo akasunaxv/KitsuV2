@@ -50,9 +50,8 @@ body{background-color:#060506}.side,.top{background:#090708f7!important}
 .v2strip progress::-webkit-progress-value{background:linear-gradient(90deg,#9f011a,#ff2946)}
 .v2empty{display:flex;align-items:center;justify-content:center;gap:8px;flex:1;padding:8px 0}
 .v2empty i{width:29%;max-width:83px;aspect-ratio:3/4;border:1px dashed #56313b;border-radius:10px;background:#0a080a}
-#v2campaign details progress{display:block;width:100%;height:8px;accent-color:#e91438;margin:10px 0}
-#v2campaign{margin:18px 0}.v2worlds{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
-.v2worlds button{font:700 12px var(--body);text-transform:none;letter-spacing:0;padding:9px}
+#v2campaign details progress,#v2campaign-global details progress{display:block;width:100%;height:8px;accent-color:#e91438;margin:10px 0}
+#v2campaign,#v2campaign-global{margin:18px 0}
 .worldResult{display:flex;gap:24px;align-items:center;flex-wrap:wrap}.worldResult .v2units{flex-basis:310px;display:flex;gap:9px}.worldResult .v2pic{max-width:96px}.worldResult .summaryV2{flex:1;min-width:220px}
 .worldResult .summaryV2 strong{font:italic 32px Anton;color:#ffca51}.summaryV2 progress{display:block;width:100%;margin:12px 0;accent-color:#ed1738}
 .worldResult .v2units button{padding:0;position:relative;overflow:hidden;border-radius:8px;background:#121015}
@@ -146,7 +145,7 @@ for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['syn
 root.before(tools);
 let nativePending=false;
 const arenaWorldUI={marker:null,report:null,selected:null,loading:false};
-let activeCampaignRoster='owned',globalCampaignSettings=null,launchingGlobalCampaign=false;
+let activeCampaignRoster='owned',globalCampaignSettings=null;
 const controls=new Map(), rosters=new Map(), unified=new Map(), engineModes={cauchemar3:'campaign',tour:'tower',raid:'raid',arene:'arena'};
 function selector(section,mode,mount){
  const line=el('div','v2engine'),sel=el('select','');
@@ -170,11 +169,11 @@ function selector(section,mode,mount){
  if(mount)mount.prepend(line);else section.querySelector('.lead').after(line);
  return line;
 }
-window.v2Loadout=action=>{
+window.v2Loadout=(action,rosterOverride)=>{
  if(action==='cauchemar3'){
-  const global=activeCampaignRoster==='global',settings=global?globalCampaignSettings:null;
+  const global=rosterOverride==='global'||activeCampaignRoster==='global',settings=global?globalCampaignSettings:null;
   return global
-   ? {kind:'farm',roster:'global',trials:+settings.trials.value,mode:settings.profileMode.value,practice:settings.practice.value,replay:settings.scope.value==='all'}
+   ? {kind:'farm',roster:'global',trials:+settings.trials.value,mode:settings.profileMode.value,practice:settings.practice.value,replay:settings.scope.value==='all',difficulty:settings.difficulty.value,specialists:settings.specialists.value}
    : {kind:gear.value,roster:'owned',trials:+trials.value,mode:profileMode.value,practice:practice.value,replay:scope67.value==='all'};
  }
  const mode=engineModes[action]||'all',roster=rosters.get(mode)?.value||'owned';
@@ -659,9 +658,9 @@ function hintText(){
 }
 gear.onchange=()=>{localStorage.setItem('kv2-campaign-modules-695',gear.value);hintText()};hintText();
 for(const field of [profileMode,trials,scope67])field.addEventListener('change',()=>campPrev(true));
-window.v2Check=()=>{
+window.v2Check=(rosterOverride)=>{
  const n=CP.prev?.gearCount;
- if(activeCampaignRoster==='global')return true;
+ if(rosterOverride==='global'||activeCampaignRoster==='global')return true;
  if((gear.value==='stock'&&!n)||(gear.value==='equipped'&&n==null)){
   toast('Inventaire absent ou vide. Actualise le coach, choisis À farmer ou Sans module.');return false;
  }
@@ -695,7 +694,7 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
  result.after(globalBox);globalBox.after(globalResult);
  const campHeading=campBox.querySelector('h2');if(campHeading)campHeading.firstChild.textContent='Campagne · Ma collection ';
  const personalRun=campBox.querySelector('[data-act="cauchemar3"]');
- personalRun?.addEventListener('click',()=>{if(!launchingGlobalCampaign)activeCampaignRoster='owned';},true);
+ personalRun?.addEventListener('click',()=>{activeCampaignRoster='owned';},true);
  globalBox.append(el('h2','','Campagne · Global'),el('p','muted','Toutes les cartes MR, LR-X et LR du jeu. Référence indépendante : niveaux 99/100, zéro étoile, éveil de compte 0 et modules théoriques. Les résultats restent séparés de ta collection.'));
  const globalFields=el('div','row');
  const globalField=(label,id,values)=>{const select=el('select','');select.id=id;for(const [v,l] of values)select.add(new Option(l,v));const node=el('label','',label+' ');node.append(select);globalFields.append(node);return select;};
@@ -711,16 +710,17 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
  globalCampaignSettings={difficulty:globalDifficulty,specialists:globalSpecialists,trials:globalTrials,practice:globalPractice,scope:globalScope,profileMode:globalProfile};
  globalBox.append(globalFields,el('p','muted','Niveaux 99 / 100 · palier de référence 9 · plafond 64 points · modules du catalogue à farmer.'),button('Lancer le calcul global',()=>{
   if(E?.job&&!E.job.fin||window.v2Busy)return toast('Un calcul est déjà actif.');
-  activeCampaignRoster='global';
-  const set=(id,value)=>{const node=document.getElementById(id);if(node)node.value=value;};
-  set('o_c3niv','99');set('o_c3dif',globalDifficulty.value);set('o_c3spec',globalSpecialists.value);
-  launchingGlobalCampaign=true;personalRun?.click();launchingGlobalCampaign=false;
+  lancer('cauchemar3',true,{roster:'global'});
  },'big'));
 
  // Preserve the legacy DOM and saved data for compatibility, but never display its predictions.
  const historical=document.getElementById('c3Det'),shared=document.getElementById('c3base');
- if(shared)result.before(shared);
  if(historical)historical.remove();
+ if(shared){
+  const sharedDetails=el('details','kvMore');
+  sharedDetails.append(el('summary','','Réglages de partage des calculs'),shared);
+  globalResult.after(sharedDetails);
+ }
  const oldWorlds=document.getElementById('c3Mondes');if(oldWorlds)oldWorlds.remove();
  function actualCampaignProgress(){
   const target=document.getElementById('c3Sy');if(!target)return;
@@ -905,7 +905,7 @@ function campaignMap(data,onChoose){
 }
 function unifiedGlobal(data){
  const box=el('div','kvMore'),rows=data.globalValidated||[];
- box.append(el('h2','','Podium et Top 10 · validation commune'));
+ 
  if(!rows.length){box.append(el('p','muted','Relance un calcul pour obtenir le classement unifié. Les anciennes présélections ne sont pas un podium validé.'));return box}
  box.append(el('p','muted',data.globalSample+' combats représentatifs communs · '+data.n+' tirages par combat · modules et collectifs inclus. Classement par couverture à 90 %, puis moyenne 3★. Ce n’est pas une validation exhaustive de tous les mondes.'));
  const podium=el('div','kvGlobalPodium');
@@ -981,12 +981,12 @@ function renderCampaignResult(report,target,scope){
   if(scope==='owned')draw();
   return;
  }
- const list=el('div','v2worlds'),view=el('div','worldResult');
+ const viewHeading=el('h3','kvViewHeading','Composition recommandée · monde sélectionné'),view=el('div','worldResult');
  target.append(campaignMap(data,w=>{choose(w);view.scrollIntoView({block:'start',behavior:'smooth'})}));
  const exports=el('div','kvLine');
  exports.append(button('Exporter la planche auto PNG',()=>exportUnified(data,null,scope),'ghost'),button('Exporter le monde sélectionné',()=>exportUnified(data,selected,scope),'ghost'));
  target.append(exports);
- target.append(el('small','muted',({farm:'Optimisation · modules théoriques',stock:'Optimisation · modules possédés',equipped:'Modules déjà équipés uniquement',off:'Sans module'})[data.kind]+' · '+data.n+' essais par combat · '+(scope==='global'?'Référence 99/100 · 0 étoile · éveil de compte 0':(report.niveaux==='99'?'Potentiel':'Niveaux actuels'))),list,view);
+ target.append(el('small','muted',({farm:'Optimisation · modules théoriques',stock:'Optimisation · modules possédés',equipped:'Modules déjà équipés uniquement',off:'Sans module'})[data.kind]+' · '+data.n+' essais par combat · '+(scope==='global'?'Référence 99/100 · 0 étoile · éveil de compte 0':(report.niveaux==='99'?'Potentiel':'Niveaux actuels'))),viewHeading,view);
  const specialists=specialistsPanel(data);if(specialists)target.append(specialists);
  const audit=el('details','kvMore');
  audit.append(el('summary','','Méthode et versions'),
@@ -999,11 +999,15 @@ function renderCampaignResult(report,target,scope){
  if(Number.isFinite(data.moduleCandidatesTested))audit.append(el('p','muted','Optimisation des modules : '+data.moduleCandidatesTested.toLocaleString('fr-FR')+' variantes testées sur '+data.moduleTeamsTuned+' équipes candidates. Les emplacements laissés libres affichent la raison.'));
  for(const [k,v] of Object.entries(data.manifest))audit.append(el('div','muted',k+' · '+v));
  audit.style.overflowWrap='anywhere';
- const extra=el('div','');target.append(extra,unifiedGlobal(data),audit);
+ const extra=el('details','kvMore'),extraBody=el('div','');
+ extra.append(el('summary','','Diagnostic du monde sélectionné'),extraBody);
+ const podium=el('details','kvMore');
+ podium.append(el('summary','','Podium et Top 10 · validation commune'),unifiedGlobal(data));
+ target.append(extra,podium,audit);
  function choose(w){
   selected=w;selectedWorldByScope.set(scope,w);
   if(scope==='owned'){selectedWorld=w;draw();}
-  for(const b of list.children)b.className=b.textContent===w.name?'':'ghost';
+  viewHeading.textContent='Composition recommandée · '+w.name;
   const units=el('div','v2units'),summary=el('div','summaryV2');
   for(const c of w.cards){
    const u=el('div',''),pic=button(c.name[0],()=>{if(typeof fiche==='function')fiche(c.id)},'v2pic '+c.rarity);
@@ -1038,9 +1042,8 @@ function renderCampaignResult(report,target,scope){
   const bar=el('progress','');bar.max=w.total;bar.value=w.safe;
   summary.append(el('strong','',w.safe+' / '+w.total+' combats au seuil'),bar,el('p','muted','Au moins 90 % de 3★ en auto, sans K.O. en 8 tours maximum. Les combats déjà validés sont exclus.'));
   for(const d of w.byDifficulty)summary.append(el('div','',['Cauchemar normal','Cauchemar difficile','Cauchemar extrême','Normal','Difficile','Extrême'][d.k]+' · '+d.safe+' / '+d.total));
-  view.replaceChildren(units,summary);extra.replaceChildren(diagnostics(w,data));
+  view.replaceChildren(units,summary);extraBody.replaceChildren(diagnostics(w,data));
  }
- for(const w of data.worlds)list.append(button(w.name,()=>choose(w)));
  choose(selected&&data.worlds.find(w=>w.id===selected.id)||data.worlds[0]);
 }
 let personalCampaignReport=null,personalCampaignLoading=false,personalCampaignErrorShown=false;

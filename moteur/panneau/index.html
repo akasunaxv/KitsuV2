@@ -1571,15 +1571,22 @@ async function lancer(action, confirme, extra = {}) {
   if (action === 'plafond') Object.assign(o, { n: +$('o_n').value });
   if (action === 'conseils') { const p = [['collectifs', 'o_ccol'], ['xp', 'o_cxp'], ['tirage', 'o_ctir'], ['marche', 'o_cmar']].filter(([, i]) => $(i).checked).map(([k]) => k); if (!p.length) return; o.parties = p.join(','); }
   if (action === 'equipes') o.n = +$('o_neq').value;
-  if (action === 'cauchemar3') Object.assign(o, { niveaux: $('o_c3niv').value, difficultes: $('o_c3dif').value, specialistes: $('o_c3spec').value });
+  const globalRoster=action==='cauchemar3'&&(extra?.roster==='global'||window.v2Loadout?.('cauchemar3')?.roster==='global');
+  const globalLoadout=globalRoster?window.v2Loadout?.('cauchemar3','global'):null;
+  if (action === 'cauchemar3') {
+    Object.assign(o, globalRoster
+      ? { niveaux:'99', difficultes:globalLoadout?.difficulty||'toutes', specialistes:String(globalLoadout?.specialists??0) }
+      : { niveaux:$('o_c3niv').value, difficultes:$('o_c3dif').value, specialistes:$('o_c3spec').value });
+    if(globalRoster)o.v2=globalLoadout;
+  }
   if (action === 'tour') o.niveaux = $('o_twniv').value;
   // 5.44 : raretes et temps de travail choisis ; au-dela de 3 h prevues, un recapitulatif avant de lancer.
   if (action === 'cauchemar3' || action === 'tour') {
     const k = action === 'tour' ? 'tw' : 'c3', P = chxPrev(k), est = k === 'tw' ? TW.est : CP.est;
-    if (P?.parRarete) { const r = chxRaretes(k, P); if (C3n(chxCartes(k, P)) < 1) return toast('Il faut au moins 3 cartes : coche une autre rareté'); o.raretes = r.join(','); }
+    if (P?.parRarete && !globalRoster) { const r = chxRaretes(k, P); if (C3n(chxCartes(k, P)) < 1) return toast('Il faut au moins 3 cartes : coche une autre rareté'); o.raretes = r.join(','); }
     o.pause = CHX[k].t * 60;
     if (CHX[k].pal !== '' && CHX[k].pal != null) o.palier = CHX[k].pal; // 5.63 : autre palier de Transcendance
-    if (!confirme && est && est.total >= 3 * 3600 && window.v2Loadout?.('cauchemar3')?.roster !== 'global') return avantLancer(action, est, k);
+    if (!confirme && est && est.total >= 3 * 3600 && !globalRoster) return avantLancer(action, est, k);
   }
   if (action === 'souvenirs' && GP?.palSouv != null) o.palier = GP.palSouv;
   if (action === 'optimisationV2') { const roster = extra.roster === 'global' ? 'global' : 'owned'; o.v2 = { roster }; o.options = { mode: 'arena', trials: 128, gear: roster === 'global' ? 'farm' : 'stock', roster }; }
