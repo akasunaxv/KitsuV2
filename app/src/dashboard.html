@@ -451,7 +451,7 @@ function renderArenaWorld(r){
  const search=a.searchCoverage||{},sim=a.simulations||{};
  w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes MR / LR-X / LR',awNum(a.cardCount)),
    awMetric('Combinaisons théoriques',awNum(search.rawCombinations)),awMetric('Candidats uniques examinés',awNum(search.uniqueCandidatesExamined)),
-   awMetric('Candidats retenus par le modèle',awNum(search.legalCandidatesFound)),awMetric('Combinaisons non explorées',awNum(search.notExamined)),
+   awMetric('Candidats retenus par le modèle',awNum(search.legalCandidatesFound)),awMetric('Propositions répétées ignorées',awNum(search.duplicateProposals)),awMetric('Combinaisons non explorées',awNum(search.notExamined)),
    awMetric('Cartes présentes dans un trio',awNum(a.cardsCovered)),awMetric('Duels réellement simulés',awNum(sim.newDuels??r.total)),
    awMetric('Duels repris du cache',awNum(sim.reusedDuels??r.reused)),awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),
    awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),awMetric('Variantes de modules',awNum(a.moduleVariantsTested||0)),
