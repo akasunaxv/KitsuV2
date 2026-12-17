@@ -73,7 +73,7 @@ function mergeBattleRecord(previous,incoming){
  const qualityRank={unknown:0,'end-only':1,'first-observed':2,start:3};
  const oldResult=previous.result==='unknown'?-1:sourceRank[previous.resultSource];
  const newResult=incoming.result==='unknown'?-1:sourceRank[incoming.resultSource];
- const outcome=newResult>oldResult||(newResult===oldResult&&newResult>=0)?incoming:previous;
+ const outcome=newResult>oldResult||(newResult===oldResult&&(newResult>=0||(incoming.endedAt??0)>(previous.endedAt??0)))?incoming:previous;
  const snapshot=qualityRank[incoming.captureQuality]>qualityRank[previous.captureQuality]?incoming:previous;
  return normalizeBattleRecord({
   ...outcome,
