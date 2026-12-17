@@ -4,6 +4,12 @@ const average = values => values.reduce((sum, value) => sum + value, 0) / values
 const ratio = (a, b) => a / (a + b);
 
 const ARENA_RARITIES = new Set(['MR','LR-X','LR']);
+
+function arenaLimit(G, save, global) {
+  if (!global) return limitePuissance(G, save);
+  const reference = { ...(save || {}), rb: { ...(save?.rb || {}), n: 9 } };
+  return limitePuissance(G, reference, { transcendance: 9 });
+}
 export function catalogueArene(G) {
   return Object.entries(G?.CHAR_BY_ID || {})
     .filter(([, card]) => !card?.prototype && ARENA_RARITIES.has(classeRarete(card)))
@@ -22,7 +28,7 @@ export function cartesArenePossedees(G, save) {
 // Ce score utilise les previews du moteur ; ce n'est pas un taux de victoire PvP réel.
 export function scoreAreneTrios({ G, B }, save, teams, adversaires = [], options = {}) {
   const cards = G.CHAR_BY_ID, owned = new Set(Object.keys(save.owned || {}).filter(id=>save.owned[id]>0).map(Number)), global = options.rosterMode === 'global';
-  const cap = limitePuissance(G, save), awakening = eveilDe(save, G, cap), theoreticalAwakening = eveilDe({ eveil: { aw: 0, cartes: [] } });
+  const cap = arenaLimit(G, save, global), awakening = eveilDe(save, G, cap), theoreticalAwakening = eveilDe({ eveil: { aw: 0, cartes: [] } });
   const fight = G.findFight(G.ALL_WORLDS[0].fights[0].id);
   const build = (team, opponent = false) => {
     const specs = team.map(id => {
@@ -71,14 +77,14 @@ export function analyserArene({ G, B }, save, adversaires = [], options = {}) {
   const global = options.rosterMode === 'global';
   const ids = global ? catalogueArene(G) : cartesArenePossedees(G, save);
   if (ids.length < 3) throw new Error(global ? 'Le catalogue mondial MR / LR-X / LR contient moins de trois cartes.' : 'Synchronise une collection contenant au moins trois cartes.');
-  const cap = limitePuissance(G, save);
+  const cap = arenaLimit(G, save, global);
   const awakening = eveilDe(save, G, cap), theoreticalAwakening = eveilDe({ eveil: { aw: 0, cartes: [] } });
   const fight = G.findFight(G.ALL_WORLDS[0].fights[0].id);
   const build = (team, opponent = false) => {
     const specs = team.map(id => {
       if (opponent || global) {
         const x = String(classeRarete(cards[id]) || '').endsWith('-X');
-        return { id, lv: x ? 100 : 99, stars: 0, ...awakening.champs(id), ...(x ? { awakened: true } : {}) };
+        return { id, lv: x ? 100 : 99, stars: 0, ...theoreticalAwakening.champs(id), ...(x ? { awakened: true } : {}) };
       }
       return { id, lv: save.lv?.[id]?.l || Number(save.lv?.[id]) || 1, stars: save.stars?.[id] || 0,
         ...(save.lk?.[id] ? { lk: save.lk[id] } : {}), ...awakening.champs(id) };
