@@ -20,6 +20,7 @@ test('La collection globale contient toutes les raretés jouables, avec les X é
   8:{id:8,n:'UR-X globale',r:'L',awakenX:true},
   9:{id:9,n:'SSR-X globale',r:'E',awakenX:true},
   10:{id:10,n:'Rareté non jouable',r:'S'},
+  11:{id:11,n:'Carte exclusive Raid',r:'M',raidExclusive:true},
  };
  const G={
   CHAR_BY_ID:cards,
@@ -31,7 +32,7 @@ test('La collection globale contient toutes les raretés jouables, avec les X é
   cardPower:()=>100,
  };
  const global=rosterCards(G,save,'global');
- assert.deepEqual(global.map(c=>c.id),[1,2,3,4,5,7,8,9]);
+ assert.deepEqual(global.map(c=>c.id),[1,2,3,4,5,7,8,9,11]);
  const owned=global.find(c=>c.id===1);
  assert.equal(owned.owned,true);
  assert.equal(owned.level,42);
@@ -54,5 +55,7 @@ test('La collection globale contient toutes les raretés jouables, avec les X é
   assert.equal(card.slots,[3,8,9].includes(id)?2:1);
  }
  assert.deepEqual(rosterCards(G,save,'owned').map(c=>c.id),[1,2]);
+ assert.ok(rosterCards(G,save,'global','tower').some(c=>c.id===11));
+ assert.ok(!rosterCards(G,save,'global','raid').some(c=>c.id===11));
  assert.throws(()=>rosterCards(G,save,'invalid'),/Périmètre/);
 });
