@@ -1110,7 +1110,7 @@
           const ownLinks=battleCollectives(allies,'ally',S),enemyLinks=battleCollectives(enemies,'enemy',S);
           const make=(units,side,collectives)=>units.map(u=>battleUnitSnapshot(u,side,S,rawByKey.get(String(u.key)),collectives,quality)).filter(x=>x.cardId);
           const ownTeam=make(allies,'ally',ownLinks),enemyTeam=make(enemies,'enemy',enemyLinks);
-          const mode=isPvp(T)?'pvp':'pve',fightId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown')).slice(0,200);
+          const mode=isPvp(T)?'pvp':'pve',runtimeId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown')).slice(0,200),fightId=mode==='pvp'?'arena':runtimeId;
           return {
             schema:1,id:mode+':'+domFile()+':'+Date.now()+':'+(++battleJournalSeq)+':'+fightId,
             mode,submode:mode==='pvp'?'arena':(T.tower||T.st?.__tower?'tower':T.raid?'raid':'campaign'),
@@ -1143,19 +1143,19 @@
           if(!T?.st||!Array.isArray(T.st.units))return;
           const mode=isPvp(T)?'pvp':'pve',fightId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown'));
           if(!fightId||fightId==='unknown')return;
-          const signature=mode+'|'+fightId+'|'+T.st.units.map(u=>u?.key||u?.id).join(',');
+          const signature=mode+'|'+runtimeId+'|'+T.st.units.map(u=>u?.key||u?.id).join(',');
           if(currentBattleRecord?.signature===signature)return;
           if(currentBattleRecord&&!currentBattleRecord.record.endedAt){
             currentBattleRecord.record.endedAt=Date.now();currentBattleRecord.record.result='unknown';currentBattleRecord.record.resultSource='unknown';
             queueBattleJournal(currentBattleRecord.record);
           }
           const endOnly=!!T.over,record=battleSnapshot(T,endOnly);
-          currentBattleRecord={signature,record};
+          currentBattleRecord={signature,runtimeId,record};
         };
         const finishBattleJournal = T => {
           if(!currentBattleRecord||!T?.st)return;
           const mode=isPvp(T)?'pvp':'pve',fightId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown'));
-          if(currentBattleRecord.record.fightId!==fightId)return;
+          if(currentBattleRecord.runtimeId!==fightId)return;
           const replay=(()=>{try{return B.outcome(T.st)}catch{return null}})();
           const official=isPvp(T)?T.officialOutcome:null;
           const result=official||(['win','lose','draw'].includes(replay)?replay:'unknown');
