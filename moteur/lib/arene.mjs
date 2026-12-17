@@ -63,7 +63,7 @@ export function analyserArene({ G, B }, save, adversaires = [], options = {}) {
   const cards = G.CHAR_BY_ID;
   const global = options.rosterMode === 'global';
   const ids = (global ? catalogueArene(G) : Object.keys(save.owned || {}).filter(id=>save.owned[id]>0).map(Number).filter(id => cards[id]));
-  if (ids.length < 3) throw new Error(global ? 'Le catalogue global des raretés jouables contient moins de trois cartes.' : 'Synchronise une collection contenant au moins trois cartes.');
+  if (ids.length < 3) throw new Error(global ? 'Le catalogue mondial MR / LR-X / LR contient moins de trois cartes.' : 'Synchronise une collection contenant au moins trois cartes.');
   const cap = limitePuissance(G, save);
   const awakening = eveilDe(save, G, cap);
   const fight = G.findFight(G.ALL_WORLDS[0].fights[0].id);
