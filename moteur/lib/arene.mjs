@@ -62,7 +62,7 @@ export function analyserArene({ G, B }, save, adversaires = [], options = {}) {
   const cards = G.CHAR_BY_ID;
   const global = options.rosterMode === 'global';
   const ids = (global ? catalogueArene(G) : Object.keys(save.owned || {}).filter(id=>save.owned[id]>0).map(Number).filter(id => cards[id]));
-  if (ids.length < 3) throw new Error(global ? 'Le catalogue MR / LR-X / LR contient moins de trois cartes.' : 'Synchronise une collection contenant au moins trois cartes.');
+  if (ids.length < 3) throw new Error(global ? 'Le catalogue global des raretés jouables contient moins de trois cartes.' : 'Synchronise une collection contenant au moins trois cartes.');
   const cap = limitePuissance(G, save);
   const awakening = eveilDe(save, G, cap);
   const fight = G.findFight(G.ALL_WORLDS[0].fights[0].id);
@@ -129,7 +129,7 @@ export function analyserArene({ G, B }, save, adversaires = [], options = {}) {
     return { ids: team, noms: team.map(id => cards[id].n || String(id)), score: Math.round(1000 * (average(scores) + roles)) / 10 };
   }).sort((a, b) => b.score - a.score).slice(0, Math.max(5,Math.min(16,options.limit||5)));
   if (!ranking.length) throw new Error('Aucun trio valide trouvé dans la limite de puissance.');
-  return { t: Date.now(), rosterMode: global ? 'global' : 'owned', theoretical: global, raretes: global ? ['MR', 'LR-X', 'LR'] : null, references: field, cartes: ids.length, trios: Math.min(80, combinations.length), ranking };
+  return { t: Date.now(), rosterMode: global ? 'global' : 'owned', theoretical: global, raretes: global ? [...RARETES_V2] : null, references: field, cartes: ids.length, trios: Math.min(80, combinations.length), ranking };
 }
 
 // Preserve the fast theoretical result for incomplete enemy selections.
