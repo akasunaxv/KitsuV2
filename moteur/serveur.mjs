@@ -374,7 +374,7 @@ const ACTIONS = {
   conseils: { nom: 'Conseils de cartes', cmd: ['conseils.mjs'], opts: o => ['--parties', [...new Set(String(o.parties || 'collectifs,xp,marche').split(',').filter(Boolean).map(x => x === 'tirage' ? 'invocation' : x).filter(x => x !== 'equipes'))].join(',')] },
   // 5.63 : MR des Souvenirs (7 jours apres une Transcendance) mesurees au palier vise (1 par defaut : apres ta 1re Transcendance).
   // 5.70 : quelle banniere ouvrir (normales et Souvenirs) et valeur d'un ticket LR, avec les cartes que tu possedes.
-  invocation: { nom: 'Bannieres : quoi invoquer', cmd: ['conseils.mjs'], opts: () => ['--parties', 'invocation'] },
+  invocation: { nom: 'Bannieres : quoi invoquer', cmd: ['conseils.mjs'], opts: o => ['--parties','invocation','--invocation-search',o.search==='quick'?'quick':'exhaustive'] },
   souvenirs: { nom: 'Souvenirs : MR a viser', cmd: ['conseils.mjs'], opts: o => ['--parties', 'souvenirs', '--transcendance', String(Number.isInteger(+o.palier) && +o.palier >= 0 ? +o.palier : 1)] },
 };
 // Chaine complete : moteur a jour, entrainement de l'IA, puis analyse complete avec les nouveaux reglages.
