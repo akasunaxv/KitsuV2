@@ -4,6 +4,14 @@ import {worldArenaProfile,worldArenaCards,worldCandidates,worldCombinationCount,
 import {pairedCardResult,rankCardResults,styleRankings,gearVariants,jointUpgradePlans} from './arena-insights.mjs';
 import {trainDuel} from './learner.mjs';
 import {recommend} from './opening.mjs';
+
+// Explicitly isolate the inherited PvP HP assumption so it can be calibrated without editing combat code in several places.
+export const ARENA_RULES = Object.freeze({
+  hpMultiplier: 3,
+  hpMultiplierStage: 'before-links-and-modules',
+  verifiedAgainstLiveGame: false,
+  source: 'inherited-6.12.9',
+});
 import { climb } from "./tower.mjs";
 import { playRaid } from "./raid.mjs";
 function staticRosterRarity(card) {
@@ -187,7 +195,7 @@ export function duel(G, t, opponents, seed, reverseOrder=seed%2===1) {
       u.key = side[0] + c.id;
       u.side = side;
       u.team = Number(side === "enemy");
-      u.maxHp *= 3;
+      u.maxHp *= ARENA_RULES.hpMultiplier;
       u.hp = u.maxHp;
       G.withLk(u,c.lk||[],c.aw,c.awakened);
       return u;
@@ -853,8 +861,8 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         syntheticValidationOpponents:list.filter(x=>x.source==='generated').length,referenceTeams:referenceCompositions?.teams.length||0,
         referenceCompositions:referenceCompositions?.groups||[],referenceAnchors:referenceCompositions?.anchorNames||[],
         linkPlansTested,moduleVariantsTested,holdout,cap,
-        rulesVerification:{hpMultiplierApplied:3,hpMultiplierVerifiedAgainstLiveGame:false,status:'assumption-not-validated'},
-        reference:{level:99,xLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:3,observedOpponentEquipment:'unknown'},
+        rulesVerification:{hpMultiplierApplied:ARENA_RULES.hpMultiplier,hpMultiplierStage:ARENA_RULES.hpMultiplierStage,hpMultiplierVerifiedAgainstLiveGame:ARENA_RULES.verifiedAgainstLiveGame,source:ARENA_RULES.source,status:ARENA_RULES.verifiedAgainstLiveGame?'verified':'assumption-not-validated'},
+        reference:{level:99,xLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:ARENA_RULES.hpMultiplier,observedOpponentEquipment:'unknown'},
         interval:'Wilson 95%, conditional on the simulated opponents and policies'
       }}:{}),
       ...(globalPve?{globalRoster:{approximate:true,cardCount:cards.length,cardsCovered:covered?.size??0,uncoveredCount:Math.max(0,cards.length-(covered?.size??0)),candidateCount:sampled?.length??0,perCard:opt.trials===64?8:opt.trials===256?16:12}}:{}),
