@@ -1,3 +1,13 @@
+## 6.12.3 — Arène mondiale : vraies compositions PvP
+
+- **Compositions repères :** les équipes fournies sont reconnues et injectées comme candidats prioritaires, puis évaluées par le simulateur. Les pools multi-cartes génèrent toutes les compositions légales distinctes ; les équipes Kanki MR + Kanki LR-X + Ousen et Reinhard ×2 + Subaru sont explicitement prises en compte.
+- **Synergies :** le graphe des liens utilise les identifiants de base pour relier correctement toutes les variantes MR, LR-X et LR. Plusieurs plans de liens actifs sont comparés avec le moteur natif.
+- **Modules :** les variantes légales sont évaluées en combat avec les emplacements, les conflits et le plafond de puissance du moteur. Les fiches affichent désormais les descriptions et passifs des modules effectivement retenus.
+- **Validation :** les compositions repères et les adversaires réellement observés sur le patch courant sont distingués des adversaires synthétiques ; le panel d'audit reste séparé.
+- **Tests :** CI Windows réussie, 180 tests sur 180, lint, compilation et tests de puissance. Les résultats restent des simulations locales, pas un classement réel des joueurs.
+
+---
+
 ## 6.12.2 — Journal permanent des patchs du jeu
 
 - Nouvelle entrée **Patchs du jeu** dans le menu, séparée des notes de version de l’application.
