@@ -91,6 +91,7 @@ if (ROSTER_MODE === 'global') {
 if (arg('max-trios')) { const pris = shuffle([...Array(TRI.length / 3).keys()], 5).slice(0, +arg('max-trios')), t2 = new Uint16Array(3 * pris.length); pris.forEach((r, i) => t2.set(TRI.subarray(3 * r, 3 * r + 3), 3 * i)); TRI = t2; }
 if (ROSTER_MODE === 'global') rosterCoverage = { ...rosterCoverage, represented: new Set(Array.from({ length: TRI.length / 3 }, (_, i) => [S_[TRI[3*i]], S_[TRI[3*i+1]], S_[TRI[3*i+2]]]).flat()).size, candidates: TRI.length / 3 };
 const NTR = TRI.length / 3, estIndex = k => typeof k === 'string' && k.length > 0 && k.charCodeAt(0) >= 48 && k.charCodeAt(0) <= 57;
+if (!NTR) { log('Aucun trio legal dans ce perimetre et ce palier.'); await pool.close(); process.exit(1); }
 const tr = new Proxy([], { get: (o, k) => k === 'length' ? NTR : estIndex(k) && +k < NTR ? [S_[TRI[3 * k]], S_[TRI[3 * k + 1]], S_[TRI[3 * k + 2]]] : undefined });
 const CLEC = S_.map(cleCarte), cles = t => [CLEC[TRI[3 * t]], CLEC[TRI[3 * t + 1]], CLEC[TRI[3 * t + 2]]].sort().join(',');
 const eveil = garderEveille(), T0 = Date.now(); let dernierLog = Date.now();
