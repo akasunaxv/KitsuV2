@@ -528,6 +528,7 @@ function renderArenaWorld(r){
   const line=el('div','aw-line'),team=button('',()=>arenaWorldDetail(r,row,i),'aw-team');
   for(const c of row.t||[]){const tile=el('span','aw-card');tile.dataset.rarity=c.rarity||'';
     const name=el('span','',c.name||String(c.id));name.append(el('small','muted',' · '+(c.rarity||'')));
+    if(c.owned!==undefined)name.append(el('small',c.owned?'kvOwnedTag':'kvMissingTag',c.owned?'DÉJÀ POSSÉDÉE':'À RÉCUPÉRER'));
     tile.append(img(c.img,c.name||''),name);team.append(tile);}
   const pct=el('div','aw-pct',awPct(row.score));pct.append(el('small','muted',awNum(row.n)+' essais'));if(row.audit)pct.append(el('small','muted','Audit '+awPct(row.audit.score)));
   line.append(el('span','aw-rank','#'+(i+1)),team,pct);w.ranking.append(line);
