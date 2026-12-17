@@ -7,8 +7,8 @@ import {recommend} from './opening.mjs';
 import { climb } from "./tower.mjs";
 import { playRaid } from "./raid.mjs";
 function staticRosterRarity(card) {
-  if (card?.appearanceRarity === "MR") return "MR";
-  if (card?.appearanceRarity === "LR-X") return "LR-X";
+  const appearance = card?.appearanceRarity;
+  if (["MR", "LR-X", "LR", "UR-X", "UR", "SSR-X", "SSR"].includes(appearance)) return appearance;
   const base = ({ M: "LR", L: "UR", E: "SSR" })[card?.r];
   return base ? base + (card.awakenX ? "-X" : "") : null;
 }
