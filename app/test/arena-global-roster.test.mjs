@@ -38,9 +38,8 @@ test("Les collections personnelle et globale ne proposent que MR, LR-X et LR", (
   cardIsAwakened:()=>false
   };
   const save={owned:Object.fromEntries(Object.keys(G.CHAR_BY_ID).map(id=>[id,1])),lv:{},stars:{},eveil:{aw:0,cartes:[]},gear:{}};
-  assert.deepEqual(ROSTERES_TEST(),["MR","LR-X","LR"]);
+  assert.deepEqual([...RARETES_COMPETITIVES],["MR","LR-X","LR"]);
   assert.deepEqual(rosterCards(G,save,"owned").map(c=>c.id),[1,2,3,4]);
   assert.deepEqual(rosterCards(G,save,"global").map(c=>c.id),[1,2,3,4]);
   assert.deepEqual(cartesArenePossedees(G,save),[1,2,3,4]);
-  function ROSTERES_TEST(){return [...RARETES_COMPETITIVES]}
 });
