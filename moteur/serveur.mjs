@@ -585,6 +585,7 @@ http.createServer(async (req, res) => {
         const rows=readJ(D('data','combats-observes.json'))||[];
         const h=arenaHistory(rows,MAN?.dom,arenaLearningState(rows)),name=id=>ENG?.G?.CHAR_BY_ID?.[id]?.n||String(id);
         h.matches=h.matches.map(m=>({...m,teamNames:m.team.map(name),enemyNames:m.enemy?.map(name)||null}));
+        h.opponents=h.opponents.map(m=>({...m,enemyNames:m.enemy.map(name)}));
         return send(res,200,h);
       }
       if (u.pathname === '/api/arene-world' && req.method==='GET'){
