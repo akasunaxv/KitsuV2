@@ -451,7 +451,7 @@ function renderArenaWorld(r){
  const search=a.searchCoverage||{},sim=a.simulations||{};
  w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes MR / LR-X / LR',awNum(a.cardCount)),
    awMetric('Combinaisons théoriques',awNum(search.rawCombinations)),awMetric('Candidats uniques examinés',awNum(search.uniqueCandidatesExamined)),
-   awMetric('Candidats légaux retenus',awNum(search.legalCandidatesFound)),awMetric('Combinaisons non explorées',awNum(search.notExamined)),
+   awMetric('Candidats retenus par le modèle',awNum(search.legalCandidatesFound)),awMetric('Combinaisons non explorées',awNum(search.notExamined)),
    awMetric('Cartes présentes dans un trio',awNum(a.cardsCovered)),awMetric('Duels réellement simulés',awNum(sim.newDuels??r.total)),
    awMetric('Duels repris du cache',awNum(sim.reusedDuels??r.reused)),awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),
    awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),awMetric('Variantes de modules',awNum(a.moduleVariantsTested||0)),
@@ -466,6 +466,10 @@ function renderArenaWorld(r){
   details.append(el('p','muted','Rejets parmi les candidats examinés : '+awNum(c.rejectedByRole||0)+' incompatibilités de rôle · '+awNum(c.rejectedByPowerCap||0)+' dépassements du plafond · '+awNum(c.rejectedByOtherRules||0)+' autres règles natives · '+awNum(c.rejectedByRules||0)+' rejets au total.'));
   details.append(el('p','muted','Les '+awNum(c.notExamined||0)+' combinaisons restantes ne sont pas déclarées illégales : elles n’ont simplement pas été proposées par l’échantillonnage.'));
   details.append(el('p','muted',c.method||'Méthode de recherche non renseignée.'));
+  details.append(el('p','muted','Politique de combat : les deux équipes sont pilotées par auto() / BattleCore.autoChoice. Les taux mesurent donc un modèle auto contre auto, pas la performance contre des joueurs humains ou des stratégies manuelles.'));
+  details.append(el('p','muted','Génération des candidats : collectifs natifs, franchises et échantillonnage générique. Les passifs du moteur sont actifs pendant les simulations, mais leurs synergies ne sont pas encore indexées explicitement pour proposer les trios ; des équipes fondées uniquement sur ces synergies peuvent être manquées.'));
+  details.append(el('p','muted','Ordre des personnages : les trios sont normalisés par identifiant. Le moteur alterne les côtés et l’ordre global des équipes, mais ne teste pas encore les six permutations internes des trois positions.'));
+  details.append(el('p','muted','Variantes : l’Arène mondiale autorise actuellement deux identifiants distincts d’une même base dans un trio. Cette règle de composition n’a pas encore été confirmée en jeu.'));
   w.ranking.append(details);
  }
  if(a.rulesVerification?.hpMultiplierVerifiedAgainstLiveGame!==true)
