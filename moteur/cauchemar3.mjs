@@ -26,14 +26,14 @@ import { garderEveille } from './lib/eveil.mjs';
 import { parCombat } from './lib/etages.mjs';
 import { diagnostiquer } from './lib/diagnostic.mjs';
 import { chercherLiens, ciblesDuPlan } from './lib/liens.mjs';
-import { limitePuissance, decrireLimite, eveilDe, nomResultat, classeRarete, raretesChoisies, RARETES_V2 } from './lib/puissance.mjs';
+import { limitePuissance, decrireLimite, eveilDe, nomResultat, classeRarete, RARETES_COMPETITIVES } from './lib/puissance.mjs';
 import { collectionSignature } from './lib/plan.mjs';
 
 const GEAR_REQUEST=JSON.parse(process.env.KITSU_GEAR||'null')||{};
 const ROSTER_MODE=GEAR_REQUEST.roster==='global'?'global':'owned';
 const unifiedCampaign=!!GEAR_REQUEST?.kind;
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, SIM = makeSim(G, B);
-const NIV = String(arg('niveaux', '99')), K = +arg('garder', 30), Z = +arg('z', 3), PAQ = +arg('paquet', 16);
+const NIV = ROSTER_MODE === 'global' ? '99' : String(arg('niveaux', '99')), K = +arg('garder', 30), Z = +arg('z', 3), PAQ = +arg('paquet', 16);
 const OWNED_IDS=new Set(Object.keys(SAVE.owned||{}).filter(id=>SAVE.owned[id]>0).map(Number));
 // Ordre fixe : les 3 Cauchemar d'abord (cles du journal et resultats inchanges), puis la Campagne si demandee.
 const TOUTES = String(arg('difficultes', 'toutes')) !== 'cauchemar';
@@ -43,13 +43,14 @@ const OBJS = [{ k: 'Normal', d: [0], e: 1 }, { k: 'Difficile', d: [1], e: 1 }, {
   ...(TOUTES ? [{ k: 'CampNormal', d: [3] }, { k: 'CampDifficile', d: [4] }, { k: 'CampExtreme', d: [5] }, { k: 'Les6', d: [0, 1, 2, 3, 4, 5] }] : [])], OBJ = OBJS.map(o => o.k), IMOY = 3;
 const DIS_TOUTES = DIFF.map((_, i) => i), DIS_ELIM = DIS_TOUTES.filter(i => i < 3), DIS_CAMP = DIS_TOUTES.filter(i => i >= 3);
 // 5.62 : Eveil (V2) : une carte eveillee monte au niveau 100 et joue avec aw / awakened (lus par setupBattle).
-const EV = eveilDe(SAVE, G, limitePuissance(G, SAVE)); // 5.64 : Eveil du compte du palier calcule
-const AW = id => EV.eveillee(id) || (ROSTER_MODE === 'global' && !OWNED_IDS.has(id) && String(classeRarete(CH[id]) || '').endsWith('-X'));
-const LV = id => ROSTER_MODE === 'global'
-  ? (OWNED_IDS.has(id) ? (AW(id) ? 100 : (SAVE.lv?.[id]?.l || 1)) : (AW(id) ? 100 : 99))
+const EV = ROSTER_MODE === 'global' ? eveilDe({ eveil: { aw: 0, cartes: [] } }) : eveilDe(SAVE, G, limitePuissance(G, SAVE));
+const AW = id => ROSTER_MODE === 'global'
+  ? String(classeRarete(CH[id]) || '').endsWith('-X')
+  : EV.eveillee(id);
+const LV = id => ROSTER_MODE === 'global' ? (AW(id) ? 100 : 99)
   : (NIV === '99' ? EV.niveauMax(id) : (SAVE.lv?.[id]?.l || 1)),
-  ET = id => OWNED_IDS.has(id) ? (SAVE.stars?.[id] || 0) : 0,
-  LK = id => OWNED_IDS.has(id) ? (SAVE.lk?.[id] || null) : null;
+  ET = id => ROSTER_MODE === 'global' ? 0 : (OWNED_IDS.has(id) ? (SAVE.stars?.[id] || 0) : 0),
+  LK = id => ROSTER_MODE === 'global' ? null : (OWNED_IDS.has(id) ? (SAVE.lk?.[id] || null) : null);
 const nom = id => CH[id]?.n || String(id), noms = t => t.map(nom).join(' / ');
 // Partage des calculs (Reglages > Partage, coupe par defaut) : seulement avec les reglages standard du calcul,
 // et toujours avec l'IA commune (poids-communs.json), sinon les resultats ne se recoupent pas d'un PC a l'autre.
@@ -66,7 +67,7 @@ const WA = PARTAGE_OK ? WCX : WA_PC;
 const COUPE = PARTAGE_OK ? null : arg('sans-partage') ? 'lance sans partage' : !PART_ON ? 'base commune coupee au lancement du calcul (Reglages)' : MIENNE ? 'ton IA est nettement meilleure que l IA commune : calcul avec la tienne' : !WCX ? 'IA commune absente' : 'reglages de test ou paquet non standard';
 // 5.44 : raretes essayees (--raretes LR,UR,SSR, toutes par defaut ; codes du jeu M = LR, L = UR, E = SSR) et pause au bout d'un temps
 // de travail (--pause-apres minutes, 0 = jusqu'au bout) : le travail fait reste dans le journal, la relance reprend sans rien refaire.
-const RARETES = ROSTER_MODE === 'global' ? RARETES_V2 : raretesChoisies(arg('raretes', '')); // Global : toutes les raretes jouables, pour trouver des trios valides sous le plafond.
+const RARETES = RARETES_COMPETITIVES; // Personnel et global : MR, LR-X et LR uniquement.
 const PAUSE = Math.max(0, +arg('pause-apres', 0) || 0);
 const IDS = (ROSTER_MODE==='global' ? Object.keys(CH||{}).map(Number) : [...OWNED_IDS]).filter(id => CH[id] && !CH[id].prototype && (ROSTER_MODE==='global'||OWNED_IDS.has(id)) && RARETES.includes(classeRarete(CH[id]))).sort((a, b) => a - b);
 if (IDS.length < 3) { console.log(ROSTER_MODE === 'global' ? 'Moins de trois cartes jouables dans le catalogue du moteur.' : 'Il faut au moins 3 cartes dans la sauvegarde exportée.'); process.exit(1); }

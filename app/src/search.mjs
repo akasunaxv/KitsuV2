@@ -6,11 +6,12 @@ import {trainDuel} from './learner.mjs';
 import {recommend} from './opening.mjs';
 import { climb } from "./tower.mjs";
 import { playRaid } from "./raid.mjs";
+const COMPETITIVE_RARITIES = new Set(["MR", "LR-X", "LR"]);
 function staticRosterRarity(card) {
   const appearance = card?.appearanceRarity;
-  if (["MR", "LR-X", "LR", "UR-X", "UR", "SSR-X", "SSR"].includes(appearance)) return appearance;
-  const base = ({ M: "LR", L: "UR", E: "SSR" })[card?.r];
-  return base ? base + (card.awakenX ? "-X" : "") : null;
+  if (appearance) return COMPETITIVE_RARITIES.has(appearance) ? appearance : null;
+  if (card?.r !== "M") return null;
+  return card.awakenX ? "LR-X" : "LR";
 }
 
 export function rosterCards(G, s, roster = "owned", mode = null) {
@@ -24,14 +25,14 @@ export function rosterCards(G, s, roster = "owned", mode = null) {
     const x = G.CHAR_BY_ID[id], has = owned.has(id);
     if (!x || x.prototype || (mode === "raid" && x.raidExclusive) || (roster === "owned" && !has)) continue;
     let rarity = staticRosterRarity(x);
-    if (has) {
+    if (has && roster === "owned") {
       try { rarity = G.cardRarityForOwner(x, s)?.name || rarity; } catch {}
     }
-    if (!["MR", "LR-X", "LR", "UR-X", "UR", "SSR-X", "SSR"].includes(rarity)) continue;
-    const awakened = has
-      ? (G.cardIsAwakened(s, id) || !!s.eveil?.cartes?.includes(id) || rarity.endsWith("-X"))
-      : (roster === "global" && rarity.endsWith("-X"));
-    const level = has ? (s.lv?.[id]?.l || 1) : 99;
+    if (!COMPETITIVE_RARITIES.has(rarity)) continue;
+    const awakened = roster === "global"
+      ? rarity.endsWith("-X")
+      : has && (G.cardIsAwakened(s, id) || !!s.eveil?.cartes?.includes(id) || rarity.endsWith("-X"));
+    const level = roster === "global" ? (awakened ? 100 : 99) : (has ? (s.lv?.[id]?.l || 1) : 99);
     cards.push({
       id,
       name: x.n,
@@ -39,9 +40,9 @@ export function rosterCards(G, s, roster = "owned", mode = null) {
       rarity,
       base: G.baseCardId(id),
       awakened,
-      aw: s.eveil?.aw ?? G.withAwOf?.(s,[{id}])?.[0]?.aw ?? 0,
+      aw: roster === "global" ? 0 : (s.eveil?.aw ?? G.withAwOf?.(s,[{id}])?.[0]?.aw ?? 0),
       slots: G.gearSlots(awakened),
-      stars: has ? (s.stars?.[id] || 0) : 0,
+      stars: roster === "global" ? 0 : (has ? (s.stars?.[id] || 0) : 0),
       lv: awakened ? 100 : level,
       level,
       owned: has,
@@ -52,9 +53,9 @@ export function rosterCards(G, s, roster = "owned", mode = null) {
 }
 
 export function inspect(G, s, opt = {}) {
-  const world=opt.mode==="arena"&&opt.roster==="global";
+  const world=opt.mode==="arena"&&opt.roster==="global",userSave=s;
   if(world)s=worldArenaProfile();
-  const rosterCardsAll = world?worldArenaCards(G):rosterCards(G, s, opt.roster || "owned", opt.mode);
+  const rosterCardsAll = world?worldArenaCards(G,userSave):rosterCards(G, s, opt.roster || "owned", opt.mode);
   const selectedIds = Array.isArray(opt.cards) && opt.cards.length ? [...new Set(opt.cards.map(Number))] : null;
   if (selectedIds && (selectedIds.length !== 3 || selectedIds.some(id => !Number.isSafeInteger(id) || id <= 0)))
     throw new Error("Le trio conseillé doit contenir exactement trois cartes distinctes.");
@@ -92,7 +93,7 @@ export function inspect(G, s, opt = {}) {
     : null;
   return {
     cards,
-    opponents:world?rosterCardsAll.map(c=>({id:c.id,name:c.name})):Object.values(G.CHAR_BY_ID).filter(c=>c.r==='M'&&!c.prototype).map(c=>({id:c.id,name:c.n})),
+    opponents:world?rosterCardsAll.map(c=>({id:c.id,name:c.name})):Object.entries(G.CHAR_BY_ID).filter(([,c])=>!c.prototype&&COMPETITIVE_RARITIES.has(staticRosterRarity(c))).map(([id,c])=>({id:+id,name:c.n})),
     costs:G.GEAR_RULES.CRAFT,
     catalog,
     inventory,

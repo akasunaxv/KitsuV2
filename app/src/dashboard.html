@@ -112,6 +112,41 @@ body{background-color:#060506}.side,.top{background:#090708f7!important}
 
 .kvFight .kvFix .kvLineWide{margin-bottom:0}
 @media(max-width:850px){.kvRank{grid-template-columns:1fr}.kvRankMetric{text-align:left}.kvLineWide{grid-template-columns:1fr}}
+
+
+.kvCampaignHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 14px;padding-bottom:10px;border-bottom:1px solid #42232d}
+.kvCampaignHeading h2{margin:0}
+.kvPill{display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;border:1px solid #8a3449;border-radius:999px;background:#35111d;color:#ffbdc9;font-size:10px;font-weight:900;letter-spacing:1.2px;white-space:nowrap}
+.kvOwnedTag,.kvMissingTag{display:inline-flex;align-self:flex-start;padding:4px 7px;border-radius:6px;font-size:9px;font-weight:900;letter-spacing:.8px;white-space:nowrap}
+.kvOwnedTag{border:1px solid #286d51;background:#0d2b20;color:#79e0ad}
+.kvMissingTag{border:1px solid #765125;background:#30200e;color:#ffd083}
+
+.kvCampaignControls{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:11px!important;align-items:stretch!important;margin:14px 0}
+.kvCampaignControls>label{display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0;padding:12px 13px;border:1px solid #34232b;border-radius:11px;background:linear-gradient(145deg,#171116,#0d0a0d);color:#c6b8bf;font-size:10px;font-weight:850;letter-spacing:1px;text-transform:uppercase}
+.kvCampaignControls>label select{width:100%;max-width:none;margin-top:0;padding:10px 11px;border-color:#4b303a;background:#100d11;color:#fff;font-size:12px;letter-spacing:0;text-transform:none}
+.kvCampaignControls>label.kvRosterField{grid-column:1/-1}
+.kvCampaignControls>label.kvRosterField .kvRosterControl{width:100%;max-width:560px}
+/* Kitsu game feel · roster scopes and campaign controls */
+.kvRosterField{display:flex!important;flex-direction:column;align-items:stretch;gap:8px;min-width:260px;max-width:100%;padding:12px 14px;border:1px solid #542633;border-radius:13px;background:linear-gradient(145deg,#211117,#100b0e);box-shadow:inset 0 1px #ffffff08,0 8px 24px #0005}
+.kvRosterControl{display:flex;flex-direction:column;gap:8px;min-width:260px;max-width:100%}
+.kvRosterEyebrow{font-size:10px;font-weight:900;letter-spacing:1.35px;color:#e5a5b1;text-transform:uppercase}
+.kvRosterSwitch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:4px;border:1px solid #43242e;border-radius:11px;background:#09080b}
+.kvRosterChoice{min-height:38px;padding:8px 10px;border:1px solid transparent;border-radius:8px;background:transparent;color:#aaa;font:800 11px var(--body);letter-spacing:.02em;text-transform:none;white-space:normal}
+.kvRosterChoice:hover{filter:none;background:#24131a;color:#fff}
+.kvRosterChoice.active{color:#fff;border-color:#e92b4b;background:linear-gradient(120deg,#a50d2b,#ed2446);box-shadow:0 3px 14px #f21b3a38,inset 0 1px #ffffff30}
+.kvRosterHint{font-size:11px;line-height:1.45;color:#b8aeb2;letter-spacing:0;text-transform:none}
+.kvRosterNative{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;opacity:0!important;pointer-events:none!important}
+.v2engine{padding:14px 16px;border:1px solid #4b2631;border-radius:14px;background:linear-gradient(115deg,#1d0d13,#0d0a0c);box-shadow:0 10px 26px #0004}
+.v2engine>strong{font-size:10px;letter-spacing:1.3px;color:#e6a3b0;text-transform:uppercase}
+#v2collection{max-width:none}
+#v2campaign{border-color:#542633;background:linear-gradient(145deg,#151014,#0c090c);box-shadow:0 12px 30px #0005}
+#v2campaign>h2{display:flex;align-items:center;gap:10px}
+.kv-arena-world{background:radial-gradient(ellipse at 85% 0%,#3b101d 0%,transparent 42%),linear-gradient(145deg,#171014,#0b090b)!important;border-color:#693040!important;box-shadow:0 14px 38px #0006}
+.kv-arena-world h2{letter-spacing:.035em}
+.kv-arena-world .aw-metric{transition:transform .18s,border-color .18s}
+.kv-arena-world .aw-metric:hover{transform:translateY(-2px);border-color:#8c4354}
+@media(max-width:720px){.kvRosterField,.kvRosterControl{min-width:0;width:100%}.kvRosterSwitch{grid-template-columns:1fr 1fr}.v2engine{align-items:stretch}}
+
 </style>
 <script>
 (()=>{
@@ -147,22 +182,48 @@ root.before(tools);
 let nativePending=false;
 const arenaWorldUI={marker:null,report:null,selected:null,loading:false};
 const controls=new Map(), rosters=new Map(), unified=new Map(), engineModes={cauchemar3:'campaign',tour:'tower',raid:'raid',arene:'arena'};
+function rosterControl(label,select,mode){
+ const wrap=el('div','kvRosterControl'),group=el('div','kvRosterSwitch'),hint=el('small','kvRosterHint');
+ wrap.append(el('small','kvRosterEyebrow',label));
+ const choices=[['owned','MA COLLECTION'],['global','CATALOGUE GLOBAL']];
+ select.classList.add('kvRosterNative');select.tabIndex=-1;select.setAttribute('aria-hidden','true');
+ const descriptions={
+  owned:'Cartes synchronisées · MR, LR-X et LR uniquement · niveaux, étoiles, éveils et modules réels.',
+  global:'Tout le catalogue du jeu · MR, LR-X et LR uniquement · toutes les cartes au niveau 99 (LR-X niveau 100), zéro étoile et éveil de compte 0.'
+ };
+ const buttons=[];
+ for(const [value,title] of choices){
+  const b=button(title,()=>{select.value=value;select.dispatchEvent(new Event('change',{bubbles:true}));sync()},'kvRosterChoice');
+  b.type='button';b.setAttribute('aria-pressed','false');buttons.push([value,b]);group.append(b);
+ }
+ function sync(){
+  for(const [value,b] of buttons){const active=select.value===value;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}
+  hint.textContent=descriptions[select.value]||descriptions.owned;
+ }
+ select.addEventListener('change',sync);wrap.append(select,group,hint);sync();return wrap;
+}
 function selector(section,mode,mount){
  const line=el('div','v2engine'),sel=el('select','');
  if(mode!=='all'){
   const roster=el('select','');
   roster.add(new Option('Ma collection','owned'));
-  roster.add(new Option(mode==='arena'?'Arène mondiale · toutes les cartes':'Tout le jeu · toutes raretés','global'));
-  roster.value=localStorage.getItem('kv2-roster-'+mode)||(mode==='arena'?'global':'owned');
-  roster.onchange=()=>{localStorage.setItem('kv2-roster-'+mode,roster.value);sel.disabled=roster.value==='global';if(mode==='arena')showArenaWorld();};
-  line.append(el('strong','','Collection'),roster);
+  roster.add(new Option('Catalogue global · MR / LR-X / LR','global'));
+  roster.value=localStorage.getItem('kv2-roster-'+mode)||'owned';
+  roster.onchange=()=>{
+   localStorage.setItem('kv2-roster-'+mode,roster.value);
+   sel.disabled=roster.value==='global';
+   sel.value=roster.value==='global'?'farm':(localStorage.getItem('kv2-'+mode)||'equipped');
+   if(mode==='arena')showArenaWorld();
+  };
+  line.append(rosterControl('SOURCE DES CARTES',roster,mode));
   rosters.set(mode,roster);
  }
- line.append(el('strong','','Modules'),sel,el('small','muted',mode==='arena'?'Mondial : toutes les cartes MR, LR-X et LR du jeu, compte de référence indépendant et modules théoriques. Personnel : collection et inventaire synchronisés.':'Global : toutes les raretés jouables (MR, LR-X, LR, UR-X, UR, SSR-X, SSR) · absentes niv. 99, 0 étoile · cartes X éveillées · modules à farmer.'));
+ line.append(el('strong','','Modules'),sel,el('small','muted','Les liens natifs, les collectifs actifs et les modules compatibles sont évalués sur les trios retenus. En global, les modules sont théoriques ; en personnel, ils viennent de ta sauvegarde.'));
  sel.add(new Option('Équipés dans la sauvegarde','equipped'));
  if(mode!=='all')sel.add(new Option('Trio conseillé','podium'));
+ sel.add(new Option('Modules théoriques · catalogue','farm'));
  sel.add(new Option('Sans module','off'));
- sel.value=localStorage.getItem('kv2-'+mode)||'equipped';
+ sel.value=rosters.get(mode)?.value==='global'?'farm':(localStorage.getItem('kv2-'+mode)||'equipped');
  sel.disabled=rosters.get(mode)?.value==='global';
  sel.onchange=()=>localStorage.setItem('kv2-'+mode,sel.value);
  controls.set(mode,sel);
@@ -179,6 +240,8 @@ window.v2Loadout=action=>{
  const cards=teams.find(t=>t.m===mode)?.cardsForEngine||[];
  return kind==='podium' ? {kind,cards,roster} : {kind,roster};
 };
+// The panel's first load happens before this injected dashboard script. Reload the selected scope once its loader exists.
+if(campaignRoster.value==='global')campCharger();
 const bar=selector(document.getElementById('p-calculs'),'all');
 const links=el('div','v2links');
 for(const [key,value] of Object.entries({campaign:'Campagne',tower:'Tour',raid:'Raids',arena:'Arène'}))
@@ -225,7 +288,7 @@ for(const [m,id] of Object.entries(routes)){
  }
  if(m==='arena'){
    document.getElementById('areneResultat')?.remove();
-   section.querySelector('.lead').textContent='Classement mondial, compositions personnelles et assistant tactique. Un moteur PvP local, aucune action automatique en jeu.';
+   section.querySelector('.lead').textContent='Deux analyses séparées : tes cartes MR / LR-X / LR, ou le catalogue mondial MR / LR-X / LR. Simulations PvP locales, aucune action automatique en jeu.';
    mountArenaWorld(form,host,footer,note);
  }
  unified.set(m,{refresh});
@@ -370,7 +433,7 @@ function mountArenaWorld(form,host,footer,note){
 .kv-arena-world .aw-matrix td.win{background:#173627;color:#72e6a8}.kv-arena-world .aw-matrix td.loss{background:#431725;color:#ff9da7}
 .kv-arena-world .aw-matrix td.tie{background:#241e20;color:#ddd}
 `);
- box.append(style,el('h2','','Classement arène mondial'));
+ box.append(style,el('h2','','Classement arène mondial · MR / LR-X / LR'));
  const controls=el('div','aw-controls'),budget=el('select','');
  for(const [n,name] of [[64,'Rapide · 64 essais/duel'],[128,'Approfondi · 128 essais/duel'],[256,'Expert · 256 essais/duel']])budget.add(new Option(name,n));
  budget.value='128';
@@ -445,7 +508,7 @@ function renderArenaWorld(r){
    : 'Aucun adversaire réellement observé sur ce patch.';
  const referenceNote='Aucune équipe fixe n’est imposée : les trios sont générés automatiquement à partir des liens, franchises et cartes du patch.';
  w.info.textContent=(r.version!==w.installed?'Archive · moteur actuel '+w.installed+' · ':'Patch du moteur '+r.version+' · ')+
-  'Compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Les équipes candidates sont testées avec des plans de liens alternatifs et des modules du catalogue. '+observedNote+' '+referenceNote+' Modèle PvP local (PV ×3), pas un classement officiel.';
+  'Catalogue strict MR / LR-X / LR · compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Les équipes candidates sont testées avec des liens natifs et des modules du catalogue. '+observedNote+' '+referenceNote+' Modèle PvP local (PV ×3), pas un classement officiel.';
  w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes dans le catalogue',awNum(a.cardCount)),
    awMetric('Cartes dans un trio testé',awNum(a.cardsCovered)),awMetric('Trios candidats',awNum(a.candidateCount)),
    awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),awMetric('Ancrages automatiques',awNum(a.referenceAnchors?.length||0)),awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),
@@ -467,6 +530,8 @@ function renderArenaWorld(r){
   const line=el('div','aw-line'),team=button('',()=>arenaWorldDetail(r,row,i),'aw-team');
   for(const c of row.t||[]){const tile=el('span','aw-card');tile.dataset.rarity=c.rarity||'';
     const name=el('span','',c.name||String(c.id));name.append(el('small','muted',' · '+(c.rarity||'')));
+    const ownedSnapshot=E?.sauvegarde?.owned,isOwned=ownedSnapshot&&typeof ownedSnapshot==='object'?ownedSnapshot[c.id]>0:!!c.owned;
+    if(ownedSnapshot||c.owned!==undefined)name.append(el('small',isOwned?'kvOwnedTag':'kvMissingTag',isOwned?'DÉJÀ POSSÉDÉE':'À RÉCUPÉRER'));
     tile.append(img(c.img,c.name||''),name);team.append(tile);}
   const pct=el('div','aw-pct',awPct(row.score));pct.append(el('small','muted',awNum(row.n)+' essais'));if(row.audit)pct.append(el('small','muted','Audit '+awPct(row.audit.score)));
   line.append(el('span','aw-rank','#'+(i+1)),team,pct);w.ranking.append(line);
@@ -632,6 +697,9 @@ async function exportArenaWorld(format,count=10,copy=false){
  const url=URL.createObjectURL(blob),a=el('a','');a.href=url;a.download='kitsu-arene-'+String(r.version).replace(/[^a-zA-Z0-9_-]/g,'')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
 const campBox=document.getElementById('c3Calc'),fields=campBox.querySelector('.row');
+fields.classList.add('kvCampaignControls');
+const campaignLead=document.querySelector('#p-campagne .lead');
+if(campaignLead)campaignLead.textContent='Deux parcours distincts : tes cartes MR / LR-X / LR ou le catalogue global de ces trois raretés. Les niveaux, liens, collectifs et modules sont évalués selon le périmètre choisi.';
 const oldExport=campBox.querySelector('button[onclick="campPlanche()"]');
 if(oldExport){oldExport.onclick=()=>{const d=CP.j?.modulesV2;if(d?.fingerprint===E?.sauvegarde?.profil&&d.worlds.length)exportUnified(d,null);else toast('Lance un calcul auto pour exporter ses résultats.');};}
 function field(label,id,values){
@@ -639,12 +707,21 @@ function field(label,id,values){
  for(const [v,l] of values)s.add(new Option(l,v));
  const node=el('label','',label+' ');node.append(s);fields.append(node);return s;
 }
-const campaignRoster=field('Collection','v2collection',[['owned','Ma collection'],['global','Tout le jeu · toutes raretés']]);
+const campaignRoster=field('Source des cartes','v2collection',[['owned','Ma collection'],['global','Catalogue global · MR / LR-X / LR']]);
  campaignRoster.value=localStorage.getItem('kv2-roster-campaign')||'owned';
- campaignRoster.onchange=()=>{localStorage.setItem('kv2-roster-campaign',campaignRoster.value);gear.disabled=campaignRoster.value==='global';hintText();lastCampaign=null;campCharger();refreshCampaign()};
- const gear=field('Modules','v2gear',[['stock','Optimiser · possédés'],['equipped','Déjà équipés uniquement'],['farm','Optimiser · à farmer'],['off','Sans module']]);
- gear.value=localStorage.getItem('kv2-campaign-modules-695')||'stock';
+ const campaignRosterLabel=campaignRoster.closest('label');
+ campaignRosterLabel.classList.add('kvRosterField');
+ campaignRosterLabel.firstChild.textContent='';
+ campaignRosterLabel.append(rosterControl('SOURCE DES CARTES',campaignRoster,'campaign'));
+ const gear=field('Modules','v2gear',[['stock','Optimiser · possédés'],['equipped','Déjà équipés uniquement'],['farm','Modules théoriques · catalogue'],['off','Sans module']]);
+ gear.value=campaignRoster.value==='global'?'farm':(localStorage.getItem('kv2-campaign-modules-695')||'stock');
  gear.disabled=campaignRoster.value==='global';
+ campaignRoster.onchange=()=>{
+  localStorage.setItem('kv2-roster-campaign',campaignRoster.value);
+  gear.disabled=campaignRoster.value==='global';
+  gear.value=campaignRoster.value==='global'?'farm':(localStorage.getItem('kv2-campaign-modules-695')||'stock');
+  hintText();lastCampaign=null;campCharger();refreshCampaign();
+ };
 const trials=field('Essais par combat en finale','v2trials',[64,128,256].map(n=>[n,n]));
 const practice=field('Tactiques manuelles','v2practice',[['reuse','Conserver le modèle'],['train','Entraîner sous 90 %']]);
 const scope67=field('Périmètre','v2scope',[['remaining','Combats restants'],['all','Tous · inclure les 3★']]);
@@ -659,7 +736,7 @@ function hintText(){
  const modeHint=campaignRoster.value==='global'
   ?({quick:'Rapide · jusqu’à 768 trios globaux échantillonnés.',deep:'Approfondie · jusqu’à 6 144 trios globaux échantillonnés.',wide:'Large · échantillon global étendu, non exhaustif.',night:'Course longue · toutes les cartes sont candidates, les trios restent échantillonnés.',custom:'Personnalisé · échantillonnage global borné.'})[profileMode.value]
   :({wide:'Chaque trio autorisé passe un test auto court. Seuls les meilleurs et une sélection diversifiée passent en finale. Le temps peut être long.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course historique sans plafond de présélection.',custom:'Course historique sans plafond de présélection.'})[profileMode.value];
- hint.textContent=(campaignRoster.value==='global'?'Catalogue global : toutes les raretés jouables (MR, LR-X, LR, UR-X, UR, SSR-X, SSR) · chaque carte est candidate · absentes niveau 99, zéro étoile · cartes X simulées éveillées · modules du catalogue à farmer. ':n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(campaignRoster.value==='owned'&&(gear.value==='stock'||gear.value==='farm')?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+modeHint+' Les résultats indiquent la couverture réelle du catalogue; ils ne prétendent pas tester toutes les combinaisons possibles.';
+ hint.textContent=(campaignRoster.value==='global'?'Catalogue global : MR, LR-X et LR uniquement · toutes les cartes niveau 99 (LR-X niveau 100), zéro étoile, éveil de compte 0 · modules théoriques du catalogue. ':n==null?'Inventaire absent · actualise le Coach ou choisis les modules théoriques.':n+(n===1?' module':' modules')+' dans ta sauvegarde.')+' '+(campaignRoster.value==='owned'&&(gear.value==='stock'||gear.value==='farm')?'Équipement initial par trio, puis comparaison des liens, collectifs et modules compatibles. ':'')+modeHint+' Les résultats distinguent les cartes possédées des cartes théoriques et restent des simulations, pas une garantie en jeu.';
 }
 gear.onchange=()=>{localStorage.setItem('kv2-campaign-modules-695',gear.value);hintText()};hintText();
 for(const field of [profileMode,trials,scope67])field.addEventListener('change',()=>campPrev(true));
@@ -722,6 +799,7 @@ function lineup(cards){
   const portrait=img(c.img,c.name);portrait.className='kvUnitPortrait';
   const info=el('span','kvUnitInfo');
   info.append(el('strong','',c.name),el('small','muted',(c.rarity||'')+(c.lv!=null?' · niv. '+c.lv:'')));
+  if(c.ownership)info.append(el('small',c.ownership==='owned'?'kvOwnedTag':'kvMissingTag',c.ownership==='owned'?'DÉJÀ POSSÉDÉE':'À RÉCUPÉRER'));
   const modules=el('span','kvModules');
   for(const [i,g] of (c.gear||[]).entries()){
    const chip=el('span','kvModule');
@@ -945,17 +1023,23 @@ function exportUnified(data,world){
  telecharger(c,'kitsuv2-campagne-auto'+(world?'-monde':'-planche')+'.png');
 }
 function refreshCampaign(){
- const data=CP.j?.modulesV2,profile=E?.sauvegarde?.profil;
- const key=[profile,CP.j?.date,CP.prev?.gearCount,CP.j?.modulesV2?.manifest?.algorithm].join('|');if(lastCampaign===key)return;
+ const data=CP.j?.modulesV2,profile=E?.sauvegarde?.profil,reportScope=data?.rosterMode||CP.j?.rosterMode||(data?.manifest?'owned':campaignRoster.value);
+ const key=[profile,CP.j?.date,CP.prev?.gearCount,reportScope,CP.j?.modulesV2?.manifest?.algorithm].join('|');if(lastCampaign===key)return;
  lastCampaign=key;hintText();selectedWorld=null;
- result.replaceChildren(el('h2','','Trio et modules par monde'));
- if(!data?.manifest||!Array.isArray(data.globalValidated)||!data.worlds.length||data.fingerprint!==profile){
-  result.append(empty(),el('p','muted','Lance un calcul KitsuV2 unifié pour obtenir les résultats de ta collection. Les anciennes simulations compatibles restent conservées.'));draw();return;
+ const heading=el('div','kvCampaignHeading');
+ heading.append(el('h2','','Trio et modules par monde'),el('span','kvPill',reportScope==='global'?'CATALOGUE GLOBAL':'MA COLLECTION'));
+ result.replaceChildren(heading);
+ if(!data?.manifest||data.manifest.algorithm!=='6.12.5-roster-2'||!Array.isArray(data.globalValidated)||!data.worlds.length||data.fingerprint!==profile||reportScope!==campaignRoster.value){
+  const message=reportScope!==campaignRoster.value
+   ?'Le rapport enregistré appartient à '+(reportScope==='global'?'Catalogue global':'Ma collection')+'. Lance un calcul pour le périmètre sélectionné.'
+   :'Lance un calcul KitsuV2 unifié pour obtenir les résultats de ce périmètre. Les anciennes simulations compatibles restent conservées.';
+  result.append(empty(),el('p','muted',message));draw();return;
  }
  const list=el('div','v2worlds'),view=el('div','worldResult');
  result.append(campaignMap(data,w=>{choose(w);view.scrollIntoView({block:'start',behavior:'smooth'})}));
  const exports=el('div','kvLine');exports.append(button('Exporter la planche auto PNG',()=>exportUnified(data,null),'ghost'),button('Exporter le monde sélectionné',()=>exportUnified(data,selectedWorld),'ghost'));result.append(exports);
- result.append(el('small','muted',({farm:'Optimisation · à farmer',stock:'Optimisation · possédés',equipped:'Déjà équipés uniquement (pas de recherche de nouveaux modules)',off:'Sans module'})[data.kind]+' · '+data.n+' essais par combat · '+(CP.j.niveaux==='99'?'Potentiel':'Niveaux actuels')),list,view);
+ const moduleLabel=data.rosterMode==='global'?'Modules théoriques · catalogue':({farm:'Optimisation · à farmer',stock:'Optimisation · possédés',equipped:'Déjà équipés uniquement (pas de recherche de nouveaux modules)',off:'Sans module'})[data.kind];
+ result.append(el('small','muted',moduleLabel+' · '+data.n+' essais par combat · '+(CP.j.niveaux==='99'?'Potentiel':'Niveaux actuels')),list,view);
  const specialists=specialistsPanel(data);if(specialists)result.append(specialists);
  const audit=el('details','kvMore');
  audit.append(el('summary','','Méthode et versions'),
@@ -976,6 +1060,7 @@ function refreshCampaign(){
   for(const c of w.cards){
    const u=el('div',''),pic=button(c.name[0],()=>{if(typeof fiche==='function')fiche(c.id)},'v2pic '+c.rarity);
    pic.title=c.name;pic.append(img(c.img,c.name),el('b','',c.rarity));u.append(pic,el('small','',c.name.split(' ')[0]));
+   if(c.ownership)u.append(el('small',c.ownership==='owned'?'kvOwnedTag':'kvMissingTag',c.ownership==='owned'?'DÉJÀ POSSÉDÉE':'À RÉCUPÉRER'));
    for(const [i,g] of (c.gear||[]).entries()){
     const b=button((i+1)+' · +'+g.lv,()=>explain(c,g),'v2gear');b.title=g.name+' · '+g.grade;b.style.border='1px solid '+['','#558ded','#b879ff','#ffc958'][g.r];b.prepend(img('/img/sanct/relics/'+g.id+'.webp',g.name));u.append(b);
    }
