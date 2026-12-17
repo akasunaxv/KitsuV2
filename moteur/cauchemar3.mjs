@@ -95,7 +95,6 @@ let TRI, NTOT, rangVers = null, rangs = null, globalIndex = null, rosterCoverage
 if (ROSTER_MODE === 'global') {
   // Structured shortlist for fast/deep profiles. "wide" later scans every legal
   // trio through the streaming sweep, without materializing the full Cartesian set.
-  const priorTeams=[SAVE.team,SAVE.pve?.team].filter(team=>Array.isArray(team)&&team.length===3);
   const search=worldCampaignCandidates(
     G,
     IDS,
