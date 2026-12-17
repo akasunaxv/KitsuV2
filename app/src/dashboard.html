@@ -176,7 +176,7 @@ const controls=new Map(), rosters=new Map(), unified=new Map(), engineModes={cau
 function rosterControl(label,select,mode){
  const wrap=el('div','kvRosterControl'),group=el('div','kvRosterSwitch'),hint=el('small','kvRosterHint');
  wrap.append(el('small','kvRosterEyebrow',label));
- const choices=[['owned','Ma collection'],['global','Catalogue global · MR / LR-X / LR']];
+ const choices=[['owned','MA COLLECTION'],['global','CATALOGUE GLOBAL']];
  select.classList.add('kvRosterNative');select.tabIndex=-1;select.setAttribute('aria-hidden','true');
  const descriptions={
   owned:'Cartes synchronisées · MR, LR-X et LR uniquement · niveaux, étoiles, éveils et modules réels.',
