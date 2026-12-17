@@ -97,6 +97,22 @@ else
       child = null;
       if (!restartingClassic) send("panel-ended");
     };
+    let enginePrepareQueue = Promise.resolve(), preparedEngineVersion = null;
+    const prepareClassicEngine = (files) => {
+      const requested = fingerprint(files);
+      const operation = enginePrepareQueue.then(async () => {
+        if (preparedEngineVersion === requested) return requested;
+        const installed = await require("./classic.cjs").prepare(
+          join(classicRoot, "moteur"),
+          classicData,
+          files,
+        );
+        preparedEngineVersion = installed;
+        return installed;
+      });
+      enginePrepareQueue = operation.catch(() => {});
+      return operation;
+    };
     handle("seed", (save) => require("./classic.cjs").seed(classicData, save));
     handle("readCoach", async () => {
       // The local Coach engine owns the save file. Start it before trying to
@@ -137,11 +153,12 @@ else
       if (starting) return starting;
       starting = (async () => {
         const files = pendingClassicFiles || await engine();
+        const version = await prepareClassicEngine(files);
         pendingClassicFiles = null;
-        child ??= await require("./classic.cjs").start(
+        child ??= await require("./classic.cjs").startPrepared(
           join(classicRoot, "moteur"),
           classicData,
-          files,
+          version,
           app.getVersion(),
           classicClosed,
           save,
@@ -173,10 +190,11 @@ else
           previous.kill();
         });
         if (child === previous) child = null;
-        const next = await require("./classic.cjs").start(
+        const version = await prepareClassicEngine(files);
+        const next = await require("./classic.cjs").startPrepared(
           join(classicRoot, "moteur"),
           classicData,
-          files,
+          version,
           app.getVersion(),
           classicClosed,
           null,
@@ -240,13 +258,21 @@ else
             engineVersion: current,
           });
         } else if (previous && current !== previous) {
-          pendingClassicFiles = files;
-          notify({
-            engineStatus: "Nouveau moteur Kitsu détecté · application après le calcul",
-            engineVersion: current,
-          });
           send("engine-updated", { previous, version: current });
-          if (!child) pendingClassicFiles = files;
+          if (child) {
+            pendingClassicFiles = files;
+            notify({
+              engineStatus: "Nouveau moteur détecté · installation après le calcul",
+              engineVersion: current,
+            });
+          } else {
+            await prepareClassicEngine(files);
+            pendingClassicFiles = null;
+            notify({
+              engineStatus: "Moteur Kitsu actualisé automatiquement",
+              engineVersion: current,
+            });
+          }
         } else {
           notify({ engineStatus: "Moteur Kitsu à jour", engineVersion: current });
         }
@@ -259,11 +285,12 @@ else
       }
     }, 15 * 60 * 1000);
     engineTimer.unref();
-    engine().then((files) => {
+    engine().then(async (files) => {
+      await prepareClassicEngine(files);
       notify({
         engineStatus: files.__stale
           ? "Vérification impossible · moteur précédent conservé"
-          : "Moteur Kitsu vérifié",
+          : "Moteur Kitsu vérifié et prêt",
         engineVersion: fingerprint(files),
       });
     }).catch(() => {
