@@ -371,7 +371,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
             .map((x) => ({ ...x, lv: m.lv, stockId: m.uid })),
         )
       : opt.gear === "farm"
-        ? catalog
+        ? (world?catalog.map(({id,r,lv,name,grade})=>({id,r,lv,name,grade})):catalog)
         : [];
   // Index module effects once, not for each slot of each finalist.
   const optionKeys=new Set(),slotOptions=pvp?available.slice().sort((a,b)=>b.lv-a.lv||b.r-a.r).filter(m=>{const key=JSON.stringify([m.id,m.r,m.lv,m.stockId]);if(optionKeys.has(key))return false;optionKeys.add(key);return true;}):available;
@@ -568,7 +568,8 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     }else short=pool.sort(order).slice(0,48);
     const tuned=[];
     // Never evict a normal finalist to admit a historical challenger.
-    for(const x of extras)if(!short.some(y=>JSON.stringify(y.t)===JSON.stringify(x.t)))short.push(x);
+    const shortlistedKeys=new Set(short.map(y=>JSON.stringify(y.t)));
+    for(const x of extras){const k=JSON.stringify(x.t);if(!shortlistedKeys.has(k)){shortlistedKeys.add(k);short.push(x);}}
     for (const [i, x] of short.entries()) {
       let best = grade(x.t, opt.mode === "tower" ? 3 : 32, 2);
       const replanned=G.linkPlan(x.t.map(c=>c.id),{}).kept;
