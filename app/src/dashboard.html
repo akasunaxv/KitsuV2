@@ -653,7 +653,7 @@ trials.value='64';
 const hint=el('p','muted');fields.after(hint);
 function hintText(){
  const n=CP.prev?.gearCount;
- const modeHint=({wide:'Tous les trios légaux passent un test auto court sur les combats représentatifs. Les finalistes sont ensuite validés sur tous les mondes et difficultés. Le calcul peut durer plusieurs heures.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course longue sur toute la présélection structurée, avec davantage de finalistes et de recherche spécialisée. Ce n’est pas une énumération exhaustive de toutes les combinaisons légales.',custom:'Course personnalisée sur toute la présélection structurée. Ce n’est pas une énumération exhaustive de toutes les combinaisons légales.'})[profileMode.value];
+ const modeHint=({wide:'Tous les trios légaux passent un test auto court sur les combats représentatifs. Les finalistes sont ensuite validés sur tous les mondes et difficultés. Le calcul peut durer plusieurs heures ou jours selon le PC.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course longue sur toute la présélection structurée, avec davantage de finalistes et de recherche spécialisée. Ce n’est pas une énumération exhaustive de toutes les combinaisons légales.',custom:'Course personnalisée sur toute la présélection structurée. Ce n’est pas une énumération exhaustive de toutes les combinaisons légales.'})[profileMode.value];
  hint.textContent=(n==null?'Inventaire absent · actualise le Coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+((gear.value==='stock'||gear.value==='farm')?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+modeHint+' Les résultats restent des simulations locales.';
 }
 gear.onchange=()=>{localStorage.setItem('kv2-campaign-modules-695',gear.value);hintText()};hintText();
@@ -750,10 +750,13 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
  const globalCount=n=>Number(n||0).toLocaleString('fr-FR');
  const globalDuration=s=>{
   if(!Number.isFinite(s)||s<0)return '—';
-  const n=Math.round(s),h=Math.floor(n/3600),m=Math.floor(n%3600/60),sec=n%60;
-  return h?h+' h '+m+' min':m?m+' min '+sec+' s':sec+' s';
+  const n=Math.round(s),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),sec=n%60;
+  return d?d+' j '+h+' h '+m+' min':h?h+' h '+m+' min':m?m+' min '+sec+' s':sec+' s';
  };
- const globalClock=s=>new Date(Date.now()+s*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+ const globalClock=s=>{
+  const d=Math.floor(Math.max(0,s)/86400),clock=new Date(Date.now()+s*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  return (d?d+' j · ':'')+clock;
+ };
  const globalTile=(k,v,sub,cls='')=>{const tile=el('div','tile '+cls);tile.append(el('div','k',k),el('div','v',v),el('div','s',sub));return tile;};
  function globalScanCount(preview){
   const mode=globalProfile.value,limit={quick:768,deep:6144,wide:Infinity,night:Infinity,custom:Infinity}[mode]??Infinity;
@@ -778,7 +781,7 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
   const mb=preview.journalOctets?Math.round(preview.journalOctets/1048576)+' Mo':'0 Mo';
   globalStats.replaceChildren(
    globalTile('Cartes',globalCount(preview.cards),'MR · LR-X · LR'),
-   globalTile(exhaustive?'Trios légaux à balayer':'Candidats présélectionnés',globalCount(scanCount),exhaustive?'toutes les combinaisons légales':globalCount(preview.represented)+' cartes représentées'),
+   globalTile(exhaustive?'Trios légaux à balayer':'Candidats présélectionnés',globalCount(scanCount),globalCount(preview.represented)+' cartes · '+globalCount(preview.links)+' liens · '+globalCount(preview.seriesGroups)+' franchises'),
    globalTile('Journal global',mb,'résultats réutilisables après interruption'),
    globalTile('Validations personnelles','0','non reprises dans le catalogue global'),
    globalTile('1er tour',firstRound==null?'À mesurer':globalDuration(firstRound),probeCount+' combats représentatifs par trio'),
@@ -1094,6 +1097,8 @@ function renderCampaignResult(report,target,scope){
   el('p','muted',(data.scan?.exhaustive?'Balayage exhaustif de tous les trios légaux':'Recherche structurée sur une présélection')+' · '+data.tests.toLocaleString('fr-FR')+' essais nouveaux · '+data.reused.toLocaleString('fr-FR')+' repris · '+(data.elapsedMs/1000).toFixed(1)+' s au total · pic du processus '+Math.round(data.peakKiB/1024)+' Mo'),
   el('p','muted','Les propositions finalistes sont validées sur les combats et difficultés du rapport. Les résultats restent des simulations locales, pas une garantie en jeu.'));
  if(data.scan?.tested)audit.append(el('p','muted',data.scan.tested.toLocaleString('fr-FR')+' trios '+(data.scan.exhaustive?'légaux parcourus':'présélectionnés évalués')+' sur '+data.scan.fights.length+' combats représentatifs · '+data.scan.leaders.length+' retenus au balayage · '+(data.scan.elapsedMs/1000).toFixed(1)+' s'+(data.scan.reused?' · '+data.scan.reused.toLocaleString('fr-FR')+' essais repris':'')+'.'));
+ if(scope==='global'&&report.rosterCoverage)audit.append(el('p','muted','Graphe global · '+report.rosterCoverage.candidates.toLocaleString('fr-FR')+' candidats structurés · '+report.rosterCoverage.links.toLocaleString('fr-FR')+' liens du jeu · '+report.rosterCoverage.seriesGroups.toLocaleString('fr-FR')+' franchises · '+report.rosterCoverage.represented.toLocaleString('fr-FR')+'/'+report.rosterCoverage.cards.toLocaleString('fr-FR')+' cartes représentées.'));
+
  if(data.comparison)audit.append(el('p','muted',data.comparison.changed.length?'Historique précédent non comparable · paramètres différents ('+data.comparison.changed.length+')':'Historique comparable · variation de couverture '+(data.comparison.delta>=0?'+':'')+data.comparison.delta+' combats · moyenne 3★ '+data.comparison.deltaPct.toFixed(2)+' points.'));
  for(const prev of data.changes||[])audit.append(el('p','muted','Historique · '+new Date(prev.date).toLocaleString('fr-FR')+' · '+prev.delta+' combats au seuil · '+prev.deltaPct.toFixed(2)+' points de 3★'));
  if(Number.isFinite(data.specialistElapsed))audit.append(el('p','muted','Recherche approfondie des spécialistes auto : '+Math.round(data.specialistElapsed/1000)+' s · budget '+Math.round(data.specialistBudget/60000)+' min, contrôlé entre lots.'));
