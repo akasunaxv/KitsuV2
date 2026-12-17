@@ -325,6 +325,7 @@
           try { window.onPvpEvent = wrapped; } catch {}
         };
         let arenaApiCache = { signature: '', until: 0, battle: null };
+        let arenaWsBattleRef = null;
         // Only use an explicitly named team-winner field; an unknown result format stays unknown.
         const officialArenaOutcome=match=>{const winner=match?.result?.winnerTeam??match?.winnerTeam,me=match?.me;
           if(winner==null||me==null||winner===''||me===''||![0,1].includes(Number(winner))||![0,1].includes(Number(me)))return null;
@@ -462,7 +463,17 @@
               const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
               const n = norm(label), active = n ? state.units.find(u => { const x = norm(u?.name); return x && (x === n || n.includes(x) || x.includes(n)); }) : null;
               if (!active) continue;
-              pvpBattle = { st: state, active, over: !!B.outcome(state), actions: [], match:frame.payload?.match||null, pvp: true, fid: `arena-ws-${frame.at}` };
+              const wsOver=!!B.outcome(state),unitSignature=state.units.map(u=>String(u?.key??u?.id??'')).join('|');
+              const wsCycle=Number.isFinite(+state.cycle)?+state.cycle:null,wsActions=Array.isArray(state.actions)?state.actions.length:null;
+              const suppliedMatchId=frame.payload?.matchId??frame.payload?.match?.id??state.matchId??state.fightId??state.gameId??state.startedAt??state.createdAt;
+              const previous=arenaWsBattleRef;
+              const reset=!previous||previous.unitSignature!==unitSignature||
+                (wsCycle!=null&&previous.cycle!=null&&wsCycle<previous.cycle)||
+                (wsActions!=null&&previous.actions!=null&&wsActions<previous.actions)||
+                (previous.over&&!wsOver);
+              const wsFid=suppliedMatchId!=null?'arena-ws-'+String(suppliedMatchId).slice(0,120):(reset?'arena-ws-'+frame.at:(previous?.fid||'arena-ws-'+unitSignature));
+              arenaWsBattleRef={fid:wsFid,unitSignature,cycle:wsCycle,actions:wsActions,over:wsOver};
+              pvpBattle = { st: state, active, over: wsOver, actions: Array.isArray(state.actions)?state.actions:[], match:frame.payload?.match||null, pvp: true, fid: wsFid, wsIdentityStable:suppliedMatchId!=null||wsCycle!=null||wsActions!=null };
               d.apiCandidates++; d.stateFound = true; d.actor = String(active.name || '').slice(0, 100); d.actorLabel = label.slice(0, 120); d.unitCount = state.units.length; d.source = 'websocket-state';
               foundPath = frame.path; break;
             }
