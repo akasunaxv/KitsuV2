@@ -85,20 +85,22 @@ export function worldReferenceCompositions(cards,legal=()=>true){
   const add=(team)=>{
     if(team.length!==3||new Set(team.map(c=>c.id)).size!==3)return false;
     const ids=team.map(c=>c.id).sort((a,b)=>a-b),key=ids.join(',');
-    if(seen.has(key))return false;
+    if(seen.has(key))return true;
     if(!legal(team))return false;
     seen.add(key);teams.push(ids);return true;
   };
   for(const spec of REFERENCE_SPECS){
     let matched=[],missing=[],candidateCount=0,legalCount=0,rejectedCount=0;
     if(spec.slots){
-      const pools=spec.slots.map(slot=>findCards(cards,slot));
+      const pools=spec.slots.map(slot=>findCards(cards,slot)),groupKeys=new Set();
       matched=[...new Map(pools.flat().map(c=>[c.id,c])).values()];
       pools.forEach((pool,i)=>{if(!pool.length)missing.push(spec.slots[i].label);});
       if(!missing.length){
         const walk=(index,chosen)=>{
           if(index===pools.length){
-            candidateCount++;
+            const key=chosen.map(c=>c.id).sort((a,b)=>a-b).join(',');
+            if(groupKeys.has(key))return;
+            groupKeys.add(key);candidateCount++;
             if(add(chosen))legalCount++;else rejectedCount++;
             return;
           }
@@ -109,14 +111,16 @@ export function worldReferenceCompositions(cards,legal=()=>true){
       }
     }else{
       const pool=[...new Map(spec.pool.flatMap(slot=>findCards(cards,slot)).map(c=>[c.id,c])).values()];
-      matched=pool;
+      const groupKeys=new Set();matched=pool;
       for(const slot of spec.pool)if(!findCards(cards,slot).length)missing.push(slot.label);
       if(pool.length>=3){
         for(const team of combinationsOfThree(pool)){
-          candidateCount++;
+          const key=team.map(c=>c.id).sort((a,b)=>a-b).join(',');
+          if(groupKeys.has(key))continue;
+          groupKeys.add(key);candidateCount++;
           if(add(team))legalCount++;else rejectedCount++;
         }
-      }else if(!missing.length)missing.push('au moins trois cartes distinctes');
+      }}else if(!missing.length)missing.push('au moins trois cartes distinctes');
     }
     groups.push({label:spec.label,matched:matched.map(c=>c.name),missing,candidateCount,legalCount,rejectedCount,status:legalCount?'candidates':missing.length?'incomplet':'aucune équipe légale'});
   }
@@ -163,23 +167,28 @@ export function worldCandidates(cards,legal,perCard=6,salt=0,options={}){
     if(key==null||key==='')continue;
     const group=series.get(String(key))||[];group.push(c.id);series.set(String(key),group);
   }
-  for(const group of series.values())for(let i=0;i<group.length;i++)for(let j=i+1;j<group.length;j++)addPair(group[i],group[j],0.2);
+  for(const group of series.values()){
+    const top=[...group].sort((a,b)=>byId.get(b).power-byId.get(a).power||a-b).slice(0,24);
+    for(const id of group)for(const other of top)if(id!==other)addPair(id,other,0.2);
+  }
   const scorePair=(a,b)=>pairScores.get(pairKey(a,b))||0;
   const priority=new Set((options.anchors||[]).map(Number));
   for(const a of cards){
     const near=[...(neighbors.get(a.id)||[])].sort((x,y)=>scorePair(a.id,y)-scorePair(a.id,x)||byId.get(y).power-byId.get(x).power||x-y);
-    const candidates=new Map(),maxPartner=Math.min(16,near.length);
+    const candidates=new Map(),maxPartner=Math.min(12,near.length);
     for(let i=0;i<maxPartner;i++){
-      const b=near[i],thirds=new Set([...(neighbors.get(a.id)||[]),...(neighbors.get(b)||[])]);
+      const b=near[i],thirds=[...(new Set([...(neighbors.get(a.id)||[]),...(neighbors.get(b)||[])]))]
+        .filter(id=>id!==a.id&&id!==b)
+        .sort((x,y)=>(scorePair(a.id,y)+scorePair(b,y))-(scorePair(a.id,x)+scorePair(b,x))||byId.get(y).power-byId.get(x).power)
+        .slice(0,32);
       for(const c of thirds){
-        if(c===a.id||c===b)continue;
         const score=scorePair(a.id,b)+scorePair(a.id,c)+scorePair(b,c);
         if(score<=0)continue;
         const ids=[a.id,b,c].sort((x,y)=>x-y),key=ids.join(',');
         if(!candidates.has(key))candidates.set(key,{team:ids.map(id=>byId.get(id)),score});
       }
     }
-    const target=perCard*(priority.has(a.id)?2:1);
+        const target=perCard*(priority.has(a.id)?2:1);
     for(const candidate of [...candidates.values()].sort((x,y)=>y.score-x.score||y.team.reduce((s,c)=>s+c.power,0)-x.team.reduce((s,c)=>s+c.power,0))){
       if((coverage.get(a.id)||0)>=target)break;
       add(candidate.team);
@@ -221,7 +230,7 @@ export function worldLinkVariants(G,ids,limit=6){
       if(weights)for(const id of ids){
         const links=active.filter(l=>l.ids?.includes(id)).slice().sort((a,b)=>{
           const score=l=>Math.max(0,Number(G.linkPct?.(l,ids)??l.pct)||0)*(weights[l.stat]||0);
-          return score(b)-score(a)||G.linkOrder?.(a,b)||0;
+          return score(b)-score(a)||(Number(b.pct)||0)-(Number(a.pct)||0)||String(G.linkKey(a)).localeCompare(String(G.linkKey(b)));
         });
         selected[id]=links.slice(0,cap).map(G.linkKey);
       }
