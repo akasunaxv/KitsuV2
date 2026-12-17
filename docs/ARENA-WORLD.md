@@ -4,7 +4,7 @@
 
 La page Arène existante conserve le Coach et le mode personnel. Le mode mondial utilise le même simulateur natif (search.mjs, duel/auto, règles d'équipement du moteur) et ne nécessite aucune sauvegarde synchronisée. Il n'effectue aucune action dans un match réel.
 
-Le compte de référence est indépendant : transcendance 9, plafond lu dans le moteur, niveau 99 (LR-X 100), 0 étoile, éveil compte 0, modules théoriques du catalogue. Jusqu'à deux modules sur les LR-X, selon les emplacements et règles du jeu. Le catalogue mondial est strictement limité aux cartes MR, LR-X et LR ; les UR, UR-X, SSR, SSR-X et raretés inférieures sont exclues. Aucune composition nominative n'est imposée. Les ancrages de recherche sont choisis automatiquement selon la puissance par franchise et au classement global ; les trios sont générés depuis le catalogue, les liens natifs et les données du patch. Les pools multi-cartes sont explorés en compositions de trois distinctes, sous réserve de légalité native. L'exploration est bornée et non exhaustive. Les anciennes règles PvP du simulateur (notamment PV multipliés par 3) ne sont pas déclarées conformes sans validation sur le moteur et des observations réelles.
+Le compte de référence est indépendant : transcendance 9, plafond lu dans le moteur, niveau 99 (LR-X 100), 0 étoile, éveil compte 0, modules théoriques du catalogue. Jusqu'à deux modules sur les LR-X, selon les emplacements et règles du jeu. Le catalogue mondial est strictement limité aux cartes MR, LR-X et LR ; les UR, UR-X, SSR, SSR-X et raretés inférieures sont exclues. Aucune composition nominative n'est imposée. Les ancrages de recherche sont choisis automatiquement selon la puissance par franchise et au classement global ; les trios sont générés depuis le catalogue, les liens natifs et les données du patch. Les pools multi-cartes sont explorés en compositions de trois distinctes, sous réserve de légalité native. L'exploration est bornée et non exhaustive. Les anciennes règles PvP du simulateur (notamment le multiplicateur PV ×3) ne sont pas déclarées conformes. Des captures comparant des PV affichés en PvP et en PvE sont maintenant disponibles ; elles montrent des rapports différents de ×3, mais les configurations ne sont pas strictement appariées. Voir « Observation des PV PvP / PvE ».
 
 ## Comptage de recherche et règle PvP
 
@@ -12,11 +12,27 @@ Le catalogue brut de N cartes contient C(N,3) = N×(N−1)×(N−2)/6 trios d'id
 
 Les compteurs de duels distinguent les nouvelles simulations exécutées du nombre de duels repris du cache. Les lectures du cache ne sont jamais présentées comme de nouveaux combats simulés.
 
-La fonction duel() de main / 6.12.9 et celle de la branche PR #31 appliquent toutes deux maxHp ×3 à chaque unité des deux équipes, avant les bonus d'équipe. C'est une vérification statique de l'implémentation héritée, pas une preuve que le PvP du jeu applique réellement PV ×3. Aucun taux de victoire ni gain PvP ne peut donc être certifié avant confrontation avec une source officielle ou des données de match réelles.
+La fonction duel() de main / 6.12.9 et celle de la branche PR #31 appliquent toutes deux maxHp ×3 à chaque unité des deux équipes, avant les bonus d'équipe. C'est une vérification statique de l'implémentation héritée, pas une preuve que le PvP du jeu applique réellement PV ×3. Les premières captures utilisateur ne valident pas ce facteur : elles donnent des rapports PvP/PvE de ×2,632, ×2,614 et ×2,895. Les niveaux/effets affichés diffèrent entre les captures, donc ces rapports ne suffisent pas non plus à déterminer le multiplicateur réel. Aucun taux de victoire ni gain PvP ne peut être certifié avant un contrôle à configuration identique.
+
+## Observation des PV PvP / PvE — captures du 17/12/2026
+
+Valeurs lues sur les deux captures fournies (première image identifiée PvP, seconde PvE) :
+
+| Carte | PvE affiché | PvP affiché | Rapport PvP / PvE | PvP si ×3 |
+|---|---:|---:|---:|---:|
+| Gojo (Combat final contre Sukuna) | 21 427 | 56 388 | ×2,632 | 64 281 |
+| Satoru Gojo | 21 291 | 55 662 | ×2,614 | 63 873 |
+| Kenjaku (Halloween 2026) | 22 621 | 65 481 | ×2,895 | 67 863 |
+
+Ces chiffres sont une observation descriptive, pas une preuve d'un facteur PvP. Les configurations ne sont pas contrôlées à l'identique : Satoru Gojo est niveau 99 sur la capture PvP et niveau 100 sur la capture PvE ; les icônes/effets visibles sous les cartes ne sont pas identiques pour Gojo et Kenjaku. Les captures ne donnent pas les détails suffisants sur éveil, modules, liens, bonus de mode et état exact au moment de la mesure.
+
+**Conclusion provisoire :** le code applique bien un ×3 dans `duel()`, mais les captures ne permettent ni de confirmer ni de réfuter isolément le multiplicateur natif. Il est interdit de présenter ×3 comme une règle du jeu tant qu'un test contrôlé n'a pas séparé le multiplicateur de mode des autres bonus.
+
+**Contrôle demandé avant décision :** même patch, mêmes cartes/variantes, niveau, étoiles, éveil, passifs, liens, modules et bonus ; relever pour chaque carte les PV maximum de base puis les PV maximum initiaux en PvE et PvP. Idéalement, utiliser la même équipe et le même côté, sans changement de configuration entre les mesures. Conserver aussi les captures de l'écran qui affiche les valeurs et les données de départ.
 
 ## Roadmap officielle — ordre verrouillé
 
-1. **Arène PvP (en cours)** : vérifier les règles réelles, la couverture des trios, les modules et la comparaison appariée avec la 6.12.9. La PR #31 reste ouverte et non fusionnée jusqu'à confirmation des PV ×3 et d'un intervalle de confiance apparié.
+1. **Arène PvP (en cours)** : vérifier les règles réelles, la couverture des trios, les modules et la comparaison appariée avec la 6.12.9. La PR #31 reste ouverte et non fusionnée jusqu'à clarification des PV PvP/PvE et obtention d'un intervalle de confiance apparié.
 2. **Moteur global et estimation des durées** : réparer le moteur de recherche global, mesurer la couverture et les temps réels, séparer simulation/cache et expliquer les trios écartés sans présenter les estimations comme des mesures.
 3. **Analyse des passifs, collectifs, synergies et modules** : relier les effets réellement présents dans le jeu aux équipes, mesurer leur contribution et distinguer les effets prouvés des hypothèses.
 4. **Connexion de tous les modes et bannières** : rendre cohérents Campagne, Tour, Raids, Arène et recommandations de bannières, sans effacer les règles propres à chaque mode.
