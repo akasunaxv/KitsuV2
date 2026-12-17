@@ -100,7 +100,7 @@ if (ROSTER_MODE === 'global') {
     G,
     IDS,
     team=>LIM.ok(team.map(c=>c.id)),
-    {perCard:24,salt:71,seedTeams:priorTeams},
+    {perCard:24,salt:71},
   );
   const candidates=search.teams;
   TRI = new Uint16Array(candidates.length * 3);
