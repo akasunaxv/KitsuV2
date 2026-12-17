@@ -302,7 +302,7 @@ function garderCalcule() {
   let palier = reel + 1, c3 = lire(palier); if (!c3) { palier = reel; c3 = lire(reel); }
   if (!c3) return { err: 'calcul Campagne absent', palierSuivant: reel + 1 };
   const scope=c3.rosterMode==='global'?'global':'owned';
-  const nativeReport=mode=>{const x=R('optimisation-'+mode+(scope==='global'?'-global':'')+'.json');return x&&x.rosterMode===scope&&x.version===VER&&x.fingerprint===optimizationProfile(S)?x:null};
+  const nativeReport=mode=>{const x=R('optimisation-'+mode+(scope==='global'?'-global':'')+'.json');return x&&x.rosterMode===scope&&x.version===VER&&(mode==='arena'&&scope==='global'?!!x.worldArena:x.fingerprint===optimizationProfile(S))?x:null};
   const teams=(report,mode)=>{
     const rows=[...(report?.podium||[]),...(report?.globalValidated||[])],seen=new Set(),out=[];
     for(const row of rows){
@@ -568,6 +568,22 @@ http.createServer(async (req, res) => {
       // 5.63 : guide d'un palier de Transcendance (resultats deja calcules, sans simulation).
       // 5.69 : cartes a garder a la prochaine Transcendance (calcul Campagne et Tour du palier suivant, sans simulation).
       if (u.pathname === '/api/garder') return send(res, 200, garderCalcule());
+      if (u.pathname === '/api/arene-world' && req.method==='GET'){
+        const dir=D('resultats','arena-world-history'),key=u.searchParams.get('key');
+        if(key){
+          if(!/^[a-f0-9]{64}$/.test(key))return send(res,400,{err:'Identifiant invalide'});
+          const report=readJc(path.join(dir,key+'.json'));
+          return report?.worldArena&&report.analysisKey===key?send(res,200,report):send(res,404,{err:'Classement introuvable'});
+        }
+        const history=existsSync(dir)?readdirSync(dir).filter(f=>/^[a-f0-9]{64}\.json$/.test(f)).map(f=>{
+          const x=readJc(path.join(dir,f));
+          if(!x?.worldArena||x.analysisKey+'.json'!==f)return null;
+          return {key:x.analysisKey,version:x.version,date:x.date,trials:x.opt?.trials,cards:x.worldArena.cardCount,
+            leader:x.podium?.[0]?.t?.map(c=>c.name),count:x.podium?.length||0};
+        }).filter(Boolean).sort((a,b)=>b.date-a.date):[];
+        const latest=readJc(D('resultats','optimisation-arena-global.json'));
+        return send(res,200,{installed:VER,history,latest:latest?.worldArena?latest.analysisKey:null});
+      }
       if (u.pathname === '/api/arene') return send(res, 200, readJc(D('resultats', 'arene.json')) || {});
       if (u.pathname === '/api/guide') { const S = readJc(D('data', 'sauvegarde.json')); if (!S?.owned) return send(res, 404, { err: 'aucune sauvegarde' });
         let prive = null; if (EXT?.planPrive) { try { prive = await EXT.planPrive({ D, readJ: readJc, S }); } catch {} }
