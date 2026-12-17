@@ -709,8 +709,8 @@ const campaignRoster=field('Source des cartes','v2collection',[['owned','Ma coll
  campaignRoster.value=localStorage.getItem('kv2-roster-campaign')||'owned';
  const campaignRosterLabel=campaignRoster.closest('label');
  campaignRosterLabel.classList.add('kvRosterField');
- campaignRosterLabel.firstChild.textContent='SOURCE DES CARTES';
- campaignRosterLabel.append(rosterControl('PÉRIMÈTRE ANALYSÉ',campaignRoster,'campaign'));
+ campaignRosterLabel.firstChild.textContent='';
+ campaignRosterLabel.append(rosterControl('SOURCE DES CARTES',campaignRoster,'campaign'));
  const gear=field('Modules','v2gear',[['stock','Optimiser · possédés'],['equipped','Déjà équipés uniquement'],['farm','Modules théoriques · catalogue'],['off','Sans module']]);
  gear.value=campaignRoster.value==='global'?'farm':(localStorage.getItem('kv2-campaign-modules-695')||'stock');
  gear.disabled=campaignRoster.value==='global';
