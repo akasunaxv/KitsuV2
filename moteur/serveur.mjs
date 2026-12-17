@@ -1,5 +1,6 @@
 import { analyserArene } from './lib/arene.mjs';
 import { goalOf, mergeObservations, observedModel, investmentPreview } from './lib/strategie.mjs';
+import { auditPredictions, weaknessReport, nativeFarm, nativeAwakenings, budgetScenarios, calendar, diagnostic, transcendencePreview } from './lib/strategic-audit.mjs';
 import { validateSnapshot } from './lib/sync-save.mjs';
 import { createScriptPresence } from './lib/script-presence.mjs';
 // KitsuV2, panneau local et serveur du conseil en combat.
@@ -62,11 +63,19 @@ let jeu = null;
 // Le script prive (extension) peut ajouter sa part : Tour exacte, Arene, cartes a guetter (EXT.planPrive). Sans lui : public seul.
 // 5.70 : plan d'invocation pour le script (banniere conseillee, ordre de paiement, LR utiles du ticket LR et de la boutique).
 const invocationScript = v => !v?.mesure ? { mesure: false } : { mesure: true, strategicGoal:v.strategicGoal??'balanced', objectiveGain:v.objectiveGain??null, aRefaire: !!v.aRefaire, choix: v.choix ? { serie: v.choix.serie, index: v.choix.index, souvenir: v.choix.souvenir, carte: v.choix.carte && { nom: v.choix.carte.nom, rarete: v.choix.carte.rarete, gain: v.choix.carte.gain, gainPve:v.choix.carte.gainPve,gainPvp:v.choix.carte.gainPvp,gainTour:v.choix.carte.gainTour,gainRaid:v.choix.carte.gainRaid,gainEveilTour:v.choix.carte.gainEveilTour,gainEveilRaid:v.choix.carte.gainEveilRaid,gainEveilPvp:v.choix.carte.gainEveilPvp, pveRank:v.choix.carte.pveRank, pveLabel:v.choix.carte.pveLabel, pvpRank:v.choix.carte.pvpRank, pvpLabel:v.choix.carte.pvpLabel, possedee:v.choix.carte.possedee, duplicate:v.choix.carte.duplicate, evolution:v.choix.carte.evolution, copiesToSeven:v.choix.carte.copiesToSeven, eveilPossible:v.choix.carte.eveilPossible, gainDoublon:v.choix.carte.gainDoublon, gainEveil:v.choix.carte.gainEveil }, utile: v.choix.utile } : null, gemmes: v.gemmes?.verdict || 'garder', gemmesTxt: v.gemmes?.txt || '', utilesLR: (v.ticketLR?.utiles || []).map(c => c.id), date: v.date || null, roadmap:v.roadmap??null, coverage:v.coverage??null, palier: v.palier ?? null, bruit: v.bruit ?? 3, bannieres: (v.bannieres || []).map(b => ({ serie: b.serie, souvenir: !!b.souvenir, carte: b.carte, rarete: b.rarete, gain: b.gain, pity: b.pity, garantie:b.garantie, parX10:b.parX10, meilleurGain:b.meilleurGain, verdict:b.verdict,probabilitesVerifiees:b.probabilitesVerifiees, cartes:(b.cartes||[]).map(c=>({id:c.id,carte:c.carte,rarete:c.rarete,gain:c.gain,gainPve:c.gainPve,gainPvp:c.gainPvp,gainTour:c.gainTour,gainRaid:c.gainRaid,gainEveilTour:c.gainEveilTour,gainEveilRaid:c.gainEveilRaid,gainEveilPvp:c.gainEveilPvp,pveRank:c.pveRank,pveLabel:c.pveLabel,pvpRank:c.pvpRank,pvpLabel:c.pvpLabel,possedee:c.possedee,duplicate:c.duplicate,evolution:c.evolution,copiesToSeven:c.copiesToSeven,eveilPossible:c.eveilPossible,gainDoublon:c.gainDoublon,gainEveil:c.gainEveil})) })) };
+function storeObserved(incoming){
+  if(!Array.isArray(incoming)||!incoming.length)return;
+  const file=D('data','combats-observes.json'),old=readJ(file)||[],next=mergeObservations(old,incoming);
+  if(JSON.stringify(old)===JSON.stringify(next))return;
+  mkdirSync(D('data'),{recursive:true});writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});renameSync(file+'.new',file);
+}
 const planCalcule = async G => {
   const S = readJc(D('data', 'sauvegarde.json')); if (!S?.owned) return { err: 'aucune sauvegarde : ouvre le jeu avec le script, ou importe-la' };
   let prive = null; if (EXT?.planPrive) { try { prive = await EXT.planPrive({ D, readJ: readJc, S }); } catch (e) { say('plan prive : ' + e.message); } }
   const R = f => readJc(D('resultats', f));
-  return planXp({ G, S, engineVersion:VER, strategicGoal:goalOf(reglages().strategicGoal), observations:observedModel(readJ(D('data','combats-observes.json'))||[],MAN.dom), campagne: R('cauchemar3.json'), tour: R('tour.json'), raid: R('raid.json'), conseils: R('conseils-ia.json'), jeu, prive });
+  const records=readJ(D('data','combats-observes.json'))||[],engine=MAN?.dom;
+  const p=planXp({ G, S, engineVersion:VER, strategicGoal:goalOf(reglages().strategicGoal), observations:observedModel(records,engine), campagne: R('cauchemar3.json'), tour: R('tour.json'), raid: R('raid.json'), conseils: R('conseils-ia.json'), jeu, prive });
+  return p;
 };
 // Le modele vivant (5.28) : instantane apres chaque calcul et a l'ouverture de la page, ajoute seulement si quelque chose a change.
 let MODELE_EN_COURS = null;
@@ -251,6 +260,7 @@ async function raidConseil(q) {
   }
   if (q.fin) { // raid termine : garde pour l'onglet Raids (50 derniers)
     const f = D('data', 'raids.json'), all = readJ(f) || [], x = q.fin; if (!x?.id || all.some(r => r.id === x.id)) return { ok: true };
+    if(['WON','LOST','FAILED'].includes(x.status)&&typeof x.ver==='string')storeObserved([{source:'observed-game',mode:'raid',f:String(x.id).slice(0,200),ver:x.ver,t:Date.now(),team:(x.trio||[]).map(Number),result:x.status==='WON'?'win':'lose',preds:[]}]);
     all.unshift({ id: String(x.id).slice(0, 60), t: Date.now(), gagne: !!x.gagne, etape: x.etape | 0, phase: x.phase | 0, tour: x.tour | 0, trio: (x.trio || []).slice(0, 3).map(Number), partenaires: (x.partenaires || []).slice(0, 6).map(Number), joueurs: x.joueurs | 0, suivis: x.suivis | 0, conseils: x.conseils | 0 });
     mkdirSync(D('data'), { recursive: true }); writeFileSync(f, JSON.stringify(all.slice(0, 50))); say(`raid ${x.gagne ? 'gagne' : 'perdu'} enregistre`); return { ok: true };
   }
@@ -488,12 +498,7 @@ http.createServer(async (req, res) => {
     }
     if (u.pathname === '/jeu' && req.method === 'POST') {
       const {observations,...state}=JSON.parse(await body(req));
-      if(Array.isArray(observations)&&observations.length){
-        const file=D('data','combats-observes.json'),old=readJ(file)||[],next=mergeObservations(old,observations);
-        if(JSON.stringify(old)!==JSON.stringify(next)){
-          mkdirSync(D('data'),{recursive:true});writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});renameSync(file+'.new',file);
-        }
-      }
+      storeObserved(observations);
       jeu={...state,t:Date.now()};verifierAlertes();return send(res,200,{ok:true},'application/json',CORS);
     }
     if (u.pathname === '/arene-contre' && req.method === 'POST') {
@@ -590,6 +595,33 @@ http.createServer(async (req, res) => {
         if(q.type==='module'&&mod?.type==='impact')return send(res,400,{err:'Le retrait mesure un impact, pas un investissement'});
         const result=investmentPreview({gains,cost,available,goal,conditional:q.type!=='carte'||!card?.possedee});
         return send(res,200,{...result,gains,goal,unit:q.unit==='gemmes'?'gemmes':q.unit==='essences'?'essences':q.unit==='fragments'?'fragments':'ressources'});
+      }
+      if(u.pathname==='/api/strategie'){
+        const S=readJc(D('data','sauvegarde.json')),p=await planCalcule(ENG.G),iv=p?.invocation;
+        const now=Date.now(),fresh=jeu&&now-jeu.t<15*60000?jeu:null,records=readJ(D('data','combats-observes.json'))||[];
+        let installed=null,guide=null;try{installed=readFileSync(D('engine','current.txt'),'utf8').trim()}catch{}try{guide=garderCalcule()}catch{}
+        const raw=readJc(D('resultats','conseils-ia.json'))?.invocation;
+        return send(res,200,{audit:auditPredictions(records,MAN?.dom),weakness:weaknessReport(records,MAN?.dom),
+          observedCounts:Object.fromEntries(['campaign','arena','tower','raid'].map(mode=>[mode,records.filter(x=>x.version===MAN?.dom&&x.mode===mode).length])),
+          farm:nativeFarm(ENG.G,S,now,fresh?.energie?.v??null),awakening:nativeAwakenings(ENG.G,S,now),
+          calendar:calendar(fresh,now),calendarFresh:!!fresh,transcendence:transcendencePreview(ENG.G,S,guide),
+          diagnostic:diagnostic({engine:VER,installed,save:S,script:scriptInfo(),invocation:iv,job,now}),
+          regression:iv?.mesure&&!iv.aRefaire?raw?.regression??null:null,experimental:{autoPromotion:false}});
+      }
+      if(u.pathname==='/api/investissements'&&req.method==='POST'){
+        const q=JSON.parse(await body(req)),p=await planCalcule(ENG.G),iv=p?.invocation;
+        if(!iv?.mesure||iv.aRefaire)return send(res,409,{err:'Mesure actuelle requise'});
+        if(!Array.isArray(q.actions)||q.actions.length>24||!Number.isFinite(q.budget)||q.budget<0)return send(res,400,{err:'Actions ou budget invalides'});
+        const actions=[];
+        for(const x of q.actions){
+          if(!['carte','eveil','module'].includes(x?.type)||!Number.isFinite(x.cost)||x.cost<0)continue;
+          const card=iv.catalogue?.cartes?.find(c=>c.id===x.id);
+          const mod=iv.moduleComparisons?.find(m=>m.key===x.id&&m.type!=='impact');
+          const gains=x.type==='module'?mod?.gains:x.type==='eveil'?card?.projection:card;
+          if(!gains)continue;
+          actions.push({key:x.type+':'+x.id,label:mod?.label||card?.carte||String(x.id),conflict:x.type==='module'?'module:'+mod.card:'card:'+x.id,cost:x.cost,gains});
+        }
+        return send(res,200,budgetScenarios(actions,q.budget,goalOf(reglages().strategicGoal)));
       }
       if (u.pathname === '/api/plan') return send(res, 200, await planCalcule(ENG.G));
       // Repond tout de suite avec l'historique ; s'il manque un instantane, il est pris apres la reponse (le panneau redemande ensuite).
