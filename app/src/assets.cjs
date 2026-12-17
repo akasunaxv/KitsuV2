@@ -68,7 +68,12 @@ async function request(get, url) {
       const response = await get(url, {
         credentials: "omit",
         redirect: "error",
-        headers: { "User-Agent": "KitsuV2-engine-updater" },
+        cache: "no-store",
+        headers: {
+          "User-Agent": "KitsuV2-engine-updater",
+          "Cache-Control": "no-cache",
+          Pragma: "no-cache",
+        },
         signal: AbortSignal.timeout(30000),
       });
       if (response.status === 404)
