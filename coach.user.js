@@ -1030,12 +1030,12 @@
           for (const p of values.slice(0,16)) {
             if (typeof p === 'string' || typeof p === 'number') {
               const key = String(p), def = G?.PASSIVES?.[key];
-              out.push({ id:key.slice(0,100), name:battleName(def?.name), description:battleDescription(def?.pdesc||def?.desc||def?.description,1) });
+              out.push({ id:key.slice(0,100), name:battleName(def?.name), description:battleDescription(def?.pdesc||def?.desc||def?.description,null) });
             } else if (p && typeof p === 'object') {
               const key = p.id ?? p.key ?? p.passiveId;
               if (key == null && !p.name && !p.label) continue;
               const def = G?.PASSIVES?.[String(key)] || p;
-              out.push({ id:key == null ? null : String(key).slice(0,100), name:battleName(def.name || p.label), description:battleDescription(def.pdesc||def.desc||def.description||p.pdesc||p.desc,p.r||p.rank||1) });
+              out.push({ id:key == null ? null : String(key).slice(0,100), name:battleName(def.name || p.label), description:battleDescription(def.pdesc||def.desc||def.description||p.pdesc||p.desc,p.r??p.rank??null) });
             }
           }
           return out;
