@@ -792,6 +792,7 @@ function lineup(cards){
   const portrait=img(c.img,c.name);portrait.className='kvUnitPortrait';
   const info=el('span','kvUnitInfo');
   info.append(el('strong','',c.name),el('small','muted',(c.rarity||'')+(c.lv!=null?' · niv. '+c.lv:'')));
+  if(c.ownership)info.append(el('small',c.ownership==='owned'?'kvOwnedTag':'kvMissingTag',c.ownership==='owned'?'DÉJÀ POSSÉDÉE':'À RÉCUPÉRER'));
   const modules=el('span','kvModules');
   for(const [i,g] of (c.gear||[]).entries()){
    const chip=el('span','kvModule');
