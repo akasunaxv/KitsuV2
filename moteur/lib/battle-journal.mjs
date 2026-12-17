@@ -63,10 +63,29 @@ export function normalizeBattleRecord(x){
  };
 }
 
+// Retries and concurrent Coach syncs may arrive out of order. Never let a provisional
+// snapshot erase a completed result, or a later observation erase the initial state.
+function mergeBattleRecord(previous,incoming){
+ if(!previous)return incoming;
+ // A local ID should identify one fight. Do not mix incompatible records.
+ if(previous.mode!==incoming.mode||previous.startedAt!==incoming.startedAt)return previous;
+ const sourceRank={unknown:0,replay:1,'game-state':2,server:3};
+ const qualityRank={unknown:0,'end-only':1,'first-observed':2,start:3};
+ const oldResult=previous.result==='unknown'?-1:sourceRank[previous.resultSource];
+ const newResult=incoming.result==='unknown'?-1:sourceRank[incoming.resultSource];
+ const outcome=newResult>oldResult||(newResult===oldResult&&newResult>=0)?incoming:previous;
+ const snapshot=qualityRank[incoming.captureQuality]>qualityRank[previous.captureQuality]?incoming:previous;
+ return normalizeBattleRecord({
+  ...outcome,
+  captureQuality:snapshot.captureQuality,cycleAtCapture:snapshot.cycleAtCapture,actionsAtCapture:snapshot.actionsAtCapture,
+  ownTeam:snapshot.ownTeam,enemyTeam:snapshot.enemyTeam
+ });
+}
+
 export function mergeBattleRecords(old,incoming,limit=10000){
  const rows=new Map();
- for(const x of Array.isArray(old)?old:[]){const r=normalizeBattleRecord(x);if(r)rows.set(r.id,r);}
- for(const x of (Array.isArray(incoming)?incoming:[]).slice(-200)){const r=normalizeBattleRecord(x);if(r)rows.set(r.id,r);}
+ for(const x of Array.isArray(old)?old:[]){const r=normalizeBattleRecord(x);if(r)rows.set(r.id,mergeBattleRecord(rows.get(r.id),r));}
+ for(const x of (Array.isArray(incoming)?incoming:[]).slice(-200)){const r=normalizeBattleRecord(x);if(r)rows.set(r.id,mergeBattleRecord(rows.get(r.id),r));}
  const sorted=[...rows.values()].sort((a,b)=>a.startedAt-b.startedAt).slice(-Math.max(1,Math.min(50000,limit)));
  const keep=[];let bytes=0;for(let i=sorted.length-1;i>=0;i--){const size=new TextEncoder().encode(JSON.stringify(sorted[i])).length;if(bytes+size>32*1024*1024)break;keep.push(sorted[i]);bytes+=size;}
  return keep.reverse();
