@@ -24,7 +24,7 @@ if(brainHost){
  const scale=(factor,x=500,y=340)=>{const next=Math.max(.4,Math.min(5,zoom*factor));tx=x-(x-tx)*next/zoom;ty=y-(y-ty)*next/zoom;zoom=next;transform()};
  toolbar.append(button('−',()=>scale(.8),'ghost'),button('+',()=>scale(1.25),'ghost'),button('Centrer',()=>{zoom=1;tx=ty=0;transform()},'ghost'));
  graphBox.append(toolbar,svg);layout.append(graphBox,detail);
- section.append(intro,state,actions,stats,legend,layout,results);brainHost.append(section);
+ const motorPanel=el('details','kvMore');motorPanel.open=true;section.append(intro,state,actions,stats,motorPanel,legend,layout,results);brainHost.append(section);
  let focus='',request=0,timer=null,drag=null,dragged=false,shown=false;
  const point=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const matrix=svg.getScreenCTM();return matrix?p.matrixTransform(matrix.inverse()):p};
  svg.addEventListener('wheel',e=>{e.preventDefault();const p=point(e);scale(e.deltaY<0?1.12:.89,p.x,p.y)},{passive:false});
@@ -58,10 +58,21 @@ if(brainHost){
   for(const c of n.collectives||[])detail.append(el('p','','Collectif déclaré · '+c.name+' · '+(c.pct??'?')+' %'));
   if(n.connections?.length){detail.append(el('h4','','Connexions'));for(const c of n.connections){const b=button((c.label||c.key)+' · '+c.type,()=>selectNode(c.key),'ghost');b.title=c.source||'';detail.append(b)}}
  }
+ function renderMotors(plan){
+  motorPanel.replaceChildren(el('summary','','Centre de décision · état des moteurs'));
+  if(!plan)return;
+  const labels={arena:'Arène',campaign:'Campagne',tower:'Tour',raid:'Raids'};
+  const states={missing:'À calculer',legacy:'Ancien rapport',stale:'À actualiser',mismatch:'Incompatible',unverified:'À valider'};
+  const grid=el('div','kvNumbers');
+  for(const m of plan.motors||[]){const tile=el('div','');tile.append(el('b','',labels[m.mode]||m.mode),el('p','',states[m.state]||m.state),el('small','muted',m.reason));grid.append(tile)}
+  motorPanel.append(grid,el('p','muted',plan.rankedObservations+' résultats PvP signalés sur ce patch · aucune certification automatique'));
+  const next=plan.priorities?.[0];if(next)motorPanel.append(el('h3','','Priorité · '+next.label),el('p','muted',next.reason));
+  motorPanel.append(el('small','muted','Les anciens résultats restent disponibles dans leurs pages. Brain ne les utilise pas pour apprendre ni pour conseiller une dépense.'));
+ }
  function render(data){
   const v=data.view;state.textContent='Patch '+data.patch+' · '+(data.journalExcluded??0)+' observations insuffisantes · apprentissage non activé';
   stats.replaceChildren();for(const [label,value] of [['Cartes',data.summary.cards],['Nœuds',v.totalNodes],['Connexions',v.totalEdges],['Faits natifs',data.facts],['Hypothèses',data.hypotheses],['Contradictions',data.contradictions]]){const box=el('div','');box.append(el('strong','',String(value??0)),el('small','muted',label));stats.append(box)}
-  renderGraph(v);renderDetails(v);results.replaceChildren(el('p','muted',v.nodes.length+' nœuds affichés sur '+v.totalNodes+' · '+v.matching+' résultats de recherche · affichage limité pour la fluidité.'));
+  renderMotors(data.motors);renderGraph(v);renderDetails(v);results.replaceChildren(el('p','muted',v.nodes.length+' nœuds affichés sur '+v.totalNodes+' · '+v.matching+' résultats de recherche · affichage limité pour la fluidité.'));
   if(search.value||filter.value!=='all')for(const n of v.matches)results.append(button(n.name+' · '+labels[n.kind],()=>selectNode(n.key),'ghost'));
  }
  async function load(reuse){const seq=++request;state.textContent='Chargement du cerveau…';try{const q=new URLSearchParams({roster:scope.value,query:search.value,kind:filter.value,focus,refresh:reuse?'0':'1'});const d=await api('/api/brain?'+q);if(seq===request)render(d)}catch(e){if(seq===request)state.textContent='Brain indisponible : '+e.message}}
