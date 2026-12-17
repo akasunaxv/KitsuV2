@@ -643,8 +643,9 @@ function impacts(r) {
 }
 function pvpSanctuary(r){
   const s=r.sanctuary;if(r.opt.mode!=='arena'||!s)return '';
-  const rows=s.upgrades||[];
-  return '<section><h2>Sanctuaire PvP</h2><p>'+esc(s.method)+' · '+s.protectedItems+' modules protégés sur les autres équipes connues.</p>'+(!s.stockKnown?'<p>Inventaire absent : aucune amélioration réelle chiffrée.</p>':rows.length?rows.map(x=>'<div class="row"><strong>'+esc(x.item.name)+' · '+x.from+' → '+x.to+'<small>'+x.n+' essais · '+(x.cost.shards??'?')+' éclats / '+(x.cost.frags??'?')+' fragments</small></strong><b>'+ (x.delta>=0?'+':'')+(100*x.delta).toFixed(1)+' pts</b></div>').join(''):'<p>Aucune amélioration légale mesurée sur les modules du meilleur trio.</p>')+'</section>';
+  const rows=s.upgrades||[],joint=s.jointUpgrades||[];
+  const combined=joint.length?'<h3>Investissements combinés</h3><p>Deux modules physiques améliorés ensemble, résultat simulé sur les mêmes adversaires et graines. Le gain n’est pas une somme de gains isolés.</p>'+joint.map(x=>'<div class="row"><strong>'+x.actions.map(a=>esc(a.item.name)+' '+a.from+' → '+a.to).join(' + ')+'<small>'+x.n+' essais · '+x.cost.shards+' éclats / '+x.cost.frags+' fragments · '+(x.affordable===true?'Budget suffisant':x.affordable===false?'Budget insuffisant':'Budget inconnu')+'</small></strong><b>'+(x.delta>=0?'+':'')+(100*x.delta).toFixed(1)+' pts</b></div>').join(''):'';
+  return '<section><h2>Sanctuaire PvP</h2><p>'+esc(s.method)+' · '+s.protectedItems+' modules protégés sur les autres équipes connues.</p>'+(!s.stockKnown?'<p>Inventaire absent : aucune amélioration réelle chiffrée.</p>':rows.length?rows.map(x=>'<div class="row"><strong>'+esc(x.item.name)+' · '+x.from+' → '+x.to+'<small>'+x.n+' essais · '+(x.cost.shards??'?')+' éclats / '+(x.cost.frags??'?')+' fragments</small></strong><b>'+ (x.delta>=0?'+':'')+(100*x.delta).toFixed(1)+' pts</b></div>').join(''):'<p>Aucune amélioration légale mesurée sur les modules du meilleur trio.</p>')+combined+'</section>';
 }
 function report(r){
   const first=r.podium[0],mode=r.opt.mode,n=r.opt.trials,row=first.rows[0];
