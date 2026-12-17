@@ -12,7 +12,7 @@ import { arg, log, SAVE, lvOf, stOf, ecrire } from './lib/commun.mjs';
 import { GROUPES, tirages, RAIDS } from './lib/raid.mjs';
 import { worldCandidates } from './lib/arena-world.mjs';
 import { garderEveille } from './lib/eveil.mjs';
-import { limitePuissance, decrireLimite, eveilDe, RARETES_V2, classeRarete } from './lib/puissance.mjs';
+import { limitePuissance, decrireLimite, eveilDe, RARETES_V2, classeRarete, nomResultat } from './lib/puissance.mjs';
 import { collectionSignature } from './lib/plan.mjs';
 
 const { G, version } = await loadEngine(); const CH = G.CHAR_BY_ID;
@@ -112,7 +112,8 @@ const out = { version, collection: collectionSignature(SAVE), date: new Date().t
   vitesse: Math.round(raids / Math.max(1, (Date.now() - T0) / 1000)), groupes: GROUPES.map(g => ({ id: g.id, nom: g.nom, raretes: g.r, niveau: g.lv })), joueurs: TAILLES,
   raid: LISTE.length > 1 ? 'tous' : LISTE[0].id, raidsCalcules: LISTE, parRaid, limite: LIM.actif ? LIM.plafond : null,
   classement: fin, equipeActuelle: act, premierTour: pre.slice(0, 40).map(x => ({ ids: x.t, note: +(100 * x.note).toFixed(1) })) };
-const OUTPUT = ROSTER_MODE === 'global' ? 'raid-global.json' : 'raid.json';
+const OUTPUT = nomResultat(ROSTER_MODE === 'global' ? 'raid-global' : 'raid', LIM);
+out.puissance = { plafond: LIM.actif ? LIM.plafond : null, transcendances: LIM.rb ?? null };
 ecrire(OUTPUT, out);
 log(`termine : resultats\\${OUTPUT}`);
 eveil.fin(); await pool.close(); process.exit(0);
