@@ -5,7 +5,8 @@ export function worldArenaProfile(){
 }
 const WORLD_ARENA_RARITIES = new Set(['MR','LR-X','LR']);
 function worldArenaRarity(c){
-  return c.appearanceRarity||(c.r==='M'?(c.awakenX?'LR-X':'LR'):c.r==='L'?(c.awakenX?'UR-X':'UR'):c.r==='E'?(c.awakenX?'SSR-X':'SSR'):c.r);
+  if(c.appearanceRarity==='MR'||c.appearanceRarity==='LR-X')return c.appearanceRarity;
+  return c.r==='M'?(c.awakenX?'LR-X':'LR'):c.r==='L'?(c.awakenX?'UR-X':'UR'):c.r==='E'?(c.awakenX?'SSR-X':'SSR'):c.r;
 }
 export function worldArenaCards(G){
   return Object.entries(G.CHAR_BY_ID||{}).filter(([id,c])=>Number.isSafeInteger(+id)&&c&&!c.prototype)
