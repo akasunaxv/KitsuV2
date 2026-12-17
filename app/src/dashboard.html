@@ -113,6 +113,10 @@ body{background-color:#060506}.side,.top{background:#090708f7!important}
 .kvFight .kvFix .kvLineWide{margin-bottom:0}
 @media(max-width:850px){.kvRank{grid-template-columns:1fr}.kvRankMetric{text-align:left}.kvLineWide{grid-template-columns:1fr}}
 
+
+.kvCampaignHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 14px;padding-bottom:10px;border-bottom:1px solid #42232d}
+.kvCampaignHeading h2{margin:0}
+.kvPill{display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;border:1px solid #8a3449;border-radius:999px;background:#35111d;color:#ffbdc9;font-size:10px;font-weight:900;letter-spacing:1.2px;white-space:nowrap}
 /* Kitsu game feel · roster scopes and campaign controls */
 .kvRosterField{display:flex!important;flex-direction:column;align-items:stretch;gap:8px;min-width:260px;max-width:100%;padding:12px 14px;border:1px solid #542633;border-radius:13px;background:linear-gradient(145deg,#211117,#100b0e);box-shadow:inset 0 1px #ffffff08,0 8px 24px #0005}
 .kvRosterControl{display:flex;flex-direction:column;gap:8px;min-width:260px;max-width:100%}
@@ -1002,17 +1006,23 @@ function exportUnified(data,world){
  telecharger(c,'kitsuv2-campagne-auto'+(world?'-monde':'-planche')+'.png');
 }
 function refreshCampaign(){
- const data=CP.j?.modulesV2,profile=E?.sauvegarde?.profil;
- const key=[profile,CP.j?.date,CP.prev?.gearCount,CP.j?.modulesV2?.manifest?.algorithm].join('|');if(lastCampaign===key)return;
+ const data=CP.j?.modulesV2,profile=E?.sauvegarde?.profil,reportScope=data?.rosterMode||'owned';
+ const key=[profile,CP.j?.date,CP.prev?.gearCount,reportScope,CP.j?.modulesV2?.manifest?.algorithm].join('|');if(lastCampaign===key)return;
  lastCampaign=key;hintText();selectedWorld=null;
- result.replaceChildren(el('h2','','Trio et modules par monde'));
- if(!data?.manifest||!Array.isArray(data.globalValidated)||!data.worlds.length||data.fingerprint!==profile){
-  result.append(empty(),el('p','muted','Lance un calcul KitsuV2 unifié pour obtenir les résultats de ta collection. Les anciennes simulations compatibles restent conservées.'));draw();return;
+ const heading=el('div','kvCampaignHeading');
+ heading.append(el('h2','','Trio et modules par monde'),el('span','kvPill',reportScope==='global'?'CATALOGUE GLOBAL':'MA COLLECTION'));
+ result.replaceChildren(heading);
+ if(!data?.manifest||!Array.isArray(data.globalValidated)||!data.worlds.length||data.fingerprint!==profile||reportScope!==campaignRoster.value){
+  const message=reportScope!==campaignRoster.value
+   ?'Le rapport enregistré appartient à '+(reportScope==='global'?'Catalogue global':'Ma collection')+'. Lance un calcul pour le périmètre sélectionné.'
+   :'Lance un calcul KitsuV2 unifié pour obtenir les résultats de ce périmètre. Les anciennes simulations compatibles restent conservées.';
+  result.append(empty(),el('p','muted',message));draw();return;
  }
  const list=el('div','v2worlds'),view=el('div','worldResult');
  result.append(campaignMap(data,w=>{choose(w);view.scrollIntoView({block:'start',behavior:'smooth'})}));
  const exports=el('div','kvLine');exports.append(button('Exporter la planche auto PNG',()=>exportUnified(data,null),'ghost'),button('Exporter le monde sélectionné',()=>exportUnified(data,selectedWorld),'ghost'));result.append(exports);
- result.append(el('small','muted',({farm:'Optimisation · à farmer',stock:'Optimisation · possédés',equipped:'Déjà équipés uniquement (pas de recherche de nouveaux modules)',off:'Sans module'})[data.kind]+' · '+data.n+' essais par combat · '+(CP.j.niveaux==='99'?'Potentiel':'Niveaux actuels')),list,view);
+ const moduleLabel=data.rosterMode==='global'?'Modules théoriques · catalogue':({farm:'Optimisation · à farmer',stock:'Optimisation · possédés',equipped:'Déjà équipés uniquement (pas de recherche de nouveaux modules)',off:'Sans module'})[data.kind];
+ result.append(el('small','muted',moduleLabel+' · '+data.n+' essais par combat · '+(CP.j.niveaux==='99'?'Potentiel':'Niveaux actuels')),list,view);
  const specialists=specialistsPanel(data);if(specialists)result.append(specialists);
  const audit=el('details','kvMore');
  audit.append(el('summary','','Méthode et versions'),
