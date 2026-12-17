@@ -1,6 +1,7 @@
 import {train,move} from './tactics.mjs';
 import {observed} from './roster.mjs';
 import {worldArenaProfile,worldArenaCards,worldCandidates,worldSummary,wilson} from './arena-world.mjs';
+import {pairedCardResult,rankCardResults,styleRankings,gearVariants} from './arena-insights.mjs';
 import {trainDuel} from './learner.mjs';
 import {recommend} from './opening.mjs';
 import { climb } from "./tower.mjs";
@@ -205,11 +206,12 @@ function worldTeamPower(G,t){
  }
  return G.teamPowerSum(ids)+G.gearPower({items,eq},ids);
 }
-function worldVersus(G,t,enemy,seed,swap){
+function worldVersus(G,t,enemy,seed,swap,details=false){
  const st=duel(G,swap?enemy:t,swap?t:enemy,seed);auto(G,st,true);
- const outcome=G.BC.outcome(st);
- if(!['win','lose','loss','defeat'].includes(outcome))return {win:0,unresolved:1};
- return {win:Number(swap?outcome!=='win':outcome==='win'),unresolved:0};
+ const outcome=G.BC.outcome(st),resolved=['win','lose','loss','defeat'].includes(outcome),win=Number(resolved&&(swap?outcome!=='win':outcome==='win'));
+ if(!details)return {win,unresolved:Number(!resolved)};
+ const units=swap?G.BC.enemies(st):G.BC.allies(st),hp=units.reduce((s,u)=>s+(u.alive?Math.max(0,Math.min(1,u.hp/Math.max(1,u.maxHp))):0),0)/Math.max(1,units.length);
+ return {win,unresolved:Number(!resolved),fast:Number(win&&st.cycle<=8),hp,turns:Number.isFinite(st.cycle)?st.cycle:0};
 }
 export function scenes(G, opt) {
   if (opt.mode === "tower") return [{ title: "Tour de l’infini" }];
@@ -354,9 +356,12 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     throw Error(
       "Inventaire absent. Importe le Sanctuaire ou choisis À farmer.",
     );
+  // Do not suggest stealing an equipped item from a known other-mode team.
+  const protectedIds=new Set([...(s.pve?.team||[]),...(s.tower?.team||[]),...(s.raid?.team||[])].map(Number));
+  const protectedStock=new Set([...protectedIds].flatMap(id=>(s.gear?.eq?.[id]||[]).map(String)));
   const available =
     opt.gear === "stock"
-      ? inventory?.flatMap((m) =>
+      ? inventory?.filter(m=>!pvp||!protectedStock.has(String(m.uid))).flatMap((m) =>
           catalog
             .filter((x) => x.id === m.id && x.r === m.r)
             .map((x) => ({ ...x, lv: m.lv, stockId: m.uid })),
@@ -413,8 +418,8 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
           seed =
             (Math.imul(i + 1, 1580030173) ^ Math.imul(offset, 2971215073)) >>>
             0;
-        let value,raidResult,unresolved=0;
-        if(world){const r=worldVersus(G,t,a.team,seed,i%2===1);value=r.win;unresolved=r.unresolved;}
+        let value,raidResult,unresolved=0,worldMetrics;
+        if(world){const r=worldVersus(G,t,a.team,seed,i%2===1,final);value=r.win;unresolved=r.unresolved;worldMetrics=r;}
         else if (pvp) value = versus(G, t, a.team, seed);
         else if (opt.mode === "tower") value = climb(G, G.BC, t, seed);
         else if (opt.mode === "raid") {
@@ -432,7 +437,8 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         if (final) {
           rows[j] ??= { title: a.title, id: a.x?.id, points: 0 };
           rows[j].points += value;
-          if(world){rows[j].n=(rows[j].n||0)+1;rows[j].unresolved=(rows[j].unresolved||0)+unresolved;}
+          if(world){rows[j].n=(rows[j].n||0)+1;rows[j].unresolved=(rows[j].unresolved||0)+unresolved;
+            rows[j].fast=(rows[j].fast||0)+worldMetrics.fast;rows[j].hp=(rows[j].hp||0)+worldMetrics.hp;rows[j].turns=(rows[j].turns||0)+worldMetrics.turns;}
           if(pvp)rows[j].enemies=a.team.map(c=>({lv:c.lv,stars:c.stars,awakened:c.awakened,id:c.id,name:G.CHAR_BY_ID[c.id]?.n,img:G.CHAR_BY_ID[c.id]?.img,gear:c.g,links:c.lk}));
           if(opt.mode==='tower')(rows[j].floors??=[]).push(value);
           if(raidResult){
@@ -541,7 +547,8 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
             const current = best.t;
             if (current[k].slots <= slot || current[k].g.length < slot)
               continue;
-            for (const m of available) {
+            const slotOptions=pvp?available.slice().sort((a,b)=>b.lv-a.lv||b.r-a.r).filter((m,i,arr)=>arr.findIndex(x=>x.id===m.id&&x.r===m.r&&x.lv===m.lv&&x.stockId===m.stockId)===i):available;
+            for (const m of slotOptions) {
               if(current[k].g[slot]===m)continue;
               const t = current.map((c, index) =>
                 index === k ? { ...c, g: [...c.g.slice(0,slot), m,...c.g.slice(slot+1)] } : c,
@@ -553,6 +560,14 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
                 yield progress("Modules", i, short.length);
             }
           }
+      }
+      if(pvp&&available.length){
+        // Bounded joint search can transfer, swap or remove items, not just fill isolated slots.
+        for(let pass=0;pass<2;pass++){
+          const before=best;const variants=gearVariants(best.t,available,t=>valid(G,t,cap,true),{limit:32,protect:protectedStock});
+          for(const v of variants){const trial=grade(v.t,32,2);if(order(trial,best)<0)best=trial;}
+          if(best===before)break;
+        }
       }
       tuned.push(best);
       yield progress("Modules et liens", i + 1, short.length);
@@ -583,7 +598,9 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         steady:opt.mode==='tower'?regularity(rows[0].floors):0,
         targetRate:opt.mode==="tower"&&opt.target>0?rows[0].floors.filter(f=>f>=opt.target).length/opt.trials:0,
         t: x.t,
-        ...(world?{...worldSummary(rows),power:worldTeamPower(G,x.t),powerCap:cap}:{}),
+        ...(world?{...worldSummary(rows),power:worldTeamPower(G,x.t),powerCap:cap,
+          fastWinRate:rows.reduce((v,r)=>v+r.fast,0)/(list.length*opt.trials),
+          remainingHp:rows.reduce((v,r)=>v+r.hp,0)/(list.length*opt.trials),avgTurns:rows.reduce((v,r)=>v+r.turns,0)/(list.length*opt.trials)}:{}),
         rows,
         score:
           rows.reduce((v, r) => v + r.points, 0) / list.length / opt.trials,
@@ -646,6 +663,34 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
           });
         }
     }
+    let cardInsights=null;
+    if(worldRanking){
+      // Fixed legal partner contexts. Modules off for both sides of each paired replacement.
+      const bare=t=>{const ids=t.map(c=>c.id),plan=G.linkPlan(ids,{}).kept;return t.map(c=>({...c,g:[],lk:(plan[c.id]||[]).map(G.linkKey)}));};
+      const contexts=[],contextKeys=new Set();
+      const references=[...podium.slice(0,8).map(x=>x.t),...Array.from({length:Math.min(12,sampled.length)},(_,i)=>sampled[Math.floor(i*sampled.length/Math.min(12,sampled.length))])];
+      for(const t of references)for(let slot=0;slot<3;slot++){
+        const key=t.map(c=>c.id).join(',')+':'+slot;if(contextKeys.has(key))continue;contextKeys.add(key);contexts.push({base:bare(t),slot});
+      }
+      const opponents=list.length>1?[list[0],list[Math.floor(list.length/2)]]:[list[0]],trials=opt.trials===64?16:opt.trials===256?64:32,results=[];
+      const appearances=new Map();for(const row of podium)for(const c of row.t)appearances.set(c.id,(appearances.get(c.id)||0)+1);
+      for(const [index,c] of cards.entries()){
+        let wins=0,referenceWins=0,n=0,used=0;const pairs=new Set();
+        for(const ctx of contexts){
+          if(used>=3||ctx.base[ctx.slot].base===c.base)continue;
+          const pair=ctx.base.filter((_,k)=>k!==ctx.slot).map(x=>x.base).sort((a,b)=>a-b).join(',');if(pairs.has(pair))continue;
+          const candidate=bare(ctx.base.map((x,k)=>k===ctx.slot?c:x));if(!valid(G,candidate,cap,true))continue;
+          pairs.add(pair);used++;
+          for(const [j,scene] of opponents.entries()){
+            const offset=81000+j,ref=grade(ctx.base,trials,offset,false,scene),test=grade(candidate,trials,offset,false,scene);
+            referenceWins+=Math.round(ref.score*trials);wins+=Math.round(test.score*trials);n+=trials;
+          }
+        }
+        results.push(pairedCardResult({id:c.id,name:c.name,rarity:c.rarity,img:c.img,wins,referenceWins,n,contexts:used,appearances:appearances.get(c.id)||0}));
+        if(index%8===7||index===cards.length-1)yield progress('Tier list : remplacements appariés',index+1,cards.length);
+      }
+      cardInsights={...rankCardResults(results),style:styleRankings(podium),trials,opponents:opponents.map(x=>x.title),method:'Remplacement légal à coéquipiers identiques, sans modules pour les deux trios ; contexte et graines communs, jusqu’à trois paires. Le gain est conditionnel.'};
+    }
     const counters=[];
     if(pvp){
       const difficult=list.map((a,j)=>({j,a,picks:long.map(x=>x.t)})).sort((a,b)=>leader.rows[a.j].points-leader.rows[b.j].points).slice(0,8);
@@ -662,7 +707,8 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     }
     return {
       counters,
-      ...(worldRanking?{matrix}:{}),
+      ...(worldRanking?{matrix,cardInsights}:{}),
+      ...(pvp?{sanctuary:{protectedItems:protectedStock.size,method:'Recherche bornée : ajouts, retraits, transferts et échanges validés par les règles du moteur. Aucun transfert exécuté.',stockKnown:!!inventory}}:{}),
       policy:'auto-6.9.5',
       ...(world?{worldArena:{approximate:true,cardCount:cards.length,cardsCovered:covered.size,uncoveredCards:cards.filter(c=>!covered.has(c.id)).map(c=>c.id),candidateCount:count,trainingOpponents:screenList.length,validationOpponents:list.length,holdout,cap,reference:{level:99,lrXLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:3},interval:'Wilson 95%, conditional on the simulated opponents and policies'}}:{}),
       podium,
