@@ -122,7 +122,7 @@ export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',
   addNode({key,kind:'collective',name,series:link.series||null,stat:link.stat||null,pct,cardIds:idsForLink});
   for(const base of idsForLink){
    const variants=baseToIds.get(base)||[];
-   for(const id of variants){const card=cardById.get(id);if(card)card.collectives.push({key,name,stat:link.stat||null,pct})}
+   for(const id of variants){const card=cardById.get(id);if(card){card.collectives.push({key,name,stat:link.stat||null,pct});addEdge(card.key,key,'collective-membership',name,0,'native-declaration',{causal:false,requiresValidation:true});}}
   }
   const pools=idsForLink.map(base=>baseToIds.get(base)||[]).filter(x=>x.length);
   for(let i=0;i<pools.length;i++)for(let j=i+1;j<pools.length;j++)for(const a of pools[i])for(const b of pools[j]){
@@ -136,6 +136,14 @@ export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',
   const node=addNode({key,kind:'module',id,name:text(item.name,item.n,item.title,id),description:text(item.desc,item.description),
    rarity:item.rarity??item.r??null,grades:safeValue(item.grade??item.grades??item.ranges),data:safeValue(item)});
   gearById.set(id,node);
+ }
+ if(rosterMode==='owned'&&Array.isArray(SAVE.gear?.items)){
+  const byUid=new Map(SAVE.gear.items.map(m=>[String(m.uid),m]));
+  for(const card of cards)for(const uid of SAVE.gear.eq?.[card.id]||[]){
+   const item=byUid.get(String(uid)),node=item&&gearById.get(String(item.id));if(!node)continue;
+   card.modules.push({key:node.key,id:node.id,name:node.name,grade:item.r??null,level:item.lv??null});
+   addEdge(card.key,node.key,'equipped',node.name,0,'owned-configuration',{causal:false});
+  }
  }
  const teams=[],diagnostics=[];
  const addTeam=(team,world,metrics={},source='campaign')=>{
