@@ -23,8 +23,8 @@ export function normalizeBattleUnit(x){
  return {
   cardId:card,name:text(x.name),rarity:text(x.rarity,20),
   level:number(x.level,1,200),stars:number(x.stars,0,30),awakened:typeof x.awakened==='boolean'?x.awakened:null,
-  modules,passives,collectives,
-  hpOutsideCombat:number(x.hpOutsideCombat,0,1e9),
+  modules,passives,collectives,selectedLinks:list(x.selectedLinks,12)?.map(v=>text(v,100)).filter(Boolean)??null,
+  hpOutsideCombat:number(x.hpOutsideCombat,0,1e9),hpOutsideSource:text(x.hpOutsideSource,80),
   hpMaxAtStart:number(x.hpMaxAtStart,0,1e9),hpAtCapture:number(x.hpAtCapture,0,1e9),
   atkAtStart:number(x.atkAtStart,0,1e9),defAtStart:number(x.defAtStart,0,1e9),spdAtStart:number(x.spdAtStart,0,1e9),
   effects
