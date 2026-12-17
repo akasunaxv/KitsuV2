@@ -1013,7 +1013,7 @@ function unifiedGlobal(data){
  const box=el('div','kvMore'),rows=data.globalValidated||[];
  
  if(!rows.length){box.append(el('p','muted','Relance un calcul pour obtenir le classement unifié. Les anciennes présélections ne sont pas un podium validé.'));return box}
- box.append(el('p','muted',data.globalSample+' combats représentatifs communs · '+data.n+' tirages par combat · modules et collectifs inclus. Classement par couverture à 90 %, puis moyenne 3★. Ce n’est pas une validation exhaustive de tous les mondes.'));
+ box.append(el('p','muted',data.globalSample+' combats représentatifs communs · '+data.n+' tirages par combat · modules et collectifs inclus. Le podium global compare les équipes sur ce panel commun ; chaque meilleure équipe par monde est ensuite validée sur les combats de son monde.'));
  const podium=el('div','kvGlobalPodium');
  for(const [i,row] of rows.slice(0,3).entries()){
   const c=el('div','kvMore');c.append(el('strong','', '#'+(i+1)+' · '+pct(row.safe,row.total)+' au seuil'),el('p','muted',pct(row.points,row.attempts)+' de 3★'),lineup(row.cards));podium.append(c);
