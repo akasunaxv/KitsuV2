@@ -463,7 +463,7 @@ function renderArenaWorld(r){
   const c=a.searchCoverage,details=el('details','');
   details.append(el('summary','','Détail de la recherche et des exclusions'));
   details.append(el('p','muted','Nombre exact de trios légaux : non calculé. La recherche est volontairement bornée et ne prétend pas explorer toutes les combinaisons.'));
-  details.append(el('p','muted','Rejets parmi les candidats examinés : '+awNum(c.rejectedByRole||0)+' incompatibilités de rôle · '+awNum(c.rejectedByPowerCap||0)+' dépassements du plafond · '+awNum(c.rejectedByOtherRules||0)+' autres règles natives · '+awNum(c.rejectedByRules||0)+' rejets au total.'));
+  details.append(el('p','muted','Rejets parmi les candidats examinés : '+awNum(c.rejectedDuplicateBase||0)+' doublons de base · '+awNum(c.rejectedByRole||0)+' incompatibilités de rôle · '+awNum(c.rejectedByPowerCap||0)+' dépassements du plafond · '+awNum(c.rejectedByOtherRules||0)+' autres règles natives · '+awNum(c.rejectedByRules||0)+' rejets au total.'));
   details.append(el('p','muted','Les '+awNum(c.notExamined||0)+' combinaisons restantes ne sont pas déclarées illégales : elles n’ont simplement pas été proposées par l’échantillonnage.'));
   details.append(el('p','muted',c.method||'Méthode de recherche non renseignée.'));
   details.append(el('p','muted','Politique de combat : les deux équipes sont pilotées par auto() / BattleCore.autoChoice. Les taux mesurent donc un modèle auto contre auto, pas la performance contre des joueurs humains ou des stratégies manuelles.'));
