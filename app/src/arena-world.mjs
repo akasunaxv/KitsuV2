@@ -66,3 +66,56 @@ export function worldSummary(rows){
   const n=rows.reduce((s,x)=>s+x.n,0),wins=rows.reduce((s,x)=>s+x.points,0),unresolved=rows.reduce((s,x)=>s+(x.unresolved||0),0);
   return {n,wins,losses:n-wins-unresolved,unresolved,interval:wilson(wins,n),duelsWon:rows.filter(x=>x.points>x.n/2).length,duels:rows.length};
 }
+
+// Fixed opponent trials are prefix-stable across budgets. Store only aggregates in
+// 16-trial blocks, never full battle traces. The caller provides an exact namespace.
+export function worldFixedBatches(team,enemy,num,offset,evaluate,cache=null){
+ if(!Number.isSafeInteger(num)||num<=0||!Number.isSafeInteger(offset))throw Error('Budget de duel invalide');
+ const result={n:0,wins:0,unresolved:0,fast:0,hp:0,turns:0,newTrials:0,reusedTrials:0};
+ const good=(x,n)=>x&&x.n===n&&Number.isInteger(x.wins)&&x.wins>=0&&Number.isInteger(x.unresolved)&&x.unresolved>=0&&x.wins+x.unresolved<=n&&Number.isInteger(x.fast)&&x.fast>=0&&x.fast<=x.wins&&Number.isFinite(x.hp)&&x.hp>=0&&x.hp<=n+1e-8&&Number.isFinite(x.turns)&&x.turns>=0;
+ for(let start=0;start<num;start+=16){
+  const n=Math.min(16,num-start),key=cache?JSON.stringify(['world-fixed-v1',team,enemy,offset,start,n]):null;
+  let block=key?cache.get(key):null;
+  if(good(block,n)){result.reusedTrials+=n;}
+  else{
+   block={n,wins:0,unresolved:0,fast:0,hp:0,turns:0};
+   for(let i=start;i<start+n;i++){
+    const seed=(Math.imul(i+1,1580030173)^Math.imul(offset,2971215073))>>>0;
+    const r=evaluate(seed,i%2===1,Math.floor(i/2)%2===1);
+    block.wins+=r.win;block.unresolved+=r.unresolved;block.fast+=r.fast;block.hp+=r.hp;block.turns+=r.turns;
+   }
+   if(!good(block,n))throw Error('Résultat du moteur Arène invalide');
+   result.newTrials+=n;
+   if(key)cache.set(key,block);
+  }
+  for(const k of ['n','wins','unresolved','fast','hp','turns'])result[k]+=block[k];
+ }
+ return result;
+}
+export function splitWorldPanels(panels){
+ // The audit panel is not used for selection, equipment tuning or card tiers.
+ if(panels.length>=12)return {
+  screen:panels.filter((_,i)=>i%2===0&&i%6!==0),
+  ranking:panels.filter((_,i)=>i%2===1),
+  audit:panels.filter((_,i)=>i%6===0)
+ };
+ if(panels.length>=4)return {screen:panels.filter((_,i)=>i%2===0),ranking:panels.filter((_,i)=>i%2===1),audit:[]};
+ return {screen:panels,ranking:panels,audit:[]};
+}
+// Keep the strong majority and reserve a small quota for novel card coverage.
+export function diverseWorldRows(rows,limit,order){
+ const ranked=[...rows].sort(order),quota=Math.min(Math.floor(limit/4),Math.max(0,ranked.length-limit));
+ const chosen=ranked.slice(0,limit-quota),rest=ranked.slice(limit-quota),frequency=new Map();
+ const add=x=>{for(const c of x.t)frequency.set(c.id,(frequency.get(c.id)||0)+1);};
+ chosen.forEach(add);
+ while(chosen.length<limit&&rest.length){
+  // A novelty slot cannot jump more than two wins in the initial eight-trial round.
+  const floor=rest[0].score-.25;let best=0,bestNovelty=-Infinity;
+  for(let i=0;i<rest.length&&rest[i].score>=floor;i++){
+   const novelty=rest[i].t.reduce((s,c)=>s+1/(1+(frequency.get(c.id)||0)),0);
+   if(novelty>bestNovelty){bestNovelty=novelty;best=i;}
+  }
+  const row=rest.splice(best,1)[0];chosen.push(row);add(row);
+ }
+ return chosen.sort(order);
+}
