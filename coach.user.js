@@ -8,8 +8,8 @@
 // @run-at       document-start
 // @noframes
 // @homepageURL  https://github.com/akasunaxv/KitsuV2
-// @updateURL    https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js
-// @downloadURL  https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js
+// @updateURL    https://github.com/akasunaxv/KitsuV2/releases/download/v6.13.1-beta.2/coach-classique.user.js
+// @downloadURL  https://github.com/akasunaxv/KitsuV2/releases/download/v6.13.1-beta.2/coach-classique.user.js
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
 // @connect      localhost

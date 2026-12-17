@@ -303,7 +303,7 @@ function calculConseille() {
   return out;
 }
 const scriptFile = () => [path.join(CODE, '..', 'kitsu_ai.user.js'), path.join(CODE, 'kitsu_ai.user.js')].find(f => existsSync(f));
-function scriptInfo() { const f = scriptFile(); if (!f) return { trouve: false, vu: scriptsVus.current() }; const t = readFileSync(f, 'utf8'); return { trouve: true, version: (t.match(/@version\s+(\S+)/) || [])[1], taille: t.length, lignes: t.split('\n').length, vu: scriptsVus.current(), url: 'https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js' }; }
+function scriptInfo() { const f = scriptFile(); if (!f) return { trouve: false, vu: scriptsVus.current() }; const t = readFileSync(f, 'utf8'); return { trouve: true, version: (t.match(/@version\s+(\S+)/) || [])[1], taille: t.length, lignes: t.split('\n').length, vu: scriptsVus.current(), url: 'https://github.com/akasunaxv/KitsuV2/releases/download/v6.13.1-beta.2/coach-classique.user.js' }; }
 
 // ---------- Raid (5.20) : conseil du tour et meilleur trio au salon, demandes par le script ----------
 // Tour : l'etat du combat lu par le script (celui que la page affiche), son siege, les actions deja prevues par les partenaires.
