@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizeBattleRecord,mergeBattleRecords,battleJournalCoverage} from '../../moteur/lib/battle-journal.mjs';
+
+const unit=(cardId,side='ally')=>({
+ cardId,name:'Gojo',rarity:'LR',level:99,stars:7,awakened:false,
+ modules:[{id:'amulet',rarity:3,level:12,uid:'private-instance-id'}],
+ passives:[{id:'passive-a',name:'Passive A'}],collectives:[{id:'link-a',name:'Link A',cardIds:[1,2,3]}],
+ hpOutsideCombat:21000,hpMaxAtStart:63000,hpAtCapture:63000,atkAtStart:5000,defAtStart:4000,spdAtStart:300,
+ effects:['shield'],side
+});
+const record=(id='pvp:1')=>({
+ id,mode:'pvp',submode:'ranked',fightId:'arena',engineVersion:'engine-1',gameVersion:'game-1',
+ startedAt:1000,endedAt:1200,durationMs:200,captureQuality:'start',cycleAtCapture:1,actionsAtCapture:0,
+ ownTeam:[unit(1),unit(2),unit(3)],enemyTeam:[unit(4,'enemy'),unit(5,'enemy'),unit(6,'enemy')],
+ result:'win',resultSource:'server',replayResult:'win',turns:8,ownKnockouts:0,enemyKnockouts:3,actionCount:18,
+ token:'must-not-persist',cookie:'must-not-persist',authorization:'must-not-persist',headers:{Authorization:'must-not-persist'},playerId:'must-not-persist'
+});
+test('Battle journal keeps only allow-listed gameplay fields and drops credentials/identity',()=>{
+ const row=normalizeBattleRecord(record());
+ assert.ok(row);
+ const serialized=JSON.stringify(row);
+ for(const secret of ['must-not-persist','authorization','cookie','token','playerId','uid'])assert.equal(serialized.includes(secret),false);
+ assert.equal(row.ownTeam[0].hpOutsideCombat,21000);
+ assert.equal(row.ownTeam[0].hpMaxAtStart,63000);
+ assert.equal(row.ownTeam[0].modules[0].id,'amulet');
+ assert.equal(row.ownTeam[0].passives[0].id,'passive-a');
+});
+test('Battle journal rejects incomplete/invalid records and deduplicates by local id',()=>{
+ assert.equal(normalizeBattleRecord({...record(),mode:'unknown'}),null);
+ assert.equal(normalizeBattleRecord({...record(),ownTeam:[]}),null);
+ const rows=mergeBattleRecords([record('a')],[record('a'),record('b')]);
+ assert.equal(rows.length,2);
+ assert.equal(rows[0].id,'a');
+});
+test('Coverage reports missing metadata instead of inventing it',()=>{
+ const x=record();x.enemyTeam[0].level=null;x.enemyTeam[0].stars=null;x.enemyTeam[0].modules=null;x.enemyTeam[0].passives=null;x.enemyTeam[0].hpOutsideCombat=null;
+ const c=battleJournalCoverage([x]);
+ assert.equal(c.records,1);
+ assert.equal(c.units,6);
+ assert.equal(c.levels,5);
+ assert.equal(c.stars,5);
+ assert.equal(c.modules,5);
+ assert.equal(c.passives,5);
+ assert.equal(c.hpOutsideCombat,5);
+});
