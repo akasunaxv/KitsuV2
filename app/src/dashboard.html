@@ -460,7 +460,7 @@ function renderArenaWorld(r){
     refs.append(el('p','muted','Tes exemples de compositions sont ajoutés comme candidats prioritaires, puis classés uniquement par les simulations. Une composition non légale ou une carte absente est signalée, jamais forcée.'));
     for(const g of a.referenceCompositions){
       const status=g.legalCount
-        ? g.legalCount+' équipe(s) légale(s) testée(s)'
+        ? g.legalCount+' équipe(s) légale(s) testée(s)'+(g.rejectedCount?' · '+g.rejectedCount+' variante(s) refusée(s) par les règles du moteur':'')
         : g.missing?.length?'À résoudre : '+g.missing.join(', ')
         : 'aucune équipe légale selon les règles du moteur';
       refs.append(el('p','',g.label+' · '+status));
