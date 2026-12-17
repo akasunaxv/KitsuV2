@@ -5,7 +5,7 @@ import {normalizeBattleRecord,mergeBattleRecords,battleJournalCoverage} from '..
 const unit=(cardId,side='ally')=>({
  cardId,name:'Gojo',rarity:'LR',level:99,stars:7,awakened:false,
  modules:[{id:'amulet',name:'Amulette',description:'Bonus de PV',rarity:3,level:12,uid:'private-instance-id'}],
- passives:[{id:'passive-a',name:'Passive A',description:'Effet passif'}],collectives:[{id:'link-a',name:'Link A',description:'Bonus collectif',cardIds:[1,2,3],selected:true}],
+ passives:[{id:'passive-a',name:'Passive A',description:'Effet passif'}],collectives:[{id:'link-a',name:'Link A',description:'Bonus collectif',cardIds:[1,2,3],selected:true}],selectedLinks:['link-a'],
  hpOutsideCombat:24000,hpOutsideSolo:21000,hpMaxAtStart:63000,hpMaxAtCapture:63000,hpAtCapture:63000,atkAtStart:5000,defAtStart:4000,spdAtStart:300,
  effects:['shield'],side
 });
@@ -42,7 +42,7 @@ test('Battle journal rejects incomplete/invalid records and deduplicates by loca
  assert.equal(rows[0].id,'a');
 });
 test('Coverage reports missing metadata instead of inventing it',()=>{
- const x=record();x.enemyTeam[0].level=null;x.enemyTeam[0].stars=null;x.enemyTeam[0].modules=null;x.enemyTeam[0].passives=null;x.enemyTeam[0].hpOutsideCombat=null;x.enemyTeam[0].hpMaxAtStart=null;
+ const x=record();x.enemyTeam[0].level=null;x.enemyTeam[0].stars=null;x.enemyTeam[0].modules=null;x.enemyTeam[0].passives=null;x.enemyTeam[0].collectives=null;x.enemyTeam[0].selectedLinks=null;x.enemyTeam[0].hpOutsideCombat=null;x.enemyTeam[0].hpMaxAtStart=null;x.enemyTeam[0].hpMaxAtCapture=null;x.enemyTeam[0].hpAtCapture=null;x.enemyTeam[0].atkAtStart=null;x.enemyTeam[0].defAtStart=null;x.enemyTeam[0].spdAtStart=null;
  const c=battleJournalCoverage([x]);
  assert.equal(c.records,1);
  assert.equal(c.pvp,1);
@@ -54,7 +54,15 @@ test('Coverage reports missing metadata instead of inventing it',()=>{
  assert.equal(c.stars,5);
  assert.equal(c.modules,5);
  assert.equal(c.passives,5);
+ assert.equal(c.collectives,5);
+ assert.equal(c.selectedLinks,5);
  assert.equal(c.hpOutsideCombat,5);
  assert.equal(c.hpOutsideSolo,6);
  assert.equal(c.hpMaxAtStart,5);
+ assert.equal(c.hpMaxAtCapture,5);
+ assert.equal(c.hpAtCapture,5);
+ assert.equal(c.atkAtStart,5);
+ assert.equal(c.defAtStart,5);
+ assert.equal(c.spdAtStart,5);
+ assert.equal(normalizeBattleRecord(x).dataCoverage.collectives,5);
 });
