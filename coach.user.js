@@ -93,9 +93,9 @@
       } catch {}
     };
     installPvpSocketObserver();
-    // 6.13 : Kitsu peut servir son entree sous app-*.js ou clock-*.js selon le patch.
+    // 6.13 : Kitsu peut servir son entree sous dom-*, clock-* ou app-* selon le patch.
     const ready = () => window.BattleCore && window.CHAR_BY_ID
-      && performance.getEntriesByType('resource').some(r => /\/assets\/(?:app|clock)-[^/?]+\.js(?:\?.*)?$/.test(r.name));
+      && performance.getEntriesByType('resource').some(r => /\/assets\/(?:dom|clock|app)-[^/?]+\.js(?:\?.*)?$/.test(r.name));
     const boot = () => {
       // KitsuAI v5.17.0 : conseiller de combat, d'equipe et de tirage pour kitsu.games
       // Lecture seule : ne clique rien, n'envoie rien au serveur. Tout est simule localement
@@ -171,9 +171,10 @@
         let MOTEUR = null;
         const trouveMoteur = async () => {
           if (MOTEUR) return MOTEUR;
-          const urls = [...new Set(performance.getEntriesByType('resource').map(r => r.name).filter(n => /\/assets\/[^/]+\.js$/.test(n)))];
+          const urls = [...new Set(performance.getEntriesByType('resource').map(r => r.name).filter(n => /\/assets\/[^/]+\.js(?:\?.*)?$/.test(n)))];
           const page = new Set([...document.querySelectorAll('script[type="module"][src], link[rel="modulepreload"][href]')].map(e => e.src || e.href));
-          const ordre = [...urls.filter(u => /\/dom-[^/]+\.js$/.test(u)), ...urls.filter(u => page.has(u) && !/\/(dom|app)-[^/]+\.js$/.test(u))];
+          const connus = /\/assets\/(?:dom|clock|app)-[^/]+\.js(?:\?.*)?$/;
+          const ordre = [...urls.filter(u => /\/assets\/dom-[^/]+\.js(?:\?.*)?$/.test(u)), ...urls.filter(u => /\/assets\/(?:clock|app)-[^/]+\.js(?:\?.*)?$/.test(u)), ...urls.filter(u => page.has(u) && !connus.test(u))];
           for (const u of ordre) {
             let m, vals; try { m = await import(u); vals = Object.values(m); } catch { continue; }
             const g = estG(m.g) ? m.g : vals.find(estG);
@@ -183,7 +184,7 @@
         };
         const loadModules = async () => {
           if (!G) { const M = await trouveMoteur(); DOMM = M ? M.mod : null; G = M ? M.g : null; }
-          if (!APP) { const u = assetUrl(/\/assets\/app-[^/]+\.js$/); APP = u ? await import(u) : null; }
+          if (!APP) { const u = assetUrl(/\/assets\/app-[^/]+\.js(?:\?.*)?$/); APP = u ? await import(u) : null; }
           if (!G || !APP) throw new Error('modules du jeu introuvables : recharge la page');
         };
         // cle : on retient sous quel nom l'objet a ete trouve et on regarde la d'abord (5.18) : evite de parcourir tous les exports du jeu
@@ -856,7 +857,7 @@
           setTimeout(() => { if (localWait[id]) { delete localWait[id]; localPC.transportError = 'Relais Tampermonkey sans réponse'; res(null); } }, timeout + 1000);
         });
         // Nom du fichier du moteur du jeu (comme le manifeste du moteur local depuis 5.61), compare par le serveur du PC.
-        const domFile = () => MOTEUR?.file || (assetUrl(/\/assets\/dom-[^/]+\.js$/) || '').split('/').pop();
+        const domFile = () => MOTEUR?.file || (assetUrl(/\/assets\/(?:clock|dom|app)-[^/]+\.js(?:\?.*)?$/) || '').split('/').pop();
         const localPing = async () => {
           const r = await localAsk('/ping?v=' + encodeURIComponent(window.KitsuAI?.__v || ''), null, 4000);
           if (r?.ok) try { await trouveMoteur(); } catch {} localPC.t = Date.now(); localPC.connected = !!r?.ok; localPC.ok = localPC.connected && (!r.dom || r.dom === domFile()); localPC.fils = r?.fils || 0;
