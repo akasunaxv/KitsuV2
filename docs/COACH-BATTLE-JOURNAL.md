@@ -44,6 +44,7 @@ Cette mesure est explicitement étiquetée `single-card-pve-setup-no-team-module
 ## Stockage et confidentialité
 
 - File d'attente temporaire : `localStorage["kitsu_ai_battle_journal_pending"]`, limitée aux 300 derniers enregistrements en attente.
+- Un instantané provisoire est mis en file dès le début observé ; le même identifiant est mis à jour à la fin avec le résultat. Un combat interrompu reste marqué `unknown`.
 - Après connexion au serveur local, envoi par le relais KitsuV2 vers `127.0.0.1` et persistance dans `%APPDATA%\\KitsuV2\\classique\\data\\combats-complets.json`.
 - Archive locale plafonnée à 10 000 combats et 32 Mo ; déduplication par identifiant local.
 - Le serveur reconstruit chaque enregistrement avec une liste blanche. Il n'enregistre ni trame réseau brute, ni nom/ID de compte, ni cookie, ni jeton, ni en-tête d'autorisation, ni URL d'API.
