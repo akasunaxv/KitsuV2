@@ -472,10 +472,16 @@ let job = null; const history = []; let CARTES = {};
 function lancer(action, o = {}) {
   if (job && !job.fin) throw new Error('une tache tourne deja : ' + job.nom);
   if (CHAINES[action]) return lancerChaine(action, o);
+  if (action === 'telecharger' && process.env.KITSU_APP_VERSION) {
+    say('Le moteur du jeu est géré automatiquement par KitsuV2.');
+    return null;
+  }
   return lancerEtape(action, o);
 }
 function lancerChaine(action, o) {
-  const C = CHAINES[action], etapes = C.etapes.map(([a, d]) => [a, { ...d, ...(o[a] || {}) }]);
+  const C = CHAINES[action], etapes = C.etapes
+    .filter(([a]) => !(a === 'telecharger' && process.env.KITSU_APP_VERSION))
+    .map(([a, d]) => [a, { ...d, ...(o[a] || {}) }]);
   const chaine = { nom: C.nom, etapes: etapes.map(([a]) => ACTIONS[a].nom), i: 0, debut: Date.now(), lignes: [], arretee: false };
   const suivante = () => {
     if (chaine.arretee || chaine.i >= etapes.length) { chaine.fin = Date.now(); job = { ...job, nom: C.nom, fin: chaine.fin, code: chaine.arretee ? 1 : 0, chaine }; noterModele().catch(() => {}); say(`${C.nom} : ${chaine.arretee ? 'arretee' : 'terminee'} (${Math.round((chaine.fin - chaine.debut) / 1000)} s)`); return; }
