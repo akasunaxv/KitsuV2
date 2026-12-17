@@ -13,7 +13,7 @@
 //   journal : --garder-journal (pas de nettoyage a la fin)  --journal-calculs 2 (lignes gardees si servies par l'un des N derniers calculs)
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { loadEngine } from './lib/charger.mjs';
-import { worldCandidates } from './lib/arena-world.mjs';
+import { worldCampaignCandidates, countLegalWorldTeams } from './lib/arena-world.mjs';
 import { makePool } from './lib/pool.mjs';
 import { makeSim } from './lib/sim.mjs';
 import { arg, log, SAVE, WA as WA_PC, WC, shuffle } from './lib/commun.mjs';
@@ -93,24 +93,33 @@ const legalPosition = (a,b,c) => BASES[a] !== BASES[b] && BASES[a] !== BASES[c] 
 const F3 = ROSTER_MODE === 'global' ? 'cauchemar3-global.json' : nomResultat('cauchemar3', LIM);
 let TRI, NTOT, rangVers = null, rangs = null, globalIndex = null, rosterCoverage = null;
 if (ROSTER_MODE === 'global') {
-  // Avoid materializing every combination of the full game catalogue. Build a bounded,
-  // deterministic legal candidate set with every playable card used as an anchor.
-  const cards = IDS.map((id,i) => ({
-    id,
-    base: BASES[i],
-    power: (Number(G.cardPower(id)) || Number(CH[id]?.pw) || 0) * (1 + ET(id) * 0.04) * (LV(id) / 99),
-  }));
-  const candidates = worldCandidates(cards, team => LIM.ok(team.map(c => c.id)), 12, 71);
+  // Structured shortlist for fast/deep profiles. "wide" later scans every legal
+  // trio through the streaming sweep, without materializing the full Cartesian set.
+  const priorTeams=[SAVE.team,SAVE.pve?.team].filter(team=>Array.isArray(team)&&team.length===3);
+  const search=worldCampaignCandidates(
+    G,
+    IDS,
+    team=>LIM.ok(team.map(c=>c.id)),
+    {perCard:24,salt:71,seedTeams:priorTeams},
+  );
+  const candidates=search.teams;
   TRI = new Uint16Array(candidates.length * 3);
-  const represented = new Set();
   candidates.forEach((team,i) => team.forEach((card,j) => {
     TRI[i * 3 + j] = POS.get(card.id);
-    represented.add(card.id);
   }));
   NTOT = debutA[NI];
   rangs = Int32Array.from({length:candidates.length},(_,i)=>i);
-  rosterCoverage = { cards: IDS.length, represented: represented.size, candidates: candidates.length, perCard: 12, exhaustive: false };
-  log(`Catalogue global : ${IDS.length} cartes, ${represented.size} representees dans ${candidates.length} trios legaux`);
+  rosterCoverage = {
+    cards: IDS.length,
+    represented: search.represented,
+    candidates: candidates.length,
+    perCard: 24,
+    links: search.links.length,
+    seriesGroups: search.seriesGroups,
+    anchors: search.anchors.length,
+    exhaustive: false,
+  };
+  log(`Catalogue global : ${IDS.length} cartes, ${search.represented} representees, ${search.links.length} liens, ${search.seriesGroups} franchises, ${candidates.length} candidats structures`);
 } else {
   NTOT = debutA[NI];
   TRI = new Uint16Array(3 * NTOT);
