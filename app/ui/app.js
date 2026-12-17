@@ -21,7 +21,7 @@ const names = {
   raid: "Raids",
   arena: "Arène",
   gear: "Modules",
-  cards: "Collection",
+  cards: "Ma collection",
   sync: "Synchronisation",
 };
 const modes = ["campaign", "tower", "raid", "arena"];
@@ -809,14 +809,20 @@ function render() {
   if (page === "home") html = home();
   else if (page === "sync") html = sync();
   else if (modes.includes(page)) html = mode(page);
-  else if (page === "cards")
+  else if (page === "cards") {
+    const cards = info?.cards || [];
+    const count = rarity => cards.filter(c => c.rarity === rarity).length;
     html =
-      "<h1>Collection</h1><p>MR, LR-X et LR · " +
-      (info?.cards.length || 0) +
-      ' cartes importées</p><div class="list">' +
-      (info?.cards.map((c) => unit(c)).join("") ||
+      '<section class="collection-hero"><div><div class="tag">◆ &nbsp; KitsuV2 / Collection de combat</div><h1>Ma collection</h1><p>Uniquement les cartes compétitives MR, LR-X et LR. Les autres raretés sont exclues des compositions et recommandations.</p></div>' +
+      '<div class="collection-rarities">' +
+      '<div class="rarity-stat mr"><small>MR</small><strong>' + fmt(count("MR")) + '</strong><span>Cartes</span></div>' +
+      '<div class="rarity-stat lrx"><small>LR-X</small><strong>' + fmt(count("LR-X")) + '</strong><span>Cartes</span></div>' +
+      '<div class="rarity-stat lr"><small>LR</small><strong>' + fmt(count("LR")) + '</strong><span>Cartes</span></div>' +
+      '</div></section><div class="collection-toolbar"><strong>' + fmt(cards.length) + ' cartes éligibles</strong><span>Collection synchronisée · MR / LR-X / LR</span></div><div class="list">' +
+      (cards.map((c) => unit(c)).join("") ||
         '<button data-page="sync">Connecter le jeu</button>') +
       "</div>";
+  }
   else {
     const catalogue=info?.catalog?.map(m=>
       '<div class="row"><button class="item r'+m.r+'" data-item="'+m.id+'" data-r="'+m.r+'">'+icon(m)+'</button><strong>'+esc(m.name)+'</strong>'+esc(m.grade)+' +'+m.lv+
