@@ -76,19 +76,20 @@ let page = "home",
   save;
 let coachImportPending = false, syncFeedback = "";
 let worker = new Worker("./worker.js", { type: "module" });
-let engineFiles;
+let engineFiles, pendingEngineFiles;
 function error(msg) {
   $("alert").textContent = msg;
   $("alert").hidden = !msg;
   if (msg && panelReady) sendPanel();
 }
-function stop() {
+function stop(applyPending = true) {
   queue = [];
   busy = false;
   paused = false;
   $("job").hidden = true;
   $("pause").textContent = "Pause";
   render();
+  if (applyPending) applyPendingEngineFiles();
 }
 const workerError = (e) => {
   stop();
@@ -245,10 +246,62 @@ const workerMessage = ({ data: d }) => {
 };
 function bindWorker(){worker.onerror=workerError;worker.onmessage=workerMessage;}
 bindWorker();
+function applyEngineFiles(files) {
+  if (busy) {
+    pendingEngineFiles = files;
+    return;
+  }
+  const wasReady = ready;
+  ready = false;
+  $("status").textContent = "● Vérification du nouveau moteur…";
+  const candidate = new Worker("./worker.js", { type: "module" });
+  let settled = false;
+  const timer = setTimeout(
+    () => rejectCandidate("délai de chargement dépassé"),
+    30000,
+  );
+  const rejectCandidate = (message) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    candidate.terminate();
+    ready = wasReady;
+    $("status").textContent = wasReady
+      ? "● Ancien moteur conservé"
+      : "Moteur indisponible";
+    error("Mise à jour du moteur refusée : " + message);
+  };
+  candidate.onerror = (event) =>
+    rejectCandidate(event.message || "chargement impossible");
+  candidate.onmessage = ({ data }) => {
+    if (data.error) return rejectCandidate(data.error);
+    if (!data.ready || settled) return;
+    settled = true;
+    clearTimeout(timer);
+    worker.terminate();
+    worker = candidate;
+    engineFiles = files;
+    info = undefined;
+    profile = undefined;
+    results = {};
+    bindWorker();
+    workerMessage({ data });
+  };
+  candidate.postMessage({ files });
+}
+function applyPendingEngineFiles() {
+  if (busy || !pendingEngineFiles) return;
+  const files = pendingEngineFiles;
+  pendingEngineFiles = null;
+  applyEngineFiles(files);
+}
 function cancelWorker(){
  worker.terminate();ready=false;
- worker=new Worker("./worker.js",{type:"module"});bindWorker();stop();
- if(engineFiles)worker.postMessage({files:engineFiles});
+ worker=new Worker("./worker.js",{type:"module"});bindWorker();
+ const files=pendingEngineFiles||engineFiles;
+ pendingEngineFiles=null;
+ stop(false);
+ if(files){engineFiles=files;worker.postMessage({files});}
 }
 const pendingNativeResults=new Map();
 function flushNativeResults(){
@@ -750,7 +803,11 @@ function sync() {
     esc(state.version) +
     '</strong></div><div class="row">Script <strong>' +
     esc(state.script || (state.lastScript ? "Déconnecté · dernière version vue : "+state.lastScript : "Non détecté")) +
+    "</strong></div><div class=\"row\">Moteur du jeu <strong>" +
+    esc(state.engineVersion || "En attente") +
     "</strong></div><p>" +
+    esc(state.engineStatus || "Vérification automatique au démarrage et toutes les 15 minutes.") +
+    "</p><p>" +
     esc(
       {
         compatible: "Coach connecté · versions compatibles",
@@ -1011,7 +1068,8 @@ const panel = $("panel");
 const originPanel = "http://127.0.0.1:47124";
 let panelReady = false,
   target = "accueil",
-  opening = false;
+  opening = false,
+  panelReloadPending = false;
 function sendPanel(where) {
   if (!panelReady) return;
   const teams = modes.map((m) => {
@@ -1080,6 +1138,15 @@ api.ended?.(() => {
   closePanel();
   error("Panneau interrompu. Clique sur Tableau de bord pour le relancer.");
 });
+api.onPanelReload?.(() => {
+  const reopen = panel.hasAttribute("src") && !panel.hidden;
+  panelReady = false;
+  panel.removeAttribute("src");
+  if (reopen) {
+    if (opening) panelReloadPending = true;
+    else openPanel(target);
+  }
+});
 async function openPanel(where) {
   target = where;
   if (panelReady) {
@@ -1104,6 +1171,10 @@ async function openPanel(where) {
     error(e.message);
   } finally {
     opening = false;
+    if (panelReloadPending) {
+      panelReloadPending = false;
+      openPanel(target);
+    }
   }
 }
 window.addEventListener("message", (e) => {
@@ -1170,6 +1241,19 @@ window.addEventListener("message", (e) => {
 });
 render();
 api.state().then(update);
+api.onEngineUpdate(async () => {
+  try {
+    const files = await api.engine();
+    if (busy) {
+      pendingEngineFiles = files;
+      $("status").textContent = "● Mise à jour prête · après le calcul";
+    } else {
+      applyEngineFiles(files);
+    }
+  } catch {
+    error("Nouveau moteur indisponible · version actuelle conservée.");
+  }
+});
 api
   .engine()
   .then((files) => {

@@ -175,7 +175,7 @@ export async function finishCampaign({priorStudies=[],priorTeams=[],G,SAVE,carte
  const catalog=G.GEAR.filter(m=>m.on).flatMap(m=>[1,2,3].map(r=>({id:m.id,r,lv:G.gearLvMax(r)})));
  const options=kind==='stock'?stock:kind==='farm'?catalog:[];
  const worlds=[],fingerprint=profile(SAVE),eligibleIds=new Set(idsAll),rosterKey=h53(JSON.stringify([rosterMode,idsAll]));
- const manifest={algorithm:'6.10.7-roster-1',rosterMode,rosterKey,pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000,specialistsMinutes:request?.specialistsMinutes??60};
+ const manifest={algorithm:'6.13.0-global-graph-1',rosterMode,rosterKey,pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000,specialistsMinutes:request?.specialistsMinutes??60};
  const base=JSON.stringify(['auto-6.10.7',sigG,version,kind,cap,manifest.gear,rosterKey]);
  const index=new Map(),groups=new Map();
  for(const w of G.ALL_WORLDS)w.fights.forEach((f,i)=>index.set(f.id,{index:i,boss:!!f.boss,title:f.t||f.id}));
@@ -284,12 +284,16 @@ function variants(ids,offset){
   const exhaustive=mode==='wide'&&!request?.selectionLimited;
   const teams=exhaustive?legalTeams(idsAll,legal):(function*(){for(let i=0;i<trios.length;i++)yield trios[i]})();
   scan=await sweep({teams,fights,carte,pool,WA,log,total:exhaustive?out.eligibleCount:trios.length,J,key:x=>h53('scan1'+scope+x),check});
+  scan={...scan,exhaustive,total:exhaustive?out.eligibleCount:trios.length,shortlist:trios.length};
+  manifest.search={exhaustive:scan.exhaustive,tested:scan.tested,total:scan.total,shortlist:scan.shortlist,probeFights:scan.fights.length};
+  manifest.linkCount=out.rosterCoverage?.links??null;
+  manifest.seriesGroups=out.rosterCoverage?.seriesGroups??null;
   tests+=scan.tests;reused+=scan.reused;
   leaders.push(...scan.leaders);
  }
  const general=uniq([...new Map(leaders.map(t=>[t.join(),t])).values()].flatMap(variants));
  if(request?.nativeSelection&&!general.length)throw Error('Aucun trio admissible après vérification des modules.');
- if(request?.nativeSelection)manifest.algorithm='6.10.3-auto-selection-1';
+ if(request?.nativeSelection)manifest.algorithm='6.13.0-global-graph-1';
  manifest.selection=h53(JSON.stringify(leaders));
  manifest.fights=h53(JSON.stringify([...byWorld]));
  const sampleAll=[...byWorld.values()].flatMap(ls=>ls.flatMap(l=>sampleWorld(l,meta,2)));

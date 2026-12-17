@@ -107,12 +107,15 @@ test('Chaque analyse Campagne a son propre panneau de suivi sous son bouton',()=
  assert.ok(source.includes("globalProgressPanel.id='v2campaign-global-progress'"));
  assert.ok(source.includes('globalBox.append(globalProgressPanel)'));
  assert.ok(source.includes("api('/api/campagne/prevision?roster=global')"));
+ assert.ok(source.includes("Tous les trios légaux · auto"));
+ assert.ok(source.includes("tous les trios légaux passent un test court"));
  assert.ok(source.includes("job?.action==='cauchemar3'&&job.roster==='global'"));
  assert.ok(source.includes("typeof campProgres==='function'?campProgres"));
- assert.ok(server.includes("import { worldCandidates } from './lib/arena-world.mjs'"));
+ assert.ok(server.includes("import { worldCampaignCandidates, countLegalWorldTeams } from './lib/arena-world.mjs'"));
  assert.ok(server.includes("import { probes } from './lib/sweep.mjs'"));
  assert.ok(server.includes('function previsionGlobal()'));
- assert.ok(server.includes('worldCandidates(cards,team=>LIM.ok(team.map(c=>c.id)),12,71)'));
+ assert.ok(server.includes('worldCampaignCandidates(G,ids,team=>LIM.ok(team.map(c=>c.id)),{perCard:24,salt:71})'));
+ assert.ok(server.includes('countLegalWorldTeams(ids.length,legalPosition)'));
  assert.ok(server.includes("u.searchParams.get('roster')==='global' ? previsionGlobal() : prevision()"));
  assert.ok(server.includes("roster: action === 'cauchemar3' ? (o.v2?.roster === 'global' ? 'global' : 'owned') : null"));
  assert.ok(server.includes('roster: job.roster || null'));
