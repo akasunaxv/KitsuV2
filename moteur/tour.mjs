@@ -30,7 +30,7 @@ const LIM = limitePuissance(G, SAVE), EV = eveilDe(SAVE, G, LIM);
 const FT = nomResultat(ROSTER_MODE === 'global' ? 'tour-global' : 'tour', LIM);
 const AUTRE_PALIER = FT !== (ROSTER_MODE === 'global' ? 'tour-global.json' : 'tour.json');
 const NIV = ROSTER_MODE === 'global' ? 'mixte' : arg('niveaux', 'actuel');
-const globalX = id => ROSTER_MODE === 'global' && !OWNED_IDS.has(id) && classeRarete(CH[id]) === 'LR-X';
+const globalX = id => ROSTER_MODE === 'global' && !OWNED_IDS.has(id) && String(classeRarete(CH[id]) || '').endsWith('-X');
 const LV = id => ROSTER_MODE === 'global'
   ? (OWNED_IDS.has(id) ? (EV.eveillee(id) ? 100 : lvOf(id)) : globalX(id) ? 100 : 99)
   : NIV === '99' ? EV.niveauMax(id) : lvOf(id);
