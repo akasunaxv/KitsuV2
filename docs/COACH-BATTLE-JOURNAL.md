@@ -23,7 +23,7 @@ Pour les deux équipes :
 
 Le Coach calcule un repère solo à partir du moteur du jeu : premier combat normal de Campagne, une seule carte avec son niveau et ses étoiles, puis lecture de `BattleCore.allies(state)[0].maxHp`. Pour les cartes possédées, il applique également les informations d'éveil du compte disponibles dans la sauvegarde.
 
-Cette mesure est explicitement étiquetée `single-card-pve-setup-no-team-modules` : elle n'inclut pas les modules équipés ni les collectifs d'une équipe. Elle ne doit pas être confondue avec un relevé du panneau de profil ni avec le PV maximum en PvP.
+Cette mesure est explicitement étiquetée `single-card-pve-setup-no-team-modules` : elle n'inclut pas les modules équipés ni les collectifs d'une équipe. Elle ne doit pas être confondue avec un relevé du panneau de profil ni avec le PV maximum en PvP. Les horodatages et la durée sont ceux de la première/dernière observation du Coach, pas des timestamps serveur garantis.
 
 ### Qualité de l'instantané initial
 
