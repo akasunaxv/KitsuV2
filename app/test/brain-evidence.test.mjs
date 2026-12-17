@@ -57,3 +57,20 @@ test('Brain native graph restricts rarities and separates owned catalogue, witho
  assert.equal(global.teams.length,0);assert.equal(global.diagnostics.length,0);
  assert.ok(global.edges.filter(e=>['series','collective'].includes(e.type)).every(e=>e.causal===false&&e.weight===0));
 });
+
+test('Brain service imports native definitions and only fully documented server observations',async()=>{
+ const {refreshBrain,journalEvidence}=await import('../src/brain-service.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'brain-service-'));
+ const team=ids=>ids.map(cardId=>({cardId,level:99,stars:0,awakened:false,modules:[],selectedLinks:[]}));
+ const row={id:'match',mode:'pvp',result:'win',resultSource:'server',captureQuality:'start',observedPvp:true,engineVersion:'a',gameVersion:'g',startedAt:1000,accountAwakening:1,transcendences:2,ownTeam:team([1,2,3]),enemyTeam:team([4,5,6])};
+ try{
+  const e=journalEvidence(row);assert.ok(e);
+  assert.equal(journalEvidence({...row,resultSource:'replay'}),null);
+  assert.equal(journalEvidence({...row,enemyTeam:team([4,5,6]).map(u=>({...u,modules:null}))}),null);
+  const G={CHAR_BY_ID:{1:{n:'A',appearanceRarity:'LR',hp:100}}};
+  const args={G,SAVE:{owned:{1:1}},patch:'a',roster:'owned',journal:[row],mode:'arena',profile:e.profile};
+  const r=refreshBrain(dir,args);assert.equal(r.knowledge.observations,1);assert.equal(r.knowledge.prediction,null);
+  assert.equal(r.knowledge.facts.find(f=>f.predicate==='declared:hp').value,100);
+  assert.equal(refreshBrain(dir,args).report.accepted,0);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
