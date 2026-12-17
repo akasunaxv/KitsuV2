@@ -1,12 +1,13 @@
 // Pure statistics and bounded search helpers. No actual player data or game actions.
-export function pairedCardResult({wins,referenceWins,n,contexts,appearances,id,name,rarity,img}){
+export function pairedCardResult({wins,referenceWins,unresolved=0,referenceUnresolved=0,n,contexts,appearances,id,name,rarity,img}){
  if(!Number.isInteger(n)||n<=0)return {id,name,rarity,img,n:0,contexts:0,appearances,measured:false};
  const delta=(wins-referenceWins)/n;
  // Hoeffding bound for paired differences in [-1,1]. Conditional on the chosen panel.
  const radius=Math.sqrt(2*Math.log(40)/n);
- const interval=[Math.max(-1,delta-radius),Math.min(1,delta+radius)];
+ // Worst-case bounds for unknown outcomes: they may favour either configuration.
+ const interval=[Math.max(-1,delta-referenceUnresolved/n-radius),Math.min(1,delta+unresolved/n+radius)];
  const tier=interval[0]>.1?'S':interval[0]>0?'A':interval[1]<0?'C':'B';
- return {id,name,rarity,img,n,contexts,appearances,measured:true,wins,referenceWins,delta,interval,tier};
+ return {id,name,rarity,img,n,contexts,appearances,measured:true,wins,referenceWins,unresolved,referenceUnresolved,delta,interval,tier};
 }
 export function rankCardResults(rows){
  const measured=rows.filter(x=>x.measured).sort((a,b)=>b.interval[0]-a.interval[0]||b.delta-a.delta||b.n-a.n||a.id-b.id);
