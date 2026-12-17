@@ -46,16 +46,28 @@ async function prepare(root, data, files) {
           },
         },
       );
+      let settled = false;
+      const timer = setTimeout(() => {
+        patch.kill();
+        console.warn("Comparaison du patch trop longue · moteur conservé.");
+        finish();
+      }, 45000);
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
       patch.stdout.on("data", (chunk) => console.log(String(chunk).trim()));
       patch.stderr.on("data", (chunk) => console.warn(String(chunk).trim()));
       patch.once("error", (error) => {
         console.warn("Historique du patch indisponible : " + error.message);
-        resolve();
+        finish();
       });
       patch.once("close", (code) => {
         if (code !== 0)
           console.warn("Le moteur sera installé sans comparaison de patch.");
-        resolve();
+        finish();
       });
     });
   }
