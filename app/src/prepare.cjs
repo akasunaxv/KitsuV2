@@ -75,6 +75,7 @@ for (const [id, file] of Object.entries(art))
     fs.readFileSync(path.join(root, "app/ui", file)).toString("base64");
 const extra = fs
   .readFileSync(path.join(__dirname, "dashboard.html"), "utf8")
+  .replace("/*__BRAIN_DASHBOARD__*/",()=>fs.readFileSync(path.join(__dirname,"brain-dashboard.js"),"utf8"))
   .replace("__ART__", () => JSON.stringify(art))
   .replace("__PATHS__", () => pathsByUrl)
   .replace("__CSS__", () =>
@@ -491,3 +492,6 @@ patch('serveur.mjs',"const r = await avecPool(pool => pool.runAll(q.equipes.map(
 // Keep that route; the coachDuel worker adapter above supplies its simulation jobs.
 
 patch('panneau/index.html',"if (SCRV.v !== (sc.version || null) || SCRV.vu !== (vu?.v || null)) { SCRV = { v: sc.version || null, vu: vu?.v || null }; majSide(MAJDISPO); }","const liveScript=vu&&Date.now()-vu.t<150000?vu.v:null; if (SCRV.v !== (sc.version || null) || SCRV.vu !== liveScript) { SCRV = { v: sc.version || null, vu: liveScript }; majSide(MAJDISPO); }");
+
+// Brain remains local, uses the native engine, and never reads legacy analysis reports.
+for(const name of ['brain.mjs','brain-evidence.mjs','brain-service.mjs','brain-view.mjs'])fs.copyFileSync(path.join(__dirname,name),path.join(filesRoot,'lib',name));
