@@ -1,5 +1,6 @@
 // Pure orchestration for the future local Brain service. No network, UI or game actions.
 import {buildKnowledgeGraph} from './brain.mjs';
+import {indexMechanics} from './brain-mechanics.mjs';
 import {saveEvidence,loadEvidence,brainEvidenceView,evidenceProfile} from './brain-evidence.mjs';
 const number=x=>typeof x==='number'&&Number.isFinite(x);
 const text=x=>typeof x==='string'&&x.trim().length>0;
@@ -43,6 +44,6 @@ export function refreshBrain(dir,{G,B,SAVE,patch,roster='owned',journal=[],mode=
  const {graph,facts}=brainCatalogue({G,B,SAVE,patch,roster});
  const observed=(Array.isArray(journal)?journal:[]).map(journalEvidence).filter(Boolean);
  const report=saveEvidence(dir,[...facts,...observed]);
- return {graph,report,journalExcluded:(Array.isArray(journal)?journal.length:0)-observed.length,
+ return {graph,mechanics:indexMechanics({graph,G,patch}),report,journalExcluded:(Array.isArray(journal)?journal.length:0)-observed.length,
   knowledge:brainEvidenceView(loadEvidence(dir),{patch,roster,mode,profile})};
 }
