@@ -1172,13 +1172,24 @@
           const cycleValue=finiteValue(T.st?.cycle),cycle=cycleValue??0;
           const quality=endOnly?'end-only':(isPvp(T)&&matchUnits.length?'start':(cycleValue!=null&&cycle<=1&&actionCount===0?'start':'first-observed'));
           const ownLinks=battleCollectives(allies,'ally',S),enemyLinks=battleCollectives(enemies,'enemy',S),ownOutside=battleHpOutsideTeam(allies,S,gearState);
-          const make=(units,side,collectives,configuredHp)=>units.map(u=>battleUnitSnapshot(u,side,S,rawByKey.get('key:'+String(u.key))||rawByKey.get('id:'+String(u.id)),collectives,quality,configuredHp,gearState)).filter(x=>x.cardId);
+          const make=(units,side,collectives,configuredHp)=>units.map(u=>{
+            const exact=u.key==null?null:rawByKey.get('key:'+String(u.key));
+            const raw=exact||rawByKey.get('id:'+String(u.id));
+            const row=battleUnitSnapshot(u,side,S,raw,collectives,quality,configuredHp,gearState);
+            // Do not mistake an opponent with the same card ID for our initial unit.
+            row.hpStartSource=quality!=='start'?null:isPvp(T)?
+              (T.observedMatch===true&&exact&&Number(exact.id)===Number(u.id)&&finiteValue(exact.maxHp)>0?'match-initial-key':null):
+              (!raw&&finiteValue(u.maxHp)>0?'live-initial-state':null);
+            return row;
+          }).filter(x=>x.cardId);
           const ownTeam=make(allies,'ally',ownLinks,ownOutside),enemyTeam=make(enemies,'enemy',enemyLinks,null);
           const mode=isPvp(T)?'pvp':'pve',runtimeId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown')).slice(0,200),fightId=mode==='pvp'?'arena':runtimeId;
           return {
             schema:1,id:mode+':'+String(domFile()||'engine').slice(0,80)+':'+Date.now()+':'+(++battleJournalSeq),
             mode,submode:mode==='pvp'?'arena':(T.tower||T.st?.__tower?'tower':T.raid?'raid':'campaign'),
             fightId,engineVersion:domFile(),gameVersion:versionSig()?.app||null,
+            accountAwakening:finiteValue(S?.eveil?.aw),transcendences:finiteValue(S?.rb?.n),
+            observedPvp:mode==='pvp'?T.observedMatch===true:null,
             startedAt:Date.now(),captureQuality:quality,cycleAtCapture:cycle,actionsAtCapture:actionCount,
             ownTeam,enemyTeam,actionCount
           };
