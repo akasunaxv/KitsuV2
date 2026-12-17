@@ -13,7 +13,8 @@ const G={CHAR_BY_ID:{
   6:{n:'SSR',r:'E'},
   7:{n:'SSR-X',r:'E',awakenX:true},
   8:{n:'R',r:'C'},
-  9:{n:'Prototype',r:'M',prototype:true}
+  9:{n:'Prototype',r:'M',prototype:true},
+  10:{n:'Rareté UR-X explicite',r:'M',appearanceRarity:'UR-X'}
 },baseCardId:id=>id,gearSlots:awakened=>awakened?2:1,cardPower:()=>10};
 test('World Arena includes only MR, LR-X and LR from the global catalogue',()=>{
  const cards=worldArenaCards(G);
