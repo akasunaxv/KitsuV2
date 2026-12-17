@@ -19,7 +19,7 @@ export function journalEvidence(row){
  const own=row.ownTeam.map(unitConfig),enemy=row.enemyTeam.map(unitConfig);
  if(own.some(x=>!x)||enemy.some(x=>!x))return null;
  // Only documented configurations, never a guess about missing opponent equipment.
- const profile=evidenceProfile({own,enemy,accountAwakening:row.accountAwakening,transcendences:row.transcendences});
+ const profile=evidenceProfile({gameVersion:row.gameVersion,own,enemy,accountAwakening:row.accountAwakening,transcendences:row.transcendences});
  return {kind:'battle-observation',patch:row.engineVersion,source:'server',mode,roster:'owned',
   event:row.id,profile,team:own.map(x=>x.cardId),enemy:enemy.map(x=>x.cardId),observedAt:row.startedAt,outcome:row.result};
 }
