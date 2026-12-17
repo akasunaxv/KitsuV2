@@ -972,7 +972,7 @@
         const binOf = p => BINS.findIndex(([a, b]) => p >= a && p < b);
         const calibration = () => {
           const log = lsGet(LS.log, []), bins = BINS.map(() => ({ n: 0, pred: 0, win: 0 }));
-          for (const g of log) { const p = g.preds[0] ?? 0, b = bins[binOf(p)]; b.n++; b.pred += p; if (g.result === 'win') b.win++; }
+          for (const g of log) { if(g.mode&&g.mode!=='campaign')continue; if(g.ver!==domFile())continue; const p = g.preds[0] ?? 0, b = bins[binOf(p)]; if(!b)continue; b.n++; b.pred += p; if (g.result === 'win') b.win++; }
           return { total: log.length, bins };
         };
         // Correction des pourcentages affiches, seulement quand une tranche a au moins 10 combats.
@@ -985,18 +985,20 @@
           return Math.max(0, Math.min(1, p + shift * Math.min(1, c.n / 30)));
         };
         let curLog = null;
+        const observedFightId=T=>{const id=String(T.f?.id||T.fid||'');return isPvp(T)&&(!id||id==='arena-live'||/^arena-ws-/.test(id))?'':id;};
         const logDecision = (T, res) => {
-          const id = T.f?.id; if (!id) return;
+          const id = observedFightId(T); if (!id||!Number.isFinite(res[0]?.win)) return;
           if (!curLog || curLog.f !== id || curLog.done) curLog = { f: id, t: Date.now(), ver: domFile(), preds: [], done: false,
-            source: 'observed-game', mode: T.tower ? 'tower' : 'campaign', team: B.allies(T.st).map(u=>Number(u.id)) };
+            source: 'observed-game', mode: isPvp(T)?'arena':T.tower ? 'tower' : 'campaign', team: B.allies(T.st).map(u=>Number(u.id)) };
           curLog.preds.push(+res[0].win.toFixed(2));
           if (curLog.s3 == null) { const r0 = res[0]; curLog.s3 = r0.s3n != null ? +(r0.s3n / r0.n).toFixed(2) : null; }
         };
         const logEnd = T => {
-          if (!curLog || curLog.done || !curLog.preds.length || curLog.f !== T.f?.id) return;
+          if (!curLog || curLog.done || !curLog.preds.length || curLog.f !== observedFightId(T)) return;
           const outcome=B.outcome(T.st);if(!['win','lose'].includes(outcome))return;
           if(curLog.team && JSON.stringify(curLog.team)!==JSON.stringify(B.allies(T.st).map(u=>Number(u.id))))return;
           curLog.result = outcome; curLog.done = true;
+          curLog.final={ko:B.allies(T.st).filter(u=>!u.alive).length,enemies:B.enemies(T.st).filter(u=>u.alive).length,turns:Math.max(0,Math.floor(T.st.cycle||0))};
           curLog.etoiles = curLog.result === 'win' ? (B.allies(T.st).every(u => u.alive) && T.st.cycle <= 8 ? 3 : 'moins de 3') : 0;
           const log = lsGet(LS.log, []); log.push(curLog); lsSet(LS.log, log.slice(-300)); calibCache = null;
         };
@@ -2768,7 +2770,8 @@
                 if (wasOver && !force && !isArenaRoute() && (++tick & 3)) return;
                 const T = liveAdviceBattle();
                 if (!T || T.over) {
-                  if (!wasOver && T?.over && !isPvp(T)) logEnd(T);
+                  if (!wasOver && T?.over) logEnd(T);
+                  if(!T&&!wasOver)curLog=null;
                   if (isArenaRoute() && !T) showArenaMissing();
                   else { box.style.display = 'none'; box.style.pointerEvents = 'none'; arenaDiagUiSig = ''; }
                   if (!wasOver) { last = ''; cur = null; window.__kitsuCoup = null; window.__kitsuAvis = null; clearMarks(badge); }
@@ -2855,8 +2858,8 @@
                     arenaChoice = { turn: arenaTurn, kind: res[0].c.kind, target: res[0].c.target?.key };
                   } else {
                     if (strictCombat) res.sort((a, b) => (b.s3n || 0) / b.n - (a.s3n || 0) / a.n || b.mean - a.mean);
-                    logDecision(T, res);
-                  }
+                    }
+                  logDecision(T, res);
                   const b0 = res[0].c, m0 = mv(a, b0.kind);
                   const shortcut = arena ? ({ basic: 'Q', skill: 'E', ult: 'R', rest: 'F' })[b0.kind] || '' : '';
                   cur = { me: a.key, kind: b0.kind, tgt: b0.target?.key, all: b0.kind !== 'rest' && b0.kind !== 'basic' && !b0.target && B.kitRole(a, b0.kind).aoe > 0, label: m0.name };
@@ -3508,7 +3511,7 @@
               effacer(); const C = w.combat || {}, b = box(); b.style.display = 'block';
               if (!finis.has(w.id)) { finis.add(w.id); lsSet('kitsu_ai_raids_finis', [...finis].slice(-50));
                 const mines = (C.battle?.units || []).filter(u => u.side === 'ally' && u.owner === me).map(u => +u.id).filter(Boolean), autres = (C.battle?.units || []).filter(u => u.side === 'ally' && u.owner !== me).map(u => +u.id).filter(Boolean);
-                localAsk('/raid', { fin: { id: w.id, gagne: w.status === 'WON', etape: C.stage, phase: C.phase, tour: C.turn, trio: mines, partenaires: autres, joueurs: (w.players || []).length, suivis, conseils: nConseils } }, 5000); }
+                localAsk('/raid', { fin: { id: w.id, ver:domFile(), status:w.status, gagne: w.status === 'WON', etape: C.stage, phase: C.phase, tour: C.turn, trio: mines, partenaires: autres, joueurs: (w.players || []).length, suivis, conseils: nConseils } }, 5000); }
               b.innerHTML = `<div class="k-who">Raid termine</div><div class="k-move">${w.status === 'WON' ? 'Raid gagne' : 'Expedition terminee'}</div><div class="k-mute">${esc(String((C.config?.bosses || w.config?.bosses || ['Cioccolata', 'Secco', 'Diavolo'])[C.stage] || '').split(' \u2014 ')[0])}${C.stage === 2 ? ', phase ' + C.phase : ''} · tour ${C.turn || '-'} · conseils suivis ${suivis}/${nConseils}</div>`;
               accents(b);
             };
