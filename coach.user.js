@@ -1072,12 +1072,21 @@
           const ids = units.map(u => Number(u?.id)).filter(x => Number.isSafeInteger(x) && x > 0);
           if (ids.length !== 3 || typeof G?.activeLinks !== 'function') return null;
           try {
-            const active = G.activeLinks(ids) || [], selected = new Set((battleLinkPlan(units, side, S) || []).flatMap(x => x.links));
-            return active.map(link => ({
-              id:String(G.linkKey(link)), name:battleName(link.name), series:battleName(link.series),description:battleName(link.desc||link.description),
-              stat:battleName(link.stat), value:finiteValue(link.pct), cardIds:Array.isArray(link.ids)?link.ids.filter(id=>ids.includes(+id)).map(Number):null,
-              selected:side==='ally'?selected.has(String(G.linkKey(link))):null
-            }));
+            const active = G.activeLinks(ids) || [], plan = battleLinkPlan(units, side, S) || [];
+            const selectedByLink = new Map();
+            for(const row of plan)for(const key of row.links){
+              const cards=selectedByLink.get(String(key))||[];
+              cards.push(row.cardId);selectedByLink.set(String(key),cards);
+            }
+            return active.map(link => {
+              const key=String(G.linkKey(link)),selectedCards=selectedByLink.get(key)||[];
+              return {
+                id:key, name:battleName(link.name), series:battleName(link.series),description:battleName(link.desc||link.description),
+                stat:battleName(link.stat), value:finiteValue(link.pct),
+                cardIds:selectedCards.length?selectedCards:(Array.isArray(link.ids)?link.ids.filter(id=>ids.includes(+id)).map(Number):null),
+                selected:side==='ally'?selectedCards.length>0:null
+              };
+            });
           } catch { return null; }
         };
         const battleHpOutsideCache = new Map();
@@ -1133,7 +1142,7 @@
           const stars=owned?finiteValue(S.stars?.[cardId]||0):finiteValue(raw?.stars??raw?.star??raw?.st);
           const awakened=owned?(!!(G.cardIsAwakened?.(S,cardId)||S.eveil?.cartes?.includes(cardId)||card?.appearanceRarity==='LR-X')):(typeof raw?.awakened==='boolean'?raw.awakened:null);
           const explicitPassive=raw?.passives??raw?.passive??raw?.passiveIds??raw?.passiveId??card?.passives??card?.passive??card?.passiveId;
-          const ownLinks=owned?([].concat(S.lk?.[cardId]||[]).map(String)):(Array.isArray(raw?.links)?raw.links.map(String):null);
+          const ownLinks=owned?(collectiveRows?collectiveRows.filter(x=>x.selected&&x.cardIds?.includes(cardId)).map(x=>x.id):null):(Array.isArray(raw?.links)?raw.links.map(String):null);
           const links=collectiveRows?collectiveRows.filter(x=>x.cardIds?.includes(cardId)):null;
           const startSource=rawUnit||(captureQuality==='start'?unit:null);
           const hpMaxAtStart=finiteValue(startSource?.maxHp);
