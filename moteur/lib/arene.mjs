@@ -61,7 +61,7 @@ export function scoreAreneTrios({ G, B }, save, teams, adversaires = [], options
 export function analyserArene({ G, B }, save, adversaires = [], options = {}) {
   const cards = G.CHAR_BY_ID;
   const global = options.rosterMode === 'global';
-  const ids = (global ? catalogueArene(G) : Object.keys(save.owned || {}).map(Number).filter(id => cards[id]));
+  const ids = (global ? catalogueArene(G) : Object.keys(save.owned || {}).filter(id=>save.owned[id]>0).map(Number).filter(id => cards[id]));
   if (ids.length < 3) throw new Error(global ? 'Le catalogue MR / LR-X / LR contient moins de trois cartes.' : 'Synchronise une collection contenant au moins trois cartes.');
   const cap = limitePuissance(G, save);
   const awakening = eveilDe(save, G, cap);
@@ -127,7 +127,38 @@ export function analyserArene({ G, B }, save, adversaires = [], options = {}) {
       return 0.55 * average(matchups) + 0.45 * Math.max(...matchups);
     });
     return { ids: team, noms: team.map(id => cards[id].n || String(id)), score: Math.round(1000 * (average(scores) + roles)) / 10 };
-  }).sort((a, b) => b.score - a.score).slice(0, 5);
+  }).sort((a, b) => b.score - a.score).slice(0, Math.max(5,Math.min(16,options.limit||5)));
   if (!ranking.length) throw new Error('Aucun trio valide trouvé dans la limite de puissance.');
   return { t: Date.now(), rosterMode: global ? 'global' : 'owned', theoretical: global, raretes: global ? ['MR', 'LR-X', 'LR'] : null, references: field, cartes: ids.length, trios: Math.min(80, combinations.length), ranking };
+}
+
+// Preserve the fast theoretical result for incomplete enemy selections.
+// For a complete known trio, the server can re-rank legal finalists on actual native duels.
+export async function nativeCounters(G,save,report,enemyIds,run){
+ const {valid}=await import('./v2search/search.mjs');
+ const {observed}=await import('./v2search/roster.mjs');
+ const cap=limitePuissance(G,save).plafond;
+ const stock=Array.isArray(save.gear?.items)?G.gearState(structuredClone(save)):null;
+ const byId=new Map((stock?.items||[]).map(x=>[String(x.uid),x]));
+ const links=(ids,selected)=>G.linkPlan(ids,selected).kept;
+ const foeLinks=links(enemyIds,{});
+ const enemy=enemyIds.map(id=>({...observed(G,id,{lv:classeRarete(G.CHAR_BY_ID[id])==='LR-X'?100:99,awakened:classeRarete(G.CHAR_BY_ID[id])==='LR-X'},[]),lk:(foeLinks[id]||[]).map(G.linkKey)}));
+ if(!valid(G,enemy,Infinity,true))return {...report,native:false,reason:'Trio adverse non valide'};
+ const teams=[];
+ for(const x of report.ranking){
+  const kept=links(x.ids,save.lk||{});
+  const t=x.ids.map(id=>{const awakened=!!(G.cardIsAwakened?.(save,id)||save.eveil?.cartes?.includes(id));return {id,lv:Math.max(1,Math.min(awakened?100:99,save.lv?.[id]?.l||1)),stars:save.stars?.[id]||0,base:G.baseCardId(id),awakened,aw:save.eveil?.aw||0,slots:G.gearSlots(awakened),lk:(kept[id]||[]).map(G.linkKey),g:[]};});
+  if(!valid(G,t,cap,true))continue;
+  for(let i=0;i<t.length;i++)for(const uid of stock?.eq?.[t[i].id]||[]){
+   const m=byId.get(String(uid));if(!m||t[i].g.length>=t[i].slots)continue;
+   t[i].g.push({...m,stockId:m.uid});if(!valid(G,t,cap,true))t[i].g.pop();
+  }
+  teams.push({row:x,t});
+ }
+ if(!teams.length)return {...report,native:false,reason:'Aucun finaliste légal'};
+ const jobs=(rows,start,n)=>rows.map(x=>({type:'coachDuel',team:x.t,enemy,seeds:Array.from({length:n},(_,i)=>start+i*7919)}));
+ const screen=await run(jobs(teams,120000,8));
+ const top=teams.map((x,i)=>({...x,screen:screen[i]?.win??-1})).sort((a,b)=>b.screen-a.screen).slice(0,5);
+ const final=await run(jobs(top,240000,32));
+ return {...report,native:true,enemyAssumptions:'Adversaires niveau 99/100, zéro étoile, sans modules. Ton stock équipé et tes niveaux synchronisés.',ranking:top.map((x,i)=>({...x.row,winRate:final[i]?.n?Math.round(final[i].win/final[i].n*1000)/10:null,samples:final[i]?.n??0})).sort((a,b)=>(b.winRate??-1)-(a.winRate??-1))};
 }
