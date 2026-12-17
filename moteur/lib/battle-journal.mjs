@@ -15,7 +15,7 @@ export function normalizeBattleUnit(x){
   id:text(String(p.id??p.key??''),100),name:text(p.name??p.label,120)
  }:null).filter(Boolean)??null;
  const collectives=list(x.collectives,24)?.map(p=>p&&typeof p==='object'?{
-  id:text(String(p.id??''),100),name:text(p.name,120),series:text(p.series,100),stat:text(p.stat,60),value:number(p.value??p.pct,-100,100),cardIds:list(p.cardIds,3)?.map(id).filter(Boolean)??null
+  id:text(String(p.id??''),100),name:text(p.name,120),series:text(p.series,100),stat:text(p.stat,60),value:number(p.value??p.pct,-100,100),cardIds:list(p.cardIds,3)?.map(id).filter(Boolean)??null,selected:typeof p.selected==='boolean'?p.selected:null
  }:null).filter(Boolean)??null;
  const effects=list(x.effects,32)?.map(e=>typeof e==='string'?text(e,100):e&&typeof e==='object'?{
   id:text(String(e.id??e.key??''),100),stacks:number(e.stacks,0,100),remaining:number(e.remaining??e.turns,0,10000)
