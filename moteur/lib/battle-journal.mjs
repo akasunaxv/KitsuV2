@@ -9,7 +9,7 @@ export function normalizeBattleUnit(x){
  const card=id(x.cardId??x.id);
  if(!card)return null;
  const modules=list(x.modules,8)?.map(m=>m&&typeof m==='object'?{
-  id:text(String(m.id??''),80),name:text(m.name,100),description:text(m.description,500),rarity:number(m.rarity??m.r,1,10),level:number(m.level??m.lv,0,100)
+  id:text(String(m.id??''),80),slot:number(m.slot,0,8),name:text(m.name,100),description:text(m.description,500),rarity:number(m.rarity??m.r,1,10),level:number(m.level??m.lv,0,100)
  }:null).filter(Boolean)??null;
  const passives=list(x.passives,16)?.map(p=>typeof p==='string'?{id:text(p,100),name:null,description:null}:p&&typeof p==='object'?{
   id:text(String(p.id??p.key??''),100),name:text(p.name??p.label,120),description:text(p.description??p.desc,500)
