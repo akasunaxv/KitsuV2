@@ -311,7 +311,7 @@ if(unifiedCampaign){
  try{previous=JSON.parse(readFileSync(D('resultats',F3),'utf8'))}catch{/* premier calcul */}
  const previousScope=previous?.rosterMode||'owned',compatiblePrevious=previousScope===ROSTER_MODE;
  const priorStudies=compatiblePrevious?(previous?.modulesV2?.worlds?.flatMap(w=>w.studies||[])||[]):[];
- const priorTeams=[...(ROSTER_MODE==='owned'?[SAVE.team,SAVE.pve?.team]:[]),...(compatiblePrevious?(previous?.modulesV2?.worlds||[]).map(w=>w.cards.map(c=>c.id)):[]),...(compatiblePrevious?(previous?.modulesV2?.globalValidated||[]).map(w=>w.cards.map(c=>c.id)):[])];
+ const priorTeams=[SAVE.team,SAVE.pve?.team,...(compatiblePrevious?(previous?.modulesV2?.worlds||[]).map(w=>w.cards.map(c=>c.id)):[]),...(compatiblePrevious?(previous?.modulesV2?.globalValidated||[]).map(w=>w.cards.map(c=>c.id)):[])];
  const out={version,signatureCombat:sigG,date:new Date().toISOString(),niveaux:NIV,rosterMode:ROSTER_MODE,cartes:IDS.length,raretes:RARETES,trios:T,eligibleCount,
   puissance:LIM.actif?{plafond:LIM.plafond,transcendances:LIM.rb,palierChoisi:LIM.force,triosTotal:NTOT}:null,
   eveil:EV.aw||0,combats:Object.fromEntries(DIFF.map(([d],i)=>[d,NCOMB[i]])),difficultes:DIFF.map(d=>d[0]),mondes:MONDES,

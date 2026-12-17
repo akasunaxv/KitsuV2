@@ -13,8 +13,7 @@ const G={CHAR_BY_ID:{
   6:{n:'SSR',r:'E'},
   7:{n:'SSR-X',r:'E',awakenX:true},
   8:{n:'R',r:'C'},
-  9:{n:'Prototype',r:'M',prototype:true},
-  10:{n:'Rareté UR-X explicite',r:'M',appearanceRarity:'UR-X'}
+  9:{n:'Prototype',r:'M',prototype:true}
 },baseCardId:id=>id,gearSlots:awakened=>awakened?2:1,cardPower:()=>10};
 test('World Arena includes only MR, LR-X and LR from the global catalogue',()=>{
  const cards=worldArenaCards(G);
@@ -22,16 +21,14 @@ test('World Arena includes only MR, LR-X and LR from the global catalogue',()=>{
  assert.deepEqual(cards.map(c=>c.rarity),['MR','LR-X','LR']);
  assert.equal(cards[1].lv,100);
  assert.equal(cards[1].slots,2);
- assert.ok(cards.every(c=>c.stars===0&&c.aw===0&&c.owned===false));
- assert.deepEqual(worldArenaCards(G,{owned:{1:1,2:0}}).map(c=>c.owned),[true,false,false]);
+ assert.ok(cards.every(c=>c.stars===0&&c.aw===0&&!('owned' in c)));
  assert.deepEqual(worldArenaProfile().owned,{});
  assert.equal(worldArenaProfile().rb.n,9);
 });
 test('Global Arena cards and manual opponent picker both enforce MR, LR-X and LR',()=>{
  const engine={...G,GEAR:[],GEAR_RULES:{CRAFT:{}},powerCap:()=>64,gearLvMax:()=>1,gearUpCost:()=>0,gearUpFrags:()=>0,WORLDS:[],RAIDS:[]};
- const result=inspect(engine,{owned:{1:1}},{mode:'arena',roster:'global'});
+ const result=inspect(engine,{owned:{}},{mode:'arena',roster:'global'});
  assert.deepEqual(result.cards.map(c=>c.id),[1,2,3]);
- assert.deepEqual(result.cards.map(c=>c.owned),[true,false,false]);
  assert.deepEqual(result.opponents.map(c=>c.id),[1,2,3]);
  assert.throws(()=>scenes(engine,{mode:'arena',roster:'global',enemy:[4,1,2],enemyStats:[{},{},{}],enemyGear:['','',''],cap:64}),/MR, LR-X ou LR/);
 });

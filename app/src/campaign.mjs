@@ -175,8 +175,8 @@ export async function finishCampaign({priorStudies=[],priorTeams=[],G,SAVE,carte
  const catalog=G.GEAR.filter(m=>m.on).flatMap(m=>[1,2,3].map(r=>({id:m.id,r,lv:G.gearLvMax(r)})));
  const options=kind==='stock'?stock:kind==='farm'?catalog:[];
  const worlds=[],fingerprint=profile(SAVE),eligibleIds=new Set(idsAll),rosterKey=h53(JSON.stringify([rosterMode,idsAll]));
- const manifest={algorithm:'6.12.5-roster-2',rosterMode,rosterKey,pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000,specialistsMinutes:request?.specialistsMinutes??60};
- const base=JSON.stringify(['auto-6.12.5',sigG,version,kind,cap,manifest.gear,rosterKey]);
+ const manifest={algorithm:'6.10.7-roster-1',rosterMode,rosterKey,pool:out.trios,eligible:out.eligibleCount,version,ai:h53(JSON.stringify(WA)),sigG,fingerprint,gear:h53(JSON.stringify([SAVE.gear,G.GEAR])),kind,n,mode,cap,levels:out.niveaux,rarities:out.raretes,validationSeed:51000,specialistsMinutes:request?.specialistsMinutes??60};
+ const base=JSON.stringify(['auto-6.10.7',sigG,version,kind,cap,manifest.gear,rosterKey]);
  const index=new Map(),groups=new Map();
  for(const w of G.ALL_WORLDS)w.fights.forEach((f,i)=>index.set(f.id,{index:i,boss:!!f.boss,title:f.t||f.id}));
  const meta=f=>index.get(f.split('@')[0])||{index:0,boss:!!G.findFight(f)?.boss,title:f};
@@ -212,15 +212,15 @@ export async function finishCampaign({priorStudies=[],priorTeams=[],G,SAVE,carte
   const dressed=G.v2Dress?G.v2Dress(t):t;
   const kept=G.linkPlan(dressed.map(c=>c.id),Object.fromEntries(dressed.map(c=>[c.id,c.lk]))).kept;
   return dressed.map(c=>{
-    const x=G.CHAR_BY_ID[c.id],lk=(kept[c.id]||[]).map(G.linkKey),prev=rosterMode==='owned'?(SAVE.lk?.[c.id]||[]):[];
+    const x=G.CHAR_BY_ID[c.id],lk=(kept[c.id]||[]).map(G.linkKey),prev=SAVE.lk?.[c.id]||[];
     const slots=G.gearSlots(!!c.awakened),gear=(c.g||[]);
     let gearNote=null;
     if(gear.length<slots){
      const available=kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>String(x.uid)===String(uid))).filter(Boolean):options;
      gearNote=vacancy(G,dressed,c,available,cap,kind,Array.isArray(SAVE.gear?.items));
     }
-    return {id:c.id,base:G.baseCardId?.(c.id)??c.id,name:x.n,img:x.img,rarity:(rosterMode==='owned'&&SAVE.owned?.[c.id]>0?G.cardRarityForOwner(x,SAVE)?.name:null)||x.appearanceRarity||(x.r==='M'&&x.awakenX?'LR-X':x.r==='M'?'LR':x.r==='L'?'UR':x.r==='E'?'SSR':x.r),ownership:rosterMode==='global'?(SAVE.owned?.[c.id]>0?'owned':'missing'):null,lv:c.lv,stars:c.stars,awakened:!!c.awakened,slots,gearNote,lk,
-     activate:rosterMode==='owned'?lk.filter(l=>!prev.includes(l)):[],remove:rosterMode==='owned'?prev.filter(l=>!lk.includes(l)):[],
+    return {id:c.id,base:G.baseCardId?.(c.id)??c.id,name:x.n,img:x.img,rarity:(SAVE.owned?.[c.id]>0?G.cardRarityForOwner(x,SAVE)?.name:null)||x.appearanceRarity||(x.r==='M'&&x.awakenX?'LR-X':x.r==='M'?'LR':x.r==='L'?'UR':x.r==='E'?'SSR':x.r),lv:c.lv,stars:c.stars,awakened:!!c.awakened,slots,gearNote,lk,
+     activate:lk.filter(l=>!prev.includes(l)),remove:prev.filter(l=>!lk.includes(l)),
      excluded:kind==='equipped'?(state.eq[c.id]||[]).map(uid=>stock.find(x=>String(x.uid)===String(uid))).filter(m=>m&&!gear.some(x=>String(x.uid)===String(m.uid))).map(m=>G.GEAR_BY_ID[m.id]?.name||m.id):[],
      gear:gear.map(g=>{
       const def=G.GEAR.find(m=>m.id===g.id);let shards=0,frags=0;

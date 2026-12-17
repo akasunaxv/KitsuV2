@@ -1,12 +1,8 @@
-## 6.12.5 — Collection compétitive et expérience Campagne / Arène
+## 6.12.6 — Restauration intégrale de l’expérience 6.12.4
 
-- **Périmètre unique :** Ma collection et Catalogue global ne proposent plus que les cartes MR, LR-X et LR. Les UR, UR-X, SSR, SSR-X et autres raretés sont exclues des compositions et des sélecteurs d'adversaires.
-- **Campagne :** deux parcours distincts, l'un basé sur les cartes synchronisées, l'autre sur l'ensemble du catalogue MR / LR-X / LR. Les rapports indiquent leur périmètre et ne sont pas confondus.
-- **Référence globale uniforme :** toutes les cartes du catalogue sont comparées au niveau 99 (LR-X niveau 100), zéro étoile, éveil de compte 0 et modules théoriques. Les cartes déjà possédées sont identifiées comme telles, sans bénéficier artificiellement de leur progression personnelle.
-- **Arène :** mêmes deux parcours. Le classement personnel utilise uniquement les cartes éligibles réellement possédées ; le classement mondial reste théorique.
-- **Modules et synergies :** inventaire réel en mode personnel, modules théoriques en mode global, liens et collectifs évalués dans le périmètre choisi.
-- **Interface :** sélecteur visuel Ma collection / Catalogue global, réglages Campagne réorganisés, page Ma collection avec compteurs de raretés et cartes plus lisibles.
-- **Validation :** tests de régression ajoutés pour les raretés, les collections personnelles et globales et l'Arène mondiale.
+- Retour à l’intégralité du code, des écrans, des moteurs et de la navigation de la version 6.12.4.
+- Aucun élément de la refonte 6.12.5 n’est conservé dans l’application.
+- Version technique 6.12.6 uniquement pour permettre la mise à jour depuis l’installation 6.12.5.
 
 ---
 
