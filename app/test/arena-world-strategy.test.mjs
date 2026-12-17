@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  worldReferenceCompositions,
+  worldCandidates,
+  worldLinkVariants,
+  worldLinkDetails,
+  observedWorldOpponents,
+  splitWorldPanels
+} from '../src/arena-world.mjs';
+
+const card=(id,name,rarity='LR',seriesKey=null)=>({id,name,rarity,base:id,power:100,seriesKey});
+
+test('User reference teams resolve Kanki x2 + Ousen and Reinhard x2 + Subaru without duplicate permutations',()=>{
+  const cards=[
+    card(1,'Kanki (Général brigand)','MR'),
+    card(2,'Kanki','LR-X'),
+    card(3,'Ousen','LR'),
+    card(4,'Reinhard van Astrea (Chevalier sacré)','LR'),
+    card(5,'Reinhard van Astrea','LR-X'),
+    card(6,'Subaru Natsuki (Retour par la mort)','MR'),
+    card(7,'Madara Uchiha','LR')
+  ];
+  const result=worldReferenceCompositions(cards,()=>true);
+  const kanki=result.groups.find(x=>x.label.startsWith('Kanki'));
+  const reinhard=result.groups.find(x=>x.label.startsWith('Reinhard'));
+  assert.equal(kanki.legalCount,1);
+  assert.equal(reinhard.legalCount,1);
+  assert.equal(result.teams.length,2);
+  assert.deepEqual(result.anchors,[7]);
+  assert.deepEqual(result.anchorNames,['Madara Uchiha']);
+});
+
+test('Wishlist pools produce all legal three-card combinations, not a forced recommendation',()=>{
+  const cards=[
+    card(1,'Power (Démon du sang)'),
+    card(2,'Denji (Démon-T.)'),
+    card(3,'Denji (Chainsaw Man)'),
+    card(4,'Deku (Gearshift)'),
+    card(5,'Shigaraki (éveillé)')
+  ];
+  const result=worldReferenceCompositions(cards,()=>true);
+  const group=result.groups.find(x=>x.label.startsWith('Power'));
+  assert.equal(group.candidateCount,10);
+  assert.equal(group.legalCount,10);
+  assert.equal(result.teams.length,10);
+});
+
+test('Synergy graph candidates include linked pairs and their linked third partner',()=>{
+  const cards=[card(1,'A'),card(2,'B'),card(3,'C'),card(4,'D')];
+  const links=[
+    {ids:[1,2],pct:20},
+    {ids:[1,3],pct:15},
+    {ids:[2,3],pct:10}
+  ];
+  const rows=worldCandidates(cards,()=>true,1,0,{links});
+  assert.ok(rows.some(team=>team.map(c=>c.id).sort((a,b)=>a-b).join(',')==='1,2,3'));
+});
+
+test('Observed PvP opponents are grouped by their actual enemy trio only',()=>{
+  const cards=[card(1,'A'),card(2,'B'),card(3,'C'),card(4,'D')];
+  const rows=[
+    {mode:'arena',enemy:[1,2,3],win:1,t:10},
+    {mode:'arena',enemy:[3,2,1],win:0,t:20},
+    {mode:'campaign',enemy:[1,2,3],win:1,t:30},
+    {mode:'arena',enemy:[1,2,99],win:1,t:40}
+  ];
+  const result=observedWorldOpponents(rows,cards,12);
+  assert.equal(result.length,1);
+  assert.equal(result[0].matches,2);
+  assert.equal(result[0].wins,1);
+  assert.equal(result[0].lastSeen,20);
+});
+
+test('Observed validation, synthetic screening and audit panels are disjoint',()=>{
+  const panels=[
+    {source:'observed',title:'Observed A'},
+    {source:'observed',title:'Observed B'},
+    ...Array.from({length:46},(_,i)=>({source:'generated',title:'Generated '+i}))
+  ];
+  const split=splitWorldPanels(panels);
+  assert.equal(split.screen.length,12);
+  assert.equal(split.ranking.length,24);
+  assert.equal(split.audit.length,12);
+  assert.equal(split.ranking.filter(x=>x.source==='observed').length,2);
+  const keys=parts=>new Set(parts.map(x=>x.title));
+  const screen=keys(split.screen),ranking=keys(split.ranking),audit=keys(split.audit);
+  for(const key of screen)assert.ok(!ranking.has(key)&&!audit.has(key));
+  for(const key of ranking)assert.ok(!audit.has(key));
+});
+
+test('PvP link policies return distinct legal plans and readable active links',()=>{
+  const links=[
+    {key:'atk',name:'Lien offensif',ids:[1,2],stat:'atk',pct:20},
+    {key:'def',name:'Lien défensif',ids:[1,3],stat:'def',pct:20},
+    {key:'crit',name:'Lien critique',ids:[1,2],stat:'crit',pct:15}
+  ];
+  const G={
+    LINK_CAP:1,
+    activeLinks:ids=>links.filter(l=>l.ids.every(id=>ids.includes(id))),
+    linkKey:l=>l.key,
+    linkPct:l=>l.pct,
+    linkPlan(ids,selected){
+      const active=this.activeLinks(ids),kept={};
+      for(const id of ids){
+        const choices=selected[id]||[];
+        const available=active.filter(l=>l.ids.includes(id));
+        kept[id]=choices.length?available.filter(l=>choices.includes(l.key)):available.slice(0,1);
+      }
+      return {kept};
+    }
+  };
+  const plans=worldLinkVariants(G,[1,2,3],6);
+  assert.ok(plans.length>=2);
+  assert.ok(plans.every(p=>[1,2,3].every(id=>p[id].length<=1)));
+  const team=[1,2,3].map(id=>({id,lk:plans.at(-1)[id]}));
+  const detailed=worldLinkDetails(G,team);
+  assert.ok(detailed.some(c=>c.linkDetails.some(l=>l.name==='Lien défensif')));
+});
