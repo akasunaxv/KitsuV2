@@ -3571,7 +3571,7 @@
               button.disabled = true;
               output.textContent = 'Analyse de ta collection…';
               try {
-                const result = await localAsk('/arene-contre', { ids }, 12000);
+                const result = await localAsk('/arene-contre', { ids }, 28000);
                 if (!result?.ranking?.length) {
                   output.textContent = result?.err || 'Ouvre KitsuV2 et vérifie que ta collection est synchronisée.';
                   return;
@@ -3579,10 +3579,10 @@
                 const list = document.createElement('ol');
                 for (const trio of result.ranking.slice(0, 3)) {
                   const row = document.createElement('li');
-                  row.textContent = trio.noms.join(' / ') + ' · ' + trio.score + ' pts';
+                  row.textContent = trio.noms.join(' / ') + ' · ' + (result.native&&trio.winRate!=null?trio.winRate+' % simulés ('+trio.samples+' essais)':trio.score+' pts théoriques');
                   list.appendChild(row);
                 }
-                output.replaceChildren(list, 'Niveaux adverses estimés à 99.');
+                output.replaceChildren(list, result.native?result.enemyAssumptions:'Niveaux adverses estimés à 99 ; classement théorique.');
               } finally { button.disabled = false; }
             });
             const update = () => {
