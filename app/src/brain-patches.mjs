@@ -31,9 +31,10 @@ export function recordNativeSnapshot(dir,graph,mechanics){
   if(store?.schema!==1||!Array.isArray(store.current?.entries))throw Error('Historique patch incompatible : fichier conservé');
  }
  if(store.current?.patch===current.patch&&store.current?.hash===current.hash)return store.change;
- const change=diffSnapshots(store.current,current);
+ const change={...diffSnapshots(store.current,current),observedAt:Date.now(),catalogueHash:current.hash};
  // Preserve same-patch drift as a warning, and do not reactivate old evidence on patch rollback.
- const next={schema:1,current,previous:store.current,change};
+ const history=[change,...(Array.isArray(store.history)?store.history:store.change?[store.change]:[])].slice(0,30);
+ const next={schema:1,current,previous:store.current,change,history};
  mkdirSync(dir,{recursive:true});
  try{writeFileSync(path+'.new',JSON.stringify(next),{mode:0o600});renameSync(path+'.new',path)}
  finally{rmSync(path+'.new',{force:true})}
