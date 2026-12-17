@@ -21,9 +21,12 @@ Pour les deux équipes :
 
 ### PV hors combat
 
-Le Coach calcule un repère solo à partir du moteur du jeu : premier combat normal de Campagne, une seule carte avec son niveau et ses étoiles, puis lecture de `BattleCore.allies(state)[0].maxHp`. Pour les cartes possédées, il applique également les informations d'éveil du compte disponibles dans la sauvegarde.
+Le Coach enregistre deux références distinctes :
 
-Cette mesure est explicitement étiquetée `single-card-pve-setup-no-team-modules` : elle n'inclut pas les modules équipés ni les collectifs d'une équipe. Elle ne doit pas être confondue avec un relevé du panneau de profil ni avec le PV maximum en PvP. Les horodatages et la durée sont ceux de la première/dernière observation du Coach, pas des timestamps serveur garantis.
+- `hpOutsideSolo` : repère solo calculé via le premier combat normal de Campagne, une seule carte avec son niveau/étoiles, puis lecture de `BattleCore.allies(state)[0].maxHp`. Pour les cartes possédées, les informations d'éveil du compte sont appliquées. Ce repère n'inclut ni module ni collectif.
+- `hpOutsideCombat` : pour l'équipe possédée, reconstruction native du trio avec `G.allyBase`, `G.withLk`, les modules réellement équipés via `G.gearUp`, puis `G.applyBonuses`. Cela vise le PV de l'équipe configurée hors combat, sans multiplicateur PvP. Pour l'équipe adverse, cette valeur reste nulle si la configuration réelle (modules/liens) n'est pas exposée.
+
+La provenance est stockée dans `hpOutsideSource`. Ces valeurs proviennent du moteur, pas d'une lecture garantie du panneau profil ; leur correspondance doit encore être validée sur le jeu. Les horodatages et la durée sont ceux de la première/dernière observation du Coach, pas des timestamps serveur garantis.
 
 ### Qualité de l'instantané initial
 
@@ -36,7 +39,7 @@ Cette mesure est explicitement étiquetée `single-card-pve-setup-no-team-module
 1. **Niveau/étoiles adverses PvP** : ils ne sont pas garantis par le schéma de match actuellement lu. Le journal les laisse à `null` s'ils ne sont pas explicitement présents.
 2. **Modules adverses PvP** : `unit.gear` est présent dans certains états utilisés par le Coach, mais la disponibilité et la structure exacte doivent être vérifiées sur des matchs réels. Aucun module n'est deviné.
 3. **Passifs par carte** : le registre global `G.PASSIVES` existe, mais le mapping carte → passif n'est pas établi par le code statique. Le journal n'enregistre que les références explicitement attachées à l'unité ou à sa fiche.
-4. **PV hors combat** : calculés par setup solo du moteur, sans modules ni collectifs. La correspondance avec le panneau de profil devra être vérifiée en jeu.
+4. **PV hors combat** : le repère solo est sans modules/collectifs ; le PV configuré de l'équipe possédée est reconstruit avec modules/liens/bonus natifs. La correspondance avec le panneau de profil devra être vérifiée en jeu. Pour l'adversaire, le PV configuré reste manquant si son équipement n'est pas exposé.
 5. **Début PvE exact** : le Coach sonde l'état de combat ; si le premier tick arrive après le début, il le signale comme `first-observed`. Il ne présente pas cette valeur comme un état initial exact.
 6. **Résultat PvP** : priorité au champ serveur explicite `winnerTeam`. Si absent, résultat issu de la relecture BattleCore et marqué `replay`, donc moins probant.
 7. **Mode Raid/Tour** : la classification dépend des marqueurs d'état exposés par le client ; le mode général PvE est conservé même si le sous-mode n'est pas certain.
