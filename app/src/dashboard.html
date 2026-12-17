@@ -321,7 +321,11 @@ window.addEventListener('message',async e=>{
  if(!['arena','tower','raid'].includes(opt.mode))return;
  const action=({arena:'arene',tower:'tour',raid:'raid'})[opt.mode],v2=window.v2Loadout?.(action)||{kind:'off',roster:'owned'};
  const request={...opt,roster:v2.roster||'owned'};
- if(request.roster==='global')request.gear='farm';
+ if(v2.kind==='podium'){
+  const cards=(v2.cards||[]).map(x=>Number(typeof x==='object'?x.id:x)).filter(Number.isSafeInteger);
+  if(cards.length===3&&new Set(cards).size===3){request.cards=cards;request.gear='equipped';}
+ }else if(['stock','equipped','farm','off'].includes(v2.kind))request.gear=v2.kind;
+ if(request.roster==='global'){request.gear='farm';delete request.cards;}
  if(e.data.enqueue)return dispatchQueue('add',{action:'optimisationV2',options:{options:request,v2}});
  if(E?.job&&!E.job.fin)return toast('Un calcul est déjà actif.');
  nativePending=true;
