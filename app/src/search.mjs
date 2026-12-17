@@ -166,7 +166,7 @@ export function auto(G, st, pvp = false, choose = null, tactic = null) {
     turns: st.cycle,
   };
 }
-export function duel(G, t, opponents, seed) {
+export function duel(G, t, opponents, seed, reverseOrder=seed%2===1) {
   const B = G.BC;
   function units(team, side) {
     return team.map((c) => {
@@ -192,7 +192,7 @@ export function duel(G, t, opponents, seed) {
   G.applyBonuses(enemies, allies);
 
   const st = B.create({ allies, enemies }, B.seeded(seed));
-  if (seed % 2) st.units = [...enemies, ...allies];
+  if (reverseOrder) st.units = [...enemies, ...allies];
   return st;
 }
 function versus(G,t,opponents,seed){
@@ -206,8 +206,8 @@ function worldTeamPower(G,t){
  }
  return G.teamPowerSum(ids)+G.gearPower({items,eq},ids);
 }
-function worldVersus(G,t,enemy,seed,swap,details=false){
- const st=duel(G,swap?enemy:t,swap?t:enemy,seed);auto(G,st,true);
+function worldVersus(G,t,enemy,seed,swap,details=false,reverseOrder=false){
+ const st=duel(G,swap?enemy:t,swap?t:enemy,seed,reverseOrder);auto(G,st,true);
  const outcome=G.BC.outcome(st),resolved=['win','lose','loss','defeat'].includes(outcome),win=Number(resolved&&(swap?outcome!=='win':outcome==='win'));
  if(!details)return {win,unresolved:Number(!resolved)};
  const units=swap?G.BC.enemies(st):G.BC.allies(st),hp=units.reduce((s,u)=>s+(u.alive?Math.max(0,Math.min(1,u.hp/Math.max(1,u.maxHp))):0),0)/Math.max(1,units.length);
@@ -421,7 +421,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
             (Math.imul(i + 1, 1580030173) ^ Math.imul(offset, 2971215073)) >>>
             0;
         let value,raidResult,unresolved=0,worldMetrics;
-        if(world){const r=worldVersus(G,t,a.team,seed,i%2===1,final);value=r.win;unresolved=r.unresolved;worldMetrics=r;}
+        if(world){const r=worldVersus(G,t,a.team,seed,i%2===1,final,Math.floor(i/2)%2===1);value=r.win;unresolved=r.unresolved;worldMetrics=r;}
         else if (pvp) value = versus(G, t, a.team, seed);
         else if (opt.mode === "tower") value = climb(G, G.BC, t, seed);
         else if (opt.mode === "raid") {
@@ -629,7 +629,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
           let wins=0,unresolved=0;
           for(let k=0;k<n;k++){
             const seed=(Math.imul(k+1,1580030173)^Math.imul(97513,2971215073))>>>0;
-            const r=worldVersus(G,a,b,seed,k%2===1);wins+=r.win;unresolved+=r.unresolved;total++;
+            const r=worldVersus(G,a,b,seed,k%2===1,false,Math.floor(k/2)%2===1);wins+=r.win;unresolved+=r.unresolved;total++;
           }
           row={n,wins,losses:n-wins-unresolved,unresolved,score:wins/n,interval:wilson(wins,n)};
           memo?.set(key,row);
