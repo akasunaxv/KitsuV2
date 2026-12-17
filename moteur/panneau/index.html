@@ -1692,13 +1692,6 @@ function strategicAuditHTML(){
   h+='<details><summary><b>Détection de régression</b></summary>'+(!a.regression?.comparable?'<p class="muted">Aucune référence de patch strictement comparable.</p>':(a.regression.changes||[]).length?a.regression.changes.map(x=>'<p>'+esc(labels[x.mode]||x.mode)+' : '+n(x.before)+' → '+n(x.after)+'</p>').join(''):'<p>Aucune baisse dépassant le seuil retenu.</p>')+'</details></div>';
   return h;
 }
-function exportMobileReport(){
-  const iv=PX.j?.invocation;if(!iv?.mesure||iv.aRefaire){toast('Relance une mesure valide avant export');return}
-  const {version,date,mesure,aRefaire,catalogue,coverage,roadmap,bannieres,gemmes,adaptStats,metaChanges}=iv;
-  const report={schema:'kitsuv2-mobile-1',exportedAt:new Date().toISOString(),strategic:{farm:PX.audit?.farm??null,calendar:PX.audit?.calendar??[],transcendence:PX.audit?.transcendence??null},invocation:{version,date,mesure,aRefaire,catalogue,coverage,roadmap,bannieres,gemmes,adaptStats,metaChanges}};
-  const url=URL.createObjectURL(new Blob([JSON.stringify(report)],{type:'application/json'})),a=document.createElement('a');
-  a.href=url;a.download='KitsuV2-mobile.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
-}
 async function planCharger(force) { if (!force && Date.now() - PX.t < 5000) return; PX.t = Date.now(); const [p,a]=await Promise.all([api('/api/plan').catch(e=>({err:e.message})),api('/api/strategie').catch(e=>({err:e.message}))]); PX.j=p;PX.audit=a;planRender();renderCons(); }
 const nbFr = x => String(x).replace('.', ',');
 function planRender() {
@@ -1797,7 +1790,7 @@ function planRender() {
       const a=iv.adaptStats;
       h+='<p class="muted">Recherche adaptative : '+a.screened+' candidats présélectionnés · '+a.refined+' affinés · '+a.tuned+' optimisations de modules · '+a.validated+' mesures indépendantes · '+(a.learned||0)+' candidats proposés par la mémoire. Les scores de présélection ne sont pas utilisés comme résultats finaux.</p>';
     }
-    h+='<div style="margin-top:12px"><button onclick="exportMobileReport()">Exporter pour mobile</button> <a href="/mobile.html" target="_blank" rel="noopener">Ouvrir le lecteur mobile</a></div>';
+
     if(iv.underrated?.length||iv.synergyComparisons?.length){
       h+='<details style="margin-top:16px"><summary><b>Découvertes et synergies mesurées</b></summary><p class="muted">Cartes à fort gain personnel hors du podium global à jour. Pour les collectifs, comparaison du même trio avec et sans le lien.</p>';
       if(iv.underrated?.length)h+='<table><tr><th>Carte</th><th>Mode</th><th>Gain personnel</th></tr>'+iv.underrated.map(x=>'<tr><td>'+pf(x.id)+' '+esc(x.carte)+'</td><td>'+esc(modeLabels[x.mode]||x.mode)+'</td><td>'+fmt(x.gain)+'</td></tr>').join('')+'</table>';
