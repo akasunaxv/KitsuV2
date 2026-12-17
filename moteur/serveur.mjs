@@ -657,7 +657,7 @@ http.createServer(async (req, res) => {
         const profile=profileV2(save);
         brainDiagnosticBusy=true;
         try{
-          const fight=defaultCampaignFight(ENG.G);
+          const fight=defaultCampaignFight(ENG.G,save);
           const spec=nativeDiagnosticPlans(ENG.G,save,{patch,mode,scenario:{fight},adapters,limit:2});
           const result=await runDiagnosticBatch(spec,{validate:config=>adapters.valid(ENG.G,config.team,config.scenario.cap??Infinity,false),
             runAll:jobs=>avecPool(pool=>pool.runAll(jobs,{}, {},4))});
