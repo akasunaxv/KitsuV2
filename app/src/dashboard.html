@@ -1053,6 +1053,7 @@ function refreshCampaign(){
   for(const c of w.cards){
    const u=el('div',''),pic=button(c.name[0],()=>{if(typeof fiche==='function')fiche(c.id)},'v2pic '+c.rarity);
    pic.title=c.name;pic.append(img(c.img,c.name),el('b','',c.rarity));u.append(pic,el('small','',c.name.split(' ')[0]));
+   if(c.ownership)u.append(el('small',c.ownership==='owned'?'kvOwnedTag':'kvMissingTag',c.ownership==='owned'?'DÉJÀ POSSÉDÉE':'À RÉCUPÉRER'));
    for(const [i,g] of (c.gear||[]).entries()){
     const b=button((i+1)+' · +'+g.lv,()=>explain(c,g),'v2gear');b.title=g.name+' · '+g.grade;b.style.border='1px solid '+['','#558ded','#b879ff','#ffc958'][g.r];b.prepend(img('/img/sanct/relics/'+g.id+'.webp',g.name));u.append(b);
    }
