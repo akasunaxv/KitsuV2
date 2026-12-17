@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {worldArenaProfile,worldArenaCards,worldCandidates,wilson,worldSummary} from '../src/arena-world.mjs';
 import {gearVariants} from '../src/arena-insights.mjs';
+import {inspect,scenes} from '../src/search.mjs';
 
 const G={CHAR_BY_ID:{
   1:{n:'MR',r:'M',appearanceRarity:'MR'},
@@ -23,6 +24,13 @@ test('World Arena includes only MR, LR-X and LR from the global catalogue',()=>{
  assert.ok(cards.every(c=>c.stars===0&&c.aw===0&&!('owned' in c)));
  assert.deepEqual(worldArenaProfile().owned,{});
  assert.equal(worldArenaProfile().rb.n,9);
+});
+test('Global Arena cards and manual opponent picker both enforce MR, LR-X and LR',()=>{
+ const engine={...G,GEAR:[],GEAR_RULES:{CRAFT:{}},powerCap:()=>64,gearLvMax:()=>1,gearUpCost:()=>0,gearUpFrags:()=>0,WORLDS:[],RAIDS:[]};
+ const result=inspect(engine,{owned:{}},{mode:'arena',roster:'global'});
+ assert.deepEqual(result.cards.map(c=>c.id),[1,2,3]);
+ assert.deepEqual(result.opponents.map(c=>c.id),[1,2,3]);
+ assert.throws(()=>scenes(engine,{mode:'arena',roster:'global',enemy:[4,1,2],enemyStats:[{},{},{}],enemyGear:['','',''],cap:64}),/MR, LR-X ou LR/);
 });
 test('World Arena module variants can fill the second legal LR-X slot',()=>{
  const cards=worldArenaCards(G);
