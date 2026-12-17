@@ -1155,9 +1155,9 @@
         const battleSnapshot = (T, endOnly=false) => {
           const S=save(), allies=B.allies(T.st), enemies=B.enemies(T.st), matchUnits=Array.isArray(T.match?.units)?T.match.units:[];
           const rawByKey=new Map();for(const raw of matchUnits){if(raw?.key!=null)rawByKey.set('key:'+String(raw.key),raw);if(raw?.id!=null&&!rawByKey.has('id:'+String(raw.id)))rawByKey.set('id:'+String(raw.id),raw);}
-          const actionCount=Array.isArray(T.match?.actions)?T.match.actions.length:Array.isArray(T.actions)?T.actions.length:0;
-          const cycle=finiteValue(T.st?.cycle)??0;
-          const quality=endOnly?'end-only':(isPvp(T)&&matchUnits.length?'start':(cycle<=1&&actionCount===0?'start':'first-observed'));
+          const actionCount=Array.isArray(T.match?.actions)?T.match.actions.length:Array.isArray(T.actions)?T.actions.length:null;
+          const cycleValue=finiteValue(T.st?.cycle),cycle=cycleValue??0;
+          const quality=endOnly?'end-only':(isPvp(T)&&matchUnits.length?'start':(cycleValue!=null&&cycle<=1&&actionCount===0?'start':'first-observed'));
           const ownLinks=battleCollectives(allies,'ally',S),enemyLinks=battleCollectives(enemies,'enemy',S),ownOutside=battleHpOutsideTeam(allies,S);
           const make=(units,side,collectives,configuredHp)=>units.map(u=>battleUnitSnapshot(u,side,S,rawByKey.get('key:'+String(u.key))||rawByKey.get('id:'+String(u.id)),collectives,quality,configuredHp)).filter(x=>x.cardId);
           const ownTeam=make(allies,'ally',ownLinks,ownOutside),enemyTeam=make(enemies,'enemy',enemyLinks,null);
