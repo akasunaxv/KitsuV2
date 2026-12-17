@@ -152,7 +152,8 @@ test('Global campaign candidate builder passes real series and link graphs into 
   LINKS:[
    {ids:[1,2],pct:20,name:'A+B'},
    {ids:[1,3],pct:15,name:'A+C'},
-   {ids:[2,3],pct:10,name:'B+C'}
+   {ids:[2,3],pct:10,name:'B+C'},
+   {ids:[1,999],pct:99,name:'Outside catalogue'}
   ]
  };
  const result=worldCampaignCandidates(G,[1,2,3,4],()=>true,{perCard:1,salt:71});
