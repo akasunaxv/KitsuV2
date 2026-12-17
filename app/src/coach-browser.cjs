@@ -12,8 +12,16 @@ module.exports=function coachBrowser(script,search,helpers){
         const nativeSpec=(ids,S)=>{try{return coachTeam(G,S,teamOf(ids,S),validV2)}catch{return null}};
         const nativeLive=(st,key,arena)=>{
           const u=st.units.find(x=>x.key===key);if(!u)return [];
-          const cl=cands(st,u);
-          const rows=coachRoll({BC:B},autoV2,{st:JSON.stringify(clone(st)),key,pvp:arena,n:12,seed:83021,cands:cl.map((c,i)=>({i,kind:c.kind,tgt:c.target?.key}))});
+          const cl=cands(st,u,arena),input=JSON.stringify(clone(st)),jobs=cl.map((c,i)=>({i,kind:c.kind,tgt:c.target?.key}));
+          const rows=coachRoll({BC:B},autoV2,{st:input,key,pvp:arena,n:12,seed:83021,cands:jobs});
+          if(arena){
+            // Refine all near-tied leaders with a fresh seed block; retain explicit counts.
+            const valid=rows.filter(r=>r.n>0).sort((a,b)=>b.win/b.n-a.win/a.n);
+            if(valid.length){const top=valid.filter(r=>valid[0].win/valid[0].n-r.win/r.n<=.25).slice(0,3);
+              const extra=coachRoll({BC:B},autoV2,{st:input,key,pvp:true,n:24,seed:190081,cands:top.map(r=>jobs[r.i])});
+              for(const e of extra){const row=rows[e.i];for(const k of ['n','win','s2','s3','hp'])row[k]+=e[k];}
+            }
+          }
           return rows.filter(r=>r.n>0).map(r=>({c:cl[r.i],n:r.n,v:r.win,w:r.win,s3n:r.s3,mean:arena?r.win/r.n:st.__tower?(r.win+.5*r.hp)/r.n:(r.s2+.5*r.s3+.2*r.win)/r.n,win:r.win/r.n})).sort((a,b)=>b.mean-a.mean);
         };
         const nativeTrial=(j,sd)=>{
