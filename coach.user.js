@@ -1157,9 +1157,11 @@
           }catch{return false;}finally{battleJournalBusy=false;}
         };
         const queueBattleJournal = record => {
-          const rows=lsGet(LS.battles,[]),next=(Array.isArray(rows)?rows:[]).filter(x=>x?.id!==record.id);
-          next.push(record);lsSet(LS.battles,next.slice(-300));
-          syncBattleJournal().catch(()=>{});
+          try{
+            const rows=lsGet(LS.battles,[]),next=(Array.isArray(rows)?rows:[]).filter(x=>x?.id!==record.id);
+            next.push(record);lsSet(LS.battles,next.slice(-300));
+            syncBattleJournal().catch(()=>{});
+          }catch(e){health.err('journal local : '+e.message);}
         };
         const beginBattleJournal = (T) => {
           if(!T?.st||!Array.isArray(T.st.units))return;
@@ -3012,10 +3014,10 @@
                 if (wasOver && !force && !isArenaRoute() && (++tick & 3)) return;
                 if(isArenaRoute()&&wasOver&&!force&&Date.now()-missingAt<450)return;
                 const T = liveAdviceBattle();
-                if(T)beginBattleJournal(T);
+                if(T)try{beginBattleJournal(T)}catch(e){health.err('journal debut : '+e.message)}
                 if (!T || T.over) {
                   missingAt=Date.now();
-                  if(T?.over){finishBattleJournal(T);logEnd(T);}
+                  if(T?.over){try{finishBattleJournal(T)}catch(e){health.err('journal fin : '+e.message)}logEnd(T);}
                   if(!T&&!wasOver&&!isArenaRoute())curLog=null;
                   if (isArenaRoute() && !T) showArenaMissing();
                   else { box.style.display = 'none'; box.style.pointerEvents = 'none'; arenaDiagUiSig = ''; }
