@@ -87,7 +87,7 @@ self.onmessage = async ({ data }) => {
         let code = source;
         const imports = [
           ...code.matchAll(
-            /(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["']([^"']+\\.js(?:\?[^"']*)?)["']/g,
+            /(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["']([^"']+\.js(?:\?[^"']*)?)["']/g,
           ),
         ];
         for (const match of imports) {
