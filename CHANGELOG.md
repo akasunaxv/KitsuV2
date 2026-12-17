@@ -1,3 +1,26 @@
+## 6.11.0 — Arène mondiale et intelligence stratégique
+
+### Arène PvP
+- Classement mondial indépendant de la sauvegarde : toutes les raretés jouables du catalogue, trios légaux, Top 20, fiches, matrice des affrontements et historique par patch.
+- Analyse personnelle conservée, avec le même moteur natif. Recherche approchée, couverture mesurée, adversaires de validation distincts et alternance des côtés.
+- Tier list S/A/B/C par remplacements appariés, cartes prometteuses hors classement, classements de victoires rapides et de survie.
+- Coach en lecture seule : cibles orange, actions légales, conseils invalidés lorsque l'état change, échantillonnage complémentaire et incertitude affichée.
+- Historique dédupliqué des matchs et actions observées ; résultats reconstitués distingués des résultats serveur explicites. Calibration conditionnelle sur des échantillons indépendants, avec générations persistantes.
+- Sanctuaire PvP : variantes conjointes légales, protection du stock des équipes connues, coûts natifs et simulations isolées des améliorations.
+- Export PNG Top 10/20, portraits disponibles, formats portrait/paysage et copie dans le presse-papiers.
+
+### Progression, invocations et performances
+- Conseils de bannières élargis aux objectifs Campagne, Tour, Raids et PvP ; évaluation des doublons, éveils, synergies et investissements selon les données disponibles.
+- Diagnostics stratégiques, objectifs personnalisés, indicateurs de farm et de modules, prévisions conditionnelles de Transcendance.
+- Journal de calcul mondial isolé par empreinte compatible, réutilisation des simulations, indexation des modules et mesures CPU/RAM.
+- Préparation d'un panneau mobile expérimental ; la compatibilité Safari réelle n'est pas encore confirmée.
+
+### Fiabilité et limites
+- Les deux branches de développement ont passé les tests, le lint et la compilation Windows avant ce changement de version.
+- Le build final de cette version doit repasser la CI. Aucun classement réel, gain de performances ou taux de victoire en jeu n'est certifié par les tests synthétiques.
+- L'apprentissage tactique causal, les sources de farm non vérifiées et la validation complète des règles PvP sur de vrais matchs restent à approfondir.
+- Les sauvegardes historiques, l'ADN, le Coach et les autres modes sont conservés. Les anciens résultats incompatibles doivent être recalculés.
+
 ## 6.10.8
 
 - Refonte de Progresser : recommandations natives, retrait des classements historiques et protection contre les données périmées.
