@@ -1,0 +1,53 @@
+// Pure statistics and bounded search helpers. No actual player data or game actions.
+export function pairedCardResult({wins,referenceWins,n,contexts,appearances,id,name,rarity,img}){
+ if(!Number.isInteger(n)||n<=0)return {id,name,rarity,img,n:0,contexts:0,appearances,measured:false};
+ const delta=(wins-referenceWins)/n;
+ // Hoeffding bound for paired differences in [-1,1]. Conditional on the chosen panel.
+ const radius=Math.sqrt(2*Math.log(40)/n);
+ return {id,name,rarity,img,n,contexts,appearances,measured:true,wins,referenceWins,delta,
+   interval:[Math.max(-1,delta-radius),Math.min(1,delta+radius)]};
+}
+export function rankCardResults(rows){
+ const measured=rows.filter(x=>x.measured).sort((a,b)=>b.delta-a.delta||b.n-a.n||a.id-b.id);
+ const unmeasured=rows.filter(x=>!x.measured);
+ // A candidate is interesting, not proven universally stronger. Avoid ranking by rarity.
+ const discoveries=measured.filter(x=>x.appearances===0&&x.contexts>=2&&x.interval[0]>0);
+ return {measured,unmeasured,discoveries};
+}
+export function styleRankings(rows){
+ const indexed=rows.map((r,i)=>({rank:i+1,score:r.score,fast:r.fastWinRate,hp:r.remainingHp,avgTurns:r.avgTurns,n:r.n}));
+ const ranked=(key)=>indexed.filter(r=>Number.isFinite(r[key])).sort((a,b)=>b[key]-a[key]||b.score-a.score||a.rank-b.rank);
+ return {offensive:ranked('fast'),defensive:ranked('hp')};
+}
+export function gearVariants(team,items,legal,{limit=24,protect=new Set()}={}){
+ const out=[],seen=new Set(),itemKey=m=>JSON.stringify([m.id,m.r,m.lv,m.stockId??m.uid??null]);
+ const signature=t=>JSON.stringify(t.map(c=>(c.g||[]).map(itemKey)));
+ const add=(t,kind)=>{
+  if(out.length>=limit||!legal(t))return;
+  const key=signature(t);if(seen.has(key)||key===signature(team))return;
+  seen.add(key);out.push({t,kind});
+ };
+ // Try removing items, redistributing physically equipped objects, and adding replacements.
+ for(let i=0;i<team.length;i++)for(let j=0;j<(team[i].g||[]).length;j++){
+  const m=team[i].g[j];
+  const base=team.map((c,k)=>({...c,g:k===i?c.g.filter((_,s)=>s!==j):[...(c.g||[])]}));
+  add(base,'remove');
+  for(let k=0;k<team.length;k++)if(k!==i){
+   const next=base.map((c,b)=>b===k?{...c,g:[...c.g,m]}:c);
+   if(next[k].g.length<=next[k].slots)add(next,'transfer');
+   for(let z=0;z<base[k].g.length;z++){
+    const swapped=base.map((c,b)=>b===i?{...c,g:[...c.g,base[k].g[z]]}:b===k?{...c,g:c.g.map((x,s)=>s===z?m:x)}:c);
+    if(swapped[i].g.length<=swapped[i].slots)add(swapped,'swap');
+   }
+  }
+ }
+ for(const m of items){
+  const uid=m.stockId??m.uid;
+  if(uid!=null&&protect.has(String(uid)))continue;
+  for(let k=0;k<team.length;k++)for(let j=0;j<Math.min(team[k].slots,(team[k].g||[]).length+1);j++){
+   const next=team.map((c,b)=>b===k?{...c,g:[...c.g.slice(0,j),m,...c.g.slice(j+1)]}:c);
+   add(next,'replace');if(out.length>=limit)return out;
+  }
+ }
+ return out;
+}
