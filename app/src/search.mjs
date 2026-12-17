@@ -780,7 +780,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       ...(worldRanking?{matrix,cardInsights}:{}),
       ...(pvp?{sanctuary:{protectedItems:protectedStock.size,upgrades:upgrades.sort((a,b)=>b.delta-a.delta),jointUpgrades:jointUpgrades.sort((a,b)=>b.delta-a.delta),method:'Recherche bornée : ajouts, retraits, transferts et échanges validés par les règles du moteur. Aucun transfert exécuté.',stockKnown:!!inventory}}:{}),
       policy:'auto-6.9.5',
-      ...(world?{worldArena:{approximate:true,cardCount:cards.length,cardsCovered:covered.size,uncoveredCards:cards.filter(c=>!covered.has(c.id)).map(c=>c.id),candidateCount:count,trainingOpponents:screenList.length,validationOpponents:list.length,auditOpponents:auditList.length,holdout,cap,reference:{level:99,lrXLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:3},interval:'Wilson 95%, conditional on the simulated opponents and policies'}}:{}),
+      ...(world?{worldArena:{approximate:true,cardCount:cards.length,cardsCovered:covered.size,uncoveredCards:cards.filter(c=>!covered.has(c.id)).map(c=>c.id),candidateCount:count,trainingOpponents:screenList.length,validationOpponents:list.length,auditOpponents:auditList.length,holdout,cap,reference:{level:99,xLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:3},interval:'Wilson 95%, conditional on the simulated opponents and policies'}}:{}),
       ...(globalPve?{globalRoster:{approximate:true,cardCount:cards.length,cardsCovered:covered?.size??0,uncoveredCount:Math.max(0,cards.length-(covered?.size??0)),candidateCount:sampled?.length??0,perCard:opt.trials===64?8:opt.trials===256?16:12}}:{}),
       podium,
       total,
