@@ -25,7 +25,7 @@ export function rosterCards(G, s, roster = "owned", mode = null) {
     const x = G.CHAR_BY_ID[id], has = owned.has(id);
     if (!x || x.prototype || (mode === "raid" && x.raidExclusive) || (roster === "owned" && !has)) continue;
     let rarity = staticRosterRarity(x);
-    if (has) {
+    if (has && roster === "owned") {
       try { rarity = G.cardRarityForOwner(x, s)?.name || rarity; } catch {}
     }
     if (!COMPETITIVE_RARITIES.has(rarity)) continue;
