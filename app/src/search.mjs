@@ -369,6 +369,8 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       : opt.gear === "farm"
         ? catalog
         : [];
+  // Index module effects once, not for each slot of each finalist.
+  const optionKeys=new Set(),slotOptions=pvp?available.slice().sort((a,b)=>b.lv-a.lv||b.r-a.r).filter(m=>{const key=JSON.stringify([m.id,m.r,m.lv,m.stockId]);if(optionKeys.has(key))return false;optionKeys.add(key);return true;}):available;
   // Index the same links as the engine for each trio. Restrict only in PvE.
   const equipped=opt.gear==='equipped'?new Map(inventory.map(x=>[String(x.uid),x])):null;
   const original = G.LINKS.slice(),
@@ -547,7 +549,6 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
             const current = best.t;
             if (current[k].slots <= slot || current[k].g.length < slot)
               continue;
-            const slotOptions=pvp?available.slice().sort((a,b)=>b.lv-a.lv||b.r-a.r).filter((m,i,arr)=>arr.findIndex(x=>x.id===m.id&&x.r===m.r&&x.lv===m.lv&&x.stockId===m.stockId)===i):available;
             for (const m of slotOptions) {
               if(current[k].g[slot]===m)continue;
               const t = current.map((c, index) =>
@@ -663,6 +664,19 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
           });
         }
     }
+    const upgrades=[];
+    if(pvp&&!world&&inventory){
+      // Actual stock only. Simulate one upgrade in isolation, report costs in separate currencies.
+      for(const [k,c] of leader.t.entries())for(const [slot,item] of (c.g||[]).entries()){
+        const uid=item.stockId??item.uid;if(uid==null||protectedStock.has(String(uid))||!inventory.some(m=>String(m.uid)===String(uid)))continue;
+        if(!Number.isInteger(item.lv)||item.lv>=G.gearLvMax(item.r))continue;
+        const next=leader.t.map((other,i)=>i===k?{...other,g:other.g.map((m,j)=>j===slot?{...m,lv:m.lv+1}:m)}:other);
+        if(!valid(G,next,cap,true))continue;
+        const shards=G.gearUpCost({r:item.r,lv:item.lv}),frags=G.gearUpFrags({r:item.r,lv:item.lv});
+        let wins=0;for(const [j,scene] of list.entries()){wins+=grade(next,opt.trials,1000+j,true,scene).rows[0].points;yield progress('Sanctuaire : amélioration isolée',j+1,list.length);}
+        upgrades.push({id:c.id,item,from:item.lv,to:item.lv+1,cost:{shards:Number.isFinite(shards)?shards:null,frags:Number.isFinite(frags)?frags:null},delta:wins/(opt.trials*list.length)-leader.score,n:opt.trials*list.length});
+      }
+    }
     let cardInsights=null;
     if(worldRanking){
       // Fixed legal partner contexts. Modules off for both sides of each paired replacement.
@@ -676,13 +690,13 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       const appearances=new Map();for(const row of podium)for(const c of row.t)appearances.set(c.id,(appearances.get(c.id)||0)+1);
       for(const [index,c] of cards.entries()){
         let wins=0,referenceWins=0,n=0,used=0;const pairs=new Set();
-        for(const ctx of contexts){
+        for(const [ctxIndex,ctx] of contexts.entries()){
           if(used>=3||ctx.base[ctx.slot].base===c.base)continue;
           const pair=ctx.base.filter((_,k)=>k!==ctx.slot).map(x=>x.base).sort((a,b)=>a-b).join(',');if(pairs.has(pair))continue;
           const candidate=bare(ctx.base.map((x,k)=>k===ctx.slot?c:x));if(!valid(G,candidate,cap,true))continue;
           pairs.add(pair);used++;
           for(const [j,scene] of opponents.entries()){
-            const offset=81000+j,ref=grade(ctx.base,trials,offset,false,scene),test=grade(candidate,trials,offset,false,scene);
+            const offset=81000+ctxIndex*31+j,ref=grade(ctx.base,trials,offset,false,scene),test=grade(candidate,trials,offset,false,scene);
             referenceWins+=Math.round(ref.score*trials);wins+=Math.round(test.score*trials);n+=trials;
           }
         }
@@ -708,7 +722,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     return {
       counters,
       ...(worldRanking?{matrix,cardInsights}:{}),
-      ...(pvp?{sanctuary:{protectedItems:protectedStock.size,method:'Recherche bornée : ajouts, retraits, transferts et échanges validés par les règles du moteur. Aucun transfert exécuté.',stockKnown:!!inventory}}:{}),
+      ...(pvp?{sanctuary:{protectedItems:protectedStock.size,upgrades:upgrades.sort((a,b)=>b.delta-a.delta),method:'Recherche bornée : ajouts, retraits, transferts et échanges validés par les règles du moteur. Aucun transfert exécuté.',stockKnown:!!inventory}}:{}),
       policy:'auto-6.9.5',
       ...(world?{worldArena:{approximate:true,cardCount:cards.length,cardsCovered:covered.size,uncoveredCards:cards.filter(c=>!covered.has(c.id)).map(c=>c.id),candidateCount:count,trainingOpponents:screenList.length,validationOpponents:list.length,holdout,cap,reference:{level:99,lrXLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:3},interval:'Wilson 95%, conditional on the simulated opponents and policies'}}:{}),
       podium,
