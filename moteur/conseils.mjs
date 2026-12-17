@@ -275,9 +275,9 @@ if (PARTS.includes('invocation')) {
     if(!pveMap.has(key)||score>pveMap.get(key).score)pveMap.set(key,{ids,score});
   }
   const pveGlobalTeams=[...pveMap.values()].sort((a,b)=>b.score-a.score).slice(0,5).map((x,i)=>({...x,rank:i+1}));
-  const pvpProfile = optimizationProfile(SAVE), pvpGlobalReport = readJ(D('resultats','optimisation-arena-global.json'));
-  const pvpGlobalFresh = !!pvpGlobalReport && pvpGlobalReport.version===version && pvpGlobalReport.fingerprint===pvpProfile && pvpGlobalReport.rosterMode==='global' && Array.isArray(pvpGlobalReport.podium);
-  const pvpGlobalTeams = pvpGlobalFresh ? pvpGlobalReport.podium.slice(0,5).map((row,i)=>({rank:i+1,ids:(row.t||[]).map(x=>Number(x.id)).filter(id=>CH[id]),score:Number(row.score??row.points??row.value)||0})).filter(x=>x.ids.length===3) : [];
+  const pvpGlobalReport = readJ(D('resultats','optimisation-arena-global.json'));
+  const pvpGlobalFresh = !!pvpGlobalReport && pvpGlobalReport.version===version && !!pvpGlobalReport.worldArena && pvpGlobalReport.rosterMode==='global' && Array.isArray(pvpGlobalReport.podium);
+  const pvpGlobalTeams = pvpGlobalFresh ? pvpGlobalReport.podium.slice(0,20).map((row,i)=>({rank:i+1,ids:(row.t||[]).map(x=>Number(x.id)).filter(id=>CH[id]),score:Number(row.score??row.points??row.value)||0})).filter(x=>x.ids.length===3) : [];
   const pveRanks = globalCardRanks(pveGlobalTeams, G), pvpRanks = globalCardRanks(pvpGlobalTeams, G);
   const strategicMine = mine.filter(id=>['MR','LR-X','LR'].includes(classeRarete(CH[id])));
   const supportMine = mine.filter(id=>!['MR','LR-X','LR'].includes(classeRarete(CH[id]))).sort((a,b)=>force(b)-force(a)).slice(0,12);
@@ -442,12 +442,12 @@ if (PARTS.includes('invocation')) {
         eveilPossible:planDup.awakeningPathPossible, gainDoublon:gainDup, gainEveil:gainAwake, s3:best?pct(best.s3):null,
         gainPve:Number.isFinite(gain)?gain:null, gainPvp:star?.pvp!=null&&base.pvp!=null?+(100*(star.pvp-base.pvp)).toFixed(1):null, gainEveilPvp:awake?.pvp!=null&&base.pvp!=null?+(100*(awake.pvp-base.pvp)).toFixed(1):null, gain:Number.isFinite(gain)?gain:null,
         pveRank:rankPve,pveLabel:rankPve?'Top '+rankPve+' PVE global':pveGlobalFresh?'Hors du top 5 PVE global':'Analyse PVE globale à lancer',
-        pvpRank:rankPvp,pvpLabel:rankPvp?'Top '+rankPvp+' PVP global':pvpGlobalFresh?'Hors du top 5 PVP global':'Analyse PVP globale à lancer' };
+        pvpRank:rankPvp,pvpLabel:rankPvp?'Compo mondiale #'+rankPvp:pvpGlobalFresh?'Hors du classement PVP global mesuré':'Analyse PVP globale à lancer' };
     } else {
       const x = await meilleur(cand); immediate=x; const gainPve = x ? +(100*(x.v-base.v)).toFixed(1) : null;
       r = { possedee:false, duplicate:false, s3:x?pct(x.s3):null, gainPve, gainPvp:x?.pvp!=null&&base.pvp!=null?+(100*(x.pvp-base.pvp)).toFixed(1):null, gain:gainPve,
         pveRank:rankPve,pveLabel:rankPve?'Top '+rankPve+' PVE global':pveGlobalFresh?'Hors du top 5 PVE global':'Analyse PVE globale à lancer',
-        pvpRank:rankPvp,pvpLabel:rankPvp?'Top '+rankPvp+' PVP global':pvpGlobalFresh?'Hors du top 5 PVP global':'Analyse PVP globale à lancer',
+        pvpRank:rankPvp,pvpLabel:rankPvp?'Compo mondiale #'+rankPvp:pvpGlobalFresh?'Hors du classement PVP global mesuré':'Analyse PVP globale à lancer',
         scorePvp:pvpGlobalTeams.find(t=>t.ids.some(x=>(baseCard(x))===baseId))?.score??null };
     }
     Object.assign(r,invocationGains(base,immediate));
