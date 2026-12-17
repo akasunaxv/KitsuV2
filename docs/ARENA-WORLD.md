@@ -8,7 +8,7 @@ Le compte de référence est indépendant : transcendance 9, plafond lu dans le 
 
 ## Comptage de recherche et règle PvP
 
-Le catalogue brut de N cartes contient C(N,3) = N×(N−1)×(N−2)/6 trios d'identifiants distincts. Ce nombre n'est pas le nombre de trios légaux. Le moteur actuel utilise un échantillonnage déterministe borné (liens natifs, franchises, ancrages et partenaires génériques) : il expose désormais les propositions uniques examinées, les candidats légaux retenus, les rejets par incompatibilité de rôle, plafond et autres règles, ainsi que les combinaisons non explorées. Les combinaisons non explorées ne sont pas qualifiées d'illégales. Le nombre exact de trios légaux reste explicitement « non calculé » tant qu'une énumération exhaustive n'a pas été exécutée.
+Le catalogue brut de N cartes contient C(N,3) = N×(N−1)×(N−2)/6 trios d'identifiants distincts. Ce nombre n'est pas le nombre de trios légaux. Le moteur actuel utilise un échantillonnage déterministe borné (liens natifs, franchises, ancrages et partenaires génériques) : il expose les propositions uniques examinées, les candidats légaux retenus, les rejets par doublon de base, incompatibilité de rôle, plafond et autres règles, les propositions répétées et les combinaisons non explorées. Les combinaisons non explorées ne sont pas qualifiées d'illégales. Le nombre exact de trios légaux reste explicitement « non calculé » tant qu'une énumération exhaustive n'a pas été exécutée.
 
 Les compteurs de duels distinguent les nouvelles simulations exécutées du nombre de duels repris du cache. Les lectures du cache ne sont jamais présentées comme de nouveaux combats simulés.
 
