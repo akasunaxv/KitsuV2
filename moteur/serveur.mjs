@@ -603,7 +603,7 @@ http.createServer(async (req, res) => {
         const raw=readJc(D('resultats','conseils-ia.json'))?.invocation;
         return send(res,200,{audit:auditPredictions(records,MAN?.dom),weakness:weaknessReport(records,MAN?.dom),
           observedCounts:Object.fromEntries(['campaign','arena','tower','raid'].map(mode=>[mode,records.filter(x=>x.version===MAN?.dom&&x.mode===mode).length])),
-          farm:nativeFarm(ENG.G,S,now,fresh?.energie?.v??null),awakening:nativeAwakenings(ENG.G,S,now),
+          farm:nativeFarm(ENG.G,S,now,fresh?.energie?.v??null),awakening:nativeAwakenings(ENG.G,S,now,fresh?.awakeningStatus),
           calendar:calendar(fresh,now),calendarFresh:!!fresh,transcendence:transcendencePreview(ENG.G,S,guide),
           diagnostic:diagnostic({engine:VER,installed,save:S,script:scriptInfo(),invocation:iv,job,now}),
           regression:iv?.mesure&&!iv.aRefaire?raw?.regression??null:null,experimental:{autoPromotion:false}});
