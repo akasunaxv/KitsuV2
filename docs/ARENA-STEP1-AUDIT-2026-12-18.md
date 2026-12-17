@@ -1,0 +1,49 @@
+# Reprise KitsuV2 — étape 1 uniquement (18/12/2026)
+
+## État vérifié avant modification
+
+- Version officielle et branche main : v6.12.9, commit c4105e8bbb69466636520f3ff889ef0fd189337f.
+- PR #31 ouverte en brouillon, non fusionnée, branche feature/arena-proof-step1, état audité 6b25e26f10319af1180170816c71abd4d5546de4. Douze fichiers modifiés (voir la PR).
+- PR #33 Brain ouverte en brouillon, non fusionnée, feat/6.13-kitsu-brain, eaea046434fa25b6ea314f8342c9a792bcd318a0. Quarante-trois fichiers modifiés par rapport à main, dont les changements Arena de la PR #31.
+- Préversion v6.13.1-beta.2 publiée séparément (autorisation antérieure), commit 1d9b7e08f907e321e7102d7a813bdf5732c30987. Les six assets, dont l'installateur, sont présents. /releases/latest pointe toujours vers 6.12.9. Pas de nouvelle publication dans cette reprise.
+- Aucun changement de DA, ni de la version stable, ni de la branche Brain.
+
+### Preuves CI (journaux GitHub Actions)
+
+| Référence | App Node | Windows (lint, build, installateur) | Publication |
+|---|---:|---|---|
+| 6.12.9 / 50075001348 | 188/188 | réussi | stable |
+| PR #31 / 50150394703 | 202/202 | réussi | ignorée |
+| bêta 2 / 50183734513 | 253/253 | réussi | préversion |
+ 
+Les tests de puissance réussissent également. Le test de rejeu sur les véritables assets téléchargés du jeu reste bloqué : la CI ne lance que la vérification syntaxique de moteur/tests.mjs, et la tentative d'accès au jeu a reçu HTTP 403. Les tests synthétiques ne sont pas un benchmark en jeu.
+
+Deux risques de release à traiter avant toute promotion :
+- Le workflow de vérification du canal Windows 50075508364 a téléchargé 6.12.9, mais a échoué sur l'empreinte SHA-512 de coach-classique.user.js. Cause non déterminée ; ne pas assimiler à un installateur corrompu ni ignorer le contrôle.
+- npm signale 16 vulnérabilités (12 modérées, 4 élevées) et l'installateur n'est pas signé. L'exposition effective des dépendances doit être auditée ; pas de mise à jour forcée non testée.
+
+## Écarts entre fonctionnalités annoncées et preuves
+
+- Arène : catalogue MR/LR-X/LR, recherche bornée, compte des candidats et rejets, cache séparé, panels simulés, modules théoriques légaux, liens et métriques d'audit présents dans le code. Ni exhaustivité, ni taux de victoire réel certifié. PV ×3 avant liens/modules = hypothèse héritée, non vérifiée. Les trois captures antérieures consignées dans la PR ne sont pas strictement appariées.
+- Évaluation : arena-paired-evaluation.mjs calcule Brier, log-loss bornée, classification au seuil .5, calibration et IC appariés par grappe. Les identifiants, signatures et timestamps sont déclaratifs. Pas de manifeste réel apparié, pas de test indépendant effectué.
+- Brain : graphe natif filtré et interface interactive, registres de faits/hypothèses, journal Coach passif, diagnostic des PV, assistant local de règles et plans d'expérimentation sont réellement présents dans la branche. Les rapports historiques ne sont pas admis comme preuves. Les liens de franchise et collectifs déclarés ne sont pas des effets causaux mesurés. Pas d'apprentissage autonome validé. Le journal est plafonné (10 000 combats/32 Mo) et certains champs restent inconnus ; la mémoire extensible, archivage/compression et l'exhaustivité des capacités ne sont pas démontrés. La description initiale de PR #33 est antérieure à ses dernières intégrations UI.
+- Campagne et Arène : séparation personnelle/globale présente dans la version stable ; la qualité des calculs sur le jeu réel n'est pas démontrée par la CI.
+- Les chantiers 2 à 7 sont conservés sans réordonnancement. Aucune reprise de leur développement avant validation de l'étape 1.
+
+## Lot technique de reprise : budget Monte Carlo apparié
+
+Le module arena-paired-trials.mjs prépare une liste indépendante de graines uniformes avec remise, à archiver avant exécution. Il gèle l'identité de la référence 6.12.9, du candidat, du patch, de l'empreinte des assets et du scénario (deux trios ordonnés et ordre de résolution). Il compare les deux versions sur la même liste de graines, par lots de 1 000, en alternant l'ordre d'appel. Il exige un validateur et un adaptateur de simulation par version. Les résultats inconnus ne deviennent pas des défaites ; leurs possibles issues sont incluses dans les bornes. Le harnais n'utilise aucun cache de résultats ; les adaptateurs doivent eux aussi simuler sans cache. Les appels échoués ou les identités discordantes interrompent l'essai, jamais d'exclusion silencieuse.
+
+Pour un maximum pré-déclaré K de lectures, la borne de Hoeffding unilatérale utilise alpha/(4K) pour quatre bornes (inférieure/supérieure des deux versions). L'union des événements d'erreur est bornée à 5 % sous l'hypothèse de tirages IID et d'un simulateur déterministe par graine/scénario. Le calcul s'arrête aux lectures prévues seulement si la demi-largeur de chaque intervalle est au plus 0,02. Les issues non résolues élargissent l'intervalle. La liste de graines complète et celle effectivement utilisée sont signées. L'intervalle de différence est conservateur, issu des bornes simultanées ; les simulations ne sont pas des combats réels. Le résultat ne permet jamais une décision automatique de publication.
+
+Mesures temps mural et temps d'appel des adaptateurs, sans prétendre isoler les performances RAM/CPU dans un processus commun. Les identités d'adaptateur sont vérifiées par concordance, non authentifiées par le harnais. Les vrais adaptateurs natifs aux deux révisions et le rejeu réel restent à raccorder et valider sur les assets installés, avec profils de performance séparés. Quatre nouveaux tests synthétiques exécutés localement sous Node 24 (4/4). CI Windows à refaire sur le commit qui les introduit.
+
+## Conditions restantes (strictement étape 1)
+
+1. Contrôle de PV initiaux PvE/PvP à configuration identique avec captures réelles ou règle officielle vérifiable.
+2. Exécution du rejeu natif sur le moteur installé par l'utilisateur (chemin classique/engine, distinct d'engine6).
+3. 10–20 combats réels de diagnostic, exclusivement. Le journal passif de la bêta existante peut aider si son fonctionnement sur le jeu est vérifié.
+4. Correction uniquement si un écart est prouvé. Raccordement des adaptateurs natifs de comparaison et mesure sur mêmes données/graines.
+5. Pilote indépendant, gel du protocole statistique puis validation sans réutilisation des combats de diagnostic. Brier principal, log-loss, calibration, exactitude, IC 95 %, temps, simulations/cache et RAM. Aucun gain annoncé sans données.
+
+La PR #31 reste en brouillon ; aucune modification de main ni nouvelle publication. 
