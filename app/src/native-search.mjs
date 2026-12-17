@@ -8,7 +8,7 @@ import {ouvrirJournal} from './lib/journal.mjs';
 import {dir as D} from './lib/chemins.mjs';
 import {optimizationProfile,arenaContext} from './lib/campaign.mjs';
 import {search} from './lib/v2search/search.mjs';
-import {worldArenaProfile} from './lib/v2search/arena-world.mjs';
+import {worldArenaProfile,worldArenaCards,observedWorldOpponents} from './lib/v2search/arena-world.mjs';
 import {openScoreCache} from './lib/v2search/score-cache.mjs';
 
 import {readMemory,writeMemory} from './lib/team-memory-store.mjs';
@@ -24,6 +24,11 @@ if(opt.roster==='global')opt.gear='farm';
 // Do not apply a personal equipment wrapper to the independent world simulation.
 if(world)process.env.KITSU_GEAR=JSON.stringify({kind:'off'});
 const eng=await loadEngine(),{G,version}=eng;
+if(world){
+ let observations=[];
+ try{const rows=JSON.parse(readFileSync(D('data','combats-observes.json'),'utf8'));if(Array.isArray(rows))observations=rows}catch{/* no observed PvP matches yet */}
+ opt.observedOpponents=observedWorldOpponents(observations.filter(row=>row.version===version),worldArenaCards(G),12,version);
+}
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const assets=path.join(engineDir(version),'assets'),engine=createHash('sha256');
 for(const f of readdirSync(assets).filter(f=>f.endsWith('.js')&&!f.endsWith('.memo.js')).sort()){
