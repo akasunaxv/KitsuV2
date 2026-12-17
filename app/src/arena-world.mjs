@@ -72,9 +72,10 @@ export function worldSummary(rows){
 export function worldFixedBatches(team,enemy,num,offset,evaluate,cache=null){
  if(!Number.isSafeInteger(num)||num<=0||!Number.isSafeInteger(offset))throw Error('Budget de duel invalide');
  const result={n:0,wins:0,unresolved:0,fast:0,hp:0,turns:0,newTrials:0,reusedTrials:0};
+ const identity=cache?JSON.stringify(['world-fixed-v1',team,enemy,offset]):null;
  const good=(x,n)=>x&&x.n===n&&Number.isInteger(x.wins)&&x.wins>=0&&Number.isInteger(x.unresolved)&&x.unresolved>=0&&x.wins+x.unresolved<=n&&Number.isInteger(x.fast)&&x.fast>=0&&x.fast<=x.wins&&Number.isFinite(x.hp)&&x.hp>=0&&x.hp<=n+1e-8&&Number.isFinite(x.turns)&&x.turns>=0;
  for(let start=0;start<num;start+=16){
-  const n=Math.min(16,num-start),key=cache?JSON.stringify(['world-fixed-v1',team,enemy,offset,start,n]):null;
+  const n=Math.min(16,num-start),key=identity?identity+':'+start+':'+n:null;
   let block=key?cache.get(key):null;
   if(good(block,n)){result.reusedTrials+=n;}
   else{
