@@ -30,7 +30,8 @@ export function scoreAreneTrios({ G, B }, save, teams, adversaires = [], options
     const state = G.setupBattle(fight, specs, 1).st;
     return { state, units: B.allies(state) };
   };
-  const refs = [...new Set(adversaires.map(Number))].filter(id => cards[id]);
+  const refs = [...new Set(adversaires.map(Number))].filter(id => cards[id] && ARENA_RARITIES.has(classeRarete(cards[id])));
+  if (adversaires.length && refs.length !== adversaires.length) throw new Error('Le classement mondial accepte uniquement MR, LR-X et LR.');
   const field = refs.length ? refs : catalogueArene(G).slice(0, 16);
   const enemies = field.map((id, i) => ({ ...build([id], true).units[0], side: 'enemy', key: 'reference-' + i }));
   const hit = (state, attacker, target) => {
@@ -79,8 +80,8 @@ export function analyserArene({ G, B }, save, adversaires = [], options = {}) {
     return { state, units: B.allies(state) };
   };
 
-  const references = [...new Set(adversaires.map(Number))].filter(id => cards[id]);
-  if (adversaires.length && references.length !== adversaires.length) throw new Error('Adversaire inconnu ou en double.');
+  const references = [...new Set(adversaires.map(Number))].filter(id => cards[id] && (!global || ARENA_RARITIES.has(classeRarete(cards[id]))));
+  if (adversaires.length && references.length !== adversaires.length) throw new Error(global ? 'Le classement mondial accepte uniquement MR, LR-X et LR.' : 'Adversaire inconnu ou en double.');
   const solo = ids.map(id => {
     const { state, units: [unit] } = build([id]);
     const roles = ['skill', 'ult'].map(kind => B.kitRole(unit, kind) || {});
