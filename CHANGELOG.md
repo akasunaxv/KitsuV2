@@ -1,4 +1,14 @@
 ## 6.13.0 — Moteur Kitsu automatiquement actualisé
+## 6.13.0 — Recherche globale Campagne corrigée
+
+- **Recherche globale structurée** : le générateur reçoit désormais les vrais liens du jeu et les franchises/séries, et construit une présélection déterministe plus large et traçable.
+- **Mode « Tous les trios légaux · auto » réellement exhaustif** : chaque trio légal sous le plafond de puissance est balayé sur des combats représentatifs, sans réduire la recherche à la shortlist de 768 candidats.
+- **Finalistes mesurés** : les meilleures équipes passent ensuite les validations sur les mondes et difficultés, avec optimisation des liens et des modules.
+- **Comptage exact** : distinction entre candidats présélectionnés, trios légaux, trios réellement testés et validations personnelles.
+- **Durées honnêtes** : l'estimation utilise la vitesse du dernier balayage global, jamais celle d'un calcul personnel sans rapport.
+- **Traçabilité** : le rapport conserve le caractère exhaustif ou approché, le nombre de trios testés, les combats-échantillons, les liens et les franchises utilisés.
+- **Profils clarifiés** : Rapide, Approfondie, Nocturne et Personnalisée restent des recherches structurées non exhaustives ; le mode large est le seul qui balaie toutes les combinaisons légales.
+
 
 - **Détection automatique** : vérification du moteur du jeu au démarrage puis toutes les 15 minutes, sans intervention manuelle.
 - **Coach Tampermonkey** : détection du bundle `app-*` ou `clock-*`, pour rester compatible avec les changements de nom du jeu.
