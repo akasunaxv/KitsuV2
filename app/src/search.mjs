@@ -365,7 +365,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     referenceCompositions = world ? worldReferenceCompositions(cards,t=>valid(G,t,teamCap,true)) : null,
     panels = scenes(G, {...opt,cap}),
     worldRanking = world && !opt.enemy?.some(Boolean);
-  const holdout=worldRanking&&panels.length>=4;const holdout=worldRanking&&panels.length>=4;
+  const holdout=worldRanking&&panels.length>=4;
   const split=worldRanking?splitWorldPanels(panels):{screen:panels,ranking:panels,audit:[]};
   const list=split.ranking,screenList=split.screen,auditList=split.audit;
   const partners=opt.mode==='raid'?partnerRoster(G,opt.partners,opt.players).map(({id},i)=>{
