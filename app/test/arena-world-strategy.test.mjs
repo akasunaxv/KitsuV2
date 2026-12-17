@@ -8,13 +8,14 @@ import {
   observedWorldOpponents,
   splitWorldPanels
 } from '../src/arena-world.mjs';
+import {valid} from '../src/search.mjs';
 
 const card=(id,name,rarity='LR',seriesKey=null)=>({id,name,rarity,base:id,power:100,seriesKey});
 
 test('User reference teams resolve Kanki x2 + Ousen and Reinhard x2 + Subaru without duplicate permutations',()=>{
   const cards=[
-    card(1,'Kanki (Général brigand)','MR'),
-    card(2,'Kanki','LR-X'),
+    {...card(1,'Kanki (Général brigand)','MR'),base:77},
+    {...card(2,'Kanki','LR-X'),base:77},
     card(3,'Ousen','LR'),
     card(4,'Reinhard van Astrea (Chevalier sacré)','LR'),
     card(5,'Reinhard van Astrea','LR-X'),
@@ -46,6 +47,15 @@ test('Wishlist pools produce all legal three-card combinations, not a forced rec
   assert.equal(result.teams.length,10);
 });
 
+test('Global PvP accepts different forms of the same character when native role rules allow them',()=>{
+  const team=[{id:1,base:77,g:[]},{id:2,base:77,g:[]},{id:3,base:3,g:[]}];
+  const G={pvpRoleOver:()=>false,teamPowerSum:()=>30,gearPlace:()=>false,gearTeamClash:()=>false,gearPower:()=>0};
+  assert.equal(valid(G,team,64,true),false);
+  assert.equal(valid(G,team,64,true,true),true);
+  G.pvpRoleOver=()=>true;
+  assert.equal(valid(G,team,64,true,true),false);
+});
+
 test('Synergy graph candidates include linked pairs and their linked third partner',()=>{
   const cards=[card(1,'A'),card(2,'B'),card(3,'C'),card(4,'D')];
   const links=[
@@ -55,6 +65,9 @@ test('Synergy graph candidates include linked pairs and their linked third partn
   ];
   const rows=worldCandidates(cards,()=>true,1,0,{links});
   assert.ok(rows.some(team=>team.map(c=>c.id).sort((a,b)=>a-b).join(',')==='1,2,3'));
+  const variantCards=[card(11,'Kanki MR','MR'),{...card(12,'Kanki LR-X','LR-X'),base:11},card(13,'Ousen','LR')];
+  const variants=worldCandidates(variantCards,()=>true,1,0,{seedTeams:[[11,12,13]],allowVariantDuplicates:true});
+  assert.ok(variants.some(team=>team.map(c=>c.id).sort((a,b)=>a-b).join(',')==='11,12,13'));
 });
 
 test('Observed PvP opponents are grouped by their actual enemy trio only',()=>{
