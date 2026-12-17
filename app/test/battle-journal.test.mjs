@@ -21,7 +21,8 @@ test('Battle journal keeps only allow-listed gameplay fields and drops credentia
  assert.ok(row);
  const serialized=JSON.stringify(row);
  for(const secret of ['must-not-persist','authorization','cookie','token','playerId','uid'])assert.equal(serialized.includes(secret),false);
- assert.equal(row.ownTeam[0].hpOutsideCombat,21000);
+ assert.equal(row.ownTeam[0].hpOutsideCombat,24000);
+ assert.equal(row.ownTeam[0].hpOutsideSolo,21000);
  assert.equal(row.ownTeam[0].hpMaxAtStart,63000);
  assert.equal(row.ownTeam[0].modules[0].id,'amulet');
  assert.equal(row.ownTeam[0].passives[0].id,'passive-a');
