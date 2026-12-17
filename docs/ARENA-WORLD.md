@@ -6,6 +6,22 @@ La page Arène existante conserve le Coach et le mode personnel. Le mode mondial
 
 Le compte de référence est indépendant : transcendance 9, plafond lu dans le moteur, niveau 99 (LR-X 100), 0 étoile, éveil compte 0, modules théoriques du catalogue. Jusqu'à deux modules sur les LR-X, selon les emplacements et règles du jeu. Le catalogue mondial est strictement limité aux cartes MR, LR-X et LR ; les UR, UR-X, SSR, SSR-X et raretés inférieures sont exclues. Aucune composition nominative n'est imposée. Les ancrages de recherche sont choisis automatiquement selon la puissance par franchise et au classement global ; les trios sont générés depuis le catalogue, les liens natifs et les données du patch. Les pools multi-cartes sont explorés en compositions de trois distinctes, sous réserve de légalité native. L'exploration est bornée et non exhaustive. Les anciennes règles PvP du simulateur (notamment PV multipliés par 3) ne sont pas déclarées conformes sans validation sur le moteur et des observations réelles.
 
+## Comptage de recherche et règle PvP
+
+Le catalogue brut de N cartes contient C(N,3) = N×(N−1)×(N−2)/6 trios d'identifiants distincts. Ce nombre n'est pas le nombre de trios légaux. Le moteur actuel utilise un échantillonnage déterministe borné (liens natifs, franchises, ancrages et partenaires génériques) : il expose désormais les propositions uniques examinées, les candidats légaux retenus, les rejets par incompatibilité de rôle, plafond et autres règles, ainsi que les combinaisons non explorées. Les combinaisons non explorées ne sont pas qualifiées d'illégales. Le nombre exact de trios légaux reste explicitement « non calculé » tant qu'une énumération exhaustive n'a pas été exécutée.
+
+Les compteurs de duels distinguent les nouvelles simulations exécutées du nombre de duels repris du cache. Les lectures du cache ne sont jamais présentées comme de nouveaux combats simulés.
+
+Le code applique actuellement PV ×3 aux deux équipes dans le simulateur. Cette implémentation est vérifiée dans le code, mais sa conformité aux règles PvP réelles n'est pas confirmée par des matchs indépendants. Aucun taux de victoire ni gain PvP ne peut donc être certifié avant cette vérification.
+
+## Ordre des chantiers
+
+1. **Arène PvP** : règles réelles, trios MR / LR-X / LR, modules, passifs, synergies et contres sur combats indépendants.
+2. **Moteur global** : couverture mesurée, séparation simulation/cache et connexion cohérente de la Campagne, de la Tour, des Raids et de l'Arène.
+3. **Mémoire permanente** : stockage local dimensionné, historique durable et invalidation par empreinte de patch/moteur.
+4. **Graphe Kitsu Brain** : graphe de connaissances filtrable avec explication native des liens, passifs et synergies.
+5. **Apprentissage** : uniquement après validation des étapes précédentes, sur des combats indépendants et des résultats serveur vérifiés.
+
 ## Résultats
 
 - Budgets 64/128/256 essais par adversaire final et paire du Top 20.
