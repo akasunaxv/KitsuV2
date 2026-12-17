@@ -501,7 +501,7 @@ patch('serveur.mjs',"const r = await avecPool(pool => pool.runAll(q.equipes.map(
 patch('panneau/index.html',"if (SCRV.v !== (sc.version || null) || SCRV.vu !== (vu?.v || null)) { SCRV = { v: sc.version || null, vu: vu?.v || null }; majSide(MAJDISPO); }","const liveScript=vu&&Date.now()-vu.t<150000?vu.v:null; if (SCRV.v !== (sc.version || null) || SCRV.vu !== liveScript) { SCRV = { v: sc.version || null, vu: liveScript }; majSide(MAJDISPO); }");
 
 // Brain remains local, uses the native engine, and never reads legacy analysis reports.
-for(const name of ['brain.mjs','brain-evidence.mjs','brain-service.mjs','brain-view.mjs','brain-motors.mjs','brain-mechanics.mjs','brain-experiments.mjs','brain-patches.mjs','brain-native.mjs','brain-assistant.mjs'])fs.copyFileSync(path.join(__dirname,name),path.join(filesRoot,'lib',name));
+for(const name of ['brain.mjs','brain-evidence.mjs','brain-service.mjs','brain-view.mjs','brain-motors.mjs','brain-mechanics.mjs','brain-experiments.mjs','brain-patches.mjs','brain-native.mjs','brain-assistant.mjs','brain-diagnostic.mjs'])fs.copyFileSync(path.join(__dirname,name),path.join(filesRoot,'lib',name));
 
 patch('lib/worker.mjs',"import {climb as invocationClimb} from './v2search/tower.mjs';","import {climb as invocationClimb} from './v2search/tower.mjs';\nimport {runNativeSample} from './brain-native.mjs';\nimport {valid as brainNativeValid} from './v2search/search.mjs';");
 patch('lib/worker.mjs',"if(j.type==='coachFight')return coachFight(G,autoV2,j);",`if(j.type==='brainNativeSample')return runNativeSample(G,B,j,{valid:brainNativeValid,auto:autoV2,duel:duelV2,climb:invocationClimb,playRaid:invocationRaid});
