@@ -1043,20 +1043,20 @@
         const normalizeModuleRefs = raw => {
           if (raw == null) return null;
           const values = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? Object.values(raw) : []);
-          return values.slice(0,8).map(m => {
-            if (typeof m === 'string' || typeof m === 'number') { const meta=G?.GEAR?.find(x=>String(x.id)===String(m)); return { id:String(m).slice(0,80), name:battleName(meta?.name), description:battleDescription(meta?.pdesc||meta?.desc,m.r), rarity:null, level:null }; }
+          return values.slice(0,8).map((m,index) => {
+            if (typeof m === 'string' || typeof m === 'number') { const meta=G?.GEAR?.find(x=>String(x.id)===String(m)); return { id:String(m).slice(0,80), slot:index, name:battleName(meta?.name), description:battleDescription(meta?.pdesc||meta?.desc,null), rarity:null, level:null }; }
             if (!m || typeof m !== 'object') return null;
             const key = m.id ?? m.moduleId ?? m.key;
             if (key == null) return null;
             const meta=G?.GEAR?.find(x=>String(x.id)===String(key));
-            return { id:String(key).slice(0,80), name:battleName(m.name||meta?.name), description:battleDescription(m.pdesc||m.desc||meta?.pdesc||meta?.desc,m.rarity??m.r), rarity:finiteValue(m.rarity ?? m.r), level:finiteValue(m.level ?? m.lv) };
+            return { id:String(key).slice(0,80), slot:finiteValue(m.slot??m.index??index), name:battleName(m.name||meta?.name), description:battleDescription(m.pdesc||m.desc||meta?.pdesc||meta?.desc,m.rarity??m.r), rarity:finiteValue(m.rarity ?? m.r), level:finiteValue(m.level ?? m.lv) };
           }).filter(Boolean);
         };
         const battleGearFor = (unit, id, owned, S, gearState) => {
           if (owned && Array.isArray(gearState?.items) && S?.gear?.eq && Array.isArray(S.gear.eq[id])) {
             const byUid = new Map(gearState.items.map(m => [String(m.uid), m]));
-            return S.gear.eq[id].map(uid => byUid.get(String(uid))).filter(Boolean)
-              .map(m => { const meta=G?.GEAR?.find(x=>String(x.id)===String(m.id)); return { id:String(m.id), name:battleName(meta?.name), description:battleDescription(meta?.pdesc||meta?.desc,m.r), rarity:finiteValue(m.r), level:finiteValue(m.lv) }; });
+            return S.gear.eq[id].map((uid,slot) => ({module:byUid.get(String(uid)),slot})).filter(x=>x.module)
+              .map(({module:m,slot}) => { const meta=G?.GEAR?.find(x=>String(x.id)===String(m.id)); return { id:String(m.id), slot, name:battleName(meta?.name), description:battleDescription(meta?.pdesc||meta?.desc,m.r), rarity:finiteValue(m.r), level:finiteValue(m.lv) }; });
           }
           return normalizeModuleRefs(unit?.gear ?? unit?.modules ?? unit?.equipment);
         };
