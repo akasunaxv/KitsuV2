@@ -1,3 +1,14 @@
+## 6.12.4 — Bannières rapides et Arène sans équipes imposées
+
+- **Bannières :** recherche bornée par défaut (320 trios de référence, 64 par carte) ; toutes les cartes MR / LR-X / LR restent dans le parcours du catalogue. L'exhaustif reste disponible explicitement.
+- **Qualité des échantillons :** les compositions réellement issues des rapports natifs Campagne et des classements globaux PVE/PVP servent de points de départ, sans devenir des équipes imposées.
+- **Progression :** affichage du démarrage, du nombre de cartes évaluées et de l'avancement du catalogue.
+- **Fraîcheur :** les anciennes mesures sont invalidées après le changement de méthode ; les simulations exactes déjà présentes dans le journal restent réutilisables.
+- **Arène mondiale :** suppression de toutes les compositions de personnages codées en dur. Les cartes d'ancrage sont choisies dynamiquement selon les franchises et les statistiques du patch.
+- **Validation :** CI Windows, lint, tests, build et installateur vérifiés avant publication.
+
+---
+
 ## 6.12.3 — Arène mondiale : vraies compositions PvP
 
 - **Compositions repères :** les équipes fournies sont reconnues et injectées comme candidats prioritaires, puis évaluées par le simulateur. Les pools multi-cartes génèrent toutes les compositions légales distinctes ; les équipes Kanki MR + Kanki LR-X + Ousen et Reinhard ×2 + Subaru sont explicitement prises en compte.
