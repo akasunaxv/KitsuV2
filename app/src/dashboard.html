@@ -549,9 +549,13 @@ async function pollArenaObservations(){
   o.append(el('p','muted','Validation de la relecture : '+x.replayCompared+' matchs comparables · '+x.replayMismatches+' divergences · les résultats sans preuve serveur restent indiqués comme reconstitués.'));
   o.append(el('p','muted',x.calibration?'Calibration active : génération '+x.calibration.generation+' · Brier validation '+x.calibration.baseline.toFixed(3)+' → '+x.calibration.candidate.toFixed(3):'Calibration inactive : pas encore assez de preuves indépendantes.'));
   const d=el('details','');d.append(el('summary','','Générations et résultats réels'));
-  for(const g of x.generations||[])d.append(el('p','', 'G'+g.generation+' · '+(g.accepted?'acceptée':'rejetée')+' · '+g.train+' entraînement / '+g.test+' validation / '+g.unseen+' adversaires inconnus · Brier '+g.baseline.toFixed(3)+' → '+g.candidate.toFixed(3)));
+  for(const g of x.generations||[])d.append(el('p','', 'G'+g.generation+' · '+(g.accepted?'acceptée':'rejetée')+' · '+g.train+' entraînement / '+g.test+' validation / '+g.unseen+' matchs inconnus / '+(g.unseenCompositions??'—')+' compositions distinctes · Brier '+g.baseline.toFixed(3)+' → '+g.candidate.toFixed(3)));
   for(const m of x.matches||[])d.append(el('p','',new Date(m.t).toLocaleString('fr-FR')+' · '+(m.win?'Victoire':'Défaite')+' ('+(m.outcomeSource==='server-winner-team'?'serveur':'relecture')+') · '+(m.teamNames||m.team).join(' / ')+' vs '+(m.enemyNames||m.enemy||['inconnu']).join(' / ')+' · '+(m.prediction==null?'prédiction non vérifiée':awPct(m.prediction)+' avant l’action jouée')));
-  o.append(d,el('p','muted',x.reason));w.obsAt=Date.now();
+  o.append(d);
+  if(x.opponents?.length){const opp=el('details','');opp.append(el('summary','','Adversaires réellement rencontrés'),el('p','muted','Matchs serveur confirmés, groupés par trio adverse. Les prédictions sont comparées uniquement aux actions vérifiées.'));
+   for(const a of x.opponents)opp.append(el('p','',(a.enemyNames||a.enemy).join(' / ')+' · '+a.wins+'/'+a.n+' victoires ('+awPct(a.winRate)+') · '+a.verified+' prédictions vérifiées'+(a.verified?' · prévu '+awPct(a.predicted)+' / observé '+awPct(a.verifiedRate):'')));
+   o.append(opp);}
+  o.append(el('p','muted',x.reason));w.obsAt=Date.now();
  }catch(e){w.observations.textContent='Historique indisponible : '+e.message;w.obsAt=Date.now();}finally{w.obsBusy=false;}
 }
 // Use only packaged assets or CORS-permitted artwork. No remote proxy and no invented portraits.
