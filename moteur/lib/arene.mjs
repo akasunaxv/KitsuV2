@@ -37,9 +37,9 @@ export function scoreAreneTrios({ G, B }, save, teams, adversaires = [], options
     const state = G.setupBattle(fight, specs, 1).st;
     return { state, units: B.allies(state) };
   };
-  const refs = [...new Set(adversaires.map(Number))].filter(id => cards[id] && (!global || ARENA_RARITIES.has(classeRarete(cards[id]))));
+  const refs = [...new Set(adversaires.map(Number))].filter(id => cards[id] && ARENA_RARITIES.has(classeRarete(cards[id])));
   if (adversaires.length && refs.length !== adversaires.length) throw new Error(global ? 'Le classement mondial accepte uniquement MR, LR-X et LR.' : 'Adversaire inconnu ou en double.');
-  const field = refs.length ? refs : (global ? catalogueArene(G) : [...owned].filter(id => cards[id])).slice(0, 16);
+  const field = refs.length ? refs : (global ? catalogueArene(G) : cartesArenePossedees(G, save)).slice(0, 16);
   const enemies = field.map((id, i) => ({ ...build([id], true).units[0], side: 'enemy', key: 'reference-' + i }));
   const hit = (state, attacker, target) => {
     const scoped = { ...state, units: [attacker, target] };
@@ -143,6 +143,7 @@ export function analyserArene({ G, B }, save, adversaires = [], options = {}) {
 // Preserve the fast theoretical result for incomplete enemy selections.
 // For a complete known trio, the server can re-rank legal finalists on actual native duels.
 export async function nativeCounters(G,save,report,enemyIds,run){
+ if(enemyIds.some(id=>!ARENA_RARITIES.has(classeRarete(G.CHAR_BY_ID?.[id]))))return {...report,native:false,reason:'L’Arène accepte uniquement les cartes MR, LR-X et LR.'};
  const {valid}=await import('./v2search/search.mjs');
  const {observed}=await import('./v2search/roster.mjs');
  const cap=limitePuissance(G,save).plafond;
