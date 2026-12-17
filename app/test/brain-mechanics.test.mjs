@@ -36,3 +36,21 @@ test('Paired runner uses identical seeds, legal configs and never promotes explo
  await assert.rejects(executeExperiment(x,{validate:()=>false,simulate:()=>{throw Error('must not run')}}),/refusée/);
  await assert.rejects(executeExperiment(x,{validate:()=>true,simulate:()=>0,maxPairs:31}),/Budget/);
 });
+
+test('Factorial experiment distinguishes independent improvements from interaction',async()=>{
+ const {designInteraction,executeInteraction}=await import('../src/brain-experiments.mjs');
+ const x=make(),control=x.control,a=x.candidate,b=structuredClone(control);
+ b.team[1].g.push({id:'m2',r:1,lv:1});
+ const combined=structuredClone(a);combined.team[1]=structuredClone(b.team[1]);
+ const spec={patch:x.patch,roster:x.roster,mode:x.mode,control,a,b,combined,kindA:'module',kindB:'module',seeds:x.seeds};
+ assert.ok(designInteraction(spec).id);
+ const r=await executeInteraction(spec,{validate:()=>true,simulate:(c,s)=>{
+  const A=c.team[0].g[0].lv-1,B=Number(c.team[1].g.length>0);
+  return s%2+A+B+2*A*B;
+ }});
+ assert.equal(r.simulations,128);assert.equal(r.interaction,2);
+ assert.equal(r.eligibleForLearning,false);
+ const broken=structuredClone(spec);broken.combined.team[2].lv=100;
+ assert.throws(()=>designInteraction(broken),/supplémentaires/);
+ await assert.rejects(executeInteraction(spec,{validate:c=>!c.team[1].g.length,simulate:()=>0}),/refusée/);
+});
