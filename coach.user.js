@@ -549,7 +549,9 @@
         };
         const liveArenaBattle = () => {
           if (!isArenaRoute()) return null;
-          return findExport(v => combatShape(v) && isPvp(v), 'arenaCombat') || liveArenaFromApi() || liveArenaFromReact();
+          const api=liveArenaFromApi();
+          if(api?.observedMatch)return api;
+          return findExport(v => combatShape(v) && isPvp(v), 'arenaCombat') || api || liveArenaFromReact();
         };
         const liveAdviceBattle = () => isArenaRoute() ? liveArenaBattle() : liveBattle();
         const prepScreen = () => findExport(estPrep, 'prep');
