@@ -479,11 +479,7 @@ patch('serveur.mjs',"const r = await avecPool(pool => pool.runAll(q.equipes.map(
       const rows=jobs.length?await avecPool(pool=>pool.runAll(jobs,{}, {},4)):[];
       let i=0;const r=teams.map(t=>t?rows[i++]:{n:0,invalid:true});
       return send(res,200,{source:'kitsuv2-auto',inventoryKnown:Array.isArray(save.gear?.items),ms:Date.now()-t0,res:r},'application/json',CORS);`);
-patch('serveur.mjs',"try { return send(res, 200, analyserArene(ENG, save, ids), 'application/json', CORS); }",`try {
-        await moteur();
-        const {quickArena}=await import('./lib/coach-engine.mjs'),{inspect,valid,scenes}=await import('./lib/v2search/search.mjs');
-        const result=await avecPool(pool=>quickArena({G:ENG.G,save,ids,pool,inspect,valid,scenes}));
-        return send(res,200,result,'application/json',CORS);
-      }`);
+// /arene-contre is now implemented natively in serveur.mjs via nativeCounters.
+// Keep that route; the coachDuel worker adapter above supplies its simulation jobs.
 
 patch('panneau/index.html',"if (SCRV.v !== (sc.version || null) || SCRV.vu !== (vu?.v || null)) { SCRV = { v: sc.version || null, vu: vu?.v || null }; majSide(MAJDISPO); }","const liveScript=vu&&Date.now()-vu.t<150000?vu.v:null; if (SCRV.v !== (sc.version || null) || SCRV.vu !== liveScript) { SCRV = { v: sc.version || null, vu: liveScript }; majSide(MAJDISPO); }");
