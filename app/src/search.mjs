@@ -267,7 +267,10 @@ export function scenes(G, opt) {
       }
       const candidates=worldCandidates(cards,t=>valid(G,t,opt.cap,true,true),3,29,{links:G.LINKS,allowVariantDuplicates:true});
       const generated=candidates.filter(t=>!panelKeys.has(t.map(c=>c.id).sort((a,b)=>a-b).join(',')));
-      const n=Math.min(48-panels.length,generated.length);
+      const observedCount=panels.filter(x=>x.source==='observed').length;
+      const referenceCount=panels.filter(x=>x.source==='reference').length;
+      const validationNeeded=Math.max(0,24-observedCount-referenceCount);
+      const n=Math.min(12+validationNeeded+12,generated.length);
       for(let j=0;j<n;j++){
         const raw=generated[Math.floor((j+.5)*generated.length/n)];
         pushPanel(raw.map(c=>c.id),raw.map(c=>c.name).join(' / '),'generated');
@@ -373,8 +376,8 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     referenceCompositions = world ? worldReferenceCompositions(cards,t=>valid(G,t,teamCap,true,true)) : null,
     panels = scenes(G, {...opt,cap,referenceCompositions}),
     worldRanking = world && !opt.enemy?.some(Boolean);
-  const holdout=worldRanking&&panels.length>=4;
   const split=worldRanking?splitWorldPanels(panels):{screen:panels,ranking:panels,audit:[]};
+  const holdout=worldRanking&&split.ranking.length>=4&&split.ranking.some(x=>x.source==='observed'||x.source==='generated');
   const list=split.ranking,screenList=split.screen,auditList=split.audit;
   const partners=opt.mode==='raid'?partnerRoster(G,opt.partners,opt.players).map(({id},i)=>{
     const stats=opt.partnerStats?.[i];return observed(G,id,stats,[stats?.first,stats?.second]);

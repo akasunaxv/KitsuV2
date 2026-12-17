@@ -112,6 +112,37 @@ test('Observed validation, synthetic screening and audit panels are disjoint',()
   for(const key of ranking)assert.ok(!audit.has(key));
 });
 
+test('PvP link policies resolve links stored on base IDs for awakened variants',()=>{
+  const links=[
+    {key:'off',name:'Lien offensif',ids:[77,88],stat:'atk',pct:20},
+    {key:'def',name:'Lien défensif',ids:[77,99],stat:'def',pct:20}
+  ];
+  const base={11:77,12:77,13:88,14:99};
+  const G={
+    LINK_CAP:1,
+    baseCardId:id=>base[id]??id,
+    activeLinks:ids=>{
+      const present=new Set(ids.map(id=>base[id]??id));
+      return links.filter(l=>l.ids.filter(id=>present.has(id)).length>=2);
+    },
+    linkKey:l=>l.key,
+    linkPct:l=>l.pct,
+    linkPlan(ids,selected){
+      const active=this.activeLinks(ids),kept={};
+      for(const id of ids){
+        const b=this.baseCardId(id),available=active.filter(l=>l.ids.includes(b)),choices=selected[id]||[];
+        kept[id]=choices.length?available.filter(l=>choices.includes(l.key)):available.slice(0,1);
+      }
+      return {kept};
+    }
+  };
+  const plans=worldLinkVariants(G,[11,12,13,14],6);
+  assert.ok(plans.some(p=>p[12].includes('off')));
+  assert.ok(plans.some(p=>p[12].includes('def')));
+  const detailed=worldLinkDetails(G,[{id:12,lk:plans.at(-1)[12]}]);
+  assert.ok(detailed[0].linkDetails.length>0);
+});
+
 test('PvP link policies return distinct legal plans and readable active links',()=>{
   const links=[
     {key:'atk',name:'Lien offensif',ids:[1,2],stat:'atk',pct:20},
