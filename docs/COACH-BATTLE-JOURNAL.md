@@ -15,7 +15,7 @@ Pour les deux équipes :
 - niveau, étoiles et éveil, quand le champ est disponible ;
 - modules équipés avec leur emplacement, rang et niveau (propriétaire : sauvegarde `gear.items/gear.eq` ; adversaire : champ explicite de l'unité s'il existe) ;
 - passifs par carte seulement si le runtime expose un identifiant/objet explicite ; si la description est indexée par rang et que le rang n'est pas fourni, aucune description de rang n'est choisie par défaut ;
-- collectifs actifs et liens sélectionnés, quand le moteur sait les calculer ;
+- collectifs actifs et liens effectivement conservés par `G.linkPlan` (pas seulement les liens bruts sauvegardés), quand le moteur sait les calculer ;
 - PV maximum au début uniquement si le snapshot est réellement classé `start` ; sinon PV maximum au moment de la première observation (`hpMaxAtCapture`), PV courants et statistiques disponibles ;
 - résultat, provenance du résultat, durée, tours et K.O.
 
