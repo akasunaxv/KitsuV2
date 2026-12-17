@@ -50,11 +50,16 @@ export function normalizeBattleRecord(x){
   replayResult:['win','lose','draw'].includes(x.replayResult)?x.replayResult:null,
   turns:number(x.turns,0,1e6),ownKnockouts:number(x.ownKnockouts,0,3),enemyKnockouts:number(x.enemyKnockouts,0,100),
   actionCount:number(x.actionCount,0,1e6),
-  dataCoverage:x.dataCoverage&&typeof x.dataCoverage==='object'?{
-   levels:number(x.dataCoverage.levels,0,6),stars:number(x.dataCoverage.stars,0,6),
-   modules:number(x.dataCoverage.modules,0,6),passives:number(x.dataCoverage.passives,0,6),
-   hpOutsideCombat:number(x.dataCoverage.hpOutsideCombat,0,6),hpMaxAtStart:number(x.dataCoverage.hpMaxAtStart,0,6)
-  }:null
+  dataCoverage:(()=>{
+   const units=[...own,...enemy],count=key=>units.filter(u=>u[key]!=null).length;
+   return {
+    levels:count('level'),stars:count('stars'),modules:count('modules'),passives:count('passives'),
+    collectives:count('collectives'),selectedLinks:count('selectedLinks'),
+    hpOutsideCombat:count('hpOutsideCombat'),hpOutsideSolo:count('hpOutsideSolo'),
+    hpMaxAtStart:count('hpMaxAtStart'),hpMaxAtCapture:count('hpMaxAtCapture'),hpAtCapture:count('hpAtCapture'),
+    atkAtStart:count('atkAtStart'),defAtStart:count('defAtStart'),spdAtStart:count('spdAtStart')
+   };
+  })()
  };
 }
 
@@ -71,5 +76,15 @@ export function battleJournalCoverage(records){
  const rows=(Array.isArray(records)?records:[]).map(normalizeBattleRecord).filter(Boolean);
  const units=rows.flatMap(r=>[...r.ownTeam,...r.enemyTeam]);
  const count=key=>units.filter(u=>u[key]!=null).length;
- return {records:rows.length,pve:rows.filter(r=>r.mode==='pve').length,pvp:rows.filter(r=>r.mode==='pvp').length,completed:rows.filter(r=>r.result!=='unknown').length,unknown:rows.filter(r=>r.result==='unknown').length,start:rows.filter(r=>r.captureQuality==='start').length,firstObserved:rows.filter(r=>r.captureQuality==='first-observed').length,endOnly:rows.filter(r=>r.captureQuality==='end-only').length,units:units.length,levels:count('level'),stars:count('stars'),modules:count('modules'),passives:count('passives'),hpOutsideCombat:count('hpOutsideCombat'),hpOutsideSolo:count('hpOutsideSolo'),hpMaxAtStart:count('hpMaxAtStart')};
+ return {
+  records:rows.length,pve:rows.filter(r=>r.mode==='pve').length,pvp:rows.filter(r=>r.mode==='pvp').length,
+  completed:rows.filter(r=>r.result!=='unknown').length,unknown:rows.filter(r=>r.result==='unknown').length,
+  start:rows.filter(r=>r.captureQuality==='start').length,firstObserved:rows.filter(r=>r.captureQuality==='first-observed').length,
+  endOnly:rows.filter(r=>r.captureQuality==='end-only').length,units:units.length,
+  levels:count('level'),stars:count('stars'),modules:count('modules'),passives:count('passives'),
+  collectives:count('collectives'),selectedLinks:count('selectedLinks'),
+  hpOutsideCombat:count('hpOutsideCombat'),hpOutsideSolo:count('hpOutsideSolo'),
+  hpMaxAtStart:count('hpMaxAtStart'),hpMaxAtCapture:count('hpMaxAtCapture'),hpAtCapture:count('hpAtCapture'),
+  atkAtStart:count('atkAtStart'),defAtStart:count('defAtStart'),spdAtStart:count('spdAtStart')
+ };
 }
