@@ -1,4 +1,4 @@
-import { analyserArene } from './lib/arene.mjs';
+import { analyserArene, nativeCounters } from './lib/arene.mjs';
 import { goalOf, mergeObservations, observedModel, investmentPreview } from './lib/strategie.mjs';
 import { auditPredictions, weaknessReport, nativeFarm, nativeAwakenings, budgetScenarios, calendar, diagnostic, transcendencePreview } from './lib/strategic-audit.mjs';
 import { validateSnapshot } from './lib/sync-save.mjs';
@@ -508,7 +508,7 @@ http.createServer(async (req, res) => {
         return send(res, 400, { err: 'Choisis de une à trois cartes adverses.' }, 'application/json', CORS);
       }
       const save = readJ(D('data', 'sauvegarde.json')) || {};
-      try { return send(res, 200, analyserArene(ENG, save, ids), 'application/json', CORS); }
+      try { const eng=await moteur(),initial=analyserArene(eng,save,ids,{limit:12});const result=ids.length===3?await nativeCounters(eng.G,save,initial,ids,jobs=>avecPool(pool=>pool.runAll(jobs,W_DEFAUT,{},2))):initial;return send(res,200,result,'application/json',CORS); }
       catch (error) { return send(res, 422, { err: error.message }, 'application/json', CORS); }
     }
     if (u.pathname === '/equipes' && req.method === 'POST') {
