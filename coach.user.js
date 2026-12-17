@@ -487,7 +487,15 @@
             if (!active && foundState.turnOf?.key) active = units.find(u => u.key === foundState.turnOf.key) || null;
             if (!active) { try { const next = B.nextActor(clone(foundState)); active = next?.key ? units.find(u => u.key === next.key) || null : null; } catch {} }
             let over = false; try { over = !!B.outcome(foundState); } catch {}
-            battle = { st: foundState, active, over, actions: [], pvp: true, fid: 'arena-api' };
+            const stateSig=units.map(u=>String(u?.key??u?.id??'')).join('|'),stateCycle=Number.isFinite(+foundState.cycle)?+foundState.cycle:null,stateActions=Array.isArray(foundState.actions)?foundState.actions.length:null;
+            const stateMatchId=foundState.matchId??foundState.fightId??foundState.gameId??foundState.startedAt??foundState.createdAt;
+            const previous=arenaWsBattleRef,reset=!previous||previous.unitSignature!==stateSig||
+              (stateCycle!=null&&previous.cycle!=null&&stateCycle<previous.cycle)||
+              (stateActions!=null&&previous.actions!=null&&stateActions<previous.actions)||
+              (previous.over&&!over);
+            const stateFid=stateMatchId!=null?'arena-api-'+String(stateMatchId).slice(0,120):(reset?'arena-api-'+Date.now():(previous?.fid||'arena-api-'+stateSig));
+            arenaWsBattleRef={fid:stateFid,unitSignature:stateSig,cycle:stateCycle,actions:stateActions,over};
+            battle = { st: foundState, active, over, actions: Array.isArray(foundState.actions)?foundState.actions:[], pvp: true, fid: stateFid };
             d.stateFound = true; d.actor = String(active?.name || '').slice(0, 100); d.actorLabel = label.slice(0, 120); d.unitCount = units.length; d.source = 'api-state';
           }
           d.found = !!battle; d.path = foundPath || (foundState ? 'api-state' : '');
