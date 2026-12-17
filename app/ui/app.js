@@ -746,7 +746,7 @@ function podium(r) {
 }
 function sync() {
   return (
-    '<div class="tag">◆ &nbsp; Accès local</div><h1>Synchronisation</h1><div class="pair"><section><h2>Connecter le Coach</h2><p>Installe Tampermonkey et le Coach KitsuV2, puis recharge kitsu.games. Le Coach envoie sa sauvegarde au moteur local automatiquement.</p><button id="script">Installer ou mettre à jour le Coach ↗</button><p>En cas de problème, ouvre Santé dans le Coach et utilise Exporter, puis importe le JSON dans KitsuV2.</p></section><section><h2>Versions</h2><div class="row">Application <strong>' +
+    '<div class="tag">◆ &nbsp; Accès local</div><h1>Synchronisation</h1><div class="pair"><section><h2>Coach KitsuV2</h2><p>Retrouve le tableau de bord du Coach directement dans cette application : analyses, outils et suivi local sont accessibles sans quitter KitsuV2.</p><button class="hot" id="openCoach">Ouvrir le Coach dans KitsuV2</button><p>Pour les conseils en direct sur kitsu.games et la synchronisation automatique de ta sauvegarde, le script Tampermonkey reste nécessaire.</p><button id="script">Installer ou mettre à jour le script du jeu ↗</button></section><section><h2>Versions</h2><div class="row">Application <strong>' +
     esc(state.version) +
     '</strong></div><div class="row">Script <strong>' +
     esc(state.script || (state.lastScript ? "Déconnecté · dernière version vue : "+state.lastScript : "Non détecté")) +
@@ -767,7 +767,7 @@ function sync() {
     (state.progress!=null?'<progress max="100" value="'+state.progress+'"></progress>':'')+
     '</div>'+(state.notes?'<details><summary>Nouveautés</summary><p style="white-space:pre-line">'+esc(state.notes)+'</p></details>':'')+'<div class="flex"><button id="release">Télécharger manuellement sur GitHub ↗</button></div></section></div><section><h2>Données locales</h2><button id="fromCoach" '+(coachImportPending?'disabled':'')+'>'+(coachImportPending?'Import en cours…':'Importer depuis le coach')+'</button><p id="syncFeedback" role="status" style="color:#ff7189;min-height:18px">'+esc(syncFeedback)+'</p><p>Le Coach actualise automatiquement la collection locale. L’import manuel reste disponible en secours.</p><p>Les résultats et la collection restent sur ce PC. Un nouvel import remplace les résultats locaux. Si le moteur ne charge pas, vérifie ta connexion puis redémarre.</p><button id="clear" '+
     (busy ? "disabled" : "") +
-    ">Effacer les données du guide</button></section>"
+    ">Effacer les données locales</button></section>"
   );
 }
 function share(r) {
@@ -892,10 +892,7 @@ document.addEventListener("click", (e) => {
       });
     return;
   }
-  if (b.id === "coach") {
-    api.coach();
-    return;
-  }
+  if (b.id === "coach" || b.id === "openCoach") return openPanel("accueil");
   if(d.page==="campaign")return openPanel("campagne");
   if (d.page) return go(d.page);
   if (d.item)
