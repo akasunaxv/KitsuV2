@@ -18,3 +18,17 @@ test('Le générateur accepte aussi les sources Windows CRLF',()=>{
  assert.doesNotThrow(()=>new Function(script));
  assert.ok(script.includes('nativeLive(d.live.st,d.live.key,d.live.arena)'));
 });
+
+test('Le Coach journalise les combats PvE/PvP sans actions de jeu ni capture réseau brute',()=>{
+ const source=read('../../coach.user.js');
+ assert.ok(source.includes("battles: 'kitsu_ai_battle_journal_pending'"));
+ assert.ok(source.includes('beginBattleJournal(T)'));
+ assert.ok(source.includes('finishBattleJournal(T)'));
+ assert.ok(source.includes('battleHpOutside('));
+ assert.ok(source.includes('battleRecords:battleBatch'));
+ assert.ok(source.includes("localAsk('/jeu',{battleRecords:batch}"));
+ assert.ok(source.includes("G.activeLinks(ids)"));
+ assert.ok(source.includes('S.gear.eq[id]'));
+ assert.ok(source.includes('T.officialOutcome'));
+ assert.ok(!source.includes('window.location.href ='));
+});
