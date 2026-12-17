@@ -2,6 +2,13 @@
 
 [Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
 
+## 6.11.0
+
+- Arène mondiale sur le catalogue complet, classement Top 20, tier list, historique des patchs et export PNG.
+- Coach PvP en lecture seule, analyse des décisions et des matchs, calibration conditionnelle.
+- Bannières multi-modes, optimisation des modules et objectifs stratégiques personnalisés.
+- Les simulations restent estimatives ; validation en jeu et benchmark réel encore nécessaires. Voir [le détail technique](docs/ARENA-WORLD.md) et [les nouveautés](CHANGELOG.md).
+
 ## 6.10.4
 
 - Campagne et Cauchemar : présélection et validation avec la politique auto KitsuV2, sans relancer la course historique. Les anciens journaux sont conservés.
