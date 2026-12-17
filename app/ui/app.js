@@ -256,9 +256,14 @@ function applyEngineFiles(files) {
   $("status").textContent = "● Vérification du nouveau moteur…";
   const candidate = new Worker("./worker.js", { type: "module" });
   let settled = false;
+  const timer = setTimeout(
+    () => rejectCandidate("délai de chargement dépassé"),
+    30000,
+  );
   const rejectCandidate = (message) => {
     if (settled) return;
     settled = true;
+    clearTimeout(timer);
     candidate.terminate();
     ready = wasReady;
     $("status").textContent = wasReady
@@ -272,6 +277,7 @@ function applyEngineFiles(files) {
     if (data.error) return rejectCandidate(data.error);
     if (!data.ready || settled) return;
     settled = true;
+    clearTimeout(timer);
     worker.terminate();
     worker = candidate;
     engineFiles = files;
