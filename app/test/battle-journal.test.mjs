@@ -79,3 +79,42 @@ test('Coverage reports missing metadata instead of inventing it',()=>{
  assert.equal(c.spdAtStart,5);
  assert.equal(normalizeBattleRecord(x).dataCoverage.collectives,5);
 });
+
+
+test('Late provisional retry cannot erase a completed battle or its initial snapshot',()=>{
+ const final=record();
+ const provisional={...record(),result:'unknown',resultSource:'unknown',endedAt:null,turns:null,actionCount:0};
+ provisional.captureQuality='first-observed';
+ provisional.ownTeam[0].hpMaxAtStart=null;
+ const [row]=mergeBattleRecords([final],[provisional]);
+ assert.equal(row.result,'win');
+ assert.equal(row.resultSource,'server');
+ assert.equal(row.turns,8);
+ assert.equal(row.captureQuality,'start');
+ assert.equal(row.ownTeam[0].hpMaxAtStart,63000);
+});
+test('Authoritative result upgrades replay without replacing a better initial snapshot',()=>{
+ const replay={...record(),result:'lose',resultSource:'replay'};
+ const official={...record(),captureQuality:'end-only',result:'win',resultSource:'server'};
+ official.ownTeam[0].hpMaxAtStart=null;
+ const [row]=mergeBattleRecords([replay],[official]);
+ assert.equal(row.result,'win');
+ assert.equal(row.resultSource,'server');
+ assert.equal(row.captureQuality,'start');
+ assert.equal(row.ownTeam[0].hpMaxAtStart,63000);
+ assert.equal(row.dataCoverage.hpMaxAtStart,6);
+ assert.equal(mergeBattleRecords([row],[replay])[0].result,'win');
+});
+test('Interrupted battle keeps end timestamp but a late provisional retry cannot erase it',()=>{
+ const pending={...record(),result:'unknown',resultSource:'unknown',endedAt:null,durationMs:null};
+ const interrupted={...pending,endedAt:1200,durationMs:200};
+ const [row]=mergeBattleRecords([pending],[interrupted,pending]);
+ assert.equal(row.result,'unknown');
+ assert.equal(row.endedAt,1200);
+ assert.equal(row.durationMs,200);
+});
+test('Records with conflicting identity are not combined',()=>{
+ const [row]=mergeBattleRecords([record()],[{...record(),mode:'pve',result:'lose'}]);
+ assert.equal(row.mode,'pvp');
+ assert.equal(row.result,'win');
+});
