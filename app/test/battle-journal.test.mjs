@@ -25,6 +25,8 @@ test('Battle journal keeps only allow-listed gameplay fields and drops credentia
  assert.equal(row.ownTeam[0].hpMaxAtStart,63000);
  assert.equal(row.ownTeam[0].modules[0].id,'amulet');
  assert.equal(row.ownTeam[0].passives[0].id,'passive-a');
+ assert.equal(row.ownTeam[0].modules[0].level,12);
+ assert.equal(row.ownTeam[0].collectives[0].id,'link-a');
 });
 test('Battle journal rejects incomplete/invalid records and deduplicates by local id',()=>{
  assert.equal(normalizeBattleRecord({...record(),mode:'unknown'}),null);
@@ -43,4 +45,5 @@ test('Coverage reports missing metadata instead of inventing it',()=>{
  assert.equal(c.modules,5);
  assert.equal(c.passives,5);
  assert.equal(c.hpOutsideCombat,5);
+ assert.equal(c.hpMaxAtStart,5);
 });
