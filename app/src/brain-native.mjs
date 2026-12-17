@@ -1,5 +1,5 @@
 // Diagnostic-only native scenario builder. Never recommends spending or modifies the save.
-import {designExperiment} from './brain-experiments.mjs';
+import {designExperiment,designInteraction} from './brain-experiments.mjs';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const distinct=t=>Array.isArray(t)&&t.length===3&&new Set(t).size===3&&t.every(id=>Number.isSafeInteger(id)&&id>0);
@@ -27,12 +27,11 @@ export function nativeDiagnosticPlans(G,save,{patch,mode,scenario,adapters,limit
  if(mode==='campaign'&&(!scenario?.fight||!G.findFight(scenario.fight)))throw Error('Combat natif inconnu');
  if(mode==='raid'&&(!G.RAIDS?.some(r=>r.id===scenario?.raid)||![3,6].includes(scenario?.partners?.length)))throw Error('Raid et partenaires fixes nécessaires');
  if(mode==='tower')scenario={kind:'tower-start'};
- const control={team,scenario:{...scenario,cap}},plans=[];
+ const control={team,scenario:{...scenario,cap}},variants=[];
  const seeds=Array.from({length:32},(_,i)=>(901001+7919*i)>>>0);
  const accept=(candidate,kind,subject)=>{
-  if(plans.length>=Math.min(4,Math.max(1,limit)))return;
   if(!adapters.valid(G,candidate.team,cap??Infinity,mode==='arena'))return;
-  plans.push(designExperiment({patch,roster:'owned',mode,kind,control,candidate,seeds,subject}));
+  variants.push(designExperiment({patch,roster:'owned',mode,kind,control,candidate,seeds,subject}));
  };
  for(let i=0;i<team.length;i++)if(team[i].g.length){
   const c=clone(control),removed=c.team[i].g.pop();
@@ -42,7 +41,17 @@ export function nativeDiagnosticPlans(G,save,{patch,mode,scenario,adapters,limit
   const c=clone(control),removed=c.team[i].lk.pop();
   accept(c,'collective',{card:team[i].id,link:removed,operation:'remove-selected-link'});
  }
- return {plans,scope:'exploratory',canLearn:false,reason:plans.length?null:'Aucune variation équipée légale à isoler'};
+ const ordered=[...variants.filter(v=>v.kind==='module').slice(0,1),...variants.filter(v=>v.kind==='collective').slice(0,1)];
+ const plans=[...ordered,...variants.filter(v=>!ordered.includes(v))].slice(0,Math.min(4,Math.max(1,limit)));
+ let interaction=null;
+ for(let a=0;a<variants.length&&!interaction;a++)for(let b=a+1;b<variants.length&&!interaction;b++){
+  const x=variants[a],y=variants[b],i=team.findIndex((u,k)=>!same(u,x.candidate.team[k])),j=team.findIndex((u,k)=>!same(u,y.candidate.team[k]));
+  if(i<0||j<0||i===j)continue;
+  const combined=clone(control);combined.team[i]=clone(x.candidate.team[i]);combined.team[j]=clone(y.candidate.team[j]);
+  if(!adapters.valid(G,combined.team,cap??Infinity,mode==='arena'))continue;
+  interaction=designInteraction({patch,roster:'owned',mode,control,a:x.candidate,b:y.candidate,combined,kindA:x.kind,kindB:y.kind,seeds,subject:[x.subject,y.subject]});
+ }
+ return {plans,interaction,scope:'exploratory',canLearn:false,reason:plans.length?null:'Aucune variation équipée légale à isoler'};
 }
 export function runNativeSample(G,B,{config,seed,mode},{valid,auto,duel,climb,playRaid}){
  const {team,scenario}=config,cap=scenario.cap??Infinity;
