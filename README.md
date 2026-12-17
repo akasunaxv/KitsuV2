@@ -1,5 +1,13 @@
 # KitsuV2 · Guide Windows
 
+## 6.13.0 — Moteur Kitsu automatiquement actualisé
+
+- Le moteur du jeu est vérifié au démarrage puis toutes les 15 minutes.
+- Les scripts et dépendances sont découverts automatiquement depuis Kitsu.games ; aucun numéro de version ni empreinte à modifier manuellement.
+- Les nouveaux fichiers sont validés avant installation. Une mise à jour incompatible laisse le dernier moteur fonctionnel en place.
+- Les calculs en cours ne sont pas interrompus : le Coach applique le nouveau moteur dès que le serveur est libre, et le worker de l’application attend la fin de son calcul.
+- Les résumés et comparaisons de patch sont ajoutés automatiquement au journal.
+
 [Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
 
 ## 6.12.2 — Journal permanent des patchs du jeu
@@ -123,7 +131,7 @@ Les gains CPU/RAM du moteur complet et les mécaniques PvP restent à valider en
 
 ## Mises à jour
 
-Dans Synchronisation, sélectionne Vérifier. Une fois le téléchargement terminé, choisis Installer et redémarrer ou quitte normalement. Mets en pause les calculs avant de redémarrer.
+Dans Synchronisation, sélectionne Vérifier pour les mises à jour de l’application. Une fois le téléchargement terminé, choisis Installer et redémarrer ou quitte normalement. Le moteur de Kitsu.games, lui, se vérifie automatiquement au démarrage puis toutes les 15 minutes ; son installation attend la fin des simulations en cours.
 
 [État des fonctionnalités, limites, mesures et feuille de route](docs/ETAT.md)
 
@@ -131,4 +139,4 @@ Dans Synchronisation, sélectionne Vérifier. Une fois le téléchargement termi
 
 Le panneau classique, ses calculs et le coach reprennent la version 5.74.11 du dépôt (commit fc69fec), issue de [KitsuAI par Drien95](https://github.com/Drien95/kitsu-ai). Les crédits et droits des auteurs d’origine restent applicables. L’application principale, la liaison et la recherche avec modules ont été développées pour akasunaxv avec ChatGPT. Les visuels du jeu appartiennent à leurs titulaires. Les extensions privées du projet d’origine ne sont pas incluses.
 
-Node 22 ou plus récent. Dans app, lancer npm ci, npm run lint, npm test puis npm start. Le script de préparation adapte le panneau et le coach à la version et au port. Sur Windows, npm run release génère l’installateur. Les builds sur main publient les versions inédites avec le manifeste et les scripts. Les mises à jour de l’application sont recherchées au démarrage puis toutes les quatre heures et appliquées en quittant. La mise à jour du moteur du guide nécessite une revue des empreintes. L’estimation de temps concerne la phase en cours.
+Node 22 ou plus récent. Dans app, lancer npm ci, npm run lint, npm test puis npm start. Le script de préparation adapte le panneau et le coach à la version et au port. Sur Windows, npm run release génère l’installateur. Les builds sur main publient les versions inédites avec le manifeste et les scripts. Les mises à jour de l’application sont recherchées au démarrage puis toutes les quatre heures et appliquées en quittant. Le moteur du jeu est découvert, téléchargé, vérifié et appliqué automatiquement au démarrage puis toutes les 15 minutes. Les empreintes de contenu et la compatibilité sont contrôlées localement ; le dernier moteur valide est conservé en cas d’échec.
