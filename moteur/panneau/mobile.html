@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#16090b"><title>KitsuV2 mobile — résultats</title>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#16090b"><title>KitsuV2 mobile — résultats</title><link rel="manifest" href="./mobile.webmanifest">
 <style>html{color-scheme:dark}body{margin:0;background:#100b0c;color:#eee;font:16px/1.5 system-ui,sans-serif}main{max-width:680px;margin:auto;padding:20px 16px 48px}h1{font-size:30px;margin:6px 0;color:#ff737b}h2{font-size:19px;color:#ff9b9f}section{border:1px solid #502529;border-radius:12px;padding:14px;margin:12px 0;background:#211416}button,input,select{font:inherit;color:inherit}input,select{max-width:100%}small,.muted{color:#c6a9ac}article{padding:10px 0;border-top:1px solid #492326}strong{color:#fff}p{margin:6px 0}#status{overflow-wrap:anywhere}</style></head>
-<body><main><h1>KitsuV2</h1><p class="muted">Consultation mobile • résultats exportés • aucun calcul à distance</p><section><label for="file">Importer le rapport KitsuV2 (.json)</label><p><input type="file" id="file" accept=".json,application/json"></p><p id="status" role="status">Aucune donnée chargée.</p></section><div id="report"></div></main>
+<body><main><h1>KitsuV2</h1><p class="muted">Consultation mobile • résultats exportés • aucun calcul à distance</p><section><label for="file">Importer le rapport KitsuV2 (.json)</label><p><input type="file" id="file" accept=".json,application/json"></p><p id="status" role="status">Aucune donnée chargée.</p></section><p class="muted">Les rapports importés restent dans cette page. La consultation n’ouvre aucun accès à ton PC.</p><div id="report"></div></main>
 <script>
 'use strict';
 const q=id=>document.getElementById(id);
@@ -20,6 +20,10 @@ function render(p){
  for(const x of (iv.roadmap?.actions||[]).slice(0,20)){const row=el('article','',a);el('strong',x.label,row);el('p',fmt(x.score)+' pts · '+String(x.condition||''),row)}
  const b=box('Bannières mesurées');
  for(const x of iv.bannieres||[]){const row=el('article','',b);el('strong',x.serie,row);el('p',String(x.verdict||'Non classée')+' · '+String(x.carte||'Aucune cible'),row)}
+ const farm=p.strategic?.farm;
+ if(farm?.rows?.length){const f=box('Farm XP');for(const x of farm.rows.slice(0,10)){const row=el('article','',f);el('strong',x.name||x.id,row);el('p',fmt(x.xpPerEnergy)+' XP/énergie · coût '+fmt(x.energy),row)}}
+ if(p.strategic?.calendar?.length){const f=box('Calendrier exporté');for(const x of p.strategic.calendar){const row=el('article','',f);el('strong',x.name,row);el('p',new Date(x.end).toLocaleString('fr-FR'),row)}}
+ if(p.strategic?.transcendence){const tr=p.strategic.transcendence,f=box('Projection de Transcendance');el('p','Palier '+tr.current+' → '+tr.next+' · plafond '+fmt(tr.capBefore)+' → '+fmt(tr.capAfter),f);el('p',tr.reason,f)}
  const c=box('Catalogue personnel');
  const cat=iv.catalogue;
  el('p',cat?fmt(iv.coverage?.attempted??cat.mesurees)+' / '+fmt(cat.total)+' traitées':'Catalogue indisponible',c);
@@ -30,4 +34,5 @@ function render(p){
  search.addEventListener('input',update);selector.addEventListener('change',update);update()
 }
 q('file').addEventListener('change',async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>20*1024*1024)throw Error('Rapport trop volumineux');const p=JSON.parse(await file.text());if(p.schema!=='kitsuv2-mobile-1'||!p.invocation||!Number.isFinite(Date.parse(p.exportedAt)))throw Error('Format non reconnu');render(p);q('status').textContent='Rapport chargé localement. Aucune donnée envoyée.'}catch(err){q('status').textContent='Import impossible : '+err.message;q('report').replaceChildren()}});
+if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('./mobile-sw.js').catch(()=>{});
 </script></body></html>
