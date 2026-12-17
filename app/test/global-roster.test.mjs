@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {inspect,rosterCards} from '../src/search.mjs';
 
-test('La collection globale contient toutes les raretés jouables, avec les X éveillées',()=>{
+test('La collection globale contient uniquement MR, LR-X et LR, avec les X éveillées',()=>{
  const save={
   owned:{1:1,2:1},
   lv:{1:{l:42},2:{l:80}},
@@ -32,29 +32,24 @@ test('La collection globale contient toutes les raretés jouables, avec les X é
   cardPower:()=>100,
  };
  const global=rosterCards(G,save,'global');
- assert.deepEqual(global.map(c=>c.id),[1,2,3,4,5,7,8,9,11]);
+ assert.deepEqual(global.map(c=>c.id),[1,3,4,5,11]);
  const owned=global.find(c=>c.id===1);
  assert.equal(owned.owned,true);
  assert.equal(owned.level,42);
  assert.equal(owned.lv,100);
  assert.equal(owned.stars,3);
  assert.equal(owned.awakened,true);
- const ownedUr=global.find(c=>c.id===2);
- assert.equal(ownedUr.rarity,'UR');
- assert.equal(ownedUr.level,80);
- assert.equal(ownedUr.lv,80);
- assert.equal(ownedUr.stars,5);
- assert.equal(ownedUr.awakened,false);
- for(const id of [3,4,5,7,8,9]){
+ assert.ok(!global.some(c=>c.id===2),'UR possédée exclue du catalogue compétitif');
+ for(const id of [3,4,5,11]){
   const card=global.find(c=>c.id===id);
   assert.equal(card.owned,false);
   assert.equal(card.level,99);
   assert.equal(card.stars,0);
-  assert.equal(card.awakened,[3,8,9].includes(id));
-  assert.equal(card.lv,[3,8,9].includes(id)?100:99);
-  assert.equal(card.slots,[3,8,9].includes(id)?2:1);
+  assert.equal(card.awakened,id===3);
+  assert.equal(card.lv,id===3?100:99);
+  assert.equal(card.slots,id===3?2:1);
  }
- assert.deepEqual(rosterCards(G,save,'owned').map(c=>c.id),[1,2]);
+ assert.deepEqual(rosterCards(G,save,'owned').map(c=>c.id),[1]);
  assert.ok(rosterCards(G,save,'global','tower').some(c=>c.id===11));
  assert.ok(!rosterCards(G,save,'global','raid').some(c=>c.id===11));
  assert.throws(()=>rosterCards(G,save,'invalid'),/Périmètre/);
