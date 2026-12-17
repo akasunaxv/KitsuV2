@@ -15,19 +15,20 @@ export function objectiveScore(g,goal='balanced'){
 export function normalizeObservation(x){
   if(!x||!Number.isSafeInteger(x.t)||x.t<=0||typeof x.f!=='string'||!x.f||x.f.length>200||
      typeof x.ver!=='string'||!x.ver||x.ver.length>200||!['win','lose'].includes(x.result)||
-     x.source!=='observed-game'||x.mode!=='campaign'||!Array.isArray(x.team)||x.team.length!==3||
+     x.source!=='observed-game'||!['campaign','arena','tower','raid'].includes(x.mode)||!Array.isArray(x.team)||x.team.length!==3||
      new Set(x.team).size!==3||!x.team.every(id=>Number.isSafeInteger(id)&&id>0))return null;
-  const prediction=x.preds?.[0];
-  if(!Number.isFinite(prediction)||prediction<0||prediction>1)return null;
-  return {key:JSON.stringify([x.ver,x.t,x.f,x.team]),t:x.t,version:x.ver,fight:x.f,mode:x.mode,team:x.team.slice(),win:Number(x.result==='win'),prediction};
+  const prediction=x.preds?.[0]??null;
+  if(prediction==null&&x.mode!=='raid'||prediction!=null&&(!Number.isFinite(prediction)||prediction<0||prediction>1))return null;
+  const final=x.final&&['ko','enemies','turns'].every(k=>Number.isSafeInteger(x.final[k])&&x.final[k]>=0)?{ko:Math.min(3,x.final.ko),enemies:Math.min(100,x.final.enemies),turns:Math.min(10000,x.final.turns)}:null;
+  return {key:JSON.stringify([x.ver,x.t,x.f,x.team]),t:x.t,version:x.ver,fight:x.f,mode:x.mode,team:x.team.slice(),win:Number(x.result==='win'),prediction,final};
 }
 export function mergeObservations(old,incoming,limit=3000){
-  const map=new Map((Array.isArray(old)?old:[]).filter(x=>typeof x?.key==='string'&&Array.isArray(x.team)&&Number.isFinite(x.prediction)&&[0,1].includes(x.win)).map(x=>[x.key,x]));
+  const map=new Map((Array.isArray(old)?old:[]).filter(x=>typeof x?.key==='string'&&Array.isArray(x.team)&&(Number.isFinite(x.prediction)||x.mode==='raid'&&x.prediction==null)&&[0,1].includes(x.win)).map(x=>[x.key,x]));
   for(const x of (Array.isArray(incoming)?incoming:[]).slice(-300)){const row=normalizeObservation(x);if(row)map.set(row.key,row);}
   return [...map.values()].sort((a,b)=>a.t-b.t).slice(-limit);
 }
-export function observedModel(rows,version){
-  const current=(rows||[]).filter(x=>x.version===version&&x.mode==='campaign');
+export function observedModel(rows,version,mode='campaign'){
+  const current=(rows||[]).filter(x=>x.version===version&&x.mode===mode&&Number.isFinite(x.prediction));
   const stats=new Map(),add=(k,x)=>{const a=stats.get(k)||{n:0,wins:0,pred:0};a.n++;a.wins+=x.win;a.pred+=x.prediction;stats.set(k,a);};
   for(const x of current){
     const ids=x.team.slice().sort((a,b)=>a-b);
