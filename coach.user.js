@@ -913,9 +913,9 @@
             const bans = (G.BANNERS || []).filter(b => b.until && b.until > now && (b.opens || b.from || 0) <= now).map(b => ({ serie: b.series, fin: b.until, pity: `${S.pity?.[b.series] || 0}/${(() => { try { return G.pityMax ? G.pityMax(b) : 50; } catch { return 50; } })()}` }));
             let invoc = null; try { invoc = invocEtat(S, now); } catch {}
             const awakeningStatus=[];if(typeof G.cardAwakeningStatus==='function')for(const id of Object.keys(S.owned||{}).map(Number)){if(!(S.owned[id]>0))continue;try{const x=G.cardAwakeningStatus(S,id,now);if(x&&(x.ready||Number.isFinite(x.cost)))awakeningStatus.push({id,ready:x.ready===true,cost:Number.isFinite(x.cost)?x.cost:null,balance:Number.isFinite(x.balance)?x.balance:null});}catch{}}
-            const battleBatch=lsGet(LS.battles,[]).slice(-100),sentBattleIds=new Set(battleBatch.map(x=>x.id));
+            const battleBatch=lsGet(LS.battles,[]).slice(-100),sentBattleRecords=new Map(battleBatch.map(x=>[x.id,JSON.stringify(x)]));
             const stateReply=await localAsk('/jeu', { awakeningStatus, energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc, observations: lsGet(LS.log, []).filter(x=>x.source==='observed-game'&&x.done).slice(-300), battleRecords:battleBatch }, 5000);
-            if(stateReply?.ok){lsSet(LS.battles,lsGet(LS.battles,[]).filter(x=>!sentBattleIds.has(x.id)));window.__kitsuBattleJournalStatus=stateReply.battleJournal||null;}
+            if(stateReply?.ok){lsSet(LS.battles,lsGet(LS.battles,[]).filter(x=>!sentBattleRecords.has(x.id)||JSON.stringify(x)!==sentBattleRecords.get(x.id)));window.__kitsuBattleJournalStatus=stateReply.battleJournal||null;}
             if(stateReply?.arenaCalibration?.version===domFile())lsSet('kitsu_arena_calibration',stateReply.arenaCalibration);
             // Plan d'XP du PC (5.21) : tous les modes (Campagne, Tour, Raid, Arene en prive). Relu toutes les 10 min,
             // chaque minute sur l'ecran des bannieres (5.70.1 : une mesure toute fraiche du launcher est vue tout de suite).
@@ -1178,11 +1178,11 @@
           if(!Array.isArray(pending)||!pending.length)return true;
           battleJournalBusy=true;
           try{
-            const batch=pending.slice(-100),sent=new Set(batch.map(x=>x.id));
+            const batch=pending.slice(-100),sent=new Map(batch.map(x=>[x.id,JSON.stringify(x)]));
             const reply=await localAsk('/jeu',{battleRecords:batch},5000);
             if(!reply?.ok)return false;
             const current=lsGet(LS.battles,[]);
-            lsSet(LS.battles,current.filter(x=>!sent.has(x.id)));
+            lsSet(LS.battles,current.filter(x=>!sent.has(x.id)||JSON.stringify(x)!==sent.get(x.id)));
             window.__kitsuBattleJournalStatus=reply.battleJournal||null;
             return true;
           }catch{return false;}finally{battleJournalBusy=false;}
