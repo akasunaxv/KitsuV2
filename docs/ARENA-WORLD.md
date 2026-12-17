@@ -14,13 +14,17 @@ Les compteurs de duels distinguent les nouvelles simulations exécutées du nomb
 
 Le code applique actuellement PV ×3 aux deux équipes dans le simulateur. Cette implémentation est vérifiée dans le code, mais sa conformité aux règles PvP réelles n'est pas confirmée par des matchs indépendants. Aucun taux de victoire ni gain PvP ne peut donc être certifié avant cette vérification.
 
-## Ordre des chantiers
+## Ordre des chantiers conservé
 
-1. **Arène PvP** : règles réelles, trios MR / LR-X / LR, modules, passifs, synergies et contres sur combats indépendants.
-2. **Moteur global** : couverture mesurée, séparation simulation/cache et connexion cohérente de la Campagne, de la Tour, des Raids et de l'Arène.
-3. **Mémoire permanente** : stockage local dimensionné, historique durable et invalidation par empreinte de patch/moteur.
-4. **Graphe Kitsu Brain** : graphe de connaissances filtrable avec explication native des liens, passifs et synergies.
-5. **Apprentissage** : uniquement après validation des étapes précédentes, sur des combats indépendants et des résultats serveur vérifiés.
+1. **Valider l'Arène PvP** : vérifier les règles réelles du jeu (dont PV ×3), les conditions de victoire, les tours, les rôles, le plafond et l'équipement. Tant que cette étape n'est pas prouvée, les taux PvP restent exploratoires.
+2. **Analyse des passifs et synergies** : lire les compétences/passifs réels des cartes, mesurer leurs effets en combat, relier les passifs aux collectifs, modules, rôles et contres. Distinguer les synergies prouvées des hypothèses textuelles.
+3. **Connexion de tous les modes** : réutiliser le même catalogue et les connaissances dans la Campagne, la Tour, les Raids et l'Arène, tout en conservant les règles, objectifs et contraintes propres à chaque mode. Vérifier la cohérence des résultats entre les écrans.
+4. **Mémoire Kitsu Brain** : stocker localement les équipes, résultats, versions de patch, signatures de combat et causes d'échec ; réutiliser uniquement les données encore compatibles.
+5. **Apprentissage évolutif** : apprendre des combats réels vérifiés, repérer les cartes sous-estimées et ajuster les recommandations, uniquement après validation des étapes 1 à 4.
+
+## Kitsu Brain déjà créé
+
+Le module app/src/brain.mjs existe sur la branche séparée feat/6.13-kitsu-brain : il construit un graphe de connaissances (cartes, capacités/passifs détectables, franchises, collectifs, modules et équipes), puis mémorise localement les résultats de Campagne et les causes d'échec. Il n'est pas intégré à main ni à la version publiée 6.12.9 ; son branchement et ses tests restent à faire.
 
 ## Résultats
 
