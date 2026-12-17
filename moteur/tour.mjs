@@ -54,7 +54,8 @@ log(`moteur ${version}, ${IDS.length} cartes ${ROSTER_MODE === 'global' ? 'du ca
 const SIM = makeSim(G, B), sigG = signatureCombat(G, B, SIM, WA), wKey = h53(JSON.stringify(WA)), sigCarte = makeSigCarte(G, B);
 const sigT = h53(String(G.setupTower) + '#' + [1, 10, 37, 100, 150, 250, 400].map(fl => { try { return JSON.stringify(B.enemies(G.setupTower(fl, mk([IDS[0]]), 7).st).map(e => [e.id, e.lv, e.atk, e.def, e.maxHp, e.spd, e.boss ? 1 : 0])); } catch { return fl; } }).join('|'));
 const SCOPE_KEY = ROSTER_MODE === 'global' ? 'global' : 'owned';
-const FJ = D('cache', `tour-${SCOPE_KEY}-${sigG}-${sigT}-${wKey}.jsonl`), J = ouvrirJournal(FJ), ANCIENS = nettoyerAnciens(D('cache'), `tour-${SCOPE_KEY}-`, FJ);
+const CACHE_PREFIX = ROSTER_MODE === 'global' ? 'tour-global-' : 'tour-';
+const FJ = D('cache', `${CACHE_PREFIX}${sigG}-${sigT}-${wKey}.jsonl`), J = ouvrirJournal(FJ), ANCIENS = nettoyerAnciens(D('cache'), CACHE_PREFIX, FJ);
 const cleCarte = id => cleCarteTour(mk([id])[0], sigCarte);
 // 5.42.1 : trios ranges en tableau compact (3 x 16 bits) et cles calculees a la demande (avant : 7 M petits tableaux et 7 M chaines
 // pour 348 cartes, 2,6 Go des la 1re manche). tr[t] et l'ordre des trios sont inchanges.
