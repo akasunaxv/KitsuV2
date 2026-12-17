@@ -4,11 +4,12 @@ export function pairedCardResult({wins,referenceWins,n,contexts,appearances,id,n
  const delta=(wins-referenceWins)/n;
  // Hoeffding bound for paired differences in [-1,1]. Conditional on the chosen panel.
  const radius=Math.sqrt(2*Math.log(40)/n);
- return {id,name,rarity,img,n,contexts,appearances,measured:true,wins,referenceWins,delta,
-   interval:[Math.max(-1,delta-radius),Math.min(1,delta+radius)]};
+ const interval=[Math.max(-1,delta-radius),Math.min(1,delta+radius)];
+ const tier=interval[0]>.1?'S':interval[0]>0?'A':interval[1]<0?'C':'B';
+ return {id,name,rarity,img,n,contexts,appearances,measured:true,wins,referenceWins,delta,interval,tier};
 }
 export function rankCardResults(rows){
- const measured=rows.filter(x=>x.measured).sort((a,b)=>b.delta-a.delta||b.n-a.n||a.id-b.id);
+ const measured=rows.filter(x=>x.measured).sort((a,b)=>b.interval[0]-a.interval[0]||b.delta-a.delta||b.n-a.n||a.id-b.id);
  const unmeasured=rows.filter(x=>!x.measured);
  // A candidate is interesting, not proven universally stronger. Avoid ranking by rarity.
  const discoveries=measured.filter(x=>x.appearances===0&&x.contexts>=2&&x.interval[0]>0);
@@ -22,9 +23,10 @@ export function styleRankings(rows){
 export function gearVariants(team,items,legal,{limit=24,protect=new Set()}={}){
  const out=[],seen=new Set(),itemKey=m=>JSON.stringify([m.id,m.r,m.lv,m.stockId??m.uid??null]);
  const signature=t=>JSON.stringify(t.map(c=>(c.g||[]).map(itemKey)));
+ const baseline=signature(team);
  const add=(t,kind)=>{
   if(out.length>=limit||!legal(t))return;
-  const key=signature(t);if(seen.has(key)||key===signature(team))return;
+  const key=signature(t);if(seen.has(key)||key===baseline)return;
   seen.add(key);out.push({t,kind});
  };
  // Try removing items, redistributing physically equipped objects, and adding replacements.
