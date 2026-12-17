@@ -51,8 +51,10 @@ test("detects changed game assets even when their filenames stay the same", asyn
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kitsuv2-engine-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const first = await load(dir, source(makeEngine("one")));
+  const firstVersion = fingerprint(first);
   const second = await load(dir, source(makeEngine("two"), "export const runtime = 2;"));
-  assert.notEqual(fingerprint(first), fingerprint(second));
+  assert.notEqual(firstVersion, fingerprint(second));
+  await fs.access(path.join(dir, "versions", firstVersion, "manifest.json"));
   assert.equal((await readCache(dir))[RUNTIME_NAME], "export const runtime = 2;");
 });
 
