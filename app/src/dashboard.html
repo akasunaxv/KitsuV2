@@ -445,17 +445,31 @@ function renderArenaWorld(r){
    ? a.observedValidationOpponents+' adversaires viennent de tes matchs réellement observés ; leurs cartes sont rejouées au compte de référence, sans équipement adverse connu.'
    : 'Aucun adversaire réellement observé sur ce patch.';
  const referenceNote='Aucune équipe fixe n’est imposée : les trios sont générés automatiquement à partir des liens, franchises et cartes du patch.';
+ const rulesNote='PV ×3 est appliqué par le simulateur, mais sa conformité aux règles PvP réelles n’est pas encore vérifiée.';
  w.info.textContent=(r.version!==w.installed?'Archive · moteur actuel '+w.installed+' · ':'Patch du moteur '+r.version+' · ')+
-  'Compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Les équipes candidates sont testées avec des plans de liens alternatifs et des modules du catalogue. '+observedNote+' '+referenceNote+' Modèle PvP local (PV ×3), pas un classement officiel.';
- w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes dans le catalogue',awNum(a.cardCount)),
-   awMetric('Cartes dans un trio testé',awNum(a.cardsCovered)),awMetric('Trios candidats',awNum(a.candidateCount)),
-   awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),awMetric('Ancrages automatiques',awNum(a.referenceAnchors?.length||0)),awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),
-   awMetric('Variantes de modules',awNum(a.moduleVariantsTested||0)),
-   awMetric('Nouvelles simulations',awNum(r.total)),awMetric('Simulations reprises',awNum(r.reused)),
+  'Compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Les équipes candidates sont testées avec des plans de liens alternatifs et des modules du catalogue. '+observedNote+' '+referenceNote+' '+rulesNote+' Modèle local, pas un classement officiel.';
+ const search=a.searchCoverage||{},sim=a.simulations||{};
+ w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes MR / LR-X / LR',awNum(a.cardCount)),
+   awMetric('Combinaisons théoriques',awNum(search.rawCombinations)),awMetric('Candidats uniques examinés',awNum(search.uniqueCandidatesExamined)),
+   awMetric('Candidats légaux retenus',awNum(search.legalCandidatesFound)),awMetric('Combinaisons non explorées',awNum(search.notExamined)),
+   awMetric('Cartes présentes dans un trio',awNum(a.cardsCovered)),awMetric('Duels réellement simulés',awNum(sim.newDuels??r.total)),
+   awMetric('Duels repris du cache',awNum(sim.reusedDuels??r.reused)),awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),
+   awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),awMetric('Variantes de modules',awNum(a.moduleVariantsTested||0)),
    awMetric('Adversaires de validation',awNum(a.validationOpponents)),...(a.auditOpponents?[awMetric('Adversaires d’audit',awNum(a.auditOpponents))]:[]));
  w.ranking.replaceChildren(el('h3','','Top '+rows.length+' · taux de victoire simulés'));
  if(a.uncoveredCards?.length)w.ranking.append(el('p','muted',a.uncoveredCards.length+' cartes sans trio légal trouvé dans le budget de recherche. Elles ne sont pas déclarées évaluées.'));
  w.ranking.append(el('p','muted',a.holdout?'Adversaires de validation distincts de la présélection. Intervalles à 95 % conditionnels à ce panel.':'Panel limité · pas de validation sur adversaires distincts.'));
+ if(a.searchCoverage){
+  const c=a.searchCoverage,details=el('details','');
+  details.append(el('summary','','Détail de la recherche et des exclusions'));
+  details.append(el('p','muted','Nombre exact de trios légaux : non calculé. La recherche est volontairement bornée et ne prétend pas explorer toutes les combinaisons.'));
+  details.append(el('p','muted','Rejets parmi les candidats examinés : '+awNum(c.rejectedByRole||0)+' incompatibilités de rôle · '+awNum(c.rejectedByPowerCap||0)+' dépassements du plafond · '+awNum(c.rejectedByOtherRules||0)+' autres règles natives · '+awNum(c.rejectedByRules||0)+' rejets au total.'));
+  details.append(el('p','muted','Les '+awNum(c.notExamined||0)+' combinaisons restantes ne sont pas déclarées illégales : elles n’ont simplement pas été proposées par l’échantillonnage.'));
+  details.append(el('p','muted',c.method||'Méthode de recherche non renseignée.'));
+  w.ranking.append(details);
+ }
+ if(a.rulesVerification?.hpMultiplierVerifiedAgainstLiveGame!==true)
+  w.ranking.append(el('p','muted','À valider avant toute conclusion PvP : le multiplicateur PV ×3 est codé, mais aucune comparaison concluante avec un combat réel n’est enregistrée.'));
  if(a.auditOpponents)w.ranking.append(el('p','muted','Audit séparé : les adversaires d’audit ne servent ni au choix du Top 20 ni au réglage des modules. Les écarts ne modifient pas le rang.'));
  if(a.referenceAnchors?.length){
     const anchors=el('details','');
