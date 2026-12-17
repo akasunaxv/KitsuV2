@@ -1,6 +1,6 @@
 // This file is installed at moteur/optimiser-v2.mjs by prepare.cjs.
 import {createHash} from 'node:crypto';
-import {readFileSync,readdirSync,mkdirSync,writeFileSync,renameSync} from 'node:fs';
+import {readFileSync,readdirSync,mkdirSync,writeFileSync,renameSync,existsSync} from 'node:fs';
 import path from 'node:path';
 import {loadEngine,engineDir} from './lib/charger.mjs';
 import {SAVE,arg,log} from './lib/commun.mjs';
@@ -8,15 +8,20 @@ import {ouvrirJournal} from './lib/journal.mjs';
 import {dir as D} from './lib/chemins.mjs';
 import {optimizationProfile} from './lib/campaign.mjs';
 import {search} from './lib/v2search/search.mjs';
+import {worldArenaProfile} from './lib/v2search/arena-world.mjs';
 
 import {readMemory,writeMemory} from './lib/team-memory-store.mjs';
 import {labels} from './lib/v2search/tactics.mjs';
 import {proposedTeams} from './lib/team-memory.mjs';
 const opt=JSON.parse(arg('options','{}'));
 if(!['tower','raid','arena'].includes(opt.mode)||![64,128,256].includes(opt.trials)||!['stock','equipped','farm','off'].includes(opt.gear)||!['owned','global',undefined].includes(opt.roster))throw Error('Paramètres de calcul invalides.');
-if(!SAVE.owned)throw Error('Synchronise ta collection avant de lancer un calcul.');
 opt.roster=opt.roster==='global'?'global':'owned';
+const world=opt.mode==='arena'&&opt.roster==='global',worldRanking=world&&!opt.enemy?.some(Boolean);
+const save=world?worldArenaProfile():SAVE;
+if(!save.owned)throw Error('Synchronise ta collection avant de lancer un calcul.');
 if(opt.roster==='global')opt.gear='farm';
+// Do not apply a personal equipment wrapper to the independent world simulation.
+if(world)process.env.KITSU_GEAR=JSON.stringify({kind:'off'});
 const eng=await loadEngine(),{G,version}=eng;
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const assets=path.join(engineDir(version),'assets'),engine=createHash('sha256');
@@ -27,7 +32,8 @@ const source=createHash('sha256');
 for(const f of ['search','roster','learner','advisor','opening','tower','raid','raid-strategy'])source.update(readFileSync(new URL('./lib/v2search/'+f+'.mjs',import.meta.url)));
 // Retain the previous score namespace: evaluator and existing sampled scores are unchanged.
 source.update(readFileSync(new URL('./lib/arene.mjs',import.meta.url)));
-const fingerprint=optimizationProfile(SAVE);
+if(world)source.update(readFileSync(new URL('./lib/v2search/arena-world.mjs',import.meta.url)));
+const fingerprint=optimizationProfile(save);
 const engineId=engine.digest('hex'),sourceId=source.digest('hex');
 const key=hash([engineId,sourceId,fingerprint,{...opt,practice:undefined}]);
 // Exact 6.9.8 score-only migration. Changes to the evaluator invalidate this allowance.
@@ -45,9 +51,9 @@ let reused=0;
 const memo={get:k=>{const x=J.get(hash([key,k]))??(oldKey?J.get(hash([oldKey,k])):null);if(x==null)return null;try{const v=JSON.parse(x);return Number.isFinite(v.score)?v:null}catch{return null}},
  set:(k,v)=>J.set(hash([key,k]),JSON.stringify(v)),hit:n=>{reused+=n}};
 // Native search already evaluates every admissible trio; a currently equipped team is only a candidate.
-const seeds=[SAVE.team].filter(t=>Array.isArray(t)&&t.length===3&&new Set(t).size===3&&t.every(id=>SAVE.owned[id]>0));
+const seeds=[save.team].filter(t=>Array.isArray(t)&&t.length===3&&new Set(t).size===3&&t.every(id=>save.owned[id]>0));
 let previous;
-const file=D('resultats','optimisation-'+opt.mode+(opt.roster==='global'?'-global':'')+'.json');
+const file=D('resultats','optimisation-'+opt.mode+(world&&!worldRanking?'-global-custom':opt.roster==='global'?'-global':'')+'.json');
 {
  try{
   const old=JSON.parse(readFileSync(file,'utf8'));
@@ -60,7 +66,7 @@ const file=D('resultats','optimisation-'+opt.mode+(opt.roster==='global'?'-globa
 const learned=bank.find(x=>x.key===key);
 if(previous&&previous.modelKey!==modelKey){delete previous.tactics;delete previous.learned}
 if(learned)peers.push({sameContext:true,...learned});
-const iter=search(G,SAVE,opt,previous,peers,memo,seeds,proposals);
+const iter=search(G,save,opt,previous,peers,memo,seeds,proposals);
 log('Journal local : '+J.taille()+' entrées disponibles.');
 let last=0;
 try{
@@ -75,6 +81,19 @@ try{
     writeFileSync(bankFile+'.new',JSON.stringify(next),{mode:0o600});renameSync(bankFile+'.new',bankFile);
    }
    writeMemory(memoryFile,engineId,fingerprint,{mode:opt.mode,context:key,date:result.date,rows:result.podium.map(p=>({score:p.score,team:p.t}))});
+   if(worldRanking){
+    // Immutable reference by engine, simulator, assumptions and budget. Keep old patches.
+    const dir=D('resultats','arena-world-history');
+    mkdirSync(dir,{recursive:true});
+    const archive=path.join(dir,key+'.json');
+    if(!existsSync(archive)){
+      writeFileSync(archive+'.new',JSON.stringify(result));renameSync(archive+'.new',archive);
+    }else{
+      // Keep the original measured report/date rather than pretending a cache hit is a fresh ranking.
+      const saved=JSON.parse(readFileSync(archive,'utf8'));
+      if(saved.analysisKey===key&&saved.worldArena)result.date=saved.date;
+    }
+   }
    writeFileSync(file+'.new',JSON.stringify(result));renameSync(file+'.new',file);
    log('Calcul terminé · '+result.total+' nouvelles simulations · '+reused+' reprises du journal.');break;
   }
