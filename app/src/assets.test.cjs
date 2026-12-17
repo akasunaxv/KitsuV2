@@ -40,11 +40,33 @@ test("discovers the engine and recursively downloads its JavaScript imports", as
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const files = await load(dir, source(makeEngine("one")));
   assert.equal(files.__stale, undefined);
+  assert.equal(files.__dom, ENGINE_NAME);
   assert.ok(files[ENGINE_NAME]);
   assert.ok(files[RUNTIME_NAME]);
   assert.equal(Object.keys(files).some((name) => name.startsWith("clock-")), true);
   assert.equal(fingerprint(files).length, 16);
   assert.deepEqual(await readCache(dir), files);
+});
+
+test("keeps the real game entry name when creating the worker clock alias", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kitsuv2-engine-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const entry = "app-game-entry.js";
+  const engine = makeEngine("alias");
+  const get = async (url) => {
+    if (url === ROOT + "/")
+      return response('<script type="module" src="/assets/' + entry + '"></script>');
+    if (url === ROOT + "/assets/" + entry) return response(engine);
+    if (url === ROOT + "/assets/" + RUNTIME_NAME)
+      return response("export const runtime = 1;");
+    return response("missing", 404);
+  };
+  const files = await load(dir, get);
+  const alias = Object.keys(files).find((name) => name.startsWith("clock-"));
+  assert.equal(files.__dom, entry);
+  assert.equal(files[entry], engine);
+  assert.equal(files[alias], engine);
+  assert.equal((await readCache(dir)).__dom, entry);
 });
 
 test("detects changed game assets even when their filenames stay the same", async (t) => {
