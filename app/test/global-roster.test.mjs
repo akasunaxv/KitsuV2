@@ -33,13 +33,19 @@ test('La collection globale contient uniquement MR, LR-X et LR, avec les X évei
  };
  const global=rosterCards(G,save,'global');
  assert.deepEqual(global.map(c=>c.id),[1,3,4,5,11]);
- const owned=global.find(c=>c.id===1);
- assert.equal(owned.owned,true);
- assert.equal(owned.level,42);
- assert.equal(owned.lv,100);
- assert.equal(owned.stars,3);
- assert.equal(owned.awakened,true);
+ const theoretical=global.find(c=>c.id===1);
+ assert.equal(theoretical.owned,true);
+ assert.equal(theoretical.level,99);
+ assert.equal(theoretical.lv,99);
+ assert.equal(theoretical.stars,0);
+ assert.equal(theoretical.awakened,false);
+ assert.equal(theoretical.aw,0);
  assert.ok(!global.some(c=>c.id===2),'UR possédée exclue du catalogue compétitif');
+ const personal=rosterCards(G,save,'owned').find(c=>c.id===1);
+ assert.equal(personal.level,42);
+ assert.equal(personal.lv,100);
+ assert.equal(personal.stars,3);
+ assert.equal(personal.awakened,true);
  for(const id of [3,4,5,11]){
   const card=global.find(c=>c.id===id);
   assert.equal(card.owned,false);
