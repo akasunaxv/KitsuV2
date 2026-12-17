@@ -797,7 +797,11 @@ function sync() {
     esc(state.version) +
     '</strong></div><div class="row">Script <strong>' +
     esc(state.script || (state.lastScript ? "Déconnecté · dernière version vue : "+state.lastScript : "Non détecté")) +
+    "</strong></div><div class=\"row\">Moteur du jeu <strong>" +
+    esc(state.engineVersion || "En attente") +
     "</strong></div><p>" +
+    esc(state.engineStatus || "Vérification automatique au démarrage et toutes les 15 minutes.") +
+    "</p><p>" +
     esc(
       {
         compatible: "Coach connecté · versions compatibles",
