@@ -43,7 +43,7 @@ function abilityRows(kit){
   if(Array.isArray(value)){value.slice(0,24).forEach((v,i)=>visit(v,path+'['+i+']',depth+1));return}
   if(typeof value!=='object')return;
   const name=text(value.name,value.n,value.title,value.label,value.nom);
-  const description=text(value.description,value.desc,value.text,value.effectText,value.tooltip,value.effet);
+  const description=text(value.description,value.desc,value.pdesc,value.text,value.effectText,value.tooltip,value.effet);
   if(name||description){
    const key=hash([path,name,description]).slice(0,18);
    if(!seen.has(key)){seen.add(key);rows.push({key,name:name||path.split('.').at(-1)||'Capacité',type:path.split('.').at(-1)||'capacité',description:description||'',data:safeValue(value)})}
@@ -87,8 +87,18 @@ export function buildKnowledgeGraph({G,B=null,SAVE={},ids=[],rosterMode='owned',
   try{kit=B?.kitOf?.({id})}catch{}
   kit=kit??B?.KITS?.[id]??B?.KITS?.[String(id)]??c.kit??c.skills??null;
   try{passive=G.passiveOf?.(id)}catch{}
-  passive=passive??c.passives??c.passive??null;
-  const abilities=abilityRows({kit,passive});
+  passive=passive??c.passives??c.passive??c.passiveIds??c.passiveId??null;
+  const resolvePassive=p=>{
+   if(typeof p==='string'||typeof p==='number'){
+    const def=G.PASSIVES?.[String(p)];
+    return def&&typeof def==='object'?{...def,name:text(def.name,def.n,String(p)),nativePassiveId:String(p)}:{name:String(p),nativePassiveId:String(p)};
+   }
+   if(!p||typeof p!=='object')return null;
+   const key=p.id??p.key??p.passiveId,def=key!=null?G.PASSIVES?.[String(key)]:null;
+   return def&&typeof def==='object'?{...def,...p,name:text(p.name,def.name,def.n,String(key)),nativePassiveId:String(key)}:p;
+  };
+  const passives=(Array.isArray(passive)?passive:passive==null?[]:[passive]).map(resolvePassive).filter(Boolean);
+  const abilities=abilityRows({passives,kit});
   const stats={};
   for(const key of ['hp','maxHp','atk','def','spd','crit','energy','pw','power']){
    const value=finite(c[key]??c.stats?.[key]);if(value!=null)stats[key]=value;
