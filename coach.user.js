@@ -1135,7 +1135,7 @@
           const explicitPassive=raw?.passives??raw?.passive??raw?.passiveIds??raw?.passiveId??card?.passives??card?.passive??card?.passiveId;
           const ownLinks=owned?([].concat(S.lk?.[cardId]||[]).map(String)):(Array.isArray(raw?.links)?raw.links.map(String):null);
           const links=collectiveRows?collectiveRows.filter(x=>x.cardIds?.includes(cardId)):null;
-          const maxHp=captureQuality==='end-only'?null:finiteValue(raw?.maxHp??unit?.maxHp);
+          const maxHp=finiteValue(raw?.maxHp??unit?.maxHp);
           const hp=finiteValue(unit?.hp);
           return {
             cardId:Number.isSafeInteger(cardId)&&cardId>0?cardId:null,name:battleName(card?.n||unit?.name),
@@ -1148,7 +1148,7 @@
             hpOutsideCombat:configuredHp?.has(cardId)?configuredHp.get(cardId):null,
             hpOutsideSolo:level!=null&&stars!=null?battleHpOutside(cardId,level,stars,owned,S,raw):null,
             hpOutsideSource:configuredHp?.has(cardId)?'native-team-setup-modules-links-bonuses':(side==='ally'?'single-card-pve-setup-no-team-modules':'opponent-configuration-not-exposed'),
-            hpMaxAtStart:maxHp,hpAtCapture:hp,
+            hpMaxAtStart:captureQuality==='start'?maxHp:null,hpMaxAtCapture:maxHp,hpAtCapture:hp,
             atkAtStart:finiteValue(raw?.atk??unit?.atk),defAtStart:finiteValue(raw?.def??unit?.def),spdAtStart:finiteValue(raw?.spd??unit?.spd),
             effects:Array.isArray(unit?.effects)?unit.effects.slice(0,32).map(e=>typeof e==='string'?e:{id:e?.id??e?.key??null,stacks:e?.stacks??null,remaining:e?.remaining??e?.turns??null}):null
           };
