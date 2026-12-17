@@ -21,7 +21,7 @@ export function cartesArenePossedees(G, save) {
 // Score comparatif de trios PvP contre le même panel d'adversaires.
 // Ce score utilise les previews du moteur ; ce n'est pas un taux de victoire PvP réel.
 export function scoreAreneTrios({ G, B }, save, teams, adversaires = [], options = {}) {
-  const cards = G.CHAR_BY_ID, owned = new Set(Object.keys(save.owned || {}).map(Number)), global = options.rosterMode === 'global';
+  const cards = G.CHAR_BY_ID, owned = new Set(Object.keys(save.owned || {}).filter(id=>save.owned[id]>0).map(Number)), global = options.rosterMode === 'global';
   const cap = limitePuissance(G, save), awakening = eveilDe(save, G, cap);
   const fight = G.findFight(G.ALL_WORLDS[0].fights[0].id);
   const build = (team, opponent = false) => {
