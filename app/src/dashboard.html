@@ -297,7 +297,7 @@ setInterval(async()=>{
  const job=E?.job,active=job?.action==='optimisationV2'&&!job.fin;
  nativeProgress.hidden=!active;
  if(active){nativeLabel.textContent=job.nom;nativeLine.textContent=job.lignes?.at(-1)||'Préparation…';}
- if(current()==='arena'&&rosters.get('arena')?.value==='global')pollArenaWorld();
+ if(current()==='arena'){pollArenaObservations();if(rosters.get('arena')?.value==='global')pollArenaWorld();}
  if(!E?.sauvegarde?.optimisationProfil||active||nativeReading)return;
  const preferred=current();
  const modes=[preferred,'tower','arena','raid'].filter(x=>['arena','tower','raid'].includes(x));
@@ -380,14 +380,17 @@ function mountArenaWorld(form,host,footer,note){
  const format=el('select','');format.add(new Option('Paysage 1600 × 900','landscape'));format.add(new Option('Portrait 1080 × 1350','portrait'));
  const count=el('select','');count.add(new Option('Top 10','10'));count.add(new Option('Top 20','20'));
  const exportBtn=button('Exporter le PNG',()=>exportArenaWorld(format.value,+count.value),'ghost');
+ const copyBtn=button('Copier le PNG',()=>exportArenaWorld(format.value,+count.value,true),'ghost');
  const compare=button('Comparer au patch précédent',()=>compareArenaWorld(),'ghost');
- controls.append(budget,run,history,compare,format,count,exportBtn);
+ controls.append(budget,run,history,compare,format,count,exportBtn,copyBtn);
  const info=el('p','muted'),metrics=el('div','aw-metrics'),ranking=el('div',''),detail=el('div','aw-detail');
- detail.hidden=true;exportBtn.disabled=true;
+ detail.hidden=true;exportBtn.disabled=true;copyBtn.disabled=true;
  box.append(controls,info,metrics,ranking,detail);
  form.insertBefore(box,host);
- Object.assign(w,{box,host,footer,note,budget,run,history,info,metrics,ranking,detail,exportBtn});
- showArenaWorld();
+ Object.assign(w,{box,host,footer,note,budget,run,history,info,metrics,ranking,detail,exportBtn,copyBtn});
+ const obs=el('div','kv-arena-world');obs.append(el('h2','','Historique des matchs observés'));
+ const obsContent=el('div','muted','Aucun historique synchronisé pour le moment.');obs.append(obsContent);form.after(obs);
+ w.observations=obsContent;showArenaWorld();
 }
 function showArenaWorld(){
  const w=arenaWorldUI;if(!w.box)return;
@@ -417,7 +420,7 @@ async function pollArenaWorld(){
    if(w.latest!==data.latest&&(!previous||previous===w.latest))w.selected=data.latest||w.selected;
    w.latest=data.latest;
    if(w.selected){w.history.value=w.selected;await loadArenaWorld(w.selected);}
-   else{w.report=null;w.info.textContent='Moteur installé : '+data.installed+' · aucun classement mondial calculé. Aucun score de démonstration.';w.ranking.replaceChildren();w.metrics.replaceChildren();w.exportBtn.disabled=true;}
+   else{w.report=null;w.info.textContent='Moteur installé : '+data.installed+' · aucun classement mondial calculé. Aucun score de démonstration.';w.ranking.replaceChildren();w.metrics.replaceChildren();w.exportBtn.disabled=true;w.copyBtn.disabled=true;}
    w.marker=marker;
  }catch(e){w.info.textContent='Historique indisponible : '+e.message;}finally{w.loading=false;}
 }
@@ -466,7 +469,9 @@ function renderArenaWorld(r){
    });
    box.append(table);details.append(summary,el('p','muted','Lignes contre colonnes · côtés alternés · '+r.opt.trials+' essais par paire. La matrice ne détermine pas le classement sur le panel indépendant.'),box);w.ranking.append(details);
  }
- w.detail.hidden=true;w.exportBtn.disabled=!rows.length;
+ if(r.cardInsights)renderArenaInsights(w.ranking,r);
+ if(r.performance){const p=r.performance;w.ranking.append(el('p','muted','Mesure du processus : '+Math.round(p.durationMs/1000)+' s · CPU '+Math.round(p.cpuMs/1000)+' s · RSS échantillonnée max '+Math.round(p.peakRssSampled/1048576)+' Mio · '+awNum(p.journalEntries)+' entrées de cache.'))}
+ w.detail.hidden=true;w.exportBtn.disabled=!rows.length;w.copyBtn.disabled=!rows.length;
 }
 async function compareArenaWorld(){
  const w=arenaWorldUI,r=w.report;if(!r)return toast('Aucun classement à comparer.');
@@ -501,26 +506,92 @@ function arenaWorldDetail(r,row,i){
  }
  d.scrollIntoView({block:'nearest'});
 }
-function exportArenaWorld(format,count=10){
+function renderArenaInsights(parent,r){
+ const data=r.cardInsights,details=el('details',''),summary=el('summary','','Tier list individuelle · '+data.measured.length+' cartes mesurées');
+ details.append(summary,el('p','muted',data.method+' · '+data.opponents.length+' adversaire(s), '+data.trials+' essais par contexte et adversaire. Les contextes légaux peuvent différer : ce n’est pas un classement universel des cartes.'));
+ const filter=el('select','');filter.add(new Option('Toutes les raretés',''));
+ for(const rarity of [...new Set(data.measured.map(c=>c.rarity).filter(Boolean))].sort())filter.add(new Option(rarity,rarity));
+ const list=el('div',''),pager=el('div','aw-controls');let page=0;
+ const draw=()=>{
+   const all=data.measured.filter(c=>!filter.value||c.rarity===filter.value),max=Math.max(1,Math.ceil(all.length/30));page=Math.max(0,Math.min(page,max-1));list.replaceChildren();
+   all.slice(page*30,page*30+30).forEach((c,i)=>{
+    const line=el('div','aw-line'),card=el('span','aw-card'),name=el('span','',c.name||String(c.id));
+    const delta=v=>(v>=0?'+':'')+(100*v).toFixed(1)+' pts';
+    name.append(el('small','muted',' · '+c.rarity+' · '+c.contexts+' contextes · '+c.n+' paires d’essais · IC '+c.interval.map(delta).join(' à ')));
+    card.append(img(c.img,c.name||''),name);line.append(el('span','aw-rank','#'+(page*30+i+1)),card,el('strong','',delta(c.delta)));list.append(line);
+   });
+   pager.replaceChildren(button('Précédent',()=>{page--;draw();},'ghost'),el('span','muted',(page+1)+' / '+max),button('Suivant',()=>{page++;draw();},'ghost'));
+ };
+ filter.onchange=()=>{page=0;draw();};details.append(filter,list,pager);draw();
+ details.append(el('p','muted',data.unmeasured.length+' cartes non mesurées faute de contexte légal trouvé. Elles ne reçoivent aucune note.'));
+ const discoveries=el('div','aw-detail');discoveries.append(el('h3','','Cartes sous-estimées · candidates à vérifier'));
+ if(data.discoveries.length)for(const c of data.discoveries.slice(0,20))discoveries.append(el('p','',c.name+' · +'+(c.delta*100).toFixed(1)+' points · '+c.contexts+' contextes · '+c.n+' essais appariés'));
+ else discoveries.append(el('p','muted','Aucune amélioration suffisamment étayée hors du Top 20 pour ce budget.'));
+ details.append(discoveries);parent.append(details);
+ const styles=el('details','');styles.append(el('summary','','Classements offensif et défensif'));
+ for(const [title,rows,metric,desc] of [['Offensif',data.style.offensive,'fast','Part des combats gagnés en huit cycles ou moins'],['Défensif',data.style.defensive,'hp','PV moyens restants, KO compris, sur tous les essais']]){
+  styles.append(el('h3','',title),el('p','muted',desc+' · même panel et mêmes configurations que le classement, pas une politique de jeu humaine.'));
+  rows.slice(0,10).forEach(x=>styles.append(el('p','','#'+x.rank+' · '+r.podium[x.rank-1].t.map(c=>c.name).join(' + ')+' · '+awPct(x[metric])+' · '+x.n+' essais')));
+ }
+ parent.append(styles);
+ if(r.impacts?.length){
+  const gear=el('details','');gear.append(el('summary','','Sanctuaire PvP · valeur des modules du leader'),
+   el('p','muted','Retrait isolé avec les mêmes graines de validation. Ces gains ne sont pas cumulables.'));
+  for(const x of r.impacts)gear.append(el('p','',(r.podium[0].t.find(c=>c.id===x.id)?.name||x.id)+' · '+x.item.name+' · '+(x.delta*100).toFixed(1)+' pts'));
+  parent.append(gear);
+ }
+}
+async function pollArenaObservations(){
+ const w=arenaWorldUI;if(!w.observations||w.obsBusy||Date.now()-(w.obsAt||0)<10000)return;w.obsBusy=true;
+ try{
+  const x=await api('/api/arene-observations'),o=w.observations;
+  o.replaceChildren(el('p','',x.n+' matchs observés · '+x.wins+' victoires · '+awPct(x.n?x.wins/x.n:null)+' · '+x.verifiedPredictions+' prédictions vérifiées sur l’action réellement jouée.'));
+  o.append(el('p','muted',x.calibration?'Calibration active : génération '+x.calibration.generation+' · Brier validation '+x.calibration.baseline.toFixed(3)+' → '+x.calibration.candidate.toFixed(3):'Calibration inactive : pas encore assez de preuves indépendantes.'));
+  const d=el('details','');d.append(el('summary','','Générations et résultats réels'));
+  for(const g of x.generations||[])d.append(el('p','', 'G'+g.generation+' · '+(g.accepted?'acceptée':'rejetée')+' · '+g.train+' entraînement / '+g.test+' validation / '+g.unseen+' adversaires inconnus · Brier '+g.baseline.toFixed(3)+' → '+g.candidate.toFixed(3)));
+  for(const m of x.matches||[])d.append(el('p','',new Date(m.t).toLocaleString('fr-FR')+' · '+(m.win?'Victoire':'Défaite')+' · '+(m.teamNames||m.team).join(' / ')+' vs '+(m.enemyNames||m.enemy||['inconnu']).join(' / ')+' · '+(m.prediction==null?'prédiction non vérifiée':awPct(m.prediction)+' avant l’action jouée')));
+  o.append(d,el('p','muted',x.reason));w.obsAt=Date.now();
+ }catch(e){w.observations.textContent='Historique indisponible : '+e.message;w.obsAt=Date.now();}finally{w.obsBusy=false;}
+}
+// Use only packaged assets or CORS-permitted artwork. No remote proxy and no invented portraits.
+async function exportPortrait(card){
+ let src='';try{const u=new URL(card.img||'','https://kitsu.games/');
+ if(['https://kitsu.games','https://s4.anilist.co'].includes(u.origin))src=localArt[u.href]||localArt[card.img]||u.href;}catch{}
+ if(!src)return null;
+ return new Promise(resolve=>{const im=new Image();if(!src.startsWith('data:'))im.crossOrigin='anonymous';let done=false;
+  const finish=x=>{if(done)return;done=true;clearTimeout(timer);resolve(x);};const timer=setTimeout(()=>finish(null),4000);
+  im.onload=()=>finish(im);im.onerror=()=>finish(null);im.src=src;});
+}
+async function exportArenaWorld(format,count=10,copy=false){
  const r=arenaWorldUI.report;if(!r?.podium?.length)return toast('Aucun classement à exporter.');
  const portrait=format==='portrait',canvas=document.createElement('canvas');
  canvas.width=portrait?1080:1600;canvas.height=portrait?1350:900;
  const ctx=canvas.getContext('2d');if(!ctx)return toast('Export indisponible.');
  const width=canvas.width,height=canvas.height,rows=r.podium.slice(0,count),left=48;
+ const cards=new Map(rows.flatMap(row=>row.t).map(c=>[c.id,c]));
+ const art=new Map(await Promise.all([...cards].map(async([id,c])=>[id,await exportPortrait(c)])));
+ const missing=[...art.values()].filter(x=>!x).length;
  ctx.fillStyle='#0b090b';ctx.fillRect(0,0,width,height);ctx.fillStyle='#ff3155';ctx.fillRect(0,0,12,height);
  ctx.fillStyle='#fff';ctx.font='bold 44px sans-serif';ctx.fillText('KITSU V2 · TOP ARÈNE',left,75,width-2*left);
  ctx.fillStyle='#ffcc58';ctx.font='24px sans-serif';ctx.fillText('Patch '+r.version+' · '+new Date(r.date).toLocaleDateString('fr-FR'),left,118,width-2*left);
  const step=(height-220)/rows.length,compact=step<62;
  rows.forEach((row,i)=>{
   const y=145+i*step;ctx.fillStyle='#201318';ctx.fillRect(left,y,width-2*left,step-7);
-  const baseline=y+(compact?Math.max(14,step*.6):31);
+  const baseline=y+(compact?Math.max(14,step*.6):31),sz=Math.max(16,Math.min(42,step-12));
   ctx.fillStyle='#ffcc58';ctx.font='bold '+(compact?16:24)+'px sans-serif';ctx.fillText('#'+(i+1),left+14,baseline);
-  ctx.fillStyle='#fff';ctx.font='bold '+(compact?16:23)+'px sans-serif';ctx.fillText(row.t.map(c=>c.name).join(' + '),left+77,baseline,width-300);
+  let x=left+60;
+  for(const c of row.t){const im=art.get(c.id);ctx.fillStyle='#42212b';ctx.fillRect(x,y+3,sz,sz);
+   if(im){const scale=Math.max(sz/im.width,sz/im.height),sw=sz/scale,sh=sz/scale;ctx.drawImage(im,(im.width-sw)/2,(im.height-sh)/2,sw,sh,x,y+3,sz,sz);}
+   ctx.strokeStyle=c.rarity==='LR-X'?'#ffcc58':c.rarity==='MR'?'#d8dce2':'#75424e';ctx.strokeRect(x,y+3,sz,sz);x+=sz+4;
+  }
+  ctx.fillStyle='#fff';ctx.font='bold '+(compact?16:23)+'px sans-serif';ctx.fillText(row.t.map(c=>c.name).join(' + '),x+10,baseline,width-left-120-x);
   ctx.textAlign='right';ctx.fillText(awPct(row.score),width-left-16,baseline);ctx.textAlign='left';
-  if(!compact){ctx.font='15px sans-serif';ctx.fillStyle='#cbbfc4';ctx.fillText(row.t.map(c=>(c.g||[]).map(m=>m.name).join('/')).filter(Boolean).join(' · ')+' · '+row.n+' essais',left+77,y+50,width-170);}
+  if(!compact){ctx.font='15px sans-serif';ctx.fillStyle='#cbbfc4';ctx.fillText(row.t.map(c=>(c.g||[]).map(m=>m.name).join('/')).filter(Boolean).join(' · ')+' · '+row.n+' essais',x+10,y+50,width-left-x-20);}
  });
- ctx.fillStyle='#cbbfc4';ctx.font='16px sans-serif';ctx.fillText('Simulation locale · recherche approchée · plafond '+r.worldArena.cap+' · '+r.opt.trials+' essais par adversaire · non officiel',left,height-28,width-2*left);
- canvas.toBlob(blob=>{if(!blob)return toast('Export impossible.');const url=URL.createObjectURL(blob),a=el('a','');a.href=url;a.download='kitsu-arene-'+String(r.version).replace(/[^a-zA-Z0-9_-]/g,'')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);},'image/png');
+ ctx.fillStyle='#cbbfc4';ctx.font='16px sans-serif';ctx.fillText('Simulation locale · recherche approchée · plafond '+r.worldArena.cap+' · '+r.opt.trials+' essais par adversaire · non officiel'+(missing?' · '+missing+' portraits indisponibles':''),left,height-28,width-2*left);
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)return toast('Export impossible.');
+ if(copy){try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);toast('Image copiée');return;}catch{toast('Copie indisponible · téléchargement à la place');}}
+ const url=URL.createObjectURL(blob),a=el('a','');a.href=url;a.download='kitsu-arene-'+String(r.version).replace(/[^a-zA-Z0-9_-]/g,'')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
 const campBox=document.getElementById('c3Calc'),fields=campBox.querySelector('.row');
 const oldExport=campBox.querySelector('button[onclick="campPlanche()"]');
