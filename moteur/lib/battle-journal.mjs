@@ -9,13 +9,13 @@ export function normalizeBattleUnit(x){
  const card=id(x.cardId??x.id);
  if(!card)return null;
  const modules=list(x.modules,8)?.map(m=>m&&typeof m==='object'?{
-  id:text(String(m.id??''),80),name:text(m.name,100),rarity:number(m.rarity??m.r,1,10),level:number(m.level??m.lv,0,100)
+  id:text(String(m.id??''),80),name:text(m.name,100),description:text(m.description,500),rarity:number(m.rarity??m.r,1,10),level:number(m.level??m.lv,0,100)
  }:null).filter(Boolean)??null;
- const passives=list(x.passives,16)?.map(p=>typeof p==='string'?{id:text(p,100),name:null}:p&&typeof p==='object'?{
-  id:text(String(p.id??p.key??''),100),name:text(p.name??p.label,120)
+ const passives=list(x.passives,16)?.map(p=>typeof p==='string'?{id:text(p,100),name:null,description:null}:p&&typeof p==='object'?{
+  id:text(String(p.id??p.key??''),100),name:text(p.name??p.label,120),description:text(p.description??p.desc,500)
  }:null).filter(Boolean)??null;
  const collectives=list(x.collectives,24)?.map(p=>p&&typeof p==='object'?{
-  id:text(String(p.id??''),100),name:text(p.name,120),series:text(p.series,100),stat:text(p.stat,60),value:number(p.value??p.pct,-100,100),cardIds:list(p.cardIds,3)?.map(id).filter(Boolean)??null,selected:typeof p.selected==='boolean'?p.selected:null
+  id:text(String(p.id??''),100),name:text(p.name,120),series:text(p.series,100),description:text(p.description,500),stat:text(p.stat,60),value:number(p.value??p.pct,-100,100),cardIds:list(p.cardIds,3)?.map(id).filter(Boolean)??null,selected:typeof p.selected==='boolean'?p.selected:null
  }:null).filter(Boolean)??null;
  const effects=list(x.effects,32)?.map(e=>typeof e==='string'?text(e,100):e&&typeof e==='object'?{
   id:text(String(e.id??e.key??''),100),stacks:number(e.stacks,0,100),remaining:number(e.remaining??e.turns,0,10000)
