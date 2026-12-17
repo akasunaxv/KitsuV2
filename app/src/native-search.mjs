@@ -9,6 +9,7 @@ import {dir as D} from './lib/chemins.mjs';
 import {optimizationProfile,arenaContext} from './lib/campaign.mjs';
 import {search} from './lib/v2search/search.mjs';
 import {worldArenaProfile} from './lib/v2search/arena-world.mjs';
+import {openScoreCache} from './lib/v2search/score-cache.mjs';
 
 import {readMemory,writeMemory} from './lib/team-memory-store.mjs';
 import {labels} from './lib/v2search/tactics.mjs';
@@ -48,10 +49,18 @@ let bank=[];
 try{bank=JSON.parse(readFileSync(bankFile,'utf8')).filter(x=>x.modelKey===modelKey)}catch{bank=[]}
 const peers=bank.filter(x=>x.mode===opt.mode&&x.key!==key).map(x=>({tactics:x.tactics,policy:x.learned?.policy}));
 const started=Date.now(),cpuStart=process.cpuUsage(),memoryStart=process.memoryUsage().rss;let peakRss=memoryStart;
-const J=ouvrirJournal(D('data','journal-optimisation-'+opt.mode+(world?'-world-'+key.slice(0,24):'')+'.jsonl'));
+// Exact engine and evaluator identity shared across world ranking trial budgets.
+const duelNamespace=hash([engineId,sourceId,fingerprint,'arena-world-fixed-v1']);
+let J;
+if(worldRanking){
+ try{mkdirSync(D('data'),{recursive:true});J=await openScoreCache(D('data','arena-scores-'+duelNamespace+'.sqlite'));}
+ catch(e){log('Cache SQLite indisponible : journal local de secours ('+e.message+').');}
+}
+J??=ouvrirJournal(D('data','journal-optimisation-'+opt.mode+(world?'-world-'+key.slice(0,24):'')+'.jsonl'));
 let reused=0;
 const memo={get:k=>{const x=J.get(hash([key,k]))??(oldKey?J.get(hash([oldKey,k])):null);if(x==null)return null;try{const v=JSON.parse(x);return Number.isFinite(v.score)?v:null}catch{return null}},
  set:(k,v)=>J.set(hash([key,k]),JSON.stringify(v)),hit:n=>{reused+=n}};
+if(worldRanking)memo.world={get:k=>{try{return JSON.parse(J.get(hash([duelNamespace,k]))??'null')}catch{return null}},set:(k,v)=>J.set(hash([duelNamespace,k]),JSON.stringify(v))};
 // Native search already evaluates every admissible trio; a currently equipped team is only a candidate.
 const seeds=[save.team].filter(t=>Array.isArray(t)&&t.length===3&&new Set(t).size===3&&t.every(id=>save.owned[id]>0));
 let previous;
@@ -76,7 +85,7 @@ try{
   if(item.done){
    peakRss=Math.max(peakRss,process.memoryUsage().rss);
    const cpu=process.cpuUsage(cpuStart);
-   const result={...item.value,performance:{durationMs:Date.now()-started,cpuMs:(cpu.user+cpu.system)/1000,peakRssSampled:peakRss,startRss:memoryStart,journalEntries:J.taille(),reused},modelKey,trainingSamples:memory.length,proposed:proposals.length,fingerprint,version,date:Date.now(),reused,analysisKey:key,rosterMode:opt.roster,...(context?{arenaContext:context}:{})};
+   const result={...item.value,performance:{durationMs:Date.now()-started,cpuMs:(cpu.user+cpu.system)/1000,peakRssSampled:peakRss,startRss:memoryStart,journalEntries:J.taille(),cacheBackend:J.backend||'jsonl',cacheKiB:J.cacheKiB??null,reused},modelKey,trainingSamples:memory.length,proposed:proposals.length,fingerprint,version,date:Date.now(),reused,analysisKey:key,rosterMode:opt.roster,...(context?{arenaContext:context}:{})};
    if(result.tactics)result.tactics.label=labels[result.tactics.active];
    mkdirSync(D('resultats'),{recursive:true});
    if(result.tactics||result.learned){
@@ -108,4 +117,4 @@ try{
    last=Date.now();
   }
  }
-}finally{J.flush()}
+}finally{try{J.flush()}finally{J.close?.()}}
