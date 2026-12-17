@@ -76,19 +76,20 @@ let page = "home",
   save;
 let coachImportPending = false, syncFeedback = "";
 let worker = new Worker("./worker.js", { type: "module" });
-let engineFiles;
+let engineFiles, pendingEngineFiles;
 function error(msg) {
   $("alert").textContent = msg;
   $("alert").hidden = !msg;
   if (msg && panelReady) sendPanel();
 }
-function stop() {
+function stop(applyPending = true) {
   queue = [];
   busy = false;
   paused = false;
   $("job").hidden = true;
   $("pause").textContent = "Pause";
   render();
+  if (applyPending) applyPendingEngineFiles();
 }
 const workerError = (e) => {
   stop();
@@ -245,10 +246,56 @@ const workerMessage = ({ data: d }) => {
 };
 function bindWorker(){worker.onerror=workerError;worker.onmessage=workerMessage;}
 bindWorker();
+function applyEngineFiles(files) {
+  if (busy) {
+    pendingEngineFiles = files;
+    return;
+  }
+  const wasReady = ready;
+  ready = false;
+  $("status").textContent = "● Vérification du nouveau moteur…";
+  const candidate = new Worker("./worker.js", { type: "module" });
+  let settled = false;
+  const rejectCandidate = (message) => {
+    if (settled) return;
+    settled = true;
+    candidate.terminate();
+    ready = wasReady;
+    $("status").textContent = wasReady
+      ? "● Ancien moteur conservé"
+      : "Moteur indisponible";
+    error("Mise à jour du moteur refusée : " + message);
+  };
+  candidate.onerror = (event) =>
+    rejectCandidate(event.message || "chargement impossible");
+  candidate.onmessage = ({ data }) => {
+    if (data.error) return rejectCandidate(data.error);
+    if (!data.ready || settled) return;
+    settled = true;
+    worker.terminate();
+    worker = candidate;
+    engineFiles = files;
+    info = undefined;
+    profile = undefined;
+    results = {};
+    bindWorker();
+    workerMessage({ data });
+  };
+  candidate.postMessage({ files });
+}
+function applyPendingEngineFiles() {
+  if (busy || !pendingEngineFiles) return;
+  const files = pendingEngineFiles;
+  pendingEngineFiles = null;
+  applyEngineFiles(files);
+}
 function cancelWorker(){
  worker.terminate();ready=false;
- worker=new Worker("./worker.js",{type:"module"});bindWorker();stop();
- if(engineFiles)worker.postMessage({files:engineFiles});
+ worker=new Worker("./worker.js",{type:"module"});bindWorker();
+ const files=pendingEngineFiles||engineFiles;
+ pendingEngineFiles=null;
+ stop(false);
+ if(files){engineFiles=files;worker.postMessage({files});}
 }
 const pendingNativeResults=new Map();
 function flushNativeResults(){
@@ -1170,6 +1217,19 @@ window.addEventListener("message", (e) => {
 });
 render();
 api.state().then(update);
+api.onEngineUpdate(async () => {
+  try {
+    const files = await api.engine();
+    if (busy) {
+      pendingEngineFiles = files;
+      $("status").textContent = "● Mise à jour prête · après le calcul";
+    } else {
+      applyEngineFiles(files);
+    }
+  } catch {
+    error("Nouveau moteur indisponible · version actuelle conservée.");
+  }
+});
 api
   .engine()
   .then((files) => {
