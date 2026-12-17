@@ -18,7 +18,9 @@ test('Observations : provenance, trios, déduplication et version de moteur',()=
   assert.equal(normalizeObservation({...sample,source:'simulation'}),null);
   assert.equal(normalizeObservation({...sample,team:[1,1,3]}),null);
   assert.equal(normalizeObservation({...sample,preds:[1.2]}),null);
-  assert.equal(normalizeObservation({...sample,mode:'arena'}),null);
+  assert.equal(normalizeObservation({...sample,mode:'arena'}).mode,'arena');
+  assert.equal(normalizeObservation({...sample,mode:'unknown'}),null);
+  assert.equal(normalizeObservation({...sample,mode:'raid',preds:[]}).prediction,null);
   const rows=mergeObservations([],Array.from({length:10},(_,i)=>({...sample,t:100+i})));
   assert.equal(mergeObservations(rows,[sample]).length,10);
   assert.equal(observedModel(rows,'other').n,0);
