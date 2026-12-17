@@ -33,7 +33,7 @@ const GEAR_REQUEST=JSON.parse(process.env.KITSU_GEAR||'null')||{};
 const ROSTER_MODE=GEAR_REQUEST.roster==='global'?'global':'owned';
 const unifiedCampaign=!!GEAR_REQUEST?.kind;
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, SIM = makeSim(G, B);
-const NIV = String(arg('niveaux', '99')), K = +arg('garder', 30), Z = +arg('z', 3), PAQ = +arg('paquet', 16);
+const NIV = ROSTER_MODE === 'global' ? '99' : String(arg('niveaux', '99')), K = +arg('garder', 30), Z = +arg('z', 3), PAQ = +arg('paquet', 16);
 const OWNED_IDS=new Set(Object.keys(SAVE.owned||{}).filter(id=>SAVE.owned[id]>0).map(Number));
 // Ordre fixe : les 3 Cauchemar d'abord (cles du journal et resultats inchanges), puis la Campagne si demandee.
 const TOUTES = String(arg('difficultes', 'toutes')) !== 'cauchemar';
