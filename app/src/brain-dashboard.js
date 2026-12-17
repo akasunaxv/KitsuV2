@@ -1,0 +1,71 @@
+/* Injected inside existing dashboard IIFE; uses its local authenticated API. */
+const brainHost=document.getElementById('p-brainv2');
+if(brainHost){
+ const section=el('div','card kbShell');
+ const intro=el('div','kbIntro');intro.append(el('h2','','Kitsu Brain'),el('p','muted','Mémoire stratégique · catalogue natif · preuves et hypothèses séparées'));
+ const state=el('p','muted','Chargement du catalogue natif…');
+ const actions=el('div','kvLine kbControls');
+ const scope=el('select','');for(const [v,t] of [['owned','Ma collection'],['global','Collection globale']])scope.add(new Option(t,v));
+ const search=el('input','');search.type='search';search.placeholder='Rechercher une carte, un passif, un module…';search.setAttribute('aria-label','Rechercher dans Kitsu Brain');
+ const filter=el('select','');for(const [v,t] of [['all','Tous les nœuds'],['card','Cartes'],['ability','Compétences / passifs'],['collective','Collectifs'],['module','Modules'],['series','Franchises']])filter.add(new Option(t,v));
+ const reload=button('Actualiser',()=>load(false),'ghost'),overview=button('Vue globale',()=>{focus='';search.value='';filter.value='all';load(true)},'ghost');
+ actions.append(scope,search,filter,reload,overview);
+ const stats=el('div','kvNumbers'),legend=el('div','kbLegend');
+ const palette={card:'#ff3155',ability:'#be93ff',collective:'#ffd078',module:'#78d6cb',series:'#a3a8b9'};
+ const labels={card:'Carte',ability:'Compétence / passif',collective:'Collectif',module:'Module',series:'Franchise'};
+ for(const [k,v] of Object.entries(labels)){const mark=el('span','');const dot=el('i','');dot.style.background=palette[k];mark.append(dot,document.createTextNode(v));legend.append(mark);}
+ const layout=el('div','kbLayout'),graphBox=el('div','kbGraph'),detail=el('aside','kbDetail'),results=el('div','kbResults');
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 1000 680');svg.setAttribute('role','group');svg.setAttribute('aria-label','Graphe des connaissances Kitsu Brain');
+ const world=document.createElementNS(ns,'g');svg.append(world);
+ const toolbar=el('div','kbZoom');
+ let zoom=1,tx=0,ty=0;
+ const transform=()=>world.setAttribute('transform','translate('+tx+' '+ty+') scale('+zoom+')');
+ const scale=(factor,x=500,y=340)=>{const next=Math.max(.4,Math.min(5,zoom*factor));tx=x-(x-tx)*next/zoom;ty=y-(y-ty)*next/zoom;zoom=next;transform()};
+ toolbar.append(button('−',()=>scale(.8),'ghost'),button('+',()=>scale(1.25),'ghost'),button('Centrer',()=>{zoom=1;tx=ty=0;transform()},'ghost'));
+ graphBox.append(toolbar,svg);layout.append(graphBox,detail);
+ section.append(intro,state,actions,stats,legend,layout,results);brainHost.append(section);
+ let focus='',request=0,timer=null,drag=null,dragged=false,shown=false;
+ const point=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const matrix=svg.getScreenCTM();return matrix?p.matrixTransform(matrix.inverse()):p};
+ svg.addEventListener('wheel',e=>{e.preventDefault();const p=point(e);scale(e.deltaY<0?1.12:.89,p.x,p.y)},{passive:false});
+ svg.addEventListener('pointerdown',e=>{if(e.button!==0)return;const p=point(e);drag={x:p.x,y:p.y,tx,ty};dragged=false});
+ svg.addEventListener('pointermove',e=>{if(!drag)return;const p=point(e);if(Math.hypot(p.x-drag.x,p.y-drag.y)>4)dragged=true;if(dragged){tx=drag.tx+p.x-drag.x;ty=drag.ty+p.y-drag.y;transform()}});
+ window.addEventListener('pointerup',()=>{drag=null});
+ function selectNode(key){focus=key;load(true)}
+ function make(tag,attrs){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n}
+ function renderGraph(view){
+  world.replaceChildren();zoom=1;tx=ty=0;transform();
+  const nodes=view.nodes||[],positions=new Map(),center=view.details?.key;
+  const groups=new Map();
+  for(const n of nodes){if(n.key===center){positions.set(n.key,[500,340]);continue;}const list=groups.get(n.kind)||[];list.push(n);groups.set(n.kind,list)}
+  let ordinal=0;const total=Math.max(1,nodes.length-(center?1:0));
+  for(const list of groups.values())for(const n of list){const a=ordinal*2.399963229728653;const r=Math.sqrt((ordinal+.8)/total);positions.set(n.key,[500+440*r*Math.cos(a),340+285*r*Math.sin(a)]);ordinal++}
+  for(const e of view.edges||[]){const a=positions.get(e.from),b=positions.get(e.to);if(!a||!b)continue;const line=make('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:e.source==='owned-configuration'?'#78d6cb':'#71525e','stroke-opacity':center&&(e.from===center||e.to===center)?.85:.25,'stroke-width':center&&(e.from===center||e.to===center)?1.6:.8});world.append(line)}
+  for(const n of nodes){const p=positions.get(n.key),active=n.key===center,r=active?12:Math.min(8,3.8+Math.log2(1+n.degree));const g=make('g',{transform:'translate('+p.join(' ')+')',tabindex:'0',role:'button','aria-label':n.name,'class':'kbNode'});
+   const title=make('title',{});title.textContent=n.name+' · '+labels[n.kind];g.append(title,make('circle',{r,fill:palette[n.kind]||'#fff',stroke:active?'#fff':'#170c13','stroke-width':active?2:1}));
+   if(active||nodes.length<=32){const t=make('text',{x:r+4,y:3,fill:'#fff6f6','font-size':active?13:10});t.textContent=String(n.name).slice(0,30);g.append(t)}
+   g.addEventListener('click',()=>{if(!dragged)selectNode(n.key)});g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectNode(n.key)}});world.append(g)}
+ }
+ function renderDetails(view){
+  detail.replaceChildren();const n=view.details;
+  if(!n){detail.append(el('h3','','Explorer le cerveau'),el('p','muted','Clique sur un nœud ou recherche son nom. Les liens représentent des déclarations natives ou une configuration, pas une preuve d’efficacité.'));return}
+  detail.append(el('h3','',n.name),el('p','muted',labels[n.kind]+(n.rarity?' · '+n.rarity:'')+' · '+n.degree+' connexions'));
+  if(n.description)detail.append(el('p','',n.description));
+  if(n.level!=null)detail.append(el('p','','Niveau '+n.level+' · '+(n.stars??0)+' étoiles'));
+  if(n.stats)for(const [k,v] of Object.entries(n.stats))detail.append(el('p','',k+' : '+v));
+  for(const a of n.abilities||[]){detail.append(el('b','',a.name),el('p','muted',a.description||'Description native indisponible'))}
+  for(const m of n.modules||[])detail.append(el('p','','Module équipé · '+m.name+' +'+(m.level??'?')));
+  for(const c of n.collectives||[])detail.append(el('p','','Collectif déclaré · '+c.name+' · '+(c.pct??'?')+' %'));
+  if(n.connections?.length){detail.append(el('h4','','Connexions'));for(const c of n.connections){const b=button((c.label||c.key)+' · '+c.type,()=>selectNode(c.key),'ghost');b.title=c.source||'';detail.append(b)}}
+ }
+ function render(data){
+  const v=data.view;state.textContent='Patch '+data.patch+' · '+(data.journalExcluded??0)+' observations insuffisantes · apprentissage non activé';
+  stats.replaceChildren();for(const [label,value] of [['Cartes',data.summary.cards],['Nœuds',v.totalNodes],['Connexions',v.totalEdges],['Faits natifs',data.facts],['Hypothèses',data.hypotheses],['Contradictions',data.contradictions]]){const box=el('div','');box.append(el('strong','',String(value??0)),el('small','muted',label));stats.append(box)}
+  renderGraph(v);renderDetails(v);results.replaceChildren(el('p','muted',v.nodes.length+' nœuds affichés sur '+v.totalNodes+' · '+v.matching+' résultats de recherche · affichage limité pour la fluidité.'));
+  if(search.value||filter.value!=='all')for(const n of v.matches)results.append(button(n.name+' · '+labels[n.kind],()=>selectNode(n.key),'ghost'));
+ }
+ async function load(reuse){const seq=++request;state.textContent='Chargement du cerveau…';try{const q=new URLSearchParams({roster:scope.value,query:search.value,kind:filter.value,focus,refresh:reuse?'0':'1'});const d=await api('/api/brain?'+q);if(seq===request)render(d)}catch(e){if(seq===request)state.textContent='Brain indisponible : '+e.message}}
+ function searchNow(){focus='';clearTimeout(timer);timer=setTimeout(()=>load(true),250)}
+ search.addEventListener('input',searchNow);filter.onchange=searchNow;scope.onchange=()=>{focus='';search.value='';load(true)};
+ function onRoute(){if(location.hash==='#brainv2'&&!shown){shown=true;load(false)}else if(location.hash!=='#brainv2'){shown=false;++request;clearTimeout(timer)}}
+ window.addEventListener('hashchange',onRoute);onRoute();
+}
