@@ -17,6 +17,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadEngine } from './lib/charger.mjs';
+import { worldCampaignCandidates, countLegalWorldTeams } from './lib/arena-world.mjs';
 import { fiche } from './lib/fiche.mjs';
 import { makePool, baisserPriorite } from './lib/pool.mjs';
 import { dir as D, DATA, CODE } from './lib/chemins.mjs';
@@ -171,22 +172,25 @@ function previsionGlobal(){
       const c=CH[id];return c&&!c.prototype&&['MR','LR-X','LR'].includes(classeRarete(c));
     }).sort((a,b)=>a-b);
     const LIM=limitePuissance(G,sv,{transcendance:9});
-    const cards=ids.map(id=>({id,base:G.baseCardId(id),power:(Number(G.cardPower(id))||Number(CH[id]?.pw)||0)*(String(classeRarete(CH[id])||'').endsWith('-X')?100/99:1)}));
-    const candidates=worldCandidates(cards,team=>LIM.ok(team.map(c=>c.id)),12,71);
-    const represented=new Set(candidates.flatMap(team=>team.map(c=>c.id)));
+    const bases=ids.map(id=>G.baseCardId(id));
+    const powerPosition=LIM.actif?LIM.okPositions(ids):()=>true;
+    const legalPosition=(a,b,c)=>bases[a]!==bases[b]&&bases[a]!==bases[c]&&bases[b]!==bases[c]&&powerPosition(a,b,c);
+    const search=worldCampaignCandidates(G,ids,team=>LIM.ok(team.map(c=>c.id)),{perCard:24,salt:71});
+    const candidates=search.teams;
+    const eligible=countLegalWorldTeams(ids.length,legalPosition);
     const worlds=G.ALL_WORLDS.filter(w=>w.id!=='halloween');
     const suffixes=['@n','@hn','@xn','','@h','@x'];
     const lists=suffixes.map(suffix=>worlds.flatMap(w=>w.fights.map(f=>f.id+suffix).filter(id=>{try{return !!G.findFight(id)}catch{return false}})));
     const meta=id=>{let f;try{f=G.findFight(id)}catch{}return {index:f?.idx??0,boss:!!f?.boss}};
     const keys=['normal','difficile','extreme','campNormal','campDifficile','campExtreme'];
-    GLOBAL_CAMPAIGN_PREVIEW={version:VER,data:{cards:ids.length,candidates:candidates.length,represented:represented.size,worlds:worlds.length,combatsByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,lists[i].length])),probesByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,probes([lists[i]],meta).length]))}};
+    GLOBAL_CAMPAIGN_PREVIEW={version:VER,data:{cards:ids.length,candidates:candidates.length,represented:search.represented,eligible,links:search.links.length,seriesGroups:search.seriesGroups,worlds:worlds.length,combatsByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,lists[i].length])),probesByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,probes([lists[i]],meta).length]))}};
   }
   let journalOctets=0;
   try{for(const f of readdirSync(D('cache')).filter(x=>/^cauchemar3-global-.*\.jsonl$/.test(x)))journalOctets+=statSync(D('cache',f)).size}catch{}
   const raw=readJ(D('resultats','cauchemar3-global.json'));
-  const last=raw&&(raw.rosterMode==='global'||raw.modulesV2?.manifest?.rosterMode==='global')?{date:raw.date||null,duration:raw.duree??Math.round((raw.modulesV2?.elapsedMs||0)/1000),cards:raw.cartes??null,trios:raw.trios??null,difficultyCount:raw.difficulties?.length||3,mode:raw.modulesV2?.mode||'quick',trials:raw.modulesV2?.n||64,specialistsMinutes:raw.modulesV2?.manifest?.specialistsMinutes??60,tests:raw.modulesV2?.tests||0,reused:raw.modulesV2?.reused||0,elapsedMs:raw.modulesV2?.elapsedMs||0,peakKiB:raw.modulesV2?.peakKiB||0,probeFights:raw.modulesV2?.scan?.fights?.length||0}:null;
-  const personal=readJ(D('resultats','cauchemar3.json')),speedReport=last||personal,speedModules=speedReport?.modulesV2;
-  const speed=speedModules?.elapsedMs>0?((speedModules.tests||0)+(speedModules.reused||0))/(speedModules.elapsedMs/1000):Number(speedReport?.vitesse)||0;
+  const last=raw&&(raw.rosterMode==='global'||raw.modulesV2?.manifest?.rosterMode==='global')?{date:raw.date||null,duration:raw.duree??Math.round((raw.modulesV2?.elapsedMs||0)/1000),cards:raw.cartes??null,trios:raw.trios??null,eligible:raw.eligibleCount??raw.modulesV2?.manifest?.eligible??null,difficultyCount:raw.difficulties?.length||3,mode:raw.modulesV2?.mode||'quick',trials:raw.modulesV2?.n||64,specialistsMinutes:raw.modulesV2?.manifest?.specialistsMinutes??60,tests:raw.modulesV2?.tests||0,reused:raw.modulesV2?.reused||0,elapsedMs:raw.modulesV2?.elapsedMs||0,peakKiB:raw.modulesV2?.peakKiB||0,probeFights:raw.modulesV2?.scan?.fights?.length||0,scanTested:raw.modulesV2?.scan?.tested||0,scanElapsedMs:raw.modulesV2?.scan?.elapsedMs||0,scanTests:raw.modulesV2?.scan?.tests||0,scanReused:raw.modulesV2?.scan?.reused||0,exhaustive:!!raw.modulesV2?.scan?.exhaustive}:null;
+  const scan=last?.scanTested?last:null;
+  const speed=scan?.scanElapsedMs>0?((scan.scanTests||0)+(scan.scanReused||0))/(scan.scanElapsedMs/1000):0;
   return {...GLOBAL_CAMPAIGN_PREVIEW.data,journalOctets,last,speed};
 }
 
