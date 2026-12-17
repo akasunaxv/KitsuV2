@@ -49,7 +49,7 @@ test('La collection globale contient uniquement MR, LR-X et LR, avec les X évei
  for(const id of [3,4,5,11]){
   const card=global.find(c=>c.id===id);
   assert.equal(card.owned,false);
-  assert.equal(card.level,99);
+  assert.equal(card.level,id===3?100:99);
   assert.equal(card.stars,0);
   assert.equal(card.awakened,id===3);
   assert.equal(card.lv,id===3?100:99);
