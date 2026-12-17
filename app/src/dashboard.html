@@ -691,6 +691,8 @@ async function exportArenaWorld(format,count=10,copy=false){
 }
 const campBox=document.getElementById('c3Calc'),fields=campBox.querySelector('.row');
 fields.classList.add('kvCampaignControls');
+const campaignLead=document.querySelector('#p-campagne .lead');
+if(campaignLead)campaignLead.textContent='Deux parcours distincts : tes cartes MR / LR-X / LR ou le catalogue global de ces trois raretés. Les niveaux, liens, collectifs et modules sont évalués selon le périmètre choisi.';
 const oldExport=campBox.querySelector('button[onclick="campPlanche()"]');
 if(oldExport){oldExport.onclick=()=>{const d=CP.j?.modulesV2;if(d?.fingerprint===E?.sauvegarde?.profil&&d.worlds.length)exportUnified(d,null);else toast('Lance un calcul auto pour exporter ses résultats.');};}
 function field(label,id,values){
