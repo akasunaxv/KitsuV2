@@ -1,4 +1,5 @@
 // Local-only, allow-listed battle journal. Never persist raw requests, headers, cookies, tokens or player identity.
+import { arenaHpDiagnostic } from './arena-hp-diagnostic.mjs';
 const text=(v,max=120)=>typeof v==='string'?v.slice(0,max):null;
 const number=(v,min=0,max=1e9)=>v!=null&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=min&&Number(v)<=max?Number(v):null;
 const id=v=>Number.isSafeInteger(Number(v))&&Number(v)>0?Number(v):null;
@@ -25,6 +26,7 @@ export function normalizeBattleUnit(x){
   level:number(x.level,1,200),stars:number(x.stars,0,30),awakened:typeof x.awakened==='boolean'?x.awakened:null,
   modules,passives,collectives,selectedLinks:list(x.selectedLinks,12)?.map(v=>text(v,100)).filter(Boolean)??null,
   hpOutsideCombat:number(x.hpOutsideCombat,0,1e9),hpOutsideSolo:number(x.hpOutsideSolo,0,1e9),hpOutsideSource:text(x.hpOutsideSource,100),
+  hpStartSource:['match-initial-key','live-initial-state'].includes(x.hpStartSource)?x.hpStartSource:null,
   hpMaxAtStart:number(x.hpMaxAtStart,0,1e9),hpMaxAtCapture:number(x.hpMaxAtCapture,0,1e9),hpAtCapture:number(x.hpAtCapture,0,1e9),
   atkAtStart:number(x.atkAtStart,0,1e9),defAtStart:number(x.defAtStart,0,1e9),spdAtStart:number(x.spdAtStart,0,1e9),
   effects
@@ -44,6 +46,7 @@ export function normalizeBattleRecord(x){
  return {
   schema:1,id:x.id,mode:x.mode,submode:text(x.submode,40),fightId:text(x.fightId,200),
   engineVersion:text(x.engineVersion,100),gameVersion:text(x.gameVersion,100),
+  accountAwakening:number(x.accountAwakening,0,10000),transcendences:number(x.transcendences,0,10000),observedPvp:typeof x.observedPvp==='boolean'?x.observedPvp:null,
   startedAt:x.startedAt,endedAt:number(x.endedAt,0,9e15),durationMs:number(x.durationMs,0,9e9),
   captureQuality:quality,cycleAtCapture:number(x.cycleAtCapture,0,1e6),actionsAtCapture:number(x.actionsAtCapture,0,1e6),
   ownTeam:own,enemyTeam:enemy,result,resultSource,
@@ -78,7 +81,8 @@ function mergeBattleRecord(previous,incoming){
  return normalizeBattleRecord({
   ...outcome,
   captureQuality:snapshot.captureQuality,cycleAtCapture:snapshot.cycleAtCapture,actionsAtCapture:snapshot.actionsAtCapture,
-  ownTeam:snapshot.ownTeam,enemyTeam:snapshot.enemyTeam
+  ownTeam:snapshot.ownTeam,enemyTeam:snapshot.enemyTeam,
+  engineVersion:snapshot.engineVersion,gameVersion:snapshot.gameVersion,accountAwakening:snapshot.accountAwakening,transcendences:snapshot.transcendences,observedPvp:snapshot.observedPvp
  });
 }
 
@@ -96,6 +100,7 @@ export function battleJournalCoverage(records){
  const units=rows.flatMap(r=>[...r.ownTeam,...r.enemyTeam]);
  const count=key=>units.filter(u=>u[key]!=null).length;
  return {
+  hpDiagnostic:arenaHpDiagnostic(rows),
   records:rows.length,pve:rows.filter(r=>r.mode==='pve').length,pvp:rows.filter(r=>r.mode==='pvp').length,
   completed:rows.filter(r=>r.result!=='unknown').length,unknown:rows.filter(r=>r.result==='unknown').length,
   start:rows.filter(r=>r.captureQuality==='start').length,firstObserved:rows.filter(r=>r.captureQuality==='first-observed').length,
