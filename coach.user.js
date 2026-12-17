@@ -883,7 +883,8 @@
             const evs = openEvents(now).map(e => ({ titre: e.banner?.series || e.title, fin: e.banner?.until || null, reste: evr.filter(r => r.evId === e.id && !r.fait && !S.ev?.clear?.[r.id] && r.kind !== 'farm').length }));
             const bans = (G.BANNERS || []).filter(b => b.until && b.until > now && (b.opens || b.from || 0) <= now).map(b => ({ serie: b.series, fin: b.until, pity: `${S.pity?.[b.series] || 0}/${(() => { try { return G.pityMax ? G.pityMax(b) : 50; } catch { return 50; } })()}` }));
             let invoc = null; try { invoc = invocEtat(S, now); } catch {}
-            await localAsk('/jeu', { energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc, observations: lsGet(LS.log, []).filter(x=>x.source==='observed-game'&&x.done).slice(-300) }, 3000);
+            const awakeningStatus=[];if(typeof G.cardAwakeningStatus==='function')for(const id of Object.keys(S.owned||{}).map(Number)){if(!(S.owned[id]>0))continue;try{const x=G.cardAwakeningStatus(S,id,now);if(x&&(x.ready||Number.isFinite(x.cost)))awakeningStatus.push({id,ready:x.ready===true,cost:Number.isFinite(x.cost)?x.cost:null,balance:Number.isFinite(x.balance)?x.balance:null});}catch{}}
+            await localAsk('/jeu', { awakeningStatus, energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc, observations: lsGet(LS.log, []).filter(x=>x.source==='observed-game'&&x.done).slice(-300) }, 3000);
             // Plan d'XP du PC (5.21) : tous les modes (Campagne, Tour, Raid, Arene en prive). Relu toutes les 10 min,
             // chaque minute sur l'ecran des bannieres (5.70.1 : une mesure toute fraiche du launcher est vue tout de suite).
             const pxT = lsGet('kitsu_ai_planxp', null)?.t || 0, surBan = /^#(invocation|boosters|lr)(\/|$)/.test(location.hash);
@@ -1306,7 +1307,7 @@
         const planInv = () => { const p = lsGet('kitsu_ai_planxp', null); return p && Date.now() - p.t < 6 * 3600000 && p.invocation ? p.invocation : null; };
         const slugBan = n => String(n || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
         // Bannieres ouvertes (normales et Souvenirs) et etat des moyens de paiement, envoyes au PC dans /jeu.
-        const invocEtat = (S, now = Date.now()) => { const ouv = []; for (const b of G?.BANNERS || []) { let n = false, m = false; try { n = typeof G.bannersOpen === 'function' ? !!G.bannersOpen(now, b) : b.until > now; } catch {} try { m = typeof G.memoryBannerOpen === 'function' && !!G.memoryBannerOpen(S, now, b); } catch {} if (n || m) ouv.push({ serie: b.series, souvenir: m }); }
+        const invocEtat = (S, now = Date.now()) => { const ouv = []; for (const b of G?.BANNERS || []) { let n = false, m = false; try { n = typeof G.bannersOpen === 'function' ? !!G.bannersOpen(now, b) : b.until > now; } catch {} try { m = typeof G.memoryBannerOpen === 'function' && !!G.memoryBannerOpen(S, now, b); } catch {} if (n || m) {let pityMax=null;try{const x=G.pityMax?.(b);if(Number.isSafeInteger(x)&&x>0)pityMax=x;}catch{}ouv.push({serie:b.series,souvenir:m,pityMax});} }
           const pk = packsNow(S, now); return { tickets: pk.v, cap: pk.cap, multis: Math.max(0, +S.multis || 0), ki: +S.ki || 0, ticketsLR: Math.max(0, Math.round(+S.gold || 0)), pity: S.pity || {}, ouvertes: ouv }; };
         // Salle de l'Esprit et du Temps : toujours ouverte, XP de combat x10, 3 essais par jour.
         const SALLE = { id: 'ev-salle', title: "Salle de l'Esprit et du Temps", farm: { give: [{}] }, boss: { give: { s: 2 } } };
