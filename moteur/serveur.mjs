@@ -400,7 +400,12 @@ const ACTIONS = {
   imitation: { nom: "IA par imitation", cmd: ['distiller.mjs'], opts: o => ['--types', o.types || 'nm,boss', '--combats', String(o.combats || 160)] },
   // 5.30 : les trios du plan du calcul Campagne s'il existe (--trios plan), sinon les n meilleures equipes de la derniere analyse.
   equipes: { nom: 'Entrainement par equipe', cmd: ['entrainer.mjs'], opts: o => ['--types', 'aucun', '--par-equipe', String(o.n || 3), '--trios', 'plan', '--generations', String(o.generations || 25)] },
-  arene: { nom: 'Arène : meilleur trio', cmd: ['arene.mjs'] },
+  arene: { nom: 'Arène : classement PvP natif', cmd: ['optimiser-v2.mjs'], opts: o => {
+    const roster=o.v2?.roster==='global'?'global':'owned';
+    const gear=roster==='global'?'farm':(['stock','equipped','off'].includes(o.v2?.kind)?o.v2.kind:'stock');
+    const p={mode:'arena',trials:[64,128,256].includes(+o.trials)?+o.trials:128,gear,roster};
+    return ['--options',JSON.stringify(p)];
+  } },
   optimisationV2: { nom: 'Optimisation : trios, modules et collectifs', cmd: ['optimiser-v2.mjs'], opts: o => {
     const p=o.options;
     if(!p||!['arena','tower','raid'].includes(p.mode)||![64,128,256].includes(p.trials)||!['stock','equipped','farm','off'].includes(p.gear))throw new Error('Paramètres invalides');
