@@ -47,3 +47,11 @@ Mesures temps mural et temps d'appel des adaptateurs, sans prétendre isoler les
 5. Pilote indépendant, gel du protocole statistique puis validation sans réutilisation des combats de diagnostic. Brier principal, log-loss, calibration, exactitude, IC 95 %, temps, simulations/cache et RAM. Aucun gain annoncé sans données.
 
 La PR #31 reste en brouillon ; aucune modification de main ni nouvelle publication. 
+
+## Correctif du comptage de reprise (même étape 1)
+
+Le code audité avait deux écarts : une reprise complète remettait le compteur racine newTrials à zéro mais conservait les anciens compteurs worldArena.simulations ; et les cache hits de grade() en présélection n'étaient pas inclus dans le compteur Arène local. Le correctif distingue les simulations du calcul en cours, les reprises du journal (présélection et duels fixes) et la reprise d'un rapport complet. Il compte aussi les trios distincts évalués en position testée sans compter plusieurs fois les variantes d'ordre et de modules. Un trio peut apparaître dans les ensembles frais et repris ; le total distinct est leur union. Les compteurs de présélection sont séparés des évaluations ultérieures de tier list/contres.
+
+Le compteur de propositions générées inclut toutes les propositions réellement soumises au contrôle du générateur (dont formes invalides, identifiants répétés et doublons). Il ne signifie pas que tous les trios théoriques ont été générés. Les compteurs sont affichés dans les composants Arène existants ; aucune palette, CSS, typographie ou navigation modifiée. Quatre nouveaux tests de comptage synthétiques passent localement (8 tests du lot au total). Aucune mesure de performance réelle ni de taux de victoire en jeu n'est annoncée.
+
+CI du premier lot (64040361e30df7194352dfa6af4693846543e020, run 50185812640) : 206/206 tests Node et 62/62 contrôles de puissance, lint et construction Windows réussis ; publication ignorée. La CI du correctif de comptage doit à son tour réussir.

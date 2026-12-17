@@ -59,6 +59,7 @@ export function worldCandidates(cards,legal,perCard=6,salt=0,options={}){
   const attempted=new Set(),diagnostics=options.diagnostics||null;
   const count=(key)=>{if(diagnostics)diagnostics[key]=(diagnostics[key]||0)+1;};
   const add=team=>{
+    count('generatedProposals');
     if(!Array.isArray(team)||team.length!==3||team.some(x=>!x)){count('invalidShape');return false;}
     const ids=team.map(x=>x.id);
     if(new Set(ids).size!==3){count('duplicateCardIds');return false;}
@@ -277,4 +278,27 @@ export function diverseWorldRows(rows,limit,order){
     const row=rest.splice(best,1)[0];chosen.push(row);add(row);
   }
   return chosen.sort(order);
+}
+
+
+// Count actual graded compositions by unordered card identity, independent of module variants.
+export function worldTrialAccounting(){
+ const fresh=new Set(),cached=new Set();
+ return {
+  record(team,newDuels,reusedDuels){
+   const key=team.map(c=>c.id).sort((a,b)=>a-b).join(',');
+   if(newDuels>0)fresh.add(key);
+   if(reusedDuels>0)cached.add(key);
+  },
+  summary(){return {newTrios:fresh.size,reusedTrios:cached.size,uniqueTrios:new Set([...fresh,...cached]).size};}
+ };
+}
+// Run counters are distinct from the historical report's original measurement counters.
+export function worldRunCounts({newDuels,reusedDuels,reportReusedDuels=0,trios=null,reusedReport=false}){
+ for(const n of [newDuels,reusedDuels,reportReusedDuels])if(!Number.isSafeInteger(n)||n<0)throw Error('Invalid Arena counters');
+ if(reportReusedDuels>reusedDuels)throw Error('Invalid reused report count');
+ const unique=Number.isSafeInteger(trios?.uniqueTrios)?trios.uniqueTrios:null;
+ return {newDuels,reusedDuels,totalDuels:newDuels+reusedDuels,journalReusedDuels:reusedDuels-reportReusedDuels,reportReusedDuels,
+  newTrios:reusedReport?0:(trios?.newTrios??null),reusedTrios:reusedReport?unique:(trios?.reusedTrios??null),uniqueTrios:unique,
+  reusedReport:!!reusedReport};
 }

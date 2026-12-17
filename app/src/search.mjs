@@ -1,6 +1,6 @@
 import {train,move} from './tactics.mjs';
 import {observed} from './roster.mjs';
-import {worldArenaProfile,worldArenaCards,worldCandidates,worldCombinationCount,worldSummary,wilson,worldTrialPlan,worldFixedBatches,splitWorldPanels,diverseWorldRows,worldReferenceCompositions,worldLinkVariants,worldLinkDetails} from './arena-world.mjs';
+import {worldArenaProfile,worldArenaCards,worldCandidates,worldCombinationCount,worldTrialAccounting,worldSummary,wilson,worldTrialPlan,worldFixedBatches,splitWorldPanels,diverseWorldRows,worldReferenceCompositions,worldLinkVariants,worldLinkDetails} from './arena-world.mjs';
 import {pairedCardResult,rankCardResults,styleRankings,gearVariants,jointUpgradePlans} from './arena-insights.mjs';
 import {trainDuel} from './learner.mjs';
 import {recommend} from './opening.mjs';
@@ -441,11 +441,12 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     const strategicSeeds=worldRanking?(referenceCompositions?.teams||[]):[];
     const learnedIds=new Set([...proposals,...strategicSeeds].map(ids=>[...ids].sort((a,b)=>a-b).join())),extras=[];
     let linkPlansTested=0,moduleVariantsTested=0;
+    const trialAccounting=world?worldTrialAccounting():null;
     const pool = [],
       n = cards.length;
     function fixedWorld(t,enemy,num,offset){
       const r=worldFixedBatches(t,enemy,num,offset,(seed,swap,reverse)=>worldVersus(G,t,enemy,seed,swap,true,reverse),memo?.world);
-      total+=r.newTrials;reusedWorldTrials+=r.reusedTrials;memo?.hit(r.reusedTrials);return r;
+      total+=r.newTrials;reusedWorldTrials+=r.reusedTrials;memo?.hit(r.reusedTrials);trialAccounting?.record(t,r.newTrials,r.reusedTrials);return r;
     }
     function grade(t, num, offset, final = false, scene = null) {
       focus(t);
@@ -456,7 +457,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
       }
       const cacheKey=memo?JSON.stringify([t,num,offset,final,scene?list.indexOf(scene):-1]):null;
       const cached=cacheKey&&memo.get(cacheKey);
-      if(cached){memo.hit(num);return {...cached,t};}
+      if(cached){memo.hit(num);if(world){reusedWorldTrials+=num;trialAccounting.record(t,0,num);}return {...cached,t};}
       let hits=0;
       let sum = 0,
         turns = 0;
@@ -524,6 +525,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
           : 0,
       };
       if(cacheKey){const stored={...value};delete stored.t;memo.set(cacheKey,stored);}
+      trialAccounting?.record(t,num,0);
       return value;
     }
     const order = (a, b) => b.score - a.score || a.turns - b.turns;
@@ -830,7 +832,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         const n=Math.max(128,opt.trials),p=score(chosen,6000+j,n),baseline=chosen===leader.t?p:score(leader.t,6000+j,n);
         const t=p>baseline?chosen:leader.t;
         const opening=recommend(seed=>duel(G,t,a.team,seed),st=>auto(G,st,true),G.BC,list.length===1?128:48);
-        total+=opening.trials;
+        total+=opening.trials;trialAccounting?.record(t,opening.trials,0);
         counters.push({j,t,p:Math.max(p,baseline),baseline,n,opening});
         yield progress('Contres et ouvertures',counters.length,difficult.length);
       }
@@ -844,6 +846,8 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         approximate:true,cardCount:cards.length,cardsCovered:covered.size,uncoveredCards:cards.filter(c=>!covered.has(c.id)).map(c=>c.id),
         candidateCount:count,searchCoverage:{
           rawCombinations:worldCombinationCount(cards.length),
+          generatedProposals:searchDiagnostics?.generatedProposals||0,
+          invalidShape:searchDiagnostics?.invalidShape||0,duplicateCardIds:searchDiagnostics?.duplicateCardIds||0,
           uniqueCandidatesExamined:searchDiagnostics?.uniqueCandidatesExamined||0,
           legalCandidatesFound:searchDiagnostics?.legalCandidates||0,
           rejectedDuplicateBase:searchDiagnostics?.rejectedDuplicateBase||0,
@@ -856,7 +860,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
           exactLegalTrioCount:null,exhaustive:false,
           method:'Échantillonnage déterministe borné : liens natifs, franchises, ancrages et partenaires génériques. Les trios non examinés ne sont pas déclarés illégaux.'
         },
-        simulations:{newDuels:total,reusedDuels:reusedWorldTrials,totalDuels:total+reusedWorldTrials},
+        simulations:{newDuels:total,reusedDuels:reusedWorldTrials,totalDuels:total+reusedWorldTrials,...trialAccounting.summary()},
         trainingOpponents:screenList.length,validationOpponents:list.length,auditOpponents:auditList.length,
         observedValidationOpponents:list.filter(x=>x.source==='observed').length,referenceValidationOpponents:list.filter(x=>x.source==='reference').length,
         syntheticValidationOpponents:list.filter(x=>x.source==='generated').length,referenceTeams:referenceCompositions?.teams.length||0,
@@ -877,3 +881,4 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     G.LINKS.splice(0, G.LINKS.length, ...original);
   }
 }
+

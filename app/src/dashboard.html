@@ -450,10 +450,10 @@ function renderArenaWorld(r){
   'Compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Les équipes candidates sont testées avec des plans de liens alternatifs et des modules du catalogue. '+observedNote+' '+referenceNote+' '+rulesNote+' Modèle local, pas un classement officiel.';
  const search=a.searchCoverage||{},sim=a.simulations||{};
  w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes MR / LR-X / LR',awNum(a.cardCount)),
-   awMetric('Combinaisons théoriques',awNum(search.rawCombinations)),awMetric('Candidats uniques examinés',awNum(search.uniqueCandidatesExamined)),
-   awMetric('Candidats retenus par le modèle',awNum(search.legalCandidatesFound)),awMetric('Propositions répétées ignorées',awNum(search.duplicateProposals)),awMetric('Combinaisons non explorées',awNum(search.notExamined)),
-   awMetric('Cartes présentes dans un trio',awNum(a.cardsCovered)),awMetric('Duels réellement simulés',awNum(sim.newDuels??r.total)),
-   awMetric('Duels repris du cache',awNum(sim.reusedDuels??r.reused)),awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),
+   awMetric('Combinaisons théoriques',awNum(search.rawCombinations)),awMetric('Propositions générées',awNum(search.generatedProposals)),awMetric('Candidats uniques examinés',awNum(search.uniqueCandidatesExamined)),
+   awMetric('Candidats retenus par le modèle',awNum(search.legalCandidatesFound)),awMetric('Candidats rejetés',awNum(search.rejectedByRules)),awMetric('Propositions répétées ignorées',awNum(search.duplicateProposals)),awMetric('Combinaisons hors présélection',awNum(search.notExamined)),
+   awMetric('Cartes présentes dans un trio',awNum(a.cardsCovered)),awMetric('Trios distincts nouvellement simulés',awNum(sim.newTrios)),awMetric('Trios distincts repris',awNum(sim.reusedTrios)),awMetric('Trios distincts évalués',awNum(sim.uniqueTrios)),awMetric('Duels réellement simulés',awNum(sim.newDuels??r.total)),
+   awMetric('Duels repris du cache',awNum(sim.reusedDuels??r.reused)),awMetric('Dont rapport complet',awNum(sim.reportReusedDuels)),awMetric('Dont journal de duels',awNum(sim.journalReusedDuels)),awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),
    awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),awMetric('Variantes de modules',awNum(a.moduleVariantsTested||0)),
    awMetric('Adversaires de validation',awNum(a.validationOpponents)),...(a.auditOpponents?[awMetric('Adversaires d’audit',awNum(a.auditOpponents))]:[]));
  w.ranking.replaceChildren(el('h3','','Top '+rows.length+' · taux de victoire simulés'));
@@ -465,6 +465,7 @@ function renderArenaWorld(r){
   details.append(el('p','muted','Nombre exact de trios légaux : non calculé. La recherche est volontairement bornée et ne prétend pas explorer toutes les combinaisons.'));
   details.append(el('p','muted','Rejets parmi les candidats examinés : '+awNum(c.rejectedDuplicateBase||0)+' doublons de base · '+awNum(c.rejectedByRole||0)+' incompatibilités de rôle · '+awNum(c.rejectedByPowerCap||0)+' dépassements du plafond · '+awNum(c.rejectedByOtherRules||0)+' autres règles natives · '+awNum(c.rejectedByRules||0)+' rejets au total.'));
   details.append(el('p','muted','Les '+awNum(c.notExamined||0)+' combinaisons restantes ne sont pas déclarées illégales : elles n’ont simplement pas été proposées par l’échantillonnage.'));
+  details.append(el('p','muted','Propositions rejetées avant unicité : '+awNum(c.invalidShape)+' mal formées · '+awNum(c.duplicateCardIds)+' identifiants répétés. Les trios simulés/repris incluent les étapes ultérieures (contre, équipement, tier list) ; un trio peut appartenir aux deux catégories, mais le total distinct ne le compte qu’une fois.'));
   details.append(el('p','muted',c.method||'Méthode de recherche non renseignée.'));
   details.append(el('p','muted','Politique de combat : les deux équipes sont pilotées par auto() / BattleCore.autoChoice. Les taux mesurent donc un modèle auto contre auto, pas la performance contre des joueurs humains ou des stratégies manuelles.'));
   details.append(el('p','muted','Génération des candidats : collectifs natifs, franchises et échantillonnage générique. Les passifs du moteur sont actifs pendant les simulations, mais leurs synergies ne sont pas encore indexées explicitement pour proposer les trios ; des équipes fondées uniquement sur ces synergies peuvent être manquées.'));
