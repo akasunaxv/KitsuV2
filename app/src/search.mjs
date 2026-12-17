@@ -9,7 +9,7 @@ import { playRaid } from "./raid.mjs";
 const COMPETITIVE_RARITIES = new Set(["MR", "LR-X", "LR"]);
 function staticRosterRarity(card) {
   const appearance = card?.appearanceRarity;
-  if (COMPETITIVE_RARITIES.has(appearance)) return appearance;
+  if (appearance) return COMPETITIVE_RARITIES.has(appearance) ? appearance : null;
   if (card?.r !== "M") return null;
   return card.awakenX ? "LR-X" : "LR";
 }
