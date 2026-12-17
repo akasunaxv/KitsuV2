@@ -240,6 +240,8 @@ window.v2Loadout=action=>{
  const cards=teams.find(t=>t.m===mode)?.cardsForEngine||[];
  return kind==='podium' ? {kind,cards,roster} : {kind,roster};
 };
+// The panel's first load happens before this injected dashboard script. Reload the selected scope once its loader exists.
+if(campaignRoster.value==='global')campCharger();
 const bar=selector(document.getElementById('p-calculs'),'all');
 const links=el('div','v2links');
 for(const [key,value] of Object.entries({campaign:'Campagne',tower:'Tour',raid:'Raids',arena:'Arène'}))
