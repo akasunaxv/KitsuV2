@@ -15,4 +15,5 @@ contextBridge.exposeInMainWorld("kitsu", {
   onState: (f) => ipcRenderer.on("state", (_, s) => f(s)),
   onCollection: (f) => ipcRenderer.on("collection", (_, s) => f(s)),
   onEngineUpdate: (f) => ipcRenderer.on("engine-updated", (_, info) => f(info)),
+  onPanelReload: (f) => ipcRenderer.on("panel-reload", f),
 });
