@@ -1,3 +1,14 @@
+## 6.12.4 — Bannières rapides et Arène sans équipes imposées
+
+- **Bannières :** recherche bornée par défaut (320 trios de référence, 64 par carte) ; toutes les cartes MR / LR-X / LR restent dans le parcours du catalogue. L'exhaustif reste disponible explicitement.
+- **Qualité des échantillons :** les compositions réellement issues des rapports natifs Campagne et des classements globaux PVE/PVP servent de points de départ, sans devenir des équipes imposées.
+- **Progression :** affichage du démarrage, du nombre de cartes évaluées et de l'avancement du catalogue.
+- **Fraîcheur :** les anciennes mesures sont invalidées après le changement de méthode ; les simulations exactes déjà présentes dans le journal restent réutilisables.
+- **Arène mondiale :** suppression de toutes les compositions de personnages codées en dur. Les cartes d'ancrage sont choisies dynamiquement selon les franchises et les statistiques du patch.
+- **Validation :** CI Windows, lint, tests, build et installateur vérifiés avant publication.
+
+---
+
 ## 6.12.3 — Arène mondiale : vraies compositions PvP
 
 - **Compositions repères :** les équipes fournies sont reconnues et injectées comme candidats prioritaires, puis évaluées par le simulateur. Les pools multi-cartes génèrent toutes les compositions légales distinctes ; les équipes Kanki MR + Kanki LR-X + Ousen et Reinhard ×2 + Subaru sont explicitement prises en compte.
@@ -266,3 +277,9 @@ Les gains CPU/RAM du moteur complet et les mécaniques PvP restent à valider en
 - Installe le guide kitsu_v2.user.js pour la synchronisation du tableau de bord. Pour les conseils en jeu, installe aussi coach-classique.user.js et ouvre Calculs avancés. Le fichier kitsu_ai.user.js est un alias du coach pour les anciennes installations. Ne l’installe pas en double.
 - Portraits et modules intégrés pour les quatre exemples de lancement. Les résultats personnels les remplacent après le calcul. Les Raids du guide restent sans module.
 - Le panneau historique et son coach reprennent les travaux de Drien95 déjà présents dans l’historique de ce dépôt, avec les adaptations de KitsuV2. Le contenu des extensions privées n’est pas inclus.
+
+
+### Coach intégré à l’application
+- Le bouton Coach de la barre latérale ouvre désormais le tableau de bord local dans la fenêtre KitsuV2.
+- La page Synchronisation propose un accès direct au Coach, distinct de l’installation du script Tampermonkey.
+- Clarification du libellé de suppression des données locales.

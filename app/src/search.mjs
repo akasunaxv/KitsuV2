@@ -373,7 +373,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     world = pvp && opt.roster === "global",
     globalPve = opt.roster === "global" && ["tower", "raid"].includes(opt.mode),
     teamCap = opt.mode === "raid" ? Infinity : cap,
-    referenceCompositions = world ? worldReferenceCompositions(cards,t=>valid(G,t,teamCap,true,true)) : null,
+    referenceCompositions = world ? worldReferenceCompositions(cards) : null,
     panels = scenes(G, {...opt,cap,referenceCompositions}),
     worldRanking = world && !opt.enemy?.some(Boolean);
   const split=worldRanking?splitWorldPanels(panels):{screen:panels,ranking:panels,audit:[]};

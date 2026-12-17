@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {worldArenaProfile,worldArenaCards,worldCandidates,wilson,worldSummary} from '../src/arena-world.mjs';
+import {worldArenaProfile,worldArenaCards,worldCandidates,wilson,worldSummary,worldReferenceCompositions} from '../src/arena-world.mjs';
 import {gearVariants} from '../src/arena-insights.mjs';
 import {inspect,scenes} from '../src/search.mjs';
 
@@ -43,6 +43,23 @@ test('World Arena module variants can fill the second legal LR-X slot',()=>{
  const variants=gearVariants(team,items,t=>t.every(c=>c.g.length<=c.slots),{limit:32});
  assert.ok(variants.some(v=>v.t.find(c=>c.id===2).g.length===2));
  assert.ok(variants.every(v=>v.t.filter(c=>c.slots===1).every(c=>c.g.length<=1)));
+});
+test('World Arena uses dynamic card anchors and injects no named reference team',()=>{
+ const cards=[
+  {id:1,name:'Card A',power:100,seriesKey:'series-a'},
+  {id:2,name:'Card B',power:90,seriesKey:'series-b'},
+  {id:3,name:'Card C',power:80,seriesKey:'series-a'},
+  {id:4,name:'Card D',power:70,seriesKey:'series-c'},
+  {id:5,name:'Card E',power:60,seriesKey:'series-d'}
+ ];
+ const result=worldReferenceCompositions(cards);
+ assert.deepEqual(result.teams,[]);
+ assert.deepEqual(result.groups,[]);
+ assert.ok(result.anchors.includes(1));
+ assert.ok(result.anchors.includes(2));
+ assert.ok(result.anchors.includes(4));
+ assert.ok(result.anchors.includes(5));
+ assert.ok(result.anchorNames.every(name=>cards.some(c=>c.name===name)));
 });
 test('World Arena reference profile is isolated and repeatable',()=>{
  const local=worldArenaProfile();

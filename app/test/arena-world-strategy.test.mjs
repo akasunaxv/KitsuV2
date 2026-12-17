@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  worldReferenceCompositions,
   worldCandidates,
   worldLinkVariants,
   worldLinkDetails,
@@ -11,41 +10,6 @@ import {
 import {valid} from '../src/search.mjs';
 
 const card=(id,name,rarity='LR',seriesKey=null)=>({id,name,rarity,base:id,power:100,seriesKey});
-
-test('User reference teams resolve Kanki x2 + Ousen and Reinhard x2 + Subaru without duplicate permutations',()=>{
-  const cards=[
-    {...card(1,'Kanki (Général brigand)','MR'),base:77},
-    {...card(2,'Kanki','LR-X'),base:77},
-    card(3,'Ousen','LR'),
-    card(4,'Reinhard van Astrea (Chevalier sacré)','LR'),
-    card(5,'Reinhard van Astrea','LR-X'),
-    card(6,'Subaru Natsuki (Retour par la mort)','MR'),
-    card(7,'Madara Uchiha','LR')
-  ];
-  const result=worldReferenceCompositions(cards,()=>true);
-  const kanki=result.groups.find(x=>x.label.startsWith('Kanki'));
-  const reinhard=result.groups.find(x=>x.label.startsWith('Reinhard'));
-  assert.equal(kanki.legalCount,1);
-  assert.equal(reinhard.legalCount,1);
-  assert.equal(result.teams.length,2);
-  assert.deepEqual(result.anchors,[7]);
-  assert.deepEqual(result.anchorNames,['Madara Uchiha']);
-});
-
-test('Wishlist pools produce all legal three-card combinations, not a forced recommendation',()=>{
-  const cards=[
-    card(1,'Power (Démon du sang)'),
-    card(2,'Denji (Démon-T.)'),
-    card(3,'Denji (Chainsaw Man)'),
-    card(4,'Deku (Gearshift)'),
-    card(5,'Shigaraki (éveillé)')
-  ];
-  const result=worldReferenceCompositions(cards,()=>true);
-  const group=result.groups.find(x=>x.label.startsWith('Power'));
-  assert.equal(group.candidateCount,10);
-  assert.equal(group.legalCount,10);
-  assert.equal(result.teams.length,10);
-});
 
 test('Global PvP accepts different forms of the same character when native role rules allow them',()=>{
   const team=[{id:1,base:77,g:[]},{id:2,base:77,g:[]},{id:3,base:3,g:[]}];
@@ -72,7 +36,7 @@ test('Synergy graph candidates include linked pairs and their linked third partn
   ];
   const rows=worldCandidates(cards,()=>true,1,0,{links});
   assert.ok(rows.some(team=>team.map(c=>c.id).sort((a,b)=>a-b).join(',')==='1,2,3'));
-  const variantCards=[card(11,'Kanki MR','MR'),{...card(12,'Kanki LR-X','LR-X'),base:11},card(13,'Ousen','LR')];
+  const variantCards=[card(11,'Variant A','MR'),{...card(12,'Variant A awakened','LR-X'),base:11},card(13,'Partner C','LR')];
   const variants=worldCandidates(variantCards,()=>true,1,0,{seedTeams:[[11,12,13]],allowVariantDuplicates:true});
   assert.ok(variants.some(team=>team.map(c=>c.id).sort((a,b)=>a-b).join(',')==='11,12,13'));
 });

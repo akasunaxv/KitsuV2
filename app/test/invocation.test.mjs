@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { collectionSignature, planInvocation, plan } from "../../moteur/lib/plan.mjs";
-import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, invocationGains, invocationUtility, legalInvocationTrios, bannerValue, collectiveUnlocks, retainCandidates, invocationStage, invocationCatalogue, memoryShortlist, catalogueProgress, catalogueChanges, strategicRoadmap } from "../../moteur/lib/invocation.mjs";
+import { isOwnedCard, nativeCampaignTeams, globalCardRanks, nextDuplicatePlan, invocationGains, invocationUtility, legalInvocationTrios, bannerValue, collectiveUnlocks, retainCandidates, invocationStage, invocationCatalogue, memoryShortlist, catalogueProgress, catalogueChanges, strategicRoadmap, sampleInvocationTrios } from "../../moteur/lib/invocation.mjs";
 
 const save = () => ({
   owned: { 1: 1, 2: 1 },
@@ -51,6 +51,7 @@ test("Les conseils de gemmes sont bloqués après un changement de collection", 
   const S = save(), now = 1000;
   const invocation = {
     collection: collectionSignature(S),
+    searchRevision: 2,
     palier: 2,
     version: "engine-test",
     date: new Date(now).toISOString(),
@@ -177,7 +178,7 @@ test("Le plan XP accepte Tour et Raid uniquement avec une empreinte de collectio
 test("La priorité d'invocation conserve plusieurs cartes par bannière et leurs valeurs PVE/PVP", () => {
   const S=save(),now=1000;
   const invocation={
-    collection:collectionSignature(S),palier:2,version:"engine-test",date:new Date(now).toISOString(),bruit:3,
+    collection:collectionSignature(S),searchRevision:2,palier:2,version:"engine-test",date:new Date(now).toISOString(),bruit:3,
     reference:{source:"kitsuv2-auto"},
     bannieres:[{
       serie:"Bannière test",fin:now+10000,parX10:1,garantie:8,verdict:"Prioritaire",
@@ -322,4 +323,33 @@ test("La roadmap conserve les ressources inconnues et ne recommande aucune dépe
   const inv={catalogue:{total:1,mesurees:1,cartes:[{id:1,carte:'A',mesuree:true,possedee:false,gainPve:9}]},coverage:{attempted:1,total:1}};
   const r=strategicRoadmap(inv,[],{ki:2000});
   assert.equal(r.gemmes,'garder');assert.equal(r.resources.tickets,null);assert.equal(r.actions[0].id,1);assert.equal(r.actions[0].cost,null);
+});
+
+test("L'échantillonnage borné utilise les équipes natives comme graines sans imposer de trio",()=>{
+  const ids=[1,2,3,4,5,6,7,8],seedTeams=[[1,2,3],[2,4,5]];
+  const legal=team=>team.length===3&&team.every(id=>ids.includes(id));
+  const base=[...sampleInvocationTrios(ids,id=>id,legal,null,8,seedTeams)];
+  assert.ok(base.some(team=>team.join(',')==='1,2,3'));
+  const target=[...sampleInvocationTrios(ids,id=>id,legal,7,8,seedTeams)];
+  assert.ok(target.some(team=>team.join(',')==='7,1,2'));
+  assert.ok(target.some(team=>team.join(',')==='7,2,4'));
+  assert.ok(target.every(team=>team[0]===7));
+  assert.equal(new Set(target.map(team=>team.slice().sort((a,b)=>a-b).join(','))).size,target.length);
+});
+test("La mesure des bannières est bornée par défaut mais l'exhaustif reste disponible",()=>{
+  const server=readFileSync(new URL("../../moteur/serveur.mjs",import.meta.url),"utf8");
+  const source=readFileSync(new URL("../../moteur/conseils.mjs",import.meta.url),"utf8");
+  assert.match(server,/o\.search==='exhaustive'\?'exhaustive':'quick'/);
+  assert.match(source,/arg\('invocation-search','quick'\)/);
+  assert.match(source,/sampleInvocationTrios\(previewRoster,baseCard,okT,null,320,seedTeams\)/);
+  assert.match(source,/sampleInvocationTrios\(previewRoster,baseCard,okT,id,64,seedTeams\)/);
+});
+
+test("Une ancienne mesure de bannière est invalidée après la mise à jour du moteur de recherche",()=>{
+  const S=save(),now=1000;
+  const legacy={collection:collectionSignature(S),palier:2,version:"engine-test",reference:{source:"kitsuv2-auto"},bannieres:[]};
+  const old=planInvocation({S,conseils:{invocation:legacy},jeu:{invoc:{}},now});
+  assert.equal(old.aRefaire,true);
+  const current=planInvocation({S,conseils:{invocation:{...legacy,searchRevision:2}},jeu:{invoc:{}},now});
+  assert.equal(current.aRefaire,false);
 });
