@@ -894,8 +894,9 @@
             const bans = (G.BANNERS || []).filter(b => b.until && b.until > now && (b.opens || b.from || 0) <= now).map(b => ({ serie: b.series, fin: b.until, pity: `${S.pity?.[b.series] || 0}/${(() => { try { return G.pityMax ? G.pityMax(b) : 50; } catch { return 50; } })()}` }));
             let invoc = null; try { invoc = invocEtat(S, now); } catch {}
             const awakeningStatus=[];if(typeof G.cardAwakeningStatus==='function')for(const id of Object.keys(S.owned||{}).map(Number)){if(!(S.owned[id]>0))continue;try{const x=G.cardAwakeningStatus(S,id,now);if(x&&(x.ready||Number.isFinite(x.cost)))awakeningStatus.push({id,ready:x.ready===true,cost:Number.isFinite(x.cost)?x.cost:null,balance:Number.isFinite(x.balance)?x.balance:null});}catch{}}
-            const stateReply=await localAsk('/jeu', { awakeningStatus, energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc, observations: lsGet(LS.log, []).filter(x=>x.source==='observed-game'&&x.done).slice(-300), battleRecords:lsGet(LS.battles,[]).slice(-100) }, 5000);
-            if(stateReply?.ok){const sent=new Set(lsGet(LS.battles,[]).slice(-100).map(x=>x.id));lsSet(LS.battles,lsGet(LS.battles,[]).filter(x=>!sent.has(x.id)));window.__kitsuBattleJournalStatus=stateReply.battleJournal||null;}
+            const battleBatch=lsGet(LS.battles,[]).slice(-100),sentBattleIds=new Set(battleBatch.map(x=>x.id));
+            const stateReply=await localAsk('/jeu', { awakeningStatus, energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc, observations: lsGet(LS.log, []).filter(x=>x.source==='observed-game'&&x.done).slice(-300), battleRecords:battleBatch }, 5000);
+            if(stateReply?.ok){lsSet(LS.battles,lsGet(LS.battles,[]).filter(x=>!sentBattleIds.has(x.id)));window.__kitsuBattleJournalStatus=stateReply.battleJournal||null;}
             if(stateReply?.arenaCalibration?.version===domFile())lsSet('kitsu_arena_calibration',stateReply.arenaCalibration);
             // Plan d'XP du PC (5.21) : tous les modes (Campagne, Tour, Raid, Arene en prive). Relu toutes les 10 min,
             // chaque minute sur l'ecran des bannieres (5.70.1 : une mesure toute fraiche du launcher est vue tout de suite).
@@ -1082,8 +1083,8 @@
           const stars=owned?finiteValue(S.stars?.[cardId]||0):finiteValue(raw?.stars??raw?.star??raw?.st);
           const awakened=owned?(!!(G.cardIsAwakened?.(S,cardId)||S.eveil?.cartes?.includes(cardId)||card?.appearanceRarity==='LR-X')):(typeof raw?.awakened==='boolean'?raw.awakened:null);
           const explicitPassive=raw?.passives??raw?.passive??raw?.passiveIds??raw?.passiveId??card?.passives??card?.passive??card?.passiveId;
-          const ownLinks=battleLinkPlan([unit],side,S)?.[0]?.links||[];
-          const links=collectiveRows?.find(x=>x.cardIds?.includes(cardId));
+          const ownLinks=owned?([].concat(S.lk?.[cardId]||[]).map(String)):(Array.isArray(raw?.links)?raw.links.map(String):null);
+          const links=collectiveRows?collectiveRows.filter(x=>x.cardIds?.includes(cardId)):null;
           const maxHp=captureQuality==='end-only'?null:finiteValue(raw?.maxHp??unit?.maxHp);
           const hp=finiteValue(unit?.hp);
           return {
@@ -1092,7 +1093,7 @@
             level,stars,awakened,
             modules:battleGearFor(raw,cardId,owned,S),
             passives:normalizePassiveRefs(explicitPassive),
-            collectives:links?[{id:links.id,name:links.name,series:links.series,stat:links.stat,value:links.value,cardIds:links.cardIds}]:null,
+            collectives:links?links.map(link=>({id:link.id,name:link.name,series:link.series,stat:link.stat,value:link.value,cardIds:link.cardIds})):null,
             selectedLinks:ownLinks.length?ownLinks:(Array.isArray(raw?.links)?raw.links.map(String):null),
             hpOutsideCombat:level!=null&&stars!=null?battleHpOutside(cardId,level,stars,owned,S):null,
             hpMaxAtStart:maxHp,hpAtCapture:hp,
