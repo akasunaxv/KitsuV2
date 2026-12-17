@@ -145,19 +145,20 @@ for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['syn
 }
 root.before(tools);
 let nativePending=false;
+const arenaWorldUI={marker:null,report:null,selected:null,loading:false};
 const controls=new Map(), rosters=new Map(), unified=new Map(), engineModes={cauchemar3:'campaign',tour:'tower',raid:'raid',arene:'arena'};
 function selector(section,mode,mount){
  const line=el('div','v2engine'),sel=el('select','');
  if(mode!=='all'){
   const roster=el('select','');
   roster.add(new Option('Ma collection','owned'));
-  roster.add(new Option('Tout le jeu · MR / LR-X / LR','global'));
-  roster.value=localStorage.getItem('kv2-roster-'+mode)||'owned';
-  roster.onchange=()=>{localStorage.setItem('kv2-roster-'+mode,roster.value);sel.disabled=roster.value==='global'};
+  roster.add(new Option(mode==='arena'?'Arène mondiale · toutes les cartes':'Tout le jeu · MR / LR-X / LR','global'));
+  roster.value=localStorage.getItem('kv2-roster-'+mode)||(mode==='arena'?'global':'owned');
+  roster.onchange=()=>{localStorage.setItem('kv2-roster-'+mode,roster.value);sel.disabled=roster.value==='global';if(mode==='arena')showArenaWorld();};
   line.append(el('strong','','Collection'),roster);
   rosters.set(mode,roster);
  }
- line.append(el('strong','','Modules'),sel,el('small','muted','Global : MR / LR-X / LR uniquement · absentes niv. 99, 0 étoile · LR-X éveillées · modules à farmer.'));
+ line.append(el('strong','','Modules'),sel,el('small','muted',mode==='arena'?'Mondial : catalogue entier, compte de référence indépendant et modules théoriques. Personnel : collection et inventaire synchronisés.':'Global : MR / LR-X / LR uniquement · absentes niv. 99, 0 étoile · LR-X éveillées · modules à farmer.'));
  sel.add(new Option('Équipés dans la sauvegarde','equipped'));
  if(mode!=='all')sel.add(new Option('Trio conseillé','podium'));
  sel.add(new Option('Sans module','off'));
@@ -222,7 +223,11 @@ for(const [m,id] of Object.entries(routes)){
    document.getElementById('rdBody')?.remove();
    section.querySelector('.lead').textContent='Boss du moteur actif · groupe de deux ou trois joueurs.';
  }
- if(m==='arena')document.getElementById('areneResultat')?.remove();
+ if(m==='arena'){
+   document.getElementById('areneResultat')?.remove();
+   section.querySelector('.lead').textContent='Classement mondial, compositions personnelles et assistant tactique. Un moteur PvP local, aucune action automatique en jeu.';
+   mountArenaWorld(form,host,footer,note);
+ }
  unified.set(m,{refresh});
  refresh();
  }
@@ -292,6 +297,7 @@ setInterval(async()=>{
  const job=E?.job,active=job?.action==='optimisationV2'&&!job.fin;
  nativeProgress.hidden=!active;
  if(active){nativeLabel.textContent=job.nom;nativeLine.textContent=job.lignes?.at(-1)||'Préparation…';}
+ if(current()==='arena'&&rosters.get('arena')?.value==='global')pollArenaWorld();
  if(!E?.sauvegarde?.optimisationProfil||active||nativeReading)return;
  const preferred=current();
  const modes=[preferred,'tower','arena','raid'].filter(x=>['arena','tower','raid'].includes(x));
@@ -333,6 +339,144 @@ const img=(src,alt)=>{
  if(['https://kitsu.games','https://s4.anilist.co'].includes(url.origin))i.src=localArt[url.href]||url.href;
  return i;
 };
+// The world leaderboard is part of the existing Arena page, not another application.
+function mountArenaWorld(form,host,footer,note){
+ const w=arenaWorldUI,box=el('div','kv-arena-world');
+ const style=el('style','',`
+.kv-arena-world{color:#f6f1f1;background:#0b090b;border:1px solid #39212a;border-radius:16px;padding:20px;margin-top:12px}
+.kv-arena-world h2,.kv-arena-world h3{font-family:Anton,inherit;font-weight:600;letter-spacing:.04em}
+.kv-arena-world h2{font-size:30px;text-transform:uppercase}
+.kv-arena-world .aw-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:14px 0}
+.kv-arena-world .aw-metric,.kv-arena-world .aw-detail{border:1px solid #38242b;border-radius:12px;background:#151014;padding:14px}
+.kv-arena-world .aw-metric strong{display:block;color:#ffcc58;font-size:23px}
+.kv-arena-world .aw-line{display:grid;grid-template-columns:42px minmax(0,1fr) 100px;align-items:center;gap:12px;border-top:1px solid #34232b;padding:12px 0}
+.kv-arena-world .aw-team{display:flex;flex-wrap:wrap;gap:8px;align-items:center;text-align:left;background:none;border:0;color:inherit;padding:0}
+.kv-arena-world .aw-card{display:flex;align-items:center;gap:6px;min-width:100px;flex:1}
+.kv-arena-world .aw-card img{width:42px;height:60px;object-fit:cover;border-radius:5px;border:1px solid #adb0bc}
+.kv-arena-world .aw-card[data-rarity="LR-X"] img{border:3px double #f5bb3e}
+.kv-arena-world .aw-rank,.kv-arena-world .aw-pct{font-size:21px;font-weight:bold;color:#ffcc58}
+.kv-arena-world .aw-pct{color:#fff;text-align:right}
+.kv-arena-world .aw-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.kv-arena-world .aw-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kv-arena-world .aw-hot{background:#c8072d;color:white;border:1px solid #ed264a}
+.kv-arena-world .aw-detail img{width:100%;max-height:210px;object-fit:contain}
+`);
+ box.append(style,el('h2','','Classement arène mondial'));
+ const controls=el('div','aw-controls'),budget=el('select','');
+ for(const [n,name] of [[64,'Rapide · 64 essais/duel'],[128,'Approfondi · 128 essais/duel'],[256,'Expert · 256 essais/duel']])budget.add(new Option(name,n));
+ budget.value='128';
+ const run=button('Calculer le classement',async()=>{
+   if(E?.job&&!E.job.fin||nativePending||window.v2Busy)return toast('Un calcul est déjà actif.');
+   nativePending=true;run.disabled=true;
+   try{await api('/api/lancer',{method:'POST',body:JSON.stringify({action:'optimisationV2',options:{options:{mode:'arena',trials:+budget.value,gear:'farm',roster:'global'},v2:{roster:'global',kind:'off'}}})});w.marker=null;await refresh();toast('Calcul mondial lancé · journal local actif');}
+   catch(e){toast(e.message)}finally{nativePending=false;run.disabled=false;}
+ },'aw-hot');
+ const history=el('select','');history.onchange=()=>loadArenaWorld(history.value);
+ const format=el('select','');format.add(new Option('Paysage 1600 × 900','landscape'));format.add(new Option('Portrait 1080 × 1350','portrait'));
+ const exportBtn=button('Exporter le PNG',()=>exportArenaWorld(format.value),'ghost');
+ controls.append(budget,run,history,format,exportBtn);
+ const info=el('p','muted'),metrics=el('div','aw-metrics'),ranking=el('div',''),detail=el('div','aw-detail');
+ detail.hidden=true;exportBtn.disabled=true;
+ box.append(controls,info,metrics,ranking,detail);
+ form.insertBefore(box,host);
+ Object.assign(w,{box,host,footer,note,budget,run,history,info,metrics,ranking,detail,exportBtn});
+ showArenaWorld();
+}
+function showArenaWorld(){
+ const w=arenaWorldUI;if(!w.box)return;
+ const global=rosters.get('arena')?.value==='global';
+ w.box.hidden=!global;w.box.style.display=global?'':'none';
+ w.host.style.display=global?'none':'';w.footer.style.display=global?'none':'';w.note.style.display=global?'none':'';
+ if(global){w.marker=null;pollArenaWorld();}
+}
+const awPct=p=>Number.isFinite(p)?(p*100).toLocaleString('fr-FR',{maximumFractionDigits:1})+' %':'—';
+const awNum=n=>Number.isFinite(n)?n.toLocaleString('fr-FR'):'—';
+const awInterval=row=>Array.isArray(row.interval)?awPct(row.interval[0])+' – '+awPct(row.interval[1]):'non disponible';
+async function pollArenaWorld(){
+ const w=arenaWorldUI;if(!w.box||w.loading||typeof E==='undefined'||!E)return;
+ const job=E.job,marker=[E.moteur,E.moteurDisque,job?.id,job?.fin].join('|');
+ w.run.disabled=!!(job&&!job.fin)||nativePending||!!window.v2Busy;
+ if(marker===w.marker)return;
+ w.loading=true;
+ try{
+   const data=await api('/api/arene-world');w.installed=data.installed;
+   const keys=(data.history||[]).map(x=>x.key);
+   const previous=w.selected;
+   w.history.replaceChildren();
+   for(const x of data.history||[])w.history.add(new Option(x.version+' · '+x.trials+' essais · '+new Date(x.date).toLocaleDateString('fr-FR'),x.key));
+   w.selected=keys.includes(previous)?previous:data.latest||keys[0]||null;
+   // On completion select the newly calculated reference unless an archived patch was explicitly opened.
+   if(w.latest!==data.latest&&(!previous||previous===w.latest))w.selected=data.latest||w.selected;
+   w.latest=data.latest;
+   if(w.selected){w.history.value=w.selected;await loadArenaWorld(w.selected);}
+   else{w.report=null;w.info.textContent='Moteur installé : '+data.installed+' · aucun classement mondial calculé. Aucun score de démonstration.';w.ranking.replaceChildren();w.metrics.replaceChildren();w.exportBtn.disabled=true;}
+   w.marker=marker;
+ }catch(e){w.info.textContent='Historique indisponible : '+e.message;}finally{w.loading=false;}
+}
+async function loadArenaWorld(key){
+ if(!key)return;
+ const w=arenaWorldUI;w.selected=key;
+ try{
+   const r=await api('/api/arene-world?key='+encodeURIComponent(key));
+   if(w.selected!==key)return;
+   w.report=r;w.history.value=key;renderArenaWorld(r);
+ }catch(e){w.info.textContent='Classement indisponible : '+e.message;}
+}
+function awMetric(label,value){const d=el('div','aw-metric');d.append(el('small','muted',label),el('strong','',String(value)));return d;}
+function renderArenaWorld(r){
+ const w=arenaWorldUI,a=r.worldArena||{},rows=r.podium||[];
+ w.info.textContent=(r.version!==w.installed?'Archive · moteur actuel '+w.installed+' · ':'Patch du moteur '+r.version+' · ')+
+  'Compte de référence : niveau 99 / LR-X 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Modules théoriques légaux, jusqu’à 2 pour LR-X selon les règles. Recherche approchée · modèle PvP local (PV ×3), pas un classement réel des joueurs.';
+ w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes dans le catalogue',awNum(a.cardCount)),
+   awMetric('Cartes dans un trio testé',awNum(a.cardsCovered)),awMetric('Trios candidats',awNum(a.candidateCount)),
+   awMetric('Nouvelles simulations',awNum(r.total)),awMetric('Simulations reprises',awNum(r.reused)),awMetric('Adversaires de validation',awNum(a.validationOpponents)));
+ w.ranking.replaceChildren(el('h3','','Top '+rows.length+' · taux de victoire simulés'));
+ if(a.uncoveredCards?.length)w.ranking.append(el('p','muted',a.uncoveredCards.length+' cartes sans trio légal trouvé dans le budget de recherche. Elles ne sont pas déclarées évaluées.'));
+ w.ranking.append(el('p','muted',a.holdout?'Adversaires de validation distincts de la présélection. Intervalles à 95 % conditionnels à ce panel.':'Panel limité · pas de validation sur adversaires distincts.'));
+ rows.forEach((row,i)=>{
+  const line=el('div','aw-line'),team=button('',()=>arenaWorldDetail(r,row,i),'aw-team');
+  for(const c of row.t||[]){const tile=el('span','aw-card');tile.dataset.rarity=c.rarity||'';
+    const name=el('span','',c.name||String(c.id));name.append(el('small','muted',' · '+(c.rarity||'')));
+    tile.append(img(c.img,c.name||''),name);team.append(tile);}
+  const pct=el('div','aw-pct',awPct(row.score));pct.append(el('small','muted',awNum(row.n)+' essais'));
+  line.append(el('span','aw-rank','#'+(i+1)),team,pct);w.ranking.append(line);
+ });
+ w.detail.hidden=true;w.exportBtn.disabled=!rows.length;
+}
+function arenaWorldDetail(r,row,i){
+ const w=arenaWorldUI,d=w.detail;d.hidden=false;d.replaceChildren(el('h3','','#'+(i+1)+' · '+row.t.map(c=>c.name).join(' + ')),
+  el('p','muted',awPct(row.score)+' · IC 95 % '+awInterval(row)+' · '+row.wins+' victoires / '+row.losses+' défaites / '+row.unresolved+' non résolus · '+row.power+' / '+row.powerCap+' puissance · '+row.duelsWon+'/'+row.duels+' adversaires battus'));
+ const cards=el('div','aw-details');
+ for(const c of row.t){const card=el('div','aw-detail');card.append(img(c.img,c.name||''),el('h3','',c.name),el('p','muted',(c.rarity||'')+' · niveau '+c.lv+' · '+c.stars+' étoile(s)'+(c.awakened?' · éveillée':'')),
+ el('p','','Modules : '+(c.g||[]).map(m=>m.name+' N'+m.lv).join(' · ')),el('p','muted',(c.g||[]).length+'/'+c.slots+' emplacements · liens moteur : '+(c.lk||[]).map(String).join(', ')));cards.append(card);}
+ d.append(cards);
+ const list=[...(row.rows||[])].sort((a,b)=>a.points/a.n-b.points/b.n);
+ for(const [title,entries] of [['Elle craint',list.slice(0,5)],['Elle bat',list.slice(-5).reverse()]]){
+   d.append(el('h3','',title));
+   for(const x of entries)d.append(el('p','',x.title+' · '+awPct(x.points/x.n)+' · '+x.points+'/'+x.n+' · IC '+awInterval(x)));
+ }
+ d.scrollIntoView({block:'nearest'});
+}
+function exportArenaWorld(format){
+ const r=arenaWorldUI.report;if(!r?.podium?.length)return toast('Aucun classement à exporter.');
+ const portrait=format==='portrait',canvas=document.createElement('canvas');
+ canvas.width=portrait?1080:1600;canvas.height=portrait?1350:900;
+ const ctx=canvas.getContext('2d');if(!ctx)return toast('Export indisponible.');
+ const width=canvas.width,height=canvas.height,rows=r.podium.slice(0,10),left=48;
+ ctx.fillStyle='#0b090b';ctx.fillRect(0,0,width,height);ctx.fillStyle='#ff3155';ctx.fillRect(0,0,12,height);
+ ctx.fillStyle='#fff';ctx.font='bold 44px sans-serif';ctx.fillText('KITSU V2 · TOP ARÈNE',left,75,width-2*left);
+ ctx.fillStyle='#ffcc58';ctx.font='24px sans-serif';ctx.fillText('Patch '+r.version+' · '+new Date(r.date).toLocaleDateString('fr-FR'),left,118,width-2*left);
+ const step=(height-220)/rows.length;
+ rows.forEach((row,i)=>{
+  const y=145+i*step;ctx.fillStyle='#201318';ctx.fillRect(left,y,width-2*left,step-7);
+  ctx.fillStyle='#ffcc58';ctx.font='bold 24px sans-serif';ctx.fillText('#'+(i+1),left+14,y+32);
+  ctx.fillStyle='#fff';ctx.font='bold 23px sans-serif';ctx.fillText(row.t.map(c=>c.name).join(' + '),left+77,y+31,width-300);
+  ctx.textAlign='right';ctx.fillText(awPct(row.score),width-left-16,y+31);ctx.textAlign='left';
+  ctx.font='15px sans-serif';ctx.fillStyle='#cbbfc4';ctx.fillText(row.t.map(c=>(c.g||[]).map(m=>m.name).join('/')).filter(Boolean).join(' · ')+' · '+row.n+' essais',left+77,y+50,width-170);
+ });
+ ctx.fillStyle='#cbbfc4';ctx.font='16px sans-serif';ctx.fillText('Simulation locale · recherche approchée · plafond '+r.worldArena.cap+' · '+r.opt.trials+' essais par adversaire · non officiel',left,height-28,width-2*left);
+ canvas.toBlob(blob=>{if(!blob)return toast('Export impossible.');const url=URL.createObjectURL(blob),a=el('a','');a.href=url;a.download='kitsu-arene-'+String(r.version).replace(/[^a-zA-Z0-9_-]/g,'')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);},'image/png');
+}
 const campBox=document.getElementById('c3Calc'),fields=campBox.querySelector('.row');
 const oldExport=campBox.querySelector('button[onclick="campPlanche()"]');
 if(oldExport){oldExport.onclick=()=>{const d=CP.j?.modulesV2;if(d?.fingerprint===E?.sauvegarde?.profil&&d.worlds.length)exportUnified(d,null);else toast('Lance un calcul auto pour exporter ses résultats.');};}
