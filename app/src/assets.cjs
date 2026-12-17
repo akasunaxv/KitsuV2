@@ -258,15 +258,13 @@ async function load(dir, get) {
       );
 
     const dom = path.posix.basename(engineEntry.pathname);
-    if (!dom.startsWith("clock-")) {
-      const alias =
-        "clock-" +
-        createHash("sha256").update(files[dom]).digest("hex").slice(0, 8) +
-        ".js";
-      if (files[alias] && files[alias] !== files[dom])
-        throw Error("Alias du moteur déjà utilisé.");
-      files[alias] = files[dom];
-    }
+    const alias =
+      "clock-kitsu-engine-" +
+      createHash("sha256").update(files[dom]).digest("hex").slice(0, 8) +
+      ".js";
+    if (files[alias] && files[alias] !== files[dom])
+      throw Error("Alias du moteur déjà utilisé.");
+    files[alias] = files[dom];
 
     const version = fingerprint(files);
     await writeCache(
