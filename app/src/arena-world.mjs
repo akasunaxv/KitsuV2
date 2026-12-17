@@ -18,19 +18,43 @@ export function worldCandidates(cards,legal,perCard=6,salt=0){
   if(cards.length<3)return [];
   const sorted=[...cards].sort((a,b)=>b.power-a.power||a.id-b.id);
   const cheap=[...sorted].reverse(),n=cards.length,seen=new Set(),out=[];
+  // Track actual distinct legal candidates per card, including those sampled by another anchor.
+  const coverage=new Map(cards.map(c=>[c.id,0]));
+  const add=team=>{
+    if(new Set(team.map(x=>x.base)).size!==3)return false;
+    team.sort((x,y)=>x.id-y.id);
+    const key=team.map(x=>x.id).join(',');
+    if(seen.has(key)||!legal(team))return false;
+    seen.add(key);out.push(team);
+    for(const c of team)coverage.set(c.id,coverage.get(c.id)+1);
+    return true;
+  };
   for(let i=0;i<n;i++){
-    let hits=0;
-    for(let j=0;j<Math.min(n*2,96)&&hits<perCard;j++){
-      const a=cards[i],b=j%3===0?sorted[(i+j*7+salt)%n]:cards[(i+j*13+1+salt)%n];
+    const a=cards[i];
+    for(let j=0;j<Math.min(n*2,96)&&coverage.get(a.id)<perCard;j++){
+      const b=j%3===0?sorted[(i+j*7+salt)%n]:cards[(i+j*13+1+salt)%n];
       const c=j%3===1?cheap[(i+j*11+salt)%n]:cards[(i*3+j*17+2+salt)%n];
-      const team=[a,b,c].sort((x,y)=>x.id-y.id);
-      if(new Set(team.map(x=>x.base)).size!==3||!legal(team))continue;
-      hits++;
-      const key=team.map(x=>x.id).join(',');
-      if(!seen.has(key)){seen.add(key);out.push(team);}
+      add([a,b,c]);
+    }
+    // A high-power card may only fit with two cheaper partners. Bound this fallback too.
+    if(!coverage.get(a.id)){
+      const limit=Math.min(16,n);
+      outer:for(let j=0;j<limit;j++)for(let k=j+1;k<limit;k++){
+        if(add([a,cheap[j],cheap[k]]))break outer;
+      }
     }
   }
   return out;
+}
+// Screening samples use pairs of sides against the same opponent. Explicit duels
+// rotate all four side/order combinations in consecutive blocks of four.
+export function worldTrialPlan(i,num,fieldLength,explicit=false){
+  if(!Number.isInteger(i)||i<0||i>=num||!Number.isInteger(fieldLength)||fieldLength<1)throw Error('Échantillon Arène invalide');
+  if(explicit)return {index:0,swap:i%2===1,reverse:Math.floor(i/2)%2===1};
+  const pairs=Math.ceil(num/2),group=Math.floor(i/2),span=Math.min(pairs,fieldLength);
+  const index=Math.min(fieldLength-1,Math.floor(((group%span+.5)*fieldLength)/span));
+  const reverse=(Math.floor(group/span)+group%span)%2===1;
+  return {index,swap:i%2===1,reverse};
 }
 export function wilson(wins,n){
   if(!Number.isInteger(n)||n<=0||!Number.isInteger(wins)||wins<0||wins>n)return null;
