@@ -21,4 +21,5 @@ test('Le périmètre global de Campagne est transmis au moteur et rechargé au d
 test('Le périmètre global ne dépend pas de la progression personnelle',()=>{
  assert.match(dashboard,/toutes les cartes au niveau 99 \(LR-X niveau 100\), zéro étoile et éveil de compte 0/);
  assert.match(dashboard,/if\(request\.roster==='global'\)\{request\.gear='farm';delete request\.cards;\}/);
+ assert.match(prepare,/const priorTeams=\[\.\.\.\(ROSTER_MODE==='owned'\?\[SAVE\.team,SAVE\.pve\?\.team\]:\[\]\)/,'le catalogue global ne doit pas être biaisé par le trio personnel');
 });
