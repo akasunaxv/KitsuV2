@@ -320,7 +320,7 @@ if(unifiedCampaign){
   mode:'auto-unified',valides:VALIDES.size,partage:{coupe:'Politique auto KitsuV2 : scores historiques non interchangeables'}};
  try{
   if(!T)throw Error('Aucun trio admissible pour cette collection.');
-  log('Moteur KitsuV2 : présélection et validation automatiques, sans course historique');
+  log(ROSTER_MODE==='global'&&request.mode==='wide'&&!request.selectionLimited?'Balayage exhaustif : tous les trios légaux sur les combats représentatifs':'Moteur KitsuV2 : recherche structurée et validation automatiques, sans course historique');
   out.modulesV2=await finishCampaign({priorStudies,priorTeams,G,SAVE,carte,trios,idsAll:IDS,legal:legalPosition,cap:LIM.plafond,pool,WA,paquets,mondeDe,MONDES,out,J,h53,sigG,version,log,request,rosterMode:ROSTER_MODE,check:async()=>{if(PAUSE&&Date.now()-T0>PAUSE*60000)await pause()}});
   Object.assign(out,projectCampaign(out));
   out.duree=Math.round((Date.now()-T0)/1000);out.combatsSimules=out.modulesV2.tests;out.paquetsRepris=out.modulesV2.reused;
