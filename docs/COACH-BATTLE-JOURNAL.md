@@ -16,7 +16,7 @@ Pour les deux équipes :
 - modules équipés (propriétaire : sauvegarde `gear.items/gear.eq` ; adversaire : champ explicite de l'unité s'il existe) ;
 - passifs par carte seulement si le runtime expose un identifiant/objet explicite ;
 - collectifs actifs et liens sélectionnés, quand le moteur sait les calculer ;
-- PV maximum au premier instantané, PV courants et statistiques disponibles ;
+- PV maximum au début uniquement si le snapshot est réellement classé `start` ; sinon PV maximum au moment de la première observation (`hpMaxAtCapture`), PV courants et statistiques disponibles ;
 - résultat, provenance du résultat, durée, tours et K.O.
 
 ### PV hors combat
@@ -31,8 +31,8 @@ La provenance est stockée dans `hpOutsideSource`. Ces valeurs proviennent du mo
 ### Qualité de l'instantané initial
 
 - PvP : le Coach préfère les unités de la trame du match (`match.units`) avant la relecture des actions ; cet instantané est étiqueté `start`.
-- PvE : le Coach capture le premier état observé. Il est étiqueté `start` seulement si le cycle est au début et qu'aucune action n'est encore observée ; sinon `first-observed`.
-- Si le Coach ne voit le combat qu'une fois terminé, l'instantané est `end-only` et le champ PV max au début reste nul plutôt que d'inventer une valeur.
+- PvE : le Coach capture le premier état observé. Il est étiqueté `start` seulement si le cycle est au début et qu'aucune action n'est encore observée ; sinon `first-observed`. Dans ce dernier cas, `hpMaxAtStart` reste nul et la valeur observée est conservée séparément dans `hpMaxAtCapture`.
+- Si le Coach ne voit le combat qu'une fois terminé, l'instantané est `end-only` et le champ PV max au début reste nul plutôt que d'inventer une valeur ; la valeur éventuelle au moment de la capture reste dans `hpMaxAtCapture`.
 
 ## Ce qui reste manquant ou conditionnel
 
