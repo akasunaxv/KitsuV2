@@ -799,7 +799,7 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
   }else if(isGlobal&&job.fin){
    globalProgressBar.classList.remove('run');globalProgressFill.style.width=job.code===0?'100%':'0%';
    globalProgressStatus.textContent=job.code===0?'Calcul global terminé.':'Calcul global arrêté avant la fin.';
-   globalProgressDetail.textContent=job.pause?'Pause atteinte : relance le calcul pour continuer, rien n’est refait.':'Les résultats globaux restent indépendants de ta collection.';
+   globalProgressDetail.textContent=job.pause?'Pause atteinte : relance le calcul pour continuer ; les lots enregistrés sont repris du journal.':'Les résultats globaux restent indépendants de ta collection.';
    if(globalProgressLastRefresh!==job.id){globalProgressLastRefresh=job.id;loadGlobalCampaignPreview(true);}
   }else{
    globalProgressBar.classList.remove('run');globalProgressFill.style.width=preview.last?'100%':'0%';
