@@ -29,7 +29,7 @@ for(const f of readdirSync(assets).filter(f=>f.endsWith('.js')&&!f.endsWith('.me
  engine.update(f);engine.update(readFileSync(path.join(assets,f)));
 }
 const source=createHash('sha256');
-for(const f of ['search','roster','learner','advisor','opening','tower','raid','raid-strategy'])source.update(readFileSync(new URL('./lib/v2search/'+f+'.mjs',import.meta.url)));
+for(const f of ['search','roster','learner','paired','opening','tower','raid','raid-strategy','tactics'])source.update(readFileSync(new URL('./lib/v2search/'+f+'.mjs',import.meta.url)));
 // Retain the previous score namespace: evaluator and existing sampled scores are unchanged.
 source.update(readFileSync(new URL('./lib/arene.mjs',import.meta.url)));
 if(world)source.update(readFileSync(new URL('./lib/v2search/arena-world.mjs',import.meta.url)));
