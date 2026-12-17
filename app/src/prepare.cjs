@@ -100,6 +100,11 @@ if (!html.includes("<!--v2-start-->")) throw Error("Panneau non reconnu");
 fs.writeFileSync(panel, html);
 // Keep the historical Git tree intact. Prepare its runtime copy at build time.
 const filesRoot = path.join(root, "moteur");
+// Shared bounded global-roster sampler used by the native Tower and Raid scripts.
+fs.copyFileSync(
+  path.join(__dirname, "arena-world.mjs"),
+  path.join(filesRoot, "lib/arena-world.mjs"),
+);
 fs.copyFileSync(
   path.join(__dirname, "equipment.mjs"),
   path.join(filesRoot, "lib/equipment.mjs"),
