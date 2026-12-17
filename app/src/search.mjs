@@ -199,9 +199,9 @@ function versus(G,t,opponents,seed){
 }
 function worldTeamPower(G,t){
  const ids=t.map(c=>c.id),items=[],eq={};
- for(const c of t)for(const m of c.g||[]){
+ for(const c of t)for(const [slot,m] of (c.g||[]).entries()){
    const uid=items.length+1;items.push({...m,uid});
-   if(G.gearPlace(items,eq,c.id,(eq[c.id]||[]).length,uid,c.slots))throw Error('Équipement mondial invalide');
+   if(G.gearPlace(items,eq,c.id,slot,uid,c.slots))throw Error('Équipement mondial invalide');
  }
  return G.teamPowerSum(ids)+G.gearPower({items,eq},ids);
 }
@@ -596,6 +596,30 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
         (opt.mode === "campaign" ? b.coverage - a.coverage : 0) ||
         b.score - a.score,
     );
+    // Separate head-to-head matrix: measured once per unordered pair, with both sides.
+    // It does not replace the ranking against the independent validation opponents.
+    const matrix=[];
+    if(worldRanking){
+      const size=podium.length,max=size*(size-1)/2;
+      for(let i=0;i<size;i++)for(let j=i+1;j<size;j++){
+        const a=podium[i].t,b=podium[j].t,n=opt.trials;
+        const key=JSON.stringify(['world-matrix-v1',a,b,n]);
+        const cached=memo?.get(key);let row;
+        if(cached&&cached.n===n&&Number.isInteger(cached.wins)&&Number.isInteger(cached.unresolved)){
+          memo.hit(n);row=cached;
+        }else{
+          let wins=0,unresolved=0;
+          for(let k=0;k<n;k++){
+            const seed=(Math.imul(k+1,1580030173)^Math.imul(97513,2971215073))>>>0;
+            const r=worldVersus(G,a,b,seed,k%2===1);wins+=r.win;unresolved+=r.unresolved;total++;
+          }
+          row={n,wins,losses:n-wins-unresolved,unresolved,score:wins/n,interval:wilson(wins,n)};
+          memo?.set(key,row);
+        }
+        matrix.push({...row,a:i,b:j});
+        yield progress('Matrice des affrontements',matrix.length,max);
+      }
+    }
     // Remove one item at a time with the same final seeds and teammates.
     const leader = podium[0],
       impacts = [];
@@ -638,6 +662,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     }
     return {
       counters,
+      ...(worldRanking?{matrix}:{}),
       policy:'auto-6.9.5',
       ...(world?{worldArena:{approximate:true,cardCount:cards.length,cardsCovered:covered.size,uncoveredCards:cards.filter(c=>!covered.has(c.id)).map(c=>c.id),candidateCount:count,trainingOpponents:screenList.length,validationOpponents:list.length,holdout,cap,reference:{level:99,lrXLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:3},interval:'Wilson 95%, conditional on the simulated opponents and policies'}}:{}),
       podium,
