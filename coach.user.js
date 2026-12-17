@@ -1056,7 +1056,7 @@
             return active.map(link => ({
               id:String(G.linkKey(link)), name:battleName(link.name), series:battleName(link.series),
               stat:battleName(link.stat), value:finiteValue(link.pct), cardIds:Array.isArray(link.ids)?link.ids.filter(id=>ids.includes(+id)).map(Number):null,
-              selected:selected.has(String(G.linkKey(link)))
+              selected:side==='ally'?selected.has(String(G.linkKey(link))):null
             }));
           } catch { return null; }
         };
@@ -1096,7 +1096,7 @@
             level,stars,awakened,
             modules:battleGearFor(raw,cardId,owned,S),
             passives:normalizePassiveRefs(explicitPassive),
-            collectives:links?links.map(link=>({id:link.id,name:link.name,series:link.series,stat:link.stat,value:link.value,cardIds:link.cardIds})):null,
+            collectives:links?links.map(link=>({id:link.id,name:link.name,series:link.series,stat:link.stat,value:link.value,cardIds:link.cardIds,selected:link.selected})):null,
             selectedLinks:ownLinks,
             hpOutsideCombat:level!=null&&stars!=null?battleHpOutside(cardId,level,stars,owned,S,raw):null,hpOutsideSource:'single-card-pve-setup-no-team-modules',
             hpMaxAtStart:maxHp,hpAtCapture:hp,
