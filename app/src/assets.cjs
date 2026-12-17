@@ -133,7 +133,9 @@ async function readCache(dir) {
         "utf8",
       );
     }
-    return fingerprint(files) === manifest.version ? files : null;
+    if (fingerprint(files) !== manifest.version) return null;
+    Object.defineProperty(files, "__dom", { value: manifest.dom });
+    return files;
   } catch {
     return null;
   }
@@ -255,7 +257,7 @@ async function load(dir, get) {
         "Le nouveau moteur Kitsu n'a pas passé les contrôles de compatibilité. L'ancienne version est conservée.",
       );
 
-    let dom = path.posix.basename(engineEntry.pathname);
+    const dom = path.posix.basename(engineEntry.pathname);
     if (!dom.startsWith("clock-")) {
       const alias =
         "clock-" +
@@ -264,7 +266,6 @@ async function load(dir, get) {
       if (files[alias] && files[alias] !== files[dom])
         throw Error("Alias du moteur déjà utilisé.");
       files[alias] = files[dom];
-      dom = alias;
     }
 
     const version = fingerprint(files);
@@ -275,6 +276,7 @@ async function load(dir, get) {
       dom,
       entries.map((url) => path.posix.basename(url.pathname)),
     );
+    Object.defineProperty(files, "__dom", { value: dom });
     return files;
   } catch (error) {
     const markStale = (files) => {
