@@ -2763,9 +2763,9 @@ function colRender() {
   const all=Object.entries(CARTES).map(([id,c])=>({id,c,r:c[10]||c[1],name:c[0]||String(id),series:c[3]||''}))
     .filter(x=>['MR','LR-X','LR'].includes(x.r));
   const counts=all.reduce((a,x)=>(a[x.r]=(a[x.r]||0)+1,a),{MR:0,'LR-X':0,LR:0});
-  const q=sansAcc(COL_Q.trim()),own=COL.j?.owned||{};
+  const q=sansAcc(COL_Q.trim()),own=COL.j?.owned||{},order={MR:0,'LR-X':1,LR:2};
   const list=all.filter(x=>(COL_RARITY==='all'||x.r===COL_RARITY)&&(!q||sansAcc(x.name+' '+x.series).includes(q)))
-    .sort((a,b)=>({MR:0,'LR-X':1,LR:2}[a.r]-({MR:0,'LR-X':1,LR:2}[b.r])||a.series.localeCompare(b.series,'fr')||a.name.localeCompare(b.name,'fr'));
+    .sort((a,b)=>(order[a.r]??99)-(order[b.r]??99)||a.series.localeCompare(b.series,'fr')||a.name.localeCompare(b.name,'fr'));
   const tiles=list.map(x=>{
     const possessed=!!COL.j&&!!own[x.id];
     const rawLevel=COL.j?.lv?.[x.id];
