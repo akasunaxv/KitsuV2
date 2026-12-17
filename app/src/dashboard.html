@@ -152,13 +152,13 @@ function selector(section,mode,mount){
  if(mode!=='all'){
   const roster=el('select','');
   roster.add(new Option('Ma collection','owned'));
-  roster.add(new Option(mode==='arena'?'Arène mondiale · toutes les cartes':'Tout le jeu · MR / LR-X / LR','global'));
+  roster.add(new Option(mode==='arena'?'Arène mondiale · toutes les cartes':'Tout le jeu · toutes raretés','global'));
   roster.value=localStorage.getItem('kv2-roster-'+mode)||(mode==='arena'?'global':'owned');
   roster.onchange=()=>{localStorage.setItem('kv2-roster-'+mode,roster.value);sel.disabled=roster.value==='global';if(mode==='arena')showArenaWorld();};
   line.append(el('strong','','Collection'),roster);
   rosters.set(mode,roster);
  }
- line.append(el('strong','','Modules'),sel,el('small','muted',mode==='arena'?'Mondial : catalogue entier, compte de référence indépendant et modules théoriques. Personnel : collection et inventaire synchronisés.':'Global : MR / LR-X / LR uniquement · absentes niv. 99, 0 étoile · LR-X éveillées · modules à farmer.'));
+ line.append(el('strong','','Modules'),sel,el('small','muted',mode==='arena'?'Mondial : toutes les cartes MR, LR-X et LR du jeu, compte de référence indépendant et modules théoriques. Personnel : collection et inventaire synchronisés.':'Global : toutes les raretés jouables (MR, LR-X, LR, UR-X, UR, SSR-X, SSR) · absentes niv. 99, 0 étoile · cartes X éveillées · modules à farmer.'));
  sel.add(new Option('Équipés dans la sauvegarde','equipped'));
  if(mode!=='all')sel.add(new Option('Trio conseillé','podium'));
  sel.add(new Option('Sans module','off'));
@@ -321,7 +321,11 @@ window.addEventListener('message',async e=>{
  if(!['arena','tower','raid'].includes(opt.mode))return;
  const action=({arena:'arene',tower:'tour',raid:'raid'})[opt.mode],v2=window.v2Loadout?.(action)||{kind:'off',roster:'owned'};
  const request={...opt,roster:v2.roster||'owned'};
- if(request.roster==='global')request.gear='farm';
+ if(v2.kind==='podium'){
+  const cards=(v2.cards||[]).map(x=>Number(typeof x==='object'?x.id:x)).filter(Number.isSafeInteger);
+  if(cards.length===3&&new Set(cards).size===3){request.cards=cards;request.gear='equipped';}
+ }else if(['stock','equipped','farm','off'].includes(v2.kind))request.gear=v2.kind;
+ if(request.roster==='global'){request.gear='farm';delete request.cards;}
  if(e.data.enqueue)return dispatchQueue('add',{action:'optimisationV2',options:{options:request,v2}});
  if(E?.job&&!E.job.fin)return toast('Un calcul est déjà actif.');
  nativePending=true;
@@ -437,7 +441,7 @@ function awMetric(label,value){const d=el('div','aw-metric');d.append(el('small'
 function renderArenaWorld(r){
  const w=arenaWorldUI,a=r.worldArena||{},rows=r.podium||[];
  w.info.textContent=(r.version!==w.installed?'Archive · moteur actuel '+w.installed+' · ':'Patch du moteur '+r.version+' · ')+
-  'Compte de référence : niveau 99 / LR-X 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Modules théoriques légaux, jusqu’à 2 pour LR-X selon les règles. Recherche approchée · modèle PvP local (PV ×3), pas un classement réel des joueurs.';
+  'Compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Modules théoriques légaux, jusqu’à 2 emplacements selon les règles du moteur. Recherche approchée · modèle PvP local (PV ×3), pas un classement réel des joueurs.';
  w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes dans le catalogue',awNum(a.cardCount)),
    awMetric('Cartes dans un trio testé',awNum(a.cardsCovered)),awMetric('Trios candidats',awNum(a.candidateCount)),
    awMetric('Nouvelles simulations',awNum(r.total)),awMetric('Simulations reprises',awNum(r.reused)),awMetric('Adversaires de validation',awNum(a.validationOpponents)),...(a.auditOpponents?[awMetric('Adversaires d’audit',awNum(a.auditOpponents))]:[]));
@@ -608,7 +612,7 @@ function field(label,id,values){
  for(const [v,l] of values)s.add(new Option(l,v));
  const node=el('label','',label+' ');node.append(s);fields.append(node);return s;
 }
-const campaignRoster=field('Collection','v2collection',[['owned','Ma collection'],['global','Tout le jeu · MR / LR-X / LR']]);
+const campaignRoster=field('Collection','v2collection',[['owned','Ma collection'],['global','Tout le jeu · toutes raretés']]);
  campaignRoster.value=localStorage.getItem('kv2-roster-campaign')||'owned';
  campaignRoster.onchange=()=>{localStorage.setItem('kv2-roster-campaign',campaignRoster.value);gear.disabled=campaignRoster.value==='global';hintText();lastCampaign=null;campCharger();refreshCampaign()};
  const gear=field('Modules','v2gear',[['stock','Optimiser · possédés'],['equipped','Déjà équipés uniquement'],['farm','Optimiser · à farmer'],['off','Sans module']]);
@@ -625,7 +629,10 @@ trials.value='64';
 const hint=el('p','muted');fields.after(hint);
 function hintText(){
  const n=CP.prev?.gearCount;
- hint.textContent=(campaignRoster.value==='global'?'Catalogue global MR / LR-X / LR · cartes absentes niveau 99, zéro étoile · LR-X simulées éveillées · modules du catalogue à farmer. ':n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(campaignRoster.value==='owned'&&(gear.value==='stock'||gear.value==='farm')?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+({wide:'Chaque trio autorisé passe un test auto court. Seuls les meilleurs et une sélection diversifiée passent en finale. Le temps peut être long.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course historique sans plafond de présélection.',custom:'Course historique sans plafond de présélection.'})[profileMode.value]+' Recherche approchée. Les alternatives peuvent prolonger la durée.';
+ const modeHint=campaignRoster.value==='global'
+  ?({quick:'Rapide · jusqu’à 768 trios globaux échantillonnés.',deep:'Approfondie · jusqu’à 6 144 trios globaux échantillonnés.',wide:'Large · échantillon global étendu, non exhaustif.',night:'Course longue · toutes les cartes sont candidates, les trios restent échantillonnés.',custom:'Personnalisé · échantillonnage global borné.'})[profileMode.value]
+  :({wide:'Chaque trio autorisé passe un test auto court. Seuls les meilleurs et une sélection diversifiée passent en finale. Le temps peut être long.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course historique sans plafond de présélection.',custom:'Course historique sans plafond de présélection.'})[profileMode.value];
+ hint.textContent=(campaignRoster.value==='global'?'Catalogue global : toutes les raretés jouables (MR, LR-X, LR, UR-X, UR, SSR-X, SSR) · chaque carte est candidate · absentes niveau 99, zéro étoile · cartes X simulées éveillées · modules du catalogue à farmer. ':n==null?'Inventaire absent · actualise le coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+(campaignRoster.value==='owned'&&(gear.value==='stock'||gear.value==='farm')?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+modeHint+' Les résultats indiquent la couverture réelle du catalogue; ils ne prétendent pas tester toutes les combinaisons possibles.';
 }
 gear.onchange=()=>{localStorage.setItem('kv2-campaign-modules-695',gear.value);hintText()};hintText();
 for(const field of [profileMode,trials,scope67])field.addEventListener('change',()=>campPrev(true));

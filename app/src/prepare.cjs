@@ -100,6 +100,11 @@ if (!html.includes("<!--v2-start-->")) throw Error("Panneau non reconnu");
 fs.writeFileSync(panel, html);
 // Keep the historical Git tree intact. Prepare its runtime copy at build time.
 const filesRoot = path.join(root, "moteur");
+// Shared bounded global-roster sampler used by the native Tower and Raid scripts.
+fs.copyFileSync(
+  path.join(__dirname, "arena-world.mjs"),
+  path.join(filesRoot, "lib/arena-world.mjs"),
+);
 fs.copyFileSync(
   path.join(__dirname, "equipment.mjs"),
   path.join(filesRoot, "lib/equipment.mjs"),
@@ -290,14 +295,14 @@ if (arg('max-trios')) rangs =`);
 patch('cauchemar3.mjs','alive = eliminer(alive, pi); entonnoir.push',`alive = eliminer(alive, pi);
   alive=reduceRace(alive,raceMode,pi,score,objsAvec([IMOY,2,1,0]));
   entonnoir.push`);
-patch('cauchemar3.mjs','raretes: RARETES, trios: T,','raretes: RARETES, trios: T, eligibleCount,');
+patch('cauchemar3.mjs','raretes: RARETES, trios: T,','raretes: RARETES, trios: T, eligibleCount, rosterCoverage,');
 
-patch('cauchemar3.mjs',"const ANCIENS = nettoyerAnciens(D('cache'), 'cauchemar3-', FJ);","const ANCIENS = unifiedCampaign ? [] : nettoyerAnciens(D('cache'), 'cauchemar3-', FJ);");
+patch('cauchemar3.mjs',"const ANCIENS = nettoyerAnciens(D('cache'), CACHE_PREFIX, FJ);","const ANCIENS = unifiedCampaign ? [] : nettoyerAnciens(D('cache'), CACHE_PREFIX, FJ);");
 patch('cauchemar3.mjs','let alive = DIRECT ? [] : [...Array(T).keys()]; const entonnoir = [];',`
 if(unifiedCampaign){
  const {finishCampaign,projectCampaign}=await import('./lib/campaign.mjs');
  const {storeReport}=await import('./lib/report.mjs');
- const request={...GEAR_REQUEST,nativeSelection:true,selectionLimited:!!arg('max-trios'),specialistsMinutes:+arg('budget-specialistes',60)};
+ const request={...GEAR_REQUEST,nativeSelection:true,selectionLimited:ROSTER_MODE==='global'||!!arg('max-trios'),specialistsMinutes:+arg('budget-specialistes',60)};
  if(ROSTER_MODE==='global')request.kind='farm';
  const MONDES=G.ALL_WORLDS.filter(w=>w.id!=='halloween').map(w=>({id:w.id,nom:w.name||w.title||w.id}));
  const mondeDe=new Map();

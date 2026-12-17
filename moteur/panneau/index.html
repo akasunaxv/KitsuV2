@@ -677,7 +677,7 @@
     <div class="sp"></div>
     <div class="card">
       <h3>Ma meilleure équipe</h3>
-      <p class="muted">Aperçu rapide des trios de ta collection face à des cartes de référence. Le classement PVP natif, avec optimisation des modules et du catalogue global MR / LR-X / LR, se trouve dans Conseils complémentaires.</p>
+      <p class="muted">Aperçu rapide des trios de ta collection face à des cartes de référence. Le classement PvP mondial, limité à toutes les cartes MR, LR-X et LR du jeu, avec optimisation des modules théoriques légaux, se trouve dans Conseils complémentaires.</p>
       <button data-act="arene">Analyser ma collection</button>
       <div id="areneResultat" class="muted" style="margin-top:12px">Aucune analyse lancée.</div>
     </div>
@@ -912,9 +912,9 @@
     <div id="rgBody"></div>
   </section>
   <section class="page" id="p-sauvegarde">
-    <div class="eyebrow">Cartes à garder</div>
+    <div class="eyebrow">Catalogue global</div>
     <h1>Sauvegarde</h1>
-    <p class="lead">Les analyses et l'entraînement utilisent tes cartes, leurs niveaux et leurs étoiles, exportés depuis le jeu. Aucun jeton de connexion n'est exporté.</p>
+    <p class="lead">Ta sauvegarde personnelle et le catalogue complet du jeu restent distincts. Les cartes globales MR, LR-X et LR sont consultables même si tu ne les possèdes pas.</p>
     <div class="grid g2">
       <div class="card"><h2>Export actuel <span class="r"><button class="ghost" onclick="dossier('data')">Ouvrir le dossier</button></span></h2><div class="kv" id="sv"></div></div>
       <div class="card">
@@ -925,12 +925,19 @@
       </div>
     </div>
     <div class="sp"></div>
-    <div id="gdBox" hidden></div>
-    <div class="sp"></div>
-    <div class="card"><h2>Cartes à garder pour la Transcendance <span class="r" id="colN"></span></h2>
-      <p class="muted">Sélection calculée avec les combats sûrs de KitsuV2 : cinq LR pouvant devenir LR-X, plus une UR/SSR bonus. Les cartes limitées et X conservées automatiquement ne consomment pas ces places.</p>
+    <div class="card"><h2>Catalogue global — MR, LR-X et LR <span class="r" id="colN"></span></h2>
+      <p class="muted">Toutes les cartes de ces trois raretés présentes dans les données du jeu, que tu les possèdes ou non.</p>
+      <div class="row" style="gap:10px;flex-wrap:wrap;margin:12px 0">
+        <input id="colQ" type="search" placeholder="Rechercher une carte ou une série…" oninput="colSet('q',this.value)" style="flex:1;min-width:220px;background:var(--panel);border:1px solid var(--line);color:var(--txt);padding:9px 12px;border-radius:10px;font:inherit">
+        <select id="colRarity" onchange="colSet('rarity',this.value)" style="background:var(--panel);border:1px solid var(--line);color:var(--txt);padding:9px 12px;border-radius:10px;font:inherit">
+          <option value="all">Toutes les raretés</option><option value="MR">MR</option><option value="LR-X">LR-X</option><option value="LR">LR</option>
+        </select>
+      </div>
+      <div class="muted" id="colStats" style="font-size:12px;margin-bottom:12px">Chargement du catalogue du jeu…</div>
       <div class="coll" id="coll"><div class="skel" style="grid-column:1/-1"></div></div>
     </div>
+    <div class="sp"></div>
+    <div id="gdBox" hidden></div>
   </section>
 
   <!-- ===================== NOUVEAUTES ===================== -->
@@ -1074,7 +1081,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // ---------- cartes : portraits, raretes, icones ----------
 let CARTES = null, PAR_NOM = {}, CARTES_S = {};
-async function chargerCartes() { try { const r = await api('/api/cartes'); CARTES = r.c; CARTES_S = r.s || {}; PAR_NOM = {}; for (const [id, c] of Object.entries(CARTES)) if (!(c[0] in PAR_NOM)) PAR_NOM[c[0]] = id; HC.clear(); if (AL.j) alRender(); refresh(); if (CP.j) campRender(); } catch { setTimeout(chargerCartes, 5000); } }
+async function chargerCartes() { try { const r = await api('/api/cartes'); CARTES = r.c; CARTES_S = r.s || {}; PAR_NOM = {}; for (const [id, c] of Object.entries(CARTES)) if (!(c[0] in PAR_NOM)) PAR_NOM[c[0]] = id; HC.clear(); if (AL.j) alRender(); refresh(); if (CP.j) campRender(); colRender(); } catch { setTimeout(chargerCartes, 5000); } }
 const carte = x => { const id = typeof x === 'number' || /^\d+$/.test(String(x)) ? String(x) : PAR_NOM[x]; const c = CARTES?.[id]; return c ? { id, n: c[0], r: c[1], img: c[2], s: c[3], sid: c[4], pw: c[5], atk: c[6], def: c[7], spd: c[8], crit: c[9], k: c[10] || c[1] } : { n: String(x ?? '?'), r: '', k: '', img: '' }; };
 function pf(x, big) {
   const c = carte(x), ini = c.n.replace(/\(.*\)/, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
@@ -1685,13 +1692,6 @@ function strategicAuditHTML(){
   h+='<details><summary><b>Détection de régression</b></summary>'+(!a.regression?.comparable?'<p class="muted">Aucune référence de patch strictement comparable.</p>':(a.regression.changes||[]).length?a.regression.changes.map(x=>'<p>'+esc(labels[x.mode]||x.mode)+' : '+n(x.before)+' → '+n(x.after)+'</p>').join(''):'<p>Aucune baisse dépassant le seuil retenu.</p>')+'</details></div>';
   return h;
 }
-function exportMobileReport(){
-  const iv=PX.j?.invocation;if(!iv?.mesure||iv.aRefaire){toast('Relance une mesure valide avant export');return}
-  const {version,date,mesure,aRefaire,catalogue,coverage,roadmap,bannieres,gemmes,adaptStats,metaChanges}=iv;
-  const report={schema:'kitsuv2-mobile-1',exportedAt:new Date().toISOString(),strategic:{farm:PX.audit?.farm??null,calendar:PX.audit?.calendar??[],transcendence:PX.audit?.transcendence??null},invocation:{version,date,mesure,aRefaire,catalogue,coverage,roadmap,bannieres,gemmes,adaptStats,metaChanges}};
-  const url=URL.createObjectURL(new Blob([JSON.stringify(report)],{type:'application/json'})),a=document.createElement('a');
-  a.href=url;a.download='KitsuV2-mobile.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
-}
 async function planCharger(force) { if (!force && Date.now() - PX.t < 5000) return; PX.t = Date.now(); const [p,a]=await Promise.all([api('/api/plan').catch(e=>({err:e.message})),api('/api/strategie').catch(e=>({err:e.message}))]); PX.j=p;PX.audit=a;planRender();renderCons(); }
 const nbFr = x => String(x).replace('.', ',');
 function planRender() {
@@ -1790,7 +1790,7 @@ function planRender() {
       const a=iv.adaptStats;
       h+='<p class="muted">Recherche adaptative : '+a.screened+' candidats présélectionnés · '+a.refined+' affinés · '+a.tuned+' optimisations de modules · '+a.validated+' mesures indépendantes · '+(a.learned||0)+' candidats proposés par la mémoire. Les scores de présélection ne sont pas utilisés comme résultats finaux.</p>';
     }
-    h+='<div style="margin-top:12px"><button onclick="exportMobileReport()">Exporter pour mobile</button> <a href="/mobile.html" target="_blank" rel="noopener">Ouvrir le lecteur mobile</a></div>';
+
     if(iv.underrated?.length||iv.synergyComparisons?.length){
       h+='<details style="margin-top:16px"><summary><b>Découvertes et synergies mesurées</b></summary><p class="muted">Cartes à fort gain personnel hors du podium global à jour. Pour les collectifs, comparaison du même trio avec et sans le lien.</p>';
       if(iv.underrated?.length)h+='<table><tr><th>Carte</th><th>Mode</th><th>Gain personnel</th></tr>'+iv.underrated.map(x=>'<tr><td>'+pf(x.id)+' '+esc(x.carte)+'</td><td>'+esc(modeLabels[x.mode]||x.mode)+'</td><td>'+fmt(x.gain)+'</td></tr>').join('')+'</table>';
@@ -2751,24 +2751,33 @@ function evRender() {
   setH('evBody', h);
 }
 
-// ---------- collection (Sauvegarde) ----------
-const COL = { j: null, charge: false }; let colMax = 120;
+// ---------- catalogue global et collection possedee (Sauvegarde) ----------
+const COL = { j: null, charge: false };
+let COL_Q = '', COL_RARITY = 'all';
 async function colCharger() { COL.charge = true; try { COL.j = await api('/api/collection'); } catch { COL.j = null; } COL.charge = false; colRender(); if (CP.j) { tcRender(); cmRender(); } }
-const RORD = { LR: 6, UR: 5, SSR: 4, SR: 3, R: 2, N: 1 }, KORD = { MR: 9, 'LR-X': 8, LR: 7, 'UR-X': 6, UR: 5, 'SSR-X': 4.5, SSR: 4, SR: 3, R: 2, N: 1 }, sansAcc = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-function mesTrios() { const s = new Set(), M = E?.dernier?.modes; for (const m of Object.values(M || {})) for (const c of Object.values(m)) for (const x of (c.top || []).slice(0, 5)) eqList(x.ids || []).forEach(i => s.add(String(i))); for (const L of Object.values(CP.j?.meilleurs || {})) for (const x of L.slice(0, 5)) x.ids.forEach(i => s.add(String(i))); for (const x of (TW.j?.trios || []).slice(0, 5)) x.ids.forEach(i => s.add(String(i))); return s; }
+const sansAcc = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function colSet(k,v) { if (k === 'q') COL_Q = String(v || ''); else if (k === 'rarity') COL_RARITY = v || 'all'; colRender(); }
 function colRender() {
   if (pageAct() !== 'sauvegarde') return;
-  const j=GD.j;
-  if(!j&&!GD.charge){setH('coll','<div class="muted" style="grid-column:1/-1">Importe ta sauvegarde pour calculer les cartes à garder.</div>');$('colN').textContent='';return;}
-  if(!j||GD.charge){setH('coll','<div class="skel" style="grid-column:1/-1"></div>');$('colN').textContent='';return;}
-  if(j.err){const m=j.err==='calcul Campagne absent'?'Lance d’abord un calcul Campagne KitsuV2 pour obtenir une sélection fondée sur les combats réels.':j.err==='aucune LR pouvant devenir LR-X dans ta collection'?'Aucune LR éligible au passage LR-X n’a été trouvée dans ta collection.':j.err;setH('coll',`<div class="muted" style="grid-column:1/-1">${esc(m)}</div>`);$('colN').textContent='';return;}
-  const main=j.cartes.filter(x=>!x.bonus).slice(0,5),bonus=j.cartes.find(x=>x.bonus||x.id===j.bonus);
-  const tile=x=>{const modes=[x.campagne?'Campagne':null,x.tour?'Tour':null,x.raid?'Raid':null,x.arena?'Arène':null].filter(Boolean).join(' · ');return `<div class="it">${pf(x.id)}<span>${esc(court(x.nom))}</span><small>${esc(x.classe)} · ${x.bonus?'place bonus UR/SSR':'peut devenir LR-X'} · ${x.combats||0} combat${x.combats===1?'':'s'} préservé${x.combats===1?'':'s'} · ${x.globalPresence||0} présence${x.globalPresence===1?'':'s'} dans les trios de référence${modes?' · '+esc(modes):''}</small></div>`};
-  const refs=['Campagne',...(j.modesAnalyses||[]).map(x=>x==='tower'?'Tour':x==='raid'?'Raid':'Arène')].join(' · ');const summary=`<div class="muted" style="grid-column:1/-1">Analyse ${j.rosterMode==='global'?'globale MR / LR-X / LR':'de ta collection'} · Références : ${esc(refs)} · ${j.office.length} carte(s) conservée(s) automatiquement · ${main.length}/5 LR éligibles${bonus?' · 1 bonus UR/SSR':' · aucun bonus UR/SSR disponible'} · ${j.campagne.gardes}/${j.campagne.avecTout} combats sûrs conservés.${j.avertissement?' '+j.avertissement:''}</div>`;
-  setH('coll',summary+main.map(tile).join('')+(bonus?tile(bonus):'')||'<div class="muted" style="grid-column:1/-1">Aucune recommandation disponible.</div>');
-  $('colN').textContent=`${main.length}/5 LR${bonus?' + bonus':''}`;
+  if (!CARTES) { setH('coll','<div class="skel" style="grid-column:1/-1"></div>'); $('colN').textContent=''; return; }
+  const all=Object.entries(CARTES).map(([id,c])=>({id,c,r:c[10]||c[1],name:c[0]||String(id),series:c[3]||''}))
+    .filter(x=>['MR','LR-X','LR'].includes(x.r));
+  const counts=all.reduce((a,x)=>(a[x.r]=(a[x.r]||0)+1,a),{MR:0,'LR-X':0,LR:0});
+  const q=sansAcc(COL_Q.trim()),own=COL.j?.owned||{},order={MR:0,'LR-X':1,LR:2};
+  const list=all.filter(x=>(COL_RARITY==='all'||x.r===COL_RARITY)&&(!q||sansAcc(x.name+' '+x.series).includes(q)))
+    .sort((a,b)=>(order[a.r]??99)-(order[b.r]??99)||String(a.series||'').localeCompare(String(b.series||''),'fr')||String(a.name||'').localeCompare(String(b.name||''),'fr'));
+  const tiles=list.map(x=>{
+    const possessed=!!COL.j&&!!own[x.id];
+    const rawLevel=COL.j?.lv?.[x.id];
+    const level=rawLevel&&typeof rawLevel==='object'?(rawLevel.l??1):(rawLevel??1);
+    const state=!COL.j?'Sauvegarde non importée':possessed?`Possédée · Niv. ${level} · ${COL.j.stars?.[x.id]||0}★`:'Non possédée';
+    return `<div class="it">${pf(x.id)}<span>${esc(x.name)}</span><small>${esc(x.r)} · ${esc(x.series||'Série inconnue')}<br>${esc(state)}</small></div>`;
+  }).join('');
+  const nOwned=all.filter(x=>!!own[x.id]).length;
+  $('colN').textContent=`${list.length} / ${all.length} cartes`;
+  setH('colStats',`${all.length} cartes au total · ${counts.MR} MR · ${counts['LR-X']} LR-X · ${counts.LR} LR · ${COL.j?`${nOwned} possédées`:'importe ta sauvegarde pour voir lesquelles tu possèdes'}`);
+  setH('coll',tiles||'<div class="muted" style="grid-column:1/-1">Aucune carte ne correspond à cette recherche.</div>');
 }
-
 // ---------- 5.69 : cartes a garder a la Transcendance (/api/garder, calcul Campagne et Tour du palier suivant) ----------
 const GD = { j: null, charge: false }, gdJour = d => jourMois(typeof d === 'number' ? d : Date.parse(d) || Date.now());
 async function gdCharger() { if (GD.charge) return; GD.charge = true; try { GD.j = await api('/api/garder'); } catch (e) { GD.j = { err: e.message }; } GD.charge = false; gdRender(); colRender(); }
@@ -2780,7 +2789,7 @@ function gdRender() {
   const C = j.campagne, nOff = j.office.length, nCh = j.cartes.length, tile = (k, v, s) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
   const pal = `palier ${j.palier}`, avert = j.suivant ? '' : `<div class="muted" style="margin-bottom:10px">Pas de calcul Campagne au palier ${j.palierReel + 1} : la liste vient du palier ${j.palier}, avec son plafond de puissance. Lance le palier ${j.palierReel + 1} pour un choix juste.</div>`;
   const pill = (t, cl = '') => `<span class="pill${cl ? ' ' + cl : ''}">${esc(t)}</span>`;
-  const lignes = j.cartes.map((c, i) => `<tr><td>${i + 1}</td><td><div class="row" style="gap:8px;align-items:center;flex-wrap:nowrap">${pf(c.id)}<span>${esc(c.nom)}</span></div></td><td>${[c.devientLRX && pill('peut devenir LR-X', 'p'), j.bonus === c.id && pill('UR ou SSR bonus', 'd'), c.campagne && pill('Campagne', 'n'), c.tour && pill('Tour'), c.raid && pill('Raid'), c.arena && pill('Arène')].filter(Boolean).join(' ') || '<span class="muted">aucun combat de plus</span>'}</td><td class="n">${c.combats ? '+' + c.combats : '0'}</td></tr>`).join('');
+  const lignes = j.cartes.map((c, i) => `<tr><td>${i + 1}</td><td><div class="row" style="gap:8px;align-items:center;flex-wrap:nowrap">${pf(c.id)}<span>${esc(c.nom)}</span></div></td><td>${[c.devientLRX && pill('peut devenir LR-X', 'p'), j.bonus === c.id && pill('UR ou SSR bonus', 'd'), pill(`${c.stars ?? 0}★`, c.stars >= 7 ? 'n' : ''), pill(`Niv. ${c.level ?? 1}`), c.awakened && pill('Éveillée'), c.modules > 0 && pill(`${c.modules} module(s)`), c.raison && pill(c.raison, 'p'), c.campagne && pill('Campagne', 'n'), c.tour && pill('Tour'), c.raid && pill('Raid'), c.arena && pill('Arène')].filter(Boolean).join(' ') || '<span class="muted">aucun combat de plus</span>'}</td><td class="n">${c.combats ? '+' + c.combats : '0'}</td></tr>`).join('');
   const diffs = Object.entries(C.parDiff || {}).map(([d, x]) => `<tr><td>${esc(d)}</td><td class="n">${x.avecTout}</td><td class="n">${x.gardes}</td><td class="n">${x.combats}</td></tr>`).join('');
   const alts = j.cartes.filter(c => c.alternative).map(c => ({ c, a: c.alternative })).filter(x => x.a.combats >= C.gardes - 2).sort((x, y) => y.a.combats - x.a.combats || (y.a.etage || 0) - (x.a.etage || 0)).filter((x, i, L) => L.findIndex(y => y.a.id === x.a.id) === i).slice(0, 4)
     .map(x => `<tr><td>${esc(x.a.nom)} à la place de ${esc(x.c.nom)}</td><td class="n">${x.a.combats} combats${x.a.etage != null ? ', étage ' + fmt(x.a.etage) : ''}</td></tr>`).join('');
@@ -2790,7 +2799,7 @@ function gdRender() {
     ${tile('Campagne gardée', `${C.gardes} / ${C.avecTout}`, `combats sûrs à 3★ (au moins ${j.seuil} %) avec ces cartes seules, ${pal}`)}
     ${tile('Tour', j.tour.apres != null ? 'étage ' + fmt(j.tour.apres) : '-', j.tour.avecTout != null ? `meilleur trio parmi ces cartes (${fmt(j.tour.avecTout)} avec tout)` : `pas de calcul Tour au ${pal}`)}</div>
     <div class="sp"></div><div class="grid g2"><div><h3 class="cat">Les ${nCh} à garder</h3><table><tr><th>#</th><th>Carte</th><th>Pourquoi</th><th class="n">Combats</th></tr>${lignes || '<tr><td colspan="4" class="muted">Aucun trio sûr possible avec tes cartes.</td></tr>'}</table>
-      <p class="muted">« Combats » : combats sûrs perdus si on retire la carte. Une LR simple choisie peut passer en LR-X (une seule, au hasard) : le calcul la compte comme LR.</p></div>
+      <p class="muted">« Combats » : combats sûrs perdus si on retire la carte. Les étoiles, le niveau, l'éveil et les modules équipés départagent les cartes quand leur gain en combats est équivalent. Une LR simple choisie peut passer en LR-X (une seule, au hasard) : le calcul la compte comme LR.</p></div>
     <div><h3 class="cat">Ce que tu perds</h3><table><tr><th>Difficulté</th><th class="n">Avec tout</th><th class="n">Après</th><th class="n">Combats</th></tr>${diffs}</table>
       ${alts ? `<div class="sp"></div><h3 class="cat">Autres choix proches</h3><table>${alts}</table>` : ''}
       <p class="muted">Rien n'est choisi dans le jeu : sur l'écran Transcendance, le script encadre seulement les cartes conseillées. Calcul Campagne du ${esc(gdJour(j.campagneDate))}${j.tourDate ? ', Tour du ' + esc(gdJour(j.tourDate)) : ''}.</p></div></div></div><div class="sp"></div>`);
@@ -2807,7 +2816,7 @@ function triosAvec(id) {
 }
 function fiche(id) {
   const c = carte(id); if (!c.id) return;
-  const sr = CARTES_S?.[c.sid] || [], J = COL.j, own = J?.owned?.[c.id], lv = J?.lv?.[c.id] || 1, st = J?.stars?.[c.id] || 0, tr = triosAvec(c.id);
+  const sr = CARTES_S?.[c.sid] || [], J = COL.j, own = J?.owned?.[c.id], rawLevel = J?.lv?.[c.id], lv = rawLevel && typeof rawLevel === 'object' ? (rawLevel.l ?? 1) : (rawLevel ?? 1), st = J?.stars?.[c.id] || 0, tr = triosAvec(c.id);
   const tl = (k, v) => `<div class="tile" style="min-height:0"><div class="k">${k}</div><div class="v" style="font-size:22px">${v ? Number(v).toLocaleString('fr-FR') : '-'}</div></div>`;
   $('drawer').innerHTML = `${sr[1] ? `<div class="bn" style="background-image:url('${esc(sr[1])}')"></div>` : ''}<button class="ghost x" onclick="fermer()">Fermer</button>
     <div style="display:flex;gap:16px;align-items:flex-start;margin-top:34px">${pf(c.id, 'xl')}<div style="min-width:0"><div class="eyebrow" style="font-size:10.5px">Fiche · ${esc(c.r)}${c.s ? ' · ' + esc(c.s) : ''}</div><div class="nm">${esc(c.n)}</div><div class="muted">${J ? (own ? `Niveau ${lv} · ${st} étoile${st > 1 ? 's' : ''}` : 'Pas dans ta collection') : 'Collection non importée'}</div>${tr.length ? `<div class="pills"><span class="pill n">dans ${tr.length} meilleur${tr.length > 1 ? 's' : ''} trio${tr.length > 1 ? 's' : ''}</span></div>` : ''}</div></div>

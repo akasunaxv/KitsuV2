@@ -10,33 +10,67 @@ import { loadEngine } from './lib/charger.mjs';
 import { makePool } from './lib/pool.mjs';
 import { arg, log, SAVE, lvOf, stOf, ecrire } from './lib/commun.mjs';
 import { GROUPES, tirages, RAIDS } from './lib/raid.mjs';
+import { worldCandidates } from './lib/arena-world.mjs';
 import { garderEveille } from './lib/eveil.mjs';
-import { limitePuissance, decrireLimite, eveilDe } from './lib/puissance.mjs';
+import { limitePuissance, decrireLimite, eveilDe, RARETES_V2, classeRarete, nomResultat } from './lib/puissance.mjs';
 import { collectionSignature } from './lib/plan.mjs';
 
 const { G, version } = await loadEngine(); const CH = G.CHAR_BY_ID;
-// 5.62 : limite de puissance (V2) sur les trios et Eveil (aw / awakened, niveau 100) sur les cartes.
+const GEAR_REQUEST = (() => { try { return JSON.parse(process.env.KITSU_GEAR || '{}'); } catch { return {}; } })();
+const ROSTER_MODE = GEAR_REQUEST.roster === 'global' ? 'global' : 'owned';
+const OWNED_IDS = new Set(Object.keys(SAVE.owned || {}).filter(id => SAVE.owned[id] > 0).map(Number));
+// Raid : le jeu n'applique pas de plafond de puissance, sauf demande explicite --limite.
 const LIM = limitePuissance(G, SAVE, arg('limite') ? {} : { sansLimite: true }), EV = eveilDe(SAVE, G, LIM);
 const TOUS = RAIDS(G), RA = arg('raid', 'tous'), LISTE = RA === 'tous' ? TOUS : TOUS.filter(r => r.id === RA);
 if (!LISTE.length) { console.log(`Raid inconnu : ${RA}. Raids du jeu : ${TOUS.map(r => r.id).join(', ')}`); process.exit(1); }
-const NIV = arg('niveaux', 'actuel'), LV = NIV === '99' ? id => EV.niveauMax(id) : lvOf, MIN = +arg('min-niveau', 60);
+const NIV = ROSTER_MODE === 'global' ? 'mixte' : arg('niveaux', 'actuel');
+const MIN = ROSTER_MODE === 'global' ? 0 : +arg('min-niveau', 60);
+const globalX = id => ROSTER_MODE === 'global' && !OWNED_IDS.has(id) && String(classeRarete(CH[id]) || '').endsWith('-X');
+const LV = id => ROSTER_MODE === 'global'
+  ? (OWNED_IDS.has(id) ? (EV.eveillee(id) ? 100 : lvOf(id)) : globalX(id) ? 100 : 99)
+  : NIV === '99' ? EV.niveauMax(id) : lvOf(id);
+const ST = id => OWNED_IDS.has(id) ? stOf(id) : 0;
 const nom = id => CH[id]?.n || String(id);
-let IDS = Object.keys(SAVE.owned || {}).map(Number).filter(id => CH[id] && !CH[id].raidExclusive && ['M', 'L', 'E'].includes(CH[id].r) && (NIV === '99' || lvOf(id) >= MIN));
-const actuelle = (SAVE.team || []).map(Number).filter(id => CH[id]);
-// Trop de cartes : on garde les plus fortes (niveau, puis puissance de la carte), plus ton equipe actuelle.
+let IDS = (ROSTER_MODE === 'global' ? Object.keys(CH || {}).map(Number) : [...OWNED_IDS])
+  .filter(id => CH[id] && !CH[id].prototype && !CH[id].raidExclusive && RARETES_V2.includes(classeRarete(CH[id])) &&
+    (ROSTER_MODE === 'global' || NIV === '99' || lvOf(id) >= MIN));
+const actuelle = (SAVE.team || []).map(Number).filter(id => IDS.includes(id));
+// Les possedees conservent leur niveau/etoiles; les absentes du catalogue global sont au niveau 99 / 0 etoile.
 const MAXC = +arg('max-cartes', 16);
-// 5.62 : avec la limite de puissance, une LR ne va plus avec deux LR : au moins la moitie des places pour des UR / SSR.
-if (IDS.length > MAXC) { const tri = IDS.sort((a, b) => LV(b) - LV(a) || (CH[b].pw || 0) - (CH[a].pw || 0)), moitie = LIM.actif ? tri.filter(id => CH[id].r !== 'M').slice(0, MAXC >> 1) : []; IDS = [...new Set([...actuelle.filter(id => IDS.includes(id)), ...moitie, ...tri])].slice(0, MAXC); }
-if (IDS.length < 3) { console.log(`Moins de 3 cartes LR, UR ou SSR ${NIV === '99' ? '' : `au niveau ${MIN} ou plus `}dans la sauvegarde exportee.`); process.exit(1); }
-const mk = ids => ids.map(id => ({ id, lv: LV(id), stars: stOf(id), ...(EV.eveillee(id) ? { awakened: true } : {}) })); // raid : Eveil de la carte seulement
+if (ROSTER_MODE !== 'global' && IDS.length > MAXC) {
+  const tri = IDS.sort((a, b) => LV(b) - LV(a) || (CH[b].pw || 0) - (CH[a].pw || 0));
+  const moitie = LIM.actif ? tri.filter(id => CH[id].r !== 'M').slice(0, MAXC >> 1) : [];
+  IDS = [...new Set([...actuelle.filter(id => IDS.includes(id)), ...moitie, ...tri])].slice(0, MAXC);
+}
+if (IDS.length < 3) { console.log(ROSTER_MODE === 'global' ? 'Moins de 3 cartes jouables dans le catalogue du moteur.' : `Moins de 3 cartes LR, UR ou SSR ${NIV === '99' ? '' : `au niveau ${MIN} ou plus `}dans la sauvegarde exportee.`); process.exit(1); }
+const mk = ids => ids.map(id => ({ id, lv: LV(id), stars: ST(id), ...(EV.eveillee(id) || globalX(id) ? { awakened: true } : {}) })); // Raid : Eveil de la carte seulement
 const pool = await makePool(arg('fils') ? +arg('fils') : undefined);
 const N = +arg('tirages', 8), TAILLES = [3, 2];
 log(LIM.actif ? decrireLimite(LIM) : 'raid : pas de limite de puissance (le jeu ne la verifie pas pour les raids)');
 log(`${LISTE.length} raid${LISTE.length > 1 ? 's' : ''} : ${LISTE.map(r => r.nom).join(', ')}`);
-log(`moteur ${version}, ${IDS.length} cartes (${NIV === '99' ? 'niveau 99' : 'niveau ' + MIN + ' ou plus'}), ${pool.n} fils`);
-const tr = []; const S_ = [...IDS].sort((a, b) => a - b); for (let a = 0; a < S_.length; a++) for (let b = a + 1; b < S_.length; b++) for (let c = b + 1; c < S_.length; c++) if (LIM.ok([S_[a], S_[b], S_[c]])) tr.push([S_[a], S_[b], S_[c]]);
+log(`moteur ${version}, ${IDS.length} cartes ${ROSTER_MODE === 'global' ? 'du catalogue global (toutes raretes)' : (NIV === '99' ? 'niveau 99' : 'niveau ' + MIN + ' ou plus')}, ${pool.n} fils`);
+const S_ = [...IDS].sort((a, b) => a - b);
 const cle = t => t.slice().sort((a, b) => a - b).join('-');
+let tr = [], rosterCoverage = null;
+if (ROSTER_MODE === 'global') {
+  // Bounded deterministic sampling with every playable card as an anchor.
+  const cards = S_.map(id => ({
+    id,
+    base: G.baseCardId(id),
+    power: (Number(CH[id]?.pw) || Number(G.cardPower(id)) || 0) * (1 + ST(id) * 0.04) * (LV(id) / 99),
+  }));
+  const candidates = worldCandidates(cards, team => LIM.ok(team.map(c => c.id)), 8, 67);
+  tr = candidates.map(team => team.map(c => c.id));
+  const represented = new Set(tr.flat());
+  rosterCoverage = { cards: IDS.length, represented: represented.size, candidates: tr.length, perCard: 8, exhaustive: false };
+} else {
+  for (let a = 0; a < S_.length; a++) for (let b = a + 1; b < S_.length; b++) for (let c = b + 1; c < S_.length; c++)
+    if (LIM.ok([S_[a], S_[b], S_[c]])) tr.push([S_[a], S_[b], S_[c]]);
+}
 if (actuelle.length === 3 && LIM.ok(actuelle) && !tr.some(t => cle(t) === cle(actuelle))) tr.push(actuelle);
+if (ROSTER_MODE === 'global') rosterCoverage = { ...rosterCoverage, represented: new Set(tr.flat()).size, candidates: tr.length };
+if (ROSTER_MODE === 'global') log(`Catalogue global : ${rosterCoverage.represented}/${rosterCoverage.cards} cartes representees dans ${rosterCoverage.candidates} trios`);
+if (!tr.length) { log('Aucun trio legal dans ce perimetre.'); await pool.close(); process.exit(1); }
 // Cases : groupe de coequipiers x nombre de joueurs. Memes coequipiers pour tous les trios (comparaison juste).
 // 5.66 : x raids. Premier tour avec plusieurs raids : coequipiers « bons » seulement (6 fois moins de raids), finale : tous les cas.
 const cases = (n, graine, tous = true) => LISTE.flatMap(r => GROUPES.filter(g => tous || LISTE.length === 1 || g.id === 'bons').flatMap(g => { const gi = GROUPES.indexOf(g);
@@ -67,7 +101,7 @@ const ligne = (t, r) => {
   const cartes = {}; for (const x of Object.values(r)) for (const [k, c] of Object.entries(x.cartes || {})) { const d = cartes[k] ||= { degats: 0, ruptures: 0, gardes: 0, part: 0, n: 0 }; d.degats += c.degats; d.ruptures += c.ruptures; d.gardes += c.gardes; d.part += c.part; d.n += x.n; }
   const roles = t.map((id, i) => { const c = cartes['p0-' + i] || { n: 1 }; const n = c.n || 1; return { id, carte: nom(id), part: +(100 * (c.part || 0) / n).toFixed(1), ruptures: +((c.ruptures || 0) / n).toFixed(1), gardes: +((c.gardes || 0) / n).toFixed(1) }; });
   const maxP = Math.max(...roles.map(x => x.part)); roles.forEach(x => x.role = x.ruptures >= 1.5 && x.part < maxP ? 'rupture' : x.part >= maxP * 0.6 ? 'degats' : 'soutien');
-  return { ids: t, equipe: t.map(nom), niveaux: t.map(LV), etoiles: t.map(stOf), note: +(100 * note(r)).toFixed(1), par, parRaid, roles };
+  return { ids: t, equipe: t.map(nom), niveaux: t.map(LV), etoiles: t.map(ST), note: +(100 * note(r)).toFixed(1), par, parRaid, roles };
 };
 const fin = fin0.map((t, i) => ligne(t, E2.res[i])).sort((a, b) => b.note - a.note);
 const act = actuelle.length === 3 ? fin.find(x => cle(x.ids) === cle(actuelle)) || null : null;
@@ -75,10 +109,12 @@ fin.slice(0, 5).forEach((x, i) => log(`  ${i + 1}. ${x.equipe.join(' / ')} : ${x
 const parRaid = Object.fromEntries(LISTE.map(R => [R.id, { nom: R.nom, serie: R.serie, top: [...fin].sort((a, b) => b.parRaid[R.id] - a.parRaid[R.id]).slice(0, 5).map(x => ({ ids: x.ids, equipe: x.equipe, victoire: x.parRaid[R.id] })) }]));
 if (LISTE.length > 1) for (const [, R] of Object.entries(parRaid)) log(`  ${R.nom} : ${R.top[0].equipe.join(' / ')} ${R.top[0].victoire} %`);
 if (act) log(`  ton equipe : ${act.equipe.join(' / ')} : ${act.note} %`);
-const out = { version, collection: collectionSignature(SAVE), date: new Date().toISOString(), niveaux: NIV, minNiveau: MIN, cartes: IDS.length, trios: tr.length, tirages: N, raids, duree: Math.round((Date.now() - T0) / 1000),
+const out = { version, collection: collectionSignature(SAVE), date: new Date().toISOString(), rosterMode: ROSTER_MODE, rosterCoverage, niveaux: NIV, minNiveau: MIN, cartes: IDS.length, trios: tr.length, tirages: N, raids, duree: Math.round((Date.now() - T0) / 1000),
   vitesse: Math.round(raids / Math.max(1, (Date.now() - T0) / 1000)), groupes: GROUPES.map(g => ({ id: g.id, nom: g.nom, raretes: g.r, niveau: g.lv })), joueurs: TAILLES,
   raid: LISTE.length > 1 ? 'tous' : LISTE[0].id, raidsCalcules: LISTE, parRaid, limite: LIM.actif ? LIM.plafond : null,
   classement: fin, equipeActuelle: act, premierTour: pre.slice(0, 40).map(x => ({ ids: x.t, note: +(100 * x.note).toFixed(1) })) };
-ecrire('raid.json', out);
-log('termine : resultats\\raid.json');
+const OUTPUT = nomResultat(ROSTER_MODE === 'global' ? 'raid-global' : 'raid', LIM);
+out.puissance = { plafond: LIM.actif ? LIM.plafond : null, transcendances: LIM.rb ?? null };
+ecrire(OUTPUT, out);
+log(`termine : resultats\\${OUTPUT}`);
 eveil.fin(); await pool.close(); process.exit(0);

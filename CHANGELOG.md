@@ -1,3 +1,12 @@
+## 6.12.1 — Catalogue mondial corrigé et Arène équipée
+
+- **Arène mondiale :** périmètre strict MR, LR-X et LR sur l'ensemble du catalogue du jeu. UR, UR-X, SSR, SSR-X et raretés inférieures sont exclus, y compris dans le sélecteur d'adversaires.
+- **Modules de l'Arène mondiale :** modules théoriques actifs évalués avec les rangs disponibles, emplacements réellement débloqués, plafond de puissance, conflits et règles du moteur. Les modules affichés dans les fiches et exports sont ceux utilisés dans les simulations finales.
+- **Campagne, Tour et Raids :** catalogue global du jeu séparé de la collection personnelle ; règles de légalité et couverture de recherche affichées.
+- **Sauvegarde / Transcendance :** sélection des cartes à conserver fondée sur l'éligibilité LR → LR-X, les étoiles (priorité aux 7★), les progrès et les usages observés, plutôt qu'un choix arbitraire.
+- **PC uniquement :** retrait des pages et fichiers de présentation mobile expérimentaux.
+- **Validation :** tests de régression ajoutés sur les raretés, les adversaires et les emplacements de modules. Les résultats PvP restent des simulations locales ; la conformité de toutes les mécaniques doit encore être confirmée sur des combats réels.
+
 ## 6.12.0 — Intelligence évolutive et optimisation des ressources
 
 - Arène : Top 20 conservé, présélection plus approfondie et diversifiée, audit indépendant sur des adversaires distincts.

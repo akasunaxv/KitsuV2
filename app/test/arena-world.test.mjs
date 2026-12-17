@@ -1,24 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {worldArenaProfile,worldArenaCards,worldCandidates,wilson,worldSummary} from '../src/arena-world.mjs';
+import {gearVariants} from '../src/arena-insights.mjs';
+import {inspect,scenes} from '../src/search.mjs';
 
 const G={CHAR_BY_ID:{
   1:{n:'MR',r:'M',appearanceRarity:'MR'},
   2:{n:'LR-X',r:'M',awakenX:true},
   3:{n:'LR',r:'M'},
   4:{n:'UR',r:'L'},
-  5:{n:'SSR',r:'E'},
-  6:{n:'Low rarity',r:'C'},
-  7:{n:'Prototype',r:'M',prototype:true}
+  5:{n:'UR-X',r:'L',awakenX:true},
+  6:{n:'SSR',r:'E'},
+  7:{n:'SSR-X',r:'E',awakenX:true},
+  8:{n:'R',r:'C'},
+  9:{n:'Prototype',r:'M',prototype:true}
 },baseCardId:id=>id,gearSlots:awakened=>awakened?2:1,cardPower:()=>10};
-test('World Arena uses every playable catalogue card without a synchronized collection',()=>{
+test('World Arena includes only MR, LR-X and LR from the global catalogue',()=>{
  const cards=worldArenaCards(G);
- assert.deepEqual(cards.map(c=>c.id),[1,2,3,4,5,6]);
+ assert.deepEqual(cards.map(c=>c.id),[1,2,3]);
+ assert.deepEqual(cards.map(c=>c.rarity),['MR','LR-X','LR']);
  assert.equal(cards[1].lv,100);
  assert.equal(cards[1].slots,2);
  assert.ok(cards.every(c=>c.stars===0&&c.aw===0&&!('owned' in c)));
  assert.deepEqual(worldArenaProfile().owned,{});
  assert.equal(worldArenaProfile().rb.n,9);
+});
+test('Global Arena cards and manual opponent picker both enforce MR, LR-X and LR',()=>{
+ const engine={...G,GEAR:[],GEAR_RULES:{CRAFT:{}},powerCap:()=>64,gearLvMax:()=>1,gearUpCost:()=>0,gearUpFrags:()=>0,WORLDS:[],RAIDS:[]};
+ const result=inspect(engine,{owned:{}},{mode:'arena',roster:'global'});
+ assert.deepEqual(result.cards.map(c=>c.id),[1,2,3]);
+ assert.deepEqual(result.opponents.map(c=>c.id),[1,2,3]);
+ assert.throws(()=>scenes(engine,{mode:'arena',roster:'global',enemy:[4,1,2],enemyStats:[{},{},{}],enemyGear:['','',''],cap:64}),/MR, LR-X ou LR/);
+});
+test('World Arena module variants can fill the second legal LR-X slot',()=>{
+ const cards=worldArenaCards(G);
+ const team=[
+  {...cards[0],g:[]},
+  {...cards[1],g:[{id:'module-a',r:3,lv:5,name:'Module A'}]},
+  {...cards[2],g:[]}
+ ];
+ const items=[{id:'module-a',r:3,lv:5,name:'Module A'},{id:'module-b',r:3,lv:5,name:'Module B'}];
+ const variants=gearVariants(team,items,t=>t.every(c=>c.g.length<=c.slots),{limit:32});
+ assert.ok(variants.some(v=>v.t.find(c=>c.id===2).g.length===2));
+ assert.ok(variants.every(v=>v.t.filter(c=>c.slots===1).every(c=>c.g.length<=1)));
 });
 test('World Arena reference profile is isolated and repeatable',()=>{
  const local=worldArenaProfile();

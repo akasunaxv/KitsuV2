@@ -3,13 +3,19 @@
 export function worldArenaProfile(){
   return {owned:{},lv:{},stars:{},lk:{},rb:{n:9},eveil:{aw:0,cartes:[]}};
 }
+const WORLD_ARENA_RARITIES = new Set(['MR','LR-X','LR']);
+function worldArenaRarity(c){
+  if(c.appearanceRarity==='MR'||c.appearanceRarity==='LR-X')return c.appearanceRarity;
+  return c.r==='M'?(c.awakenX?'LR-X':'LR'):c.r==='L'?(c.awakenX?'UR-X':'UR'):c.r==='E'?(c.awakenX?'SSR-X':'SSR'):c.r;
+}
 export function worldArenaCards(G){
   return Object.entries(G.CHAR_BY_ID||{}).filter(([id,c])=>Number.isSafeInteger(+id)&&c&&!c.prototype)
-    .map(([id,c])=>{
+    .flatMap(([id,c])=>{
       id=+id;
-      const rarity=c.appearanceRarity||(c.r==='M'?(c.awakenX?'LR-X':'LR'):c.r==='L'?(c.awakenX?'UR-X':'UR'):c.r==='E'?(c.awakenX?'SSR-X':'SSR'):c.r);
+      const rarity=worldArenaRarity(c);
+      if(!WORLD_ARENA_RARITIES.has(rarity))return [];
       const awakened=rarity==='LR-X',lv=awakened?100:99;
-      return {id,name:c.n,img:c.img,rarity,base:G.baseCardId(id),awakened,aw:0,slots:Math.min(awakened?2:1,G.gearSlots(awakened)),stars:0,lv,level:lv,power:G.cardPower(id)};
+      return [{id,name:c.n,img:c.img,rarity,base:G.baseCardId(id),awakened,aw:0,slots:Math.min(awakened?2:1,G.gearSlots(awakened)),stars:0,lv,level:lv,power:G.cardPower(id)}];
     }).sort((a,b)=>a.id-b.id);
 }
 // Bounded, deterministic search: each playable card gets its own search budget.
@@ -38,7 +44,7 @@ export function worldCandidates(cards,legal,perCard=6,salt=0){
     }
     // A high-power card may only fit with two cheaper partners. Bound this fallback too.
     if(!coverage.get(a.id)){
-      const limit=Math.min(16,n);
+      const limit=Math.min(32,n);
       outer:for(let j=0;j<limit;j++)for(let k=j+1;k<limit;k++){
         if(add([a,cheap[j],cheap[k]]))break outer;
       }

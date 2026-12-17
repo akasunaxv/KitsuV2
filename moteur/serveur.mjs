@@ -25,7 +25,7 @@ import { W_DEFAUT } from './lib/sim.mjs';
 import { h53, makeSigCarte } from './lib/journal.mjs';
 import { cleCarteTour } from './lib/tour.mjs';
 import { planTour, planNaif, finir as finirRaid, sieges as siegesRaid, configRaid, GROUPES as GROUPES_RAID, tirages as tiragesRaid } from './lib/raid.mjs';
-import { plan as planXp } from './lib/plan.mjs';
+import { plan as planXp, collectionSignature } from './lib/plan.mjs';
 import * as MODELE from './lib/modele.mjs';
 import * as PARTAGE from './lib/partage.mjs';
 import { VERSION_SERVEUR } from './lib/partage-format.mjs';
@@ -333,22 +333,38 @@ function garderCalcule() {
   const scope=c3.rosterMode==='global'?'global':'owned';
   const nativeReport=mode=>{const x=R('optimisation-'+mode+(scope==='global'?'-global':'')+'.json');return x&&x.rosterMode===scope&&x.version===VER&&(mode==='arena'&&scope==='global'?!!x.worldArena:x.fingerprint===optimizationProfile(S)&&(mode!=='arena'||x.arenaContext===arenaContext(S)))?x:null};
   const teams=(report,mode)=>{
-    const rows=[...(report?.podium||[]),...(report?.globalValidated||[])],seen=new Set(),out=[];
+    const rows=[...(report?.podium||[]),...(report?.globalValidated||[]),...(report?.trios||[]),...(report?.classement||[])],seen=new Set(),out=[];
     for(const row of rows){
-      const cards=row.t||row.cards||[],ids=cards.map(x=>typeof x==='number'?+x:+x.id).filter(Number.isFinite),key=ids.slice().sort((a,b)=>a-b).join(',');
+      const cards=row.t||row.cards||row.ids||[],ids=cards.map(x=>typeof x==='number'?+x:+x.id).filter(Number.isFinite),key=ids.slice().sort((a,b)=>a-b).join(',');
       if(ids.length!==3||seen.has(key))continue;seen.add(key);
       const floors=(row.rows||[]).flatMap(x=>Array.isArray(x.floors)?x.floors:[]).filter(Number.isFinite);
-      out.push({mode,ids,score:Number(row.score)||0,etageMoyen:floors.length?floors.reduce((a,b)=>a+b,0)/floors.length:Number(row.steady)||0});
+      out.push({mode,ids,score:Number(row.score??row.note)||0,etageMoyen:Number(row.etageMoyen)|| (floors.length?floors.reduce((a,b)=>a+b,0)/floors.length:Number(row.steady)||0)});
     }
     return out;
   };
   const native=palier===reel?{tower:nativeReport('tower'),raid:nativeReport('raid'),arena:nativeReport('arena')}:{};
-  const modes=[...teams(native.tower,'tower'),...teams(native.raid,'raid'),...teams(native.arena,'arena')];
-  const tw={trios:teams(native.tower,'tower')};
-  const cle=[c3.date,native.tower?.date,native.raid?.date,native.arena?.date,scope,optimizationProfile(S),palier].join('|');if(GARDER.cle===cle)return GARDER.r;
+  const rootMatches=x=>!!x&&x.version===VER&&x.rosterMode===scope&&JSON.stringify(x.collection)===JSON.stringify(collectionSignature(S));
+  const tourStored=R(fichierDuPalier(scope==='global'?'tour-global':'tour',palier,reel));
+  const raidStored=R(fichierDuPalier(scope==='global'?'raid-global':'raid',palier,reel));
+  const towerReport=native.tower||(rootMatches(tourStored)?tourStored:null);
+  const raidReport=native.raid||(rootMatches(raidStored)?raidStored:null);
+  const towerTeams=teams(towerReport,'tower'),raidTeams=teams(raidReport,'raid');
+  const modes=[...towerTeams,...raidTeams,...teams(native.arena,'arena')];
+  const tw={trios:towerTeams};
+  const cle=[c3.date,towerReport?.date,raidReport?.date,native.arena?.date,scope,optimizationProfile(S),palier].join('|');if(GARDER.cle===cle)return GARDER.r;
   const CH=G.CHAR_BY_ID||{},owned=Object.keys(S.owned).map(Number).filter(id=>CH[id]);
-  const r=cartesAGarder({c3,tw,modes,owned,office:id=>estOffice(G,S,CH[id]),classeDe:id=>classeRarete(CH[id])||CH[id]?.r,nom:id=>CH[id]?.n||String(id),lrx:id=>peutLRX(CH[id]),force:id=>G.cardPower?.(id)||0,base:id=>G.baseCardId?.(id)??id,places:G.REBIRTH?.KEEP||5});
-  const res = r.err ? r : { ...r, rosterMode:scope, palier, palierReel: reel, suivant: palier === reel + 1, campagneDate: c3.date, tourDate: native.tower?.date || null };
+  const gearByUid=new Map((S.gear?.items||[]).map(x=>[String(x.uid),x]));
+  const progression=id=>{
+    const stars=Math.max(0,Math.min(7,Number(S.stars?.[id])||0));
+    const level=Math.max(1,Math.min(100,Number(S.lv?.[id]?.l)||1));
+    const awakened=!!G.cardIsAwakened?.(S,id)||!!S.eveil?.cartes?.map(Number).includes(+id);
+    const uids=Array.isArray(S.gear?.eq?.[id])?S.gear.eq[id]:[];
+    const modules=uids.map(uid=>gearByUid.get(String(uid))).filter(Boolean);
+    const moduleLevels=modules.reduce((n,x)=>n+(Number(x.lv)||0)+(Math.max(1,Number(x.r)||1)-1)*10,0);
+    return {stars,level,awakened,modules:modules.length,moduleLevels};
+  };
+  const r=cartesAGarder({c3,tw,modes,owned,office:id=>estOffice(G,S,CH[id]),classeDe:id=>classeRarete(CH[id])||CH[id]?.r,nom:id=>CH[id]?.n||String(id),lrx:id=>peutLRX(CH[id]),force:id=>Number(CH[id]?.pw)||0,progress:progression,base:id=>G.baseCardId?.(id)??id,places:G.REBIRTH?.KEEP||5});
+  const res = r.err ? r : { ...r, rosterMode:scope, palier, palierReel: reel, suivant: palier === reel + 1, campagneDate: c3.date, tourDate: towerReport?.date || null };
   GARDER = { cle, r: res }; return res;
 }
 function marcheConseil() {
@@ -384,13 +400,26 @@ const ACTIONS = {
   imitation: { nom: "IA par imitation", cmd: ['distiller.mjs'], opts: o => ['--types', o.types || 'nm,boss', '--combats', String(o.combats || 160)] },
   // 5.30 : les trios du plan du calcul Campagne s'il existe (--trios plan), sinon les n meilleures equipes de la derniere analyse.
   equipes: { nom: 'Entrainement par equipe', cmd: ['entrainer.mjs'], opts: o => ['--types', 'aucun', '--par-equipe', String(o.n || 3), '--trios', 'plan', '--generations', String(o.generations || 25)] },
-  arene: { nom: 'Arène : meilleur trio', cmd: ['arene.mjs'] },
+  arene: { nom: 'Arène : classement PvP natif', cmd: ['optimiser-v2.mjs'], opts: o => {
+    const roster=o.v2?.roster==='global'?'global':'owned';
+    const cards=(o.v2?.cards||[]).map(x=>Number(typeof x==='object'?x.id:x)).filter(Number.isSafeInteger);
+    const podium=o.v2?.kind==='podium'&&cards.length===3&&new Set(cards).size===3;
+    const gear=roster==='global'?'farm':podium?'equipped':(['stock','equipped','off'].includes(o.v2?.kind)?o.v2.kind:'stock');
+    const p={mode:'arena',trials:[64,128,256].includes(+o.trials)?+o.trials:128,gear,roster,...(podium?{cards}:{})};
+    return ['--options',JSON.stringify(p)];
+  } },
   optimisationV2: { nom: 'Optimisation : trios, modules et collectifs', cmd: ['optimiser-v2.mjs'], opts: o => {
     const p=o.options;
-    if(!p||!['arena','tower','raid'].includes(p.mode)||![64,128,256].includes(p.trials)||!['stock','equipped','farm','off'].includes(p.gear))throw new Error('Paramètres invalides');
+    if(!p||!['arena','tower','raid'].includes(p.mode)||![64,128,256].includes(p.trials))throw new Error('Paramètres invalides');
     p.roster=o.v2?.roster||p.roster||'owned';
     if(!['owned','global'].includes(p.roster))throw new Error('Périmètre de collection invalide.');
-    if(p.roster==='global')p.gear='farm';
+    if(o.v2?.kind==='podium'){
+      const cards=(o.v2.cards||[]).map(x=>Number(typeof x==='object'?x.id:x)).filter(Number.isSafeInteger);
+      if(cards.length===3&&new Set(cards).size===3)p.cards=cards;
+      p.gear='equipped';
+    }else if(['stock','equipped','farm','off'].includes(o.v2?.kind))p.gear=o.v2.kind;
+    if(p.roster==='global'){p.gear='farm';delete p.cards;}
+    if(!['stock','equipped','farm','off'].includes(p.gear))throw new Error('Mode de modules invalide.');
     const json=JSON.stringify(p);if(json.length>12000)throw new Error('Paramètres trop longs');
     return ['--options',json];
   } },
@@ -579,9 +608,6 @@ http.createServer(async (req, res) => {
     // Application (notifications Windows) : secret partage au demarrage
     if (u.pathname === '/app/alertes' && process.env.KITSU_APP_SECRET && req.headers['x-kitsu-app'] === process.env.KITSU_APP_SECRET) { const depuis = +(u.searchParams.get('depuis') || 0); return send(res, 200, alertes.filter(a => a.id > depuis)); }
     // Panneau
-    if (u.pathname === '/mobile.html') return send(res, 200, readFileSync(path.join(here, 'panneau', 'mobile.html'), 'utf8'), 'text/html; charset=utf-8');
-    if (u.pathname === '/mobile.webmanifest') return send(res,200,readFileSync(path.join(here,'panneau','mobile.webmanifest'),'utf8'),'application/manifest+json');
-    if (u.pathname === '/mobile-sw.js') return send(res,200,readFileSync(path.join(here,'panneau','mobile-sw.js'),'utf8'),'text/javascript; charset=utf-8');
     if (u.pathname === '/' || u.pathname === '/index.html') return send(res, 200, readFileSync(path.join(here, 'panneau', 'index.html'), 'utf8').replace('__TOKEN__', TOKEN).replace('<!--EXT-->', EXT?.panneau?.() || ''), 'text/html; charset=utf-8');
     if (u.pathname.startsWith('/api/')) {
       await moteur();
