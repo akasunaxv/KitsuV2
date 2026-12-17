@@ -62,7 +62,9 @@ export function mergeBattleRecords(old,incoming,limit=10000){
  const rows=new Map();
  for(const x of Array.isArray(old)?old:[]){const r=normalizeBattleRecord(x);if(r)rows.set(r.id,r);}
  for(const x of (Array.isArray(incoming)?incoming:[]).slice(-200)){const r=normalizeBattleRecord(x);if(r)rows.set(r.id,r);}
- return [...rows.values()].sort((a,b)=>a.startedAt-b.startedAt).slice(-Math.max(1,Math.min(50000,limit)));
+ const sorted=[...rows.values()].sort((a,b)=>a.startedAt-b.startedAt).slice(-Math.max(1,Math.min(50000,limit)));
+ const keep=[];let bytes=0;for(let i=sorted.length-1;i>=0;i--){const size=JSON.stringify(sorted[i]).length;if(bytes+size>32*1024*1024)break;keep.push(sorted[i]);bytes+=size;}
+ return keep.reverse();
 }
 
 export function battleJournalCoverage(records){
