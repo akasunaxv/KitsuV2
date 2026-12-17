@@ -277,3 +277,9 @@ Les gains CPU/RAM du moteur complet et les mécaniques PvP restent à valider en
 - Installe le guide kitsu_v2.user.js pour la synchronisation du tableau de bord. Pour les conseils en jeu, installe aussi coach-classique.user.js et ouvre Calculs avancés. Le fichier kitsu_ai.user.js est un alias du coach pour les anciennes installations. Ne l’installe pas en double.
 - Portraits et modules intégrés pour les quatre exemples de lancement. Les résultats personnels les remplacent après le calcul. Les Raids du guide restent sans module.
 - Le panneau historique et son coach reprennent les travaux de Drien95 déjà présents dans l’historique de ce dépôt, avec les adaptations de KitsuV2. Le contenu des extensions privées n’est pas inclus.
+
+
+### Coach intégré à l’application
+- Le bouton Coach de la barre latérale ouvre désormais le tableau de bord local dans la fenêtre KitsuV2.
+- La page Synchronisation propose un accès direct au Coach, distinct de l’installation du script Tampermonkey.
+- Clarification du libellé de suppression des données locales.
