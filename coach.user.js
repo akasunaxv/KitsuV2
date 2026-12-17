@@ -1141,8 +1141,8 @@
         };
         const beginBattleJournal = (T) => {
           if(!T?.st||!Array.isArray(T.st.units))return;
-          const mode=isPvp(T)?'pvp':'pve',fightId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown'));
-          if(!fightId||fightId==='unknown')return;
+          const mode=isPvp(T)?'pvp':'pve',runtimeId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown'));
+          if(!runtimeId||runtimeId==='unknown')return;
           const signature=mode+'|'+runtimeId+'|'+T.st.units.map(u=>u?.key||u?.id).join(',');
           if(currentBattleRecord?.signature===signature)return;
           if(currentBattleRecord&&!currentBattleRecord.record.endedAt){
