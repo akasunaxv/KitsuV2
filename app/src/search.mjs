@@ -92,7 +92,7 @@ export function inspect(G, s, opt = {}) {
     : null;
   return {
     cards,
-    opponents:Object.values(G.CHAR_BY_ID).filter(c=>(world||c.r==='M')&&!c.prototype).map(c=>({id:c.id,name:c.n})),
+    opponents:world?rosterCardsAll.map(c=>({id:c.id,name:c.name})):Object.values(G.CHAR_BY_ID).filter(c=>c.r==='M'&&!c.prototype).map(c=>({id:c.id,name:c.n})),
     costs:G.GEAR_RULES.CRAFT,
     catalog,
     inventory,
@@ -235,8 +235,9 @@ export function scenes(G, opt) {
   if (opt.mode === "arena") {
     if((opt.enemyGear?.some(Boolean)||opt.enemyStats?.some(x=>x.second))&&!opt.enemy?.some(Boolean))throw Error('Choisis trois adversaires pour appliquer les modules.');
     if(opt.enemy?.some(Boolean)){
+      const globalIds=opt.roster==='global'?new Set(worldArenaCards(G).map(c=>c.id)):null;
       const team=opt.enemy.map((id,i)=>{
-       if(!G.CHAR_BY_ID[id]||G.CHAR_BY_ID[id].prototype||(opt.roster!=='global'&&G.CHAR_BY_ID[id].r!=='M'))throw Error('Sélectionne les trois adversaires.');
+       if(!G.CHAR_BY_ID[id]||G.CHAR_BY_ID[id].prototype||(globalIds?!globalIds.has(Number(id)):G.CHAR_BY_ID[id].r!=='M'))throw Error('En Arène mondiale, sélectionne uniquement des cartes MR, LR-X ou LR.');
        return observed(G,id,opt.enemyStats?.[i],[opt.enemyGear?.[i],opt.enemyStats?.[i]?.second]);
       });
       if(team.length!==3||!valid(G,team,opt.cap,true))throw Error('Adversaire invalide, vérifie les rôles, les doublons et le plafond.');
