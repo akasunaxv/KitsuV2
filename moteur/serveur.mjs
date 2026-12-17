@@ -58,6 +58,8 @@ const readJ = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch {
 // Lecture gardee en memoire tant que le fichier ne change pas (5.18) : le panneau demande l'etat toutes les 1,5 s et relisait/reparsait
 // chaque fois sauvegarde, poids, patchs, dernier resultat... Seulement pour etat(), qui ne modifie pas ces objets (copie JSON a l'envoi).
 const jCache = new Map();
+// At most one bounded source graph per collection scope, invalidated by native engine or save/journal revision.
+const brainCache=new Map();
 let ALB = { S: null, v: null, j: null };
 const readJc = f => { let st; try { st = statSync(f); } catch { jCache.delete(f); return null; } const c = jCache.get(f), k = st.mtimeMs + ':' + st.size; if (c && c.k === k) return c.v; const v = readJ(f); jCache.set(f, { k, v }); return v; };
 // Arena archives can include many thousands of observations and detailed simulations.
@@ -643,6 +645,26 @@ http.createServer(async (req, res) => {
     if (u.pathname.startsWith('/api/')) {
       await moteur();
       if (!own(req)) return send(res, 403, { err: 'jeton invalide (recharge le panneau)' });
+      if (u.pathname === '/api/brain' && req.method === 'GET') {
+        const roster=u.searchParams.get('roster')||'owned';
+        if(!['owned','global'].includes(roster))return send(res,400,{err:'Catalogue invalide'});
+        const patch=MAN?.dom||VER,save=readJc(D('data','sauvegarde.json')),journal=readJc(D('data','combats-complets.json'));
+        if(roster==='owned'&&!save?.owned)return send(res,409,{err:'Synchronise ta collection pour ouvrir le cerveau personnel.'});
+        const {refreshBrain}=await import('./lib/brain-service.mjs'),{projectBrainGraph}=await import('./lib/brain-view.mjs');
+        const cached=brainCache.get(roster);
+        let data;
+        if(cached&&cached.patch===patch&&cached.save===save&&cached.journal===journal&&u.searchParams.get('refresh')!=='1')data=cached.data;
+        else{
+          data=refreshBrain(D('data','brain'),{G:ENG.G,B:ENG.B,SAVE:save||{},patch,roster,journal:journal||[]});
+          brainCache.set(roster,{patch,save,journal,data});
+        }
+        const {graph,knowledge,journalExcluded}=data;
+        const view=projectBrainGraph(graph,{query:(u.searchParams.get('query')||'').slice(0,120),focus:(u.searchParams.get('focus')||'').slice(0,240),kind:u.searchParams.get('kind')||'all'});
+        const subjects=new Set(graph.nodes.map(n=>n.key));
+        return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,
+          facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
+          contradictions:knowledge.contradictions.filter(f=>subjects.has(f.subject)).length,learningReady:false});
+      }
       if (u.pathname === '/api/etat') return send(res, 200, etat());
       if (u.pathname === '/api/lancer' && req.method === 'POST') { const q = JSON.parse(await body(req)); return send(res, 200, { id: lancer(q.action, q.options || {}) }); }
       if (u.pathname === '/api/arreter' && req.method === 'POST') { if (job && !job.fin) { if (job.chaine) job.chaine.arretee = true; job.proc.kill(); say(job.nom + ' : arrete'); } return send(res, 200, { ok: true }); }
