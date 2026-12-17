@@ -1,7 +1,7 @@
 import {train,move} from './tactics.mjs';
 import {observed} from './roster.mjs';
 import {worldArenaProfile,worldArenaCards,worldCandidates,worldSummary,wilson,worldTrialPlan} from './arena-world.mjs';
-import {pairedCardResult,rankCardResults,styleRankings,gearVariants} from './arena-insights.mjs';
+import {pairedCardResult,rankCardResults,styleRankings,gearVariants,jointUpgradePlans} from './arena-insights.mjs';
 import {trainDuel} from './learner.mjs';
 import {recommend} from './opening.mjs';
 import { climb } from "./tower.mjs";
@@ -681,17 +681,27 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
           });
         }
     }
-    const upgrades=[];
-    if(pvp&&!world&&inventory){
+    const upgrades=[],jointUpgrades=[];
+    if(pvp&&!world&&inventory&&['stock','equipped'].includes(opt.gear)){
       // Actual stock only. Simulate one upgrade in isolation, report costs in separate currencies.
       for(const [k,c] of leader.t.entries())for(const [slot,item] of (c.g||[]).entries()){
-        const uid=item.stockId??item.uid;if(uid==null||protectedStock.has(String(uid))||!inventory.some(m=>String(m.uid)===String(uid)))continue;
+        const uid=item.stockId??item.uid;if(uid==null||protectedStock.has(String(uid))||!inventory.some(m=>String(m.uid)===String(uid)&&m.id===item.id&&m.r===item.r&&m.lv===item.lv))continue;
         if(!Number.isInteger(item.lv)||item.lv>=G.gearLvMax(item.r))continue;
         const next=leader.t.map((other,i)=>i===k?{...other,g:other.g.map((m,j)=>j===slot?{...m,lv:m.lv+1}:m)}:other);
         if(!valid(G,next,cap,true))continue;
         const shards=G.gearUpCost({r:item.r,lv:item.lv}),frags=G.gearUpFrags({r:item.r,lv:item.lv});
         let wins=0;for(const [j,scene] of list.entries()){wins+=grade(next,opt.trials,1000+j,true,scene).rows[0].points;yield progress('Sanctuaire : amélioration isolée',j+1,list.length);}
-        upgrades.push({id:c.id,item,from:item.lv,to:item.lv+1,cost:{shards:Number.isFinite(shards)?shards:null,frags:Number.isFinite(frags)?frags:null},delta:wins/(opt.trials*list.length)-leader.score,n:opt.trials*list.length});
+        upgrades.push({id:c.id,slot,item,from:item.lv,to:item.lv+1,cost:{shards:Number.isFinite(shards)&&shards>=0?shards:null,frags:Number.isFinite(frags)&&frags>=0?frags:null},delta:wins/(opt.trials*list.length)-leader.score,n:opt.trials*list.length});
+      }
+      const plans=jointUpgradePlans(leader.t,upgrades,t=>valid(G,t,cap,true),s.gear||{});
+      for(const [i,plan] of plans.entries()){
+        let wins=0;
+        for(const [j,scene] of list.entries()){
+          wins+=grade(plan.t,opt.trials,1000+j,true,scene).rows[0].points;
+          yield progress('Sanctuaire : investissement combiné',i*list.length+j+1,plans.length*list.length);
+        }
+        const n=opt.trials*list.length,delta=wins/n-leader.score;
+        jointUpgrades.push({actions:plan.actions,cost:plan.cost,affordable:plan.affordable,n,wins,score:wins/n,baseline:leader.score,delta,interaction:delta-plan.actions.reduce((v,a)=>v+a.delta,0)});
       }
     }
     let cardInsights=null;
@@ -739,7 +749,7 @@ function* rank(G, s, opt, memo, seeds=[],proposals=[]) {
     return {
       counters,
       ...(worldRanking?{matrix,cardInsights}:{}),
-      ...(pvp?{sanctuary:{protectedItems:protectedStock.size,upgrades:upgrades.sort((a,b)=>b.delta-a.delta),method:'Recherche bornée : ajouts, retraits, transferts et échanges validés par les règles du moteur. Aucun transfert exécuté.',stockKnown:!!inventory}}:{}),
+      ...(pvp?{sanctuary:{protectedItems:protectedStock.size,upgrades:upgrades.sort((a,b)=>b.delta-a.delta),jointUpgrades:jointUpgrades.sort((a,b)=>b.delta-a.delta),method:'Recherche bornée : ajouts, retraits, transferts et échanges validés par les règles du moteur. Aucun transfert exécuté.',stockKnown:!!inventory}}:{}),
       policy:'auto-6.9.5',
       ...(world?{worldArena:{approximate:true,cardCount:cards.length,cardsCovered:covered.size,uncoveredCards:cards.filter(c=>!covered.has(c.id)).map(c=>c.id),candidateCount:count,trainingOpponents:screenList.length,validationOpponents:list.length,holdout,cap,reference:{level:99,lrXLevel:100,stars:0,accountAwakening:0,transcendences:9,gear:'theoretical',hpMultiplier:3},interval:'Wilson 95%, conditional on the simulated opponents and policies'}}:{}),
       podium,
