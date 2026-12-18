@@ -13,7 +13,7 @@
 - Les profils Rapide, Approfondie, Nocturne et Personnalisée restent des recherches structurées non exhaustives ; seul le profil large est exhaustif sur les trios.
 - L'estimation de durée du global se base sur la vitesse du dernier balayage global, et n'emprunte plus la vitesse d'une campagne personnelle.
 
-[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest) · [Guide Tampermonkey](https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_v2.user.js) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
+[Télécharger KitsuV2](https://github.com/akasunaxv/KitsuV2/releases/latest) · [Coach classique](https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js)
 
 ## 6.12.2 — Journal permanent des patchs du jeu
 
@@ -129,10 +129,10 @@ Les gains CPU/RAM du moteur complet et les mécaniques PvP restent à valider en
 ## Première utilisation
 
 1. Installe l’application Windows x64 et ouvre-la avec internet pour la première vérification du moteur. L’installateur est non signé.
-2. Ouvre le guide Tampermonkey sur kitsu.games avec Alt + K. Dans Synchronisation, utilise le code du PC ou importe le fichier enregistré par le guide. Le formulaire de liaison écoute uniquement sur 127.0.0.1:47123.
+2. Installe le Coach classique depuis Synchronisation ou le lien ci-dessus, autorise les userscripts de Tampermonkey dans ton navigateur, puis recharge kitsu.games. Le diagnostic distingue le relais local des conseils dans la page.
 3. Dans Campagne, choisis tes raretés, le palier, les difficultés, les niveaux et les modules, puis clique sur Lancer le calcul. Équipés utilise les affectations du Sanctuaire si le plafond le permet. Pour optimiser les modules possédés ou à farmer, la course attribue un équipement initial légal lorsque possible. La finale choisit un trio par monde parmi les finalistes et spécialistes, puis optimise progressivement ses emplacements sur un échantillon. Elle mesure ensuite chaque combat restant en automatique sur 64, 128 ou 256 essais. La couverture compte les combats à au moins 90 % de 3★ (huit tours maximum et aucun K.O.). Le temps estimé inclut les essais principaux. Les alternatives peuvent prolonger la finale. Le mode Rapide limite la présélection à 768 trios, Approfondie à 6 144. Nocturne et Personnalisée conservent la course historique sans cette limite. La recherche est approchée.
 4. Le menu compte les 3★ acquises sur les six difficultés permanentes. Les cadres restent vides tant que la sauvegarde ne correspond à aucun résultat. Actualise les cartes et équipements depuis Sauvegarde ou le coach classique. Le panneau historique écoute sur 127.0.0.1:47124 et conserve sa propre copie après la première ouverture. Pour la reprendre dans le guide, ouvre Synchronisation puis Importer depuis le coach.
-5. Pour les conseils en jeu, active le coach classique dans Tampermonkey. Désactive les versions précédentes. Ne cumule pas coach-classique.user.js et kitsu_ai.user.js qui désignent le même coach. Le guide kitsu_v2.user.js reste distinct.
+5. Pour les conseils en jeu, active le coach classique dans Tampermonkey. Désactive les versions précédentes. Ne cumule pas coach-classique.user.js et kitsu_ai.user.js qui désignent le même coach. Le fichier kitsu_v2.user.js est un ancien guide retiré : ne l’installe pas.
 
 ## Mises à jour
 

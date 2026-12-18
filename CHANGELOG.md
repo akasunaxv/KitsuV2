@@ -1,3 +1,9 @@
+## 6.13.7 — Campagne Global et diagnostic du Coach
+
+- Campagne Global : le lanceur transmet un réglage accepté par le moteur. Les niveaux de référence restent 99 et 100 pour les LR-X.
+- Coach Tampermonkey : l’ancien Guide n’est plus proposé dans la documentation. Si le Coach ne démarre pas, le diagnostic distingue un relais joignable de conseils indisponibles dans le jeu.
+- Tableau de bord inchangé ; le suivi indique où consulter le journal si le calcul échoue.
+
 ## 6.13.6 — Téléchargement automatique sur Windows
 
 - L’application lit le manifeste directement sur le canal stable GitHub au lieu de passer par le fil des publications.

@@ -139,3 +139,13 @@ test('Le bouton Ajouter transmet le vrai paramètre enqueue',()=>{
  assert.ok(source.includes("lancer(queueSelect.value,true,{},true)"));
  assert.ok(!source.includes("lancer(queueSelect.value,true,true)"));
 });
+
+test('La Campagne Global transmet un niveau accepté sans toucher aux niveaux 99/100 de référence',()=>{
+ const organiser=readFileSync(new URL('../../moteur/serveur.mjs',import.meta.url),'utf8');
+ const campaign=readFileSync(new URL('../../moteur/cauchemar3.mjs',import.meta.url),'utf8');
+ const launch=organiser.split('\n').find(line=>line.includes("cmd: ['cauchemar3.mjs']"));
+ assert.ok(launch);
+ assert.match(launch,/roster==='global'\?'99':o\.v2\?\.roster==='owned'\?'actuel'/);
+ assert.match(campaign,/\['99', 'actuel'\]\.includes\(NIV\)/);
+ assert.match(campaign,/ROSTER_MODE === 'global' \? \(AW\(id\) \? 100 : 99\)/);
+});

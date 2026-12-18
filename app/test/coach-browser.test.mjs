@@ -71,3 +71,26 @@ test('Coach dock is created before module load and survives a detached DOM',()=>
  const script=coachBrowser(source,read('../src/search.mjs'),read('../src/coach-engine.mjs'));
  assert.doesNotThrow(()=>new Function(script));
 });
+
+test('Un relais actif ne se déclare pas Coach prêt si les conseils ne démarrent pas', async()=>{
+ const {parseHTML}=await import('linkedom');
+ const {document}=parseHTML('<html><body></body></html>');
+ const source=read('../../coach.user.js');
+ const start=source.indexOf('  // Diagnostic dans le bac à sable');
+ const end=source.indexOf('  // Fin du relais KitsuV2.',start);
+ assert.ok(start>=0&&end>start);
+ let result={ok:true,data:{ok:true}}, ping;
+ const heartbeat=new Function('document','requestLocal','setTimeout','setInterval',source.slice(start,end)+'\nreturn heartbeat;')(
+  document,(q,done)=>{ping=q.path;done(result)},()=>{},()=>{});
+ heartbeat();
+ const id='kitsuCoachRelayStatus';
+ assert.equal(ping,'/ping');
+ assert.match(document.getElementById(id).textContent,/conseils dans le jeu indisponibles/);
+ assert.equal(document.getElementById(id).querySelector('a').href,'http://127.0.0.1:47123/');
+ result={ok:false};heartbeat();
+ assert.match(document.getElementById(id).textContent,/relais local inaccessible/);
+ assert.equal(document.getElementById(id).querySelector('a'),null);
+ document.documentElement.setAttribute('data-kitsu-coach-ready','1');heartbeat();
+ assert.equal(ping,'/ping?v=5.74.11');
+ assert.equal(document.getElementById(id),null);
+});

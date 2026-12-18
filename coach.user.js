@@ -1660,6 +1660,7 @@
             const lvSnap = () => { const S0 = save(), h = lsGet('kitsu_ai_lvhist', []); if (!h.length || Date.now() - h[h.length - 1].t > 6 * 3600000) { h.push({ t: Date.now(), lv: Object.fromEntries(Object.keys(S0.owned || {}).filter(id => ['E', 'L', 'M'].includes(window.CHAR_BY_ID?.[id]?.r)).map(id => [id, S0.lv?.[id]?.l || 1])) }); lsSet('kitsu_ai_lvhist', h.filter(x => Date.now() - x.t < 3 * 86400000).slice(-12)); } };
             lvSnap(); clearInterval(window.__kitsuLvT); window.__kitsuLvT = setInterval(lvSnap, 3600000);
             window.__kitsuCoachBoot={stage:'ready'};
+            document.documentElement?.setAttribute('data-kitsu-coach-ready','1');
             return 'KitsuAI v5.74.11 actif';
           },
 
@@ -3910,6 +3911,7 @@
             return { version: v, poids: lsGet(LS.w, null) ? 'reentraines' : 'par defaut', entrainement: T ? { phase: T.phase, gen: T.gen, depart: T.start, meilleur: T.best, combats: T.runs } : 'aucun', calibration: calibration().total + ' combats' };
           },
           stop() {
+            document.documentElement?.removeAttribute('data-kitsu-coach-ready');
             clearInterval(window.__kitsuAdvT); clearInterval(window.__kitsuRaidT); clearInterval(window.__kitsuTeamT); clearInterval(window.__kitsuPullT); clearInterval(window.__kitsuRwT); clearInterval(window.__kitsuPlanT); clearInterval(window.__kitsuGuideT); clearInterval(window.__kitsuDockT); clearInterval(window.__kitsuHealthT); clearInterval(window.__kitsuEnT); worker && worker.terminate && worker.terminate(); clearInterval(window.__kitsuHealthT);
             window.removeEventListener('resize', window.__kitsuDockResize);
             ['kitsuAdv', 'kitsuRaid', 'kitsuRaidCss', 'kitsuTeam', 'kitsuPull', 'kitsuPlan', 'kitsuRoad', 'kitsuGuide', 'kitsuGuideCss', 'kitsuToast', 'kitsuBadge', 'kitsuAdvCss', 'kitsuDock', 'kitsuDockCss', 'kitsuHealth', 'kitsuGoal'].forEach(id => document.getElementById(id)?.remove());
@@ -3971,9 +3973,28 @@
     if (!Number.isSafeInteger(q?.id) || q.id < 1) return;
     requestLocal(q, result => document.dispatchEvent(new CustomEvent('kitsuv2:local-response', {detail:JSON.stringify({id:q.id,...result})})));
   });
-  // Détection indépendante du chargement du moteur dans la page du jeu.
-  const heartbeat = () => requestLocal({path:'/ping?v=5.74.11',timeout:4000}, () => {});
-  heartbeat();
+  // Diagnostic dans le bac à sable : un relais joignable ne prouve pas que le Coach a démarré.
+  const readyMarker = () => document.documentElement?.getAttribute('data-kitsu-coach-ready') === '1';
+  const heartbeat = () => requestLocal({path:readyMarker()?'/ping?v=5.74.11':'/ping',timeout:4000}, result => {
+    const id = 'kitsuCoachRelayStatus';
+    let notice = document.getElementById(id);
+    if (readyMarker()) { notice?.remove(); return; }
+    if (!document.body) return;
+    if (!notice) {
+      notice = document.createElement('aside'); notice.id = id;
+      notice.setAttribute('role','status'); document.body.appendChild(notice);
+    }
+    const connected = result.ok && result.data?.ok;
+    notice.textContent = connected
+      ? 'KitsuV2 : relais local connecté, conseils dans le jeu indisponibles. '
+      : 'KitsuV2 : relais local inaccessible. Ouvre l’application pour connecter le Coach.';
+    if (connected) {
+      const link = document.createElement('a');
+      link.href = 'http://127.0.0.1:47123/'; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      link.textContent = 'Ouvrir le panneau local'; notice.appendChild(link);
+    }
+  });
+  setTimeout(heartbeat,15000);
   setInterval(heartbeat,30000);
   // Fin du relais KitsuV2.
   const s = document.createElement('script');
