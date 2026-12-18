@@ -30,8 +30,8 @@ jobs:
           if ($env:HAS_PASSWORD -ne 'true') { $missing += 'secret WIN_CSC_KEY_PASSWORD' }
           if ([string]::IsNullOrWhiteSpace($env:KITSU_PUBLISHER_NAME)) { $missing += 'variable KITSU_PUBLISHER_NAME' }
           $version = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
-          if ($version -eq '6.13.3' -and $missing.Count -eq 3) {
-            Write-Output '::warning::KitsuV2 6.13.3 sera distribuée sans signature Authenticode.'
+          if ($version -eq '6.13.4' -and $missing.Count -eq 3) {
+            Write-Output '::warning::KitsuV2 6.13.4 sera distribuée sans signature Authenticode.'
             Add-Content $env:GITHUB_ENV 'KITSU_REQUIRE_SIGNATURE=false'
           } elseif ($missing.Count) {
             $reason = 'Publication bloquée. Paramètres GitHub Actions manquants — ' + ($missing -join ', ')
@@ -48,7 +48,7 @@ jobs:
         working-directory: app
       - run: npm run lint
         working-directory: app
-      - name: Build unsigned test or approved 6.13.3 package
+      - name: Build unsigned test or approved 6.13.4 package
         if: env.KITSU_REQUIRE_SIGNATURE != 'true'
         run: npm run release
         working-directory: app
@@ -63,6 +63,9 @@ jobs:
           if (!$env:WIN_CSC_LINK -or !$env:WIN_CSC_KEY_PASSWORD -or !$env:KITSU_PUBLISHER_NAME) { throw 'Signature de publication non configurée' }
           npm run release -- --config.forceCodeSigning=true
           if ($LASTEXITCODE -ne 0) { throw 'Compilation signée échouée' }
+      - name: Tester le tableau de bord intégré et la navigation Campagne
+        working-directory: app
+        run: node node_modules/electron/cli.js tools/check-panel.cjs
       - run: node --check moteur/tests.mjs
       - run: node moteur/tests-puissance.mjs
       - shell: pwsh

@@ -1,3 +1,9 @@
+## 6.13.4 — Retour du tableau de bord
+
+- Retour à la présentation du tableau de bord de la 6.12.10. Le chargement de Kitsu Brain est isolé du démarrage.
+- Vérification du démarrage du panneau intégré dans Electron avant distribution.
+- Installateur Windows non signé.
+
 ## 6.13.3 — Récupération du moteur et connexion du Coach
 
 - Les vérifications répétées conservent une version de secours du moteur. Si le cache actif est illisible, chaque copie de secours est vérifiée avant utilisation.
