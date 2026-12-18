@@ -66,6 +66,10 @@
         ]
       },
       {
+        "from": "src/arena-world.mjs",
+        "to": "app/src/arena-world.mjs"
+      },
+      {
         "from": "../kitsu_ai.user.js",
         "to": "kitsu_ai.user.js"
       }

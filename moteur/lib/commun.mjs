@@ -1,6 +1,6 @@
 // Outils communs aux calculs IA : sauvegarde, reglages de l'IA, equipes de la derniere analyse, combats.
 import { archiverPoids, reglagesAnalyse } from './historique.mjs';
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, unlinkSync } from 'node:fs';
 import { dir as D } from './chemins.mjs';
 import { W_DEFAUT } from './sim.mjs';
 import { construireWC } from './ia-commune.mjs';
@@ -31,8 +31,13 @@ export function fightSets(G, B) {
   for (const f of all) { if (boss.includes(f)) continue; try { if (B.enemies(G.setupBattle(G.findFight(f + '@xn'), [{ id: 3180, lv: 99, stars: 0 }], 1).st).length >= 2) multi.push(f); } catch {} }
   return { nmBoss: boss.map(f => f + '@xn'), nmMulti: multi.map(f => f + '@xn'), extBoss: boss.map(f => f + '@x'), camp: all.map(f => f + '@x') };
 }
-export function ecrire(nom, data) { mkdirSync(D('resultats'), { recursive: true }); writeFileSync(D('resultats', nom), JSON.stringify(data, null, 1)); }
-export function majPoids(patch, raison = 'imitation') { mkdirSync(D('data'), { recursive: true }); archiverPoids(raison); const p = { ...(readJ(D('data', 'poids.json')) || {}), ...patch, restaure: undefined, t: Date.now() }; writeFileSync(D('data', 'poids.json'), JSON.stringify(p, null, 1)); return p; }
+function atomicJSON(file, data) {
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  try { writeFileSync(tmp, JSON.stringify(data, null, 1)); renameSync(tmp, file); }
+  finally { if (existsSync(tmp)) unlinkSync(tmp); }
+}
+export function ecrire(nom, data) { mkdirSync(D('resultats'), { recursive: true }); atomicJSON(D('resultats', nom), data); }
+export function majPoids(patch, raison = 'imitation') { mkdirSync(D('data'), { recursive: true }); archiverPoids(raison); const p = { ...(readJ(D('data', 'poids.json')) || {}), ...patch, restaure: undefined, t: Date.now() }; atomicJSON(D('data', 'poids.json'), p); return p; }
 // Combats disputes : ceux ou l'equipe ne fait pas 3 etoiles a coup sur (les autres n'apprennent rien).
 export async function disputes(pool, W, tm, fights, n, seeds = [1, 2]) {
   const r = await pool.runAll(fights.map(f => ({ team: tm, fights: [f], seeds })), W, {}, 20);

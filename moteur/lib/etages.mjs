@@ -22,7 +22,10 @@ export async function parCombat(o) {
   // Combats : index global, difficulte, paquet, place dans le paquet.
   const F = []; paquets.forEach((ps, di) => ps.forEach((p, pi) => p.f.forEach((f, k) => F.push({ f, di, pi, k }))));
   const NF = F.length, NC = cands.length, idxF = new Map(F.map((x, i) => [x.di + '|' + x.pi + '|' + x.k, i]));
-  const n = new Uint8Array(NC * NF), s = new Uint8Array(NC * NF);
+  if (!Number.isSafeInteger(conf) || conf < 1 || conf > 65532) throw new Error('Nombre de confirmations invalide');
+  const Counts = conf <= 252 ? Uint8Array : Uint16Array;
+  const n = new Counts(NC * NF), s = new Counts(NC * NF);
+  const validStars = (v, len) => typeof v === 'string' && v.length === len && /^[0-3]+$/.test(v);
   const run = async (jobs, taille) => { const r = await pool.runAll(jobs, WA, { stop3: true }, taille); simules += jobs.reduce((a, j) => a + j.fights.length * j.seeds.length, 0); return r; };
 
   // 1) candidats, paquet par paquet (journal : une ligne par trio, paquet et tirage, etoiles de chaque combat)
@@ -32,7 +35,7 @@ export async function parCombat(o) {
     const part = items.slice(a, a + 20000), todo = [];
     const cle = x => h53(`E|${sigG}|${wKey}|${paquets[x.di][x.pi].cle}|${x.seed}|${cleTrio[cands[x.ci]]}`);
     const poser = (x, st) => { for (let k = 0; k < st.length; k++) { const i = x.ci * NF + idxF.get(x.di + '|' + x.pi + '|' + k); n[i]++; if (st[k] === '3') s[i]++; } };
-    for (const x of part) { const v = J.get(cle(x)) || connu(cands[x.ci], x.di, x.pi, x.seed); if (v) { poser(x, v); repris++; } else todo.push(x); }
+    for (const x of part) { const v = J.get(cle(x)) || connu(cands[x.ci], x.di, x.pi, x.seed); if (validStars(v, paquets[x.di][x.pi].f.length)) { poser(x, v); repris++; } else todo.push(x); }
     if (todo.length) {
       const r = await run(todo.map(x => ({ type: 'etoiles', team: equipeDe(cands[x.ci]), fights: paquets[x.di][x.pi].f, seeds: [x.seed] })), 8);
       r.forEach((y, j) => { poser(todo[j], y.st); J.set(cle(todo[j]), y.st); }); J.flush();
@@ -42,7 +45,7 @@ export async function parCombat(o) {
 
   // 2) confirmation : les 8 meilleurs candidats de chaque combat (au moins une fois 3 etoiles) jouent `conf` tirages de plus
   const seeds2 = Array.from({ length: conf }, (_, i) => 3 + i), conf2 = [];
-  const pretT = o.dejaAu99 ? t => t >= 0 && trios[t].every(o.dejaAu99) : null, pretCi = pretT && cands.map(pretT);
+  const pretT = o.dejaAu99 ? t => Number.isInteger(t) && t >= 0 && t < trios.length && trios[t].every(o.dejaAu99) : null, pretCi = pretT && cands.map(pretT);
   for (let fi = 0; fi < NF; fi++) {
     const L = []; for (let ci = 0; ci < NC; ci++) if (s[ci * NF + fi]) L.push(ci);
     L.sort((a, b) => s[b * NF + fi] - s[a * NF + fi] || a - b); for (const ci of L.slice(0, garde)) conf2.push({ ci, fi });
@@ -55,7 +58,7 @@ export async function parCombat(o) {
     const part = conf2.slice(a, a + 20000), todo = [];
     const cle = x => h53(`E2|${sigG}|${wKey}|${sigCombat(F[x.fi].f)}|${conf}|${cleTrio[cands[x.ci]]}`);
     const poser = (x, st) => { const i = x.ci * NF + x.fi; for (const c of st) { n[i]++; if (c === '3') s[i]++; } };
-    for (const x of part) { const v = J.get(cle(x)); if (v) { poser(x, v); repris++; } else todo.push(x); }
+    for (const x of part) { const v = J.get(cle(x)); if (validStars(v, conf)) { poser(x, v); repris++; } else todo.push(x); }
     if (todo.length) {
       const r = await run(todo.map(x => ({ type: 'etoiles', team: equipeDe(cands[x.ci]), fights: [F[x.fi].f], seeds: seeds2 })), 16);
       r.forEach((y, j) => { poser(todo[j], y.st); J.set(cle(todo[j]), y.st); }); J.flush();
@@ -68,7 +71,7 @@ export async function parCombat(o) {
   // 5.48 : plancher (o.essais : combat -> { t, p, n }, meilleur trio du dernier calcul rejoue 64 tirages) : il remplace le meilleur
   // s'il fait mieux. Combats a 3 etoiles dans ta partie (o.acquisJeu) : pas de specialistes.
   const ESS = o.essais || new Map(), AJ = o.acquisJeu || new Set(), essF = F.map(x => ESS.get(x.f) || null); let planchers = 0;
-  F.forEach((x, fi) => { const e = essF[fi]; if (e && e.p > meilleur[fi].p) { meilleur[fi] = { t: e.t, p: e.p, n: e.n, spec: false }; planchers++; } });
+  F.forEach((x, fi) => { const e = essF[fi]; if (e && Number.isInteger(e.t) && e.t >= 0 && e.t < trios.length && e.p > meilleur[fi].p) { meilleur[fi] = { t: e.t, p: e.p, n: e.n, spec: false }; planchers++; } });
 
   // 3) specialistes sur les combats sous le seuil
   // 5.27 : la Campagne N/D/E n'est plus jouee par tous les trios pendant la course. Pour que son meilleur trio reste cherche
@@ -85,7 +88,7 @@ export async function parCombat(o) {
   const sousSeuil = durs.filter(fi => meilleur[fi].p < seuil).length, campPlus = durs.length - sousSeuil;
   const T = trios.length, seedsS = Array.from({ length: conf }, (_, i) => 4 + i), specs = new Map();
   const cleS = fi => h53(`S|${sigG}|${wKey}|${sigCombat(F[fi].f)}|${sigColl}|${conf}`);
-  for (const fi of durs) { const v = J.get(cleS(fi)); if (v) { specs.set(fi, JSON.parse(v)); repris++; } }
+  for (const fi of durs) { const v = J.get(cleS(fi)); if (v) { try { const rows = JSON.parse(v); if (Array.isArray(rows) && rows.every(x => Array.isArray(x.ids) && x.ids.length === 3 && Number.isInteger(x.s) && x.s >= 0 && x.n === 3 + conf && x.s <= x.n)) { specs.set(fi, rows); repris++; } } catch {} } }
   const reste = durs.filter(fi => !specs.has(fi)), msCombat = []; let debutS = Date.now(), campFini = false;
   log(`par combat : ${sousSeuil} combats sous ${Math.round(seuil * 100)} % de 3 etoiles${campPlus ? ` et ${campPlus} combats ${TOUS ? 'entre ' + Math.round(seuil * 100) + ' et 100 %' : 'de Campagne sous 100 %'}` : ''}, ${specs.size} deja cherches (journal), ${reste.length} a chercher sur tous les ${T} trios, ${o.selectionOnly ? 'présélection seule, recherche approfondie dans le moteur auto' : TOUS ? 'sans budget (recherche directe)' : `budget ${Math.round(budget / 60e3)} min`}`);
   // 5.47 : combats cherches par groupes de GS (8) : une seule tache par trio joue tous les combats du groupe qu'il n'a pas deja joues
@@ -130,13 +133,13 @@ export async function parCombat(o) {
   const restants = durs.filter(fi => !specs.has(fi)).length, msMoy = msCombat.length ? msCombat.reduce((a, b) => a + b, 0) / msCombat.length : simules ? 1.05 * T / (simules / ((Date.now() - T0) / 1000)) * 1000 : null; // sinon : estime a la vitesse de ce calcul
   const indexTrio = o.indexDe ? { get: k => o.indexDe(k.split('-').map(Number)) } : new Map(trios.map((t, i) => [t.join('-'), i])); // 5.42.1 : sans table de 7 M cles
   let trouves = 0;
-  for (const [fi, L] of specs) { const x = L[0]; if (x && x.s / x.n > meilleur[fi].p) { meilleur[fi] = { t: indexTrio.get(x.ids.join('-')), p: x.s / x.n, n: x.n, spec: true }; trouves++; } }
+  for (const [fi, L] of specs) { const x = L.find(row => Number.isInteger(indexTrio.get(row.ids.join('-')))); if (x && x.s / x.n > meilleur[fi].p) { meilleur[fi] = { t: indexTrio.get(x.ids.join('-')), p: x.s / x.n, n: x.n, spec: true }; trouves++; } }
 
   // Plan minimal : trio qui couvre le plus de combats encore non couverts (a un tirage pres du meilleur), puis le suivant.
   const tol = 1 / plein + 1e-9, couvert = new Uint8Array(NF), plan = [], planDe = new Int32Array(NF).fill(-1);
   const ciDe = new Map(cands.map((t, i) => [t, i])), pDe = (t, fi) => { if (essF[fi]?.t === t) return essF[fi].p; const ci = ciDe.get(t) ?? -1; if (ci >= 0 && n[ci * NF + fi] >= plein) return P(ci, fi); const L = specs.get(fi), x = L?.find(y => y.ids.join('-') === trios[t].join('-')); return x ? x.s / x.n : -1; };
   const vise = F.map((_, fi) => meilleur[fi].p > 0);
-  const pool2 = [...new Set([...cands, ...meilleur.filter(m => m.spec).map(m => m.t), ...essF.filter(Boolean).map(e => e.t)])];
+  const pool2 = [...new Set([...cands, ...meilleur.filter(m => m.spec).map(m => m.t), ...essF.filter(Boolean).map(e => e.t)])].filter(t => Number.isInteger(t) && t >= 0 && t < T);
   while (plan.length < 15) {
     let best = -1, bc = 0;
     for (const t of pool2) { let c = 0; for (let fi = 0; fi < NF; fi++) if (vise[fi] && !couvert[fi] && pDe(t, fi) >= meilleur[fi].p - tol) c++; if (c > bc) { bc = c; best = t; } }
@@ -147,7 +150,7 @@ export async function parCombat(o) {
 
   // Comparaison avec le script Tampermonkey (trios de tes 10 cartes les plus fortes) : meilleur trio du script sur chaque combat.
   const pScript = F.map((_, fi) => { let b = 0; for (let ci = 0; ci < NC; ci++) if (scriptSet.has(cands[ci]) && n[ci * NF + fi]) b = Math.max(b, P(ci, fi)); return b; });
-  const table = [], ti = new Map(), refT = t => { if (t < 0) return -1; if (!ti.has(t)) { ti.set(t, table.length); table.push(trios[t]); } return ti.get(t); };
+  const table = [], ti = new Map(), refT = t => { if (!Number.isInteger(t) || t < 0 || t >= T) return -1; if (!ti.has(t)) { ti.set(t, table.length); table.push(trios[t]); } return ti.get(t); };
   plan.forEach(x => refT(x.t));
   const r1 = x => Math.round(100 * x);
   // Autres trios surs de chaque combat (5.21, pour le plan d'XP) : les 6 meilleurs au-dessus du seuil, plus le meilleur dont les

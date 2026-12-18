@@ -13,7 +13,7 @@
 //   journal : --garder-journal (pas de nettoyage a la fin)  --journal-calculs 2 (lignes gardees si servies par l'un des N derniers calculs)
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { loadEngine } from './lib/charger.mjs';
-import { worldCandidates } from './lib/arena-world.mjs';
+import { worldCandidates } from '../app/src/arena-world.mjs';
 import { makePool } from './lib/pool.mjs';
 import { makeSim } from './lib/sim.mjs';
 import { arg, log, SAVE, WA as WA_PC, WC, shuffle } from './lib/commun.mjs';
@@ -34,6 +34,8 @@ const ROSTER_MODE=GEAR_REQUEST.roster==='global'?'global':'owned';
 const unifiedCampaign=!!GEAR_REQUEST?.kind;
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, SIM = makeSim(G, B);
 const NIV = String(arg('niveaux', '99')), K = +arg('garder', 30), Z = +arg('z', 3), PAQ = +arg('paquet', 16);
+if (!['99', 'actuel'].includes(NIV) || !Number.isSafeInteger(K) || K < 1 || !Number.isFinite(Z) || Z < 0 || !Number.isSafeInteger(PAQ) || PAQ < 1) throw new Error('Parametres de campagne invalides');
+for (const name of ['max-trios', 'max-combats']) { const v = arg(name); if (v !== undefined && (!Number.isSafeInteger(+v) || +v < 1)) throw new Error('Parametre invalide : ' + name); }
 const OWNED_IDS=new Set(Object.keys(SAVE.owned||{}).filter(id=>SAVE.owned[id]>0).map(Number));
 // Ordre fixe : les 3 Cauchemar d'abord (cles du journal et resultats inchanges), puis la Campagne si demandee.
 const TOUTES = String(arg('difficultes', 'toutes')) !== 'cauchemar';
@@ -60,7 +62,7 @@ const nom = id => CH[id]?.n || String(id), noms = t => t.map(nom).join(' / ');
 // et toujours avec l'IA commune (poids-communs.json), sinon les resultats ne se recoupent pas d'un PC a l'autre.
 const PART = PARTAGE.reglagesPartage();
 // IA commune : celle publiee sur le serveur (cache si pas d'internet), sinon celle livree avec l'appli.
-const PART_ON = !arg('sans-partage') && (PART.utiliser || PART.envoyer || PART.verifier);
+const PART_ON = ROSTER_MODE !== 'global' && !arg('sans-partage') && (PART.utiliser || PART.envoyer || PART.verifier);
 const IAC = PART_ON ? await PARTAGE.iaCommune(PART) : null, WCX = IAC ? construireWC(IAC.p) : WC;
 // Ton IA nettement meilleure que l'IA commune (derniere comparaison, memes IA) : la Campagne tourne avec la tienne et
 // ce calcul ne partage rien (ses resultats ne se recoupent pas avec la base). Le partage reprend quand tu la publies.
@@ -80,10 +82,11 @@ if (IDS.length < 3) { console.log(ROSTER_MODE === 'global' ? 'Moins de trois car
 const sigCarte = makeSigCarte(G, B), sigG = signatureCombat(G, B, SIM, WA), wKey = h53(JSON.stringify(WA));
 const carte = (id, lk = LK(id)) => ({ id, lv: LV(id), stars: ET(id), ...(lk ? { lk } : {}), ...EV.champs(id), ...(AW(id) ? { awakened: true } : {}) });
 // Cle inchangee pour une carte non eveillee (journaux et base commune gardes) ; Eveil du compte et de la carte ajoutes sinon.
-const cleCarte = (id, lk = LK(id)) => { const e = EV.cle(id); return `${id}:${LV(id)}:${ET(id)}:${(lk || []).join('+')}:${sigCarte(id)}${e ? ':' + e : ''}`; };
+const cleCarte = (id, lk = LK(id)) => { const e = ROSTER_MODE === 'global' && AW(id) ? 'global-awakened' : EV.cle(id); return `${id}:${LV(id)}:${ET(id)}:${(lk || []).join('+')}:${sigCarte(id)}${e ? ':' + e : ''}`; };
 // 5.42.1 : trios ranges en tableau compact (3 x 16 bits par trio : place des cartes dans IDS) au lieu de 7 M petits tableaux, et
 // cles de journal calculees a la demande depuis la cle de chaque carte (avant : 7 M chaines gardees en memoire).
 // trios[t] et cleTrio[t] s'utilisent comme avant (meme ordre, memes valeurs).
+if (IDS.length > 65536) throw new Error('Catalogue trop grand pour les indices de trios');
 const NI = IDS.length, POS = new Map(IDS.map((id, i) => [id, i]));
 const C2 = k => k * (k - 1) / 2, debutA = new Float64Array(NI + 1); for (let a = 0; a < NI; a++) debutA[a + 1] = debutA[a] + C2(NI - 1 - a);
 const rangDe = (a, b, c) => debutA[a] + (b - a - 1) * (NI - 2 - a) - C2(b - a - 1) + (c - b - 1);
@@ -98,9 +101,10 @@ if (ROSTER_MODE === 'global') {
   const cards = IDS.map((id,i) => ({
     id,
     base: BASES[i],
-    power: (Number(G.cardPower(id)) || Number(CH[id]?.pw) || 0) * (1 + ET(id) * 0.04) * (LV(id) / 99),
+    seriesKey: CH[id]?.seriesKey ?? CH[id]?.series ?? CH[id]?.serie ?? CH[id]?.franchise ?? null,
+    power: (Number(G.cardPower?.(id)) || Number(CH[id]?.pw) || 0) * (1 + ET(id) * 0.04) * (LV(id) / 99),
   }));
-  const candidates = worldCandidates(cards, team => LIM.ok(team.map(c => c.id)), 12, 71);
+  const candidates = worldCandidates(cards, team => LIM.ok(team.map(c => c.id)), 12, 71, { links: G.LINKS || [] });
   TRI = new Uint16Array(candidates.length * 3);
   const represented = new Set();
   candidates.forEach((team,i) => team.forEach((card,j) => {
@@ -133,18 +137,20 @@ if (rangs) {
   TRI = t2;
 }
 const T = TRI.length / 3;
-if (!T) { log('Aucun trio legal dans ce perimetre et ce palier.'); await pool.close(); process.exit(1); }
+if (!T) { log('Aucun trio legal dans ce perimetre et ce palier.'); process.exit(1); }
 if (ROSTER_MODE === 'global') {
   globalIndex = new Map();
   for (let t = 0; t < T; t++) {
     const key = [IDS[TRI[3*t]], IDS[TRI[3*t+1]], IDS[TRI[3*t+2]]].sort((a,b)=>a-b).join(',');
     globalIndex.set(key,t);
   }
-  rosterCoverage = { ...rosterCoverage, represented: new Set(Array.from({length:T},(_,t)=>[IDS[TRI[3*t]],IDS[TRI[3*t+1]],IDS[TRI[3*t+2]]]).flat()).size, candidates:T };
+  const represented = new Set(TRI);
+  rosterCoverage = { ...rosterCoverage, represented: represented.size, candidates:T };
 }
 const trios = new Proxy([], { get: (o, k) => { if (k === 'length') return T; if (typeof k === 'string' && k.length && k.charCodeAt(0) >= 48 && k.charCodeAt(0) <= 57) { const t = +k; return t < T ? [IDS[TRI[3*t]], IDS[TRI[3*t+1]], IDS[TRI[3*t+2]]] : undefined; } return undefined; } });
 // Index d'un trio a partir de ses cartes (dans n'importe quel ordre), ou undefined.
 const indexDe = ids => {
+  if (!Array.isArray(ids) || ids.length !== 3) return undefined;
   if (ROSTER_MODE === 'global') return globalIndex.get(ids.map(Number).sort((a,b)=>a-b).join(','));
   const p = ids.map(id => POS.get(id));
   if (p.length !== 3 || p.some(x => x === undefined)) return undefined;
@@ -159,15 +165,15 @@ const cleTrio = new Proxy([], { get: (o, k) => { if (k === 'length') return T; i
 // Signature d'un combat : les ennemis tels que le jeu les met en place (stats, niveau, boss).
 const sigCombat0 = f => { try { return f + JSON.stringify(B.enemies(G.setupBattle(G.findFight(f), [{ id: IDS[0], lv: 1, stars: 0 }], 1).st).map(e => [e.id, e.name, e.lv, e.atk, e.def, e.maxHp, e.spd, e.boss ? 1 : 0])); } catch { return f; } };
 const sigCache = new Map(), sigCombat = f => sigCache.get(f) ?? sigCache.set(f, sigCombat0(f)).get(f);
-const camp = G.ALL_WORLDS.filter(w => w.id !== 'halloween').flatMap(w => w.fights.map(f => f.id));
+const camp = [...new Set(G.ALL_WORLDS.filter(w => w.id !== 'halloween').flatMap(w => w.fights.map(f => f.id)))];
 // 5.51 : combats valides (3 etoiles dans ta partie : pve.stars de la sauvegarde, envoye par le script depuis la 5.45). Ils ne sont
 // simules nulle part : ni course, ni etape par combat, ni plancher. --rejouer-valides : comme avant. --valides-de fichier.json : liste
 // de combats (mesures).
 const VALIDES = new Set(ROSTER_MODE === 'global' ? [] : arg('rejouer-valides') ? [] : arg('valides-de') ? JSON.parse(readFileSync(arg('valides-de'), 'utf8')) : Object.entries(SAVE.pve?.stars || {}).filter(([, v]) => v >= 3).map(([f]) => f));
 const paquets = DIFF.map(([d, suf], di) => {
   let fl = shuffle(camp.map(f => f + suf).filter(f => { try { return !!G.findFight(f); } catch { return false; } }), 101 + di);
-  if (arg('max-combats')) fl = fl.slice(0, +arg('max-combats'));
-  fl = fl.filter(f => !VALIDES.has(f)); // 5.51 : combats deja a 3 etoiles dans ta partie, jamais rejoues
+  fl = fl.filter(f => !VALIDES.has(f));
+  if (arg('max-combats')) fl = fl.slice(0, +arg('max-combats')); // 5.51 : combats deja a 3 etoiles dans ta partie, jamais rejoues
   const out = []; for (let i = 0; i < fl.length; i += PAQ) { const f = fl.slice(i, i + PAQ); out.push({ f, cle: h53(d + '#' + f.map(sigCombat).join('|')) }); }
   return out;
 });
@@ -178,9 +184,9 @@ const NCOMB = paquets.map(p => p.reduce((s, x) => s + x.f.length, 0)), TOURS = M
 // finale) ; recherche directe 1 090 s pour ces 81, 334 s pour 30. --course : course quand meme.
 const NREST = NCOMB.slice(0, 3).reduce((a, b) => a + b, 0), SEUIL_DIRECT = +arg('seuil-direct', 100), DIRECT = VALIDES.size > 0 && NREST < SEUIL_DIRECT && !arg('course');
 const CACHE_PREFIX = ROSTER_MODE === 'global' ? 'cauchemar3-global-' : 'cauchemar3-';
-const FJ = D('cache', `${CACHE_PREFIX}${sigG}-${wKey}.jsonl`), J = ouvrirJournal(FJ);
+const FJ = D('cache', `${CACHE_PREFIX}${sigG}-${wKey}${ROSTER_MODE === 'global' ? '-reference-v2' : ''}.jsonl`), J = ouvrirJournal(FJ);
 // 5.42 : journaux d'un ancien code de combat ou d'une ancienne IA, inutilises depuis 30 jours, supprimes.
-const ANCIENS = nettoyerAnciens(D('cache'), CACHE_PREFIX, FJ);
+const ANCIENS = nettoyerAnciens(D('cache'), ROSTER_MODE === 'global' ? CACHE_PREFIX : `${CACHE_PREFIX}${sigG}-`, FJ);
 const cle = (di, pi, seed, ck) => h53(`${sigG}|${wKey}|${paquets[di][pi].cle}|${seed}|${ck}`);
 
 // ---------- base commune : recuperer, envoyer, controler ----------
@@ -214,7 +220,7 @@ async function rejouerLignes(lot, lignes) {
 // Maintenant seuls les paquets joues comptent : d'abord une table (trio -> mot), puis un tableau de T mots (4 octets par trio)
 // quand plus d'un trio sur 16 a joue le paquet (en pratique le 1er tour, ou tous les trios jouent).
 const OFF = DIFF.map(() => []); let NFT = 0; paquets.forEach((ps, di) => ps.forEach((p, pi) => { OFF[di][pi] = NFT; NFT += p.f.length; }));
-const FDI = new Uint8Array(NFT), FPI = new Uint16Array(NFT), FK = new Uint16Array(NFT); // combat global -> difficulte, paquet, place
+const FDI = new Uint8Array(NFT), FPI = new Uint32Array(NFT), FK = new Uint32Array(NFT); // combat global -> difficulte, paquet, place
 paquets.forEach((ps, di) => ps.forEach((p, pi) => p.f.forEach((_, k) => { const fi = OFF[di][pi] + k; FDI[fi] = di; FPI[fi] = pi; FK[fi] = k; })));
 const JOUE = 1 << 30, BITS = PAQ <= 30 && paquets.every(ps => ps.every(p => p.f.length <= 30));
 const VU1 = DIFF.map(() => []), VU23 = new Map(), DENSE = Math.max(1024, T >> 4);
@@ -416,7 +422,7 @@ for (const w of G.ALL_WORLDS) for (const f of w.fights) { for (const [, suf] of 
 const pc1 = (a, n) => n ? +(100 * a / n).toFixed(1) : null;
 // Un trio joue tous les combats (tirage 1) ; resultats regroupes par difficulte, par monde et boss / autres.
 async function complet(tr, lvf = LV) {
-  const team = tr.map(id => ({ id, lv: lvf(id), stars: ET(id), ...(LK(id) ? { lk: LK(id) } : {}) })), groupes = [];
+  const team = tr.map(id => ({ ...carte(id), lv: lvf(id) })), groupes = [];
   DIFF.forEach((_, di) => { const fl = paquets[di].flatMap(p => p.f), g = new Map(); for (const f of fl) { const k = mondeDe.get(f) + '|' + (bossDe.has(f) ? 1 : 0); (g.get(k) || g.set(k, []).get(k)).push(f); } for (const [k, f] of g) groupes.push({ di, monde: k.split('|')[0], boss: k.endsWith('|1'), f }); });
   const r = await pool.runAll(groupes.map(g => ({ team, fights: g.f, seeds: [1] })), WA, {}, 2);
   return DIFF.map(([d], di) => {
@@ -426,13 +432,13 @@ async function complet(tr, lvf = LV) {
 }
 const details = new Map();
 for (const t of new Set(tops.flatMap(x => x.map(y => y.t)))) details.set(t, await complet(trios[t]));
-const LVA = id => SAVE.lv?.[id]?.l || 1;
-const ligne = (x, o) => ({ equipe: trios[x.t].map(nom), ids: trios[x.t], niveaux: trios[x.t].map(LVA), etoiles: trios[x.t].map(ET), troisEtoiles: +(100 * x.p).toFixed(1), marge: +(200 * x.se).toFixed(1), objectif: OBJ[o], parDifficulte: details.get(x.t) });
+const LVA = id => ROSTER_MODE === 'global' ? LV(id) : (SAVE.lv?.[id]?.l || 1);
+const ligne = (x, o) => ({ equipe: trios[x.t].map(nom), ids: trios[x.t], niveaux: trios[x.t].map(LV), etoiles: trios[x.t].map(ET), troisEtoiles: +(100 * x.p).toFixed(1), marge: +(200 * x.se).toFixed(1), objectif: OBJ[o], parDifficulte: details.get(x.t) });
 log(`detail complet : ${details.size} trios`);
 // Ton equipe (niveaux actuels et niveau 99) et les 5 meilleurs trios a tes niveaux actuels : ce qui est faisable tout de suite.
-const equipe = (SAVE.team || []).map(Number).filter(id => CH[id]);
-const equipeActuelle = equipe.length === 3 ? { equipe: equipe.map(nom), ids: equipe, niveaux: equipe.map(LVA), actuel: await complet(equipe, LVA), niveau99: await complet(equipe, () => 99) } : null;
-const maintenant = []; for (const x of tops[IMOY].slice(0, 5)) maintenant.push({ equipe: trios[x.t].map(nom), ids: trios[x.t], niveaux: trios[x.t].map(LVA), parDifficulte: await complet(trios[x.t], LVA) });
+const equipe = ROSTER_MODE === 'global' ? [] : (SAVE.team || []).map(Number).filter(id => CH[id]);
+const equipeActuelle = equipe.length === 3 ? { equipe: equipe.map(nom), ids: equipe, niveaux: equipe.map(LVA), actuel: await complet(equipe, LVA), niveau99: await complet(equipe, id => AW(id) ? 100 : 99) } : null;
+const maintenant = []; for (const x of tops[IMOY].slice(0, 5)) maintenant.push({ equipe: trios[x.t].map(nom), ids: trios[x.t], niveaux: trios[x.t].map(LVA), parDifficulte: trios[x.t].every(id => LVA(id) === LV(id)) ? details.get(x.t) : await complet(trios[x.t], LVA) });
 // Cartes qui reviennent le plus dans les 50 meilleurs trios de chaque objectif.
 const cartesCles = Object.fromEntries(OBJ.map((o, i) => { const c = new Map(); for (const x of top(i, 50)) for (const id of trios[x.t]) c.set(id, (c.get(id) || 0) + 1); return [o, [...c].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id, k]) => ({ id, carte: nom(id), rarete: CH[id].r, niveau: LVA(id), dans: k }))]; }));
 // Repartition des 3 etoiles (moyenne) chez les finalistes.
@@ -480,9 +486,9 @@ if (!arg('sans-etages')) {
   const ecartesTop = (k, f) => { const L = []; if (k <= 0) return L; for (let t = 0; t < T; t++) { if (!N[t * ND] || enCourse.has(t) || !f(t)) continue; const v = lo(t); if (L.length < k || parLo({ t, lo: v }, L[L.length - 1]) < 0) { L.push({ t, lo: v }); L.sort(parLo); if (L.length > k) L.pop(); } } return L; };
   const vivants = alive.map(t => ({ t, lo: lo(t) })).sort(parLo), classes = vivants.slice(0, NCE);
   if (classes.length < NCE) classes.push(...ecartesTop(NCE - classes.length, () => true));
-  const cur = indexTrio.get(equipe.slice().sort((a, b) => a - b).join('-'));
+  const cur = equipe.length === 3 ? indexTrio.get(equipe.slice().sort((a, b) => a - b).join('-')) : undefined;
   // 5.43 : plus les meilleurs trios deja prets (3 cartes au niveau 99), pour que chaque combat ait un trio jouable tout de suite.
-  const au99 = id => (SAVE.lv?.[id]?.l || 1) >= 99, NPRET = +arg('candidats-prets', 40);
+  const au99 = id => LVA(id) >= 99, NPRET = +arg('candidats-prets', 40);
   // 5.43.2 : comme la 5.43.0, les NPRET premiers trios prets de tout le classement (en course d'abord, puis les ecartes).
   const prets = NIV !== '99' ? [] : (() => { const L = vivants.filter(x => trios[x.t].every(au99)).slice(0, NPRET); return [...L, ...ecartesTop(NPRET - L.length, t => trios[t].every(au99))].map(x => x.t); })();
   const cands = [...new Set([...classes.slice(0, NCE).map(x => x.t), ...prets, ...scriptSet, ...(cur != null ? [cur] : [])])];
@@ -493,7 +499,7 @@ if (!arg('sans-etages')) {
   // Combats a 3 etoiles dans ta partie (pve.stars de la sauvegarde, envoye par le script depuis la 5.45) : pas de specialistes.
   // --sans-acquis-jeu : specialistes aussi sur ces combats.
   const NPL = 64, essais = new Map(), tousF = new Set(paquets.flatMap(ps => ps.flatMap(p => p.f)));
-  const pst = arg('sans-acquis-jeu') ? {} : SAVE.pve?.stars || {}, acquisJeu = new Set(Object.keys(pst).filter(f => pst[f] >= 3 && tousF.has(f)));
+  const pst = ROSTER_MODE === 'global' || arg('sans-acquis-jeu') ? {} : SAVE.pve?.stars || {}, acquisJeu = new Set(Object.keys(pst).filter(f => pst[f] >= 3 && tousF.has(f)));
   if (!arg('sans-plancher')) {
     let prec = null; try { prec = JSON.parse(readFileSync(D('resultats', F3), 'utf8')).etages; } catch {}
     const aTester = []; for (const c of prec?.combats || []) { const ids = prec.trios?.[c[2]], t = ids ? indexDe(ids) : undefined; if (tousF.has(c[0]) && t != null) aTester.push({ f: c[0], t }); }
@@ -523,7 +529,7 @@ if (!arg('sans-etages')) {
 }
 
 // ---------- resultats ----------
-const out = { version, signatureCombat: sigG, collection: collectionSignature(SAVE), date: new Date().toISOString(), niveaux: NIV, cartes: IDS.length, raretes: RARETES, trios: T,
+const out = { version, signatureCombat: sigG, roster: ROSTER_MODE, rosterCoverage, collection: collectionSignature(SAVE), date: new Date().toISOString(), niveaux: NIV, cartes: IDS.length, raretes: RARETES, trios: T,
   puissance: LIM.actif ? { plafond: LIM.plafond, transcendances: LIM.rb, palierChoisi: LIM.force, triosTotal: NTOT } : null, eveil: EV.aw || 0, combats: Object.fromEntries(DIFF.map(([d], i) => [d, NCOMB[i]])), difficultes: DIFF.map(d => d[0]),
   finalistes: alive.length, combatsSimules: simules, paquetsRepris: repris, duree: Math.round((Date.now() - T0) / 1000),
   vitesse: Math.round(simules / Math.max(1, (Date.now() - T0) / 1000)), entonnoir, demiPaquet: DEMI ? { ecartes: demiEcartes, combatsEvites: demiEconomie } : null, mondes: MONDES, repartition,
