@@ -101,9 +101,10 @@ if (ROSTER_MODE === 'global') {
   const cards = IDS.map((id,i) => ({
     id,
     base: BASES[i],
+    seriesKey: CH[id]?.seriesKey ?? CH[id]?.series ?? CH[id]?.serie ?? CH[id]?.franchise ?? null,
     power: (Number(G.cardPower?.(id)) || Number(CH[id]?.pw) || 0) * (1 + ET(id) * 0.04) * (LV(id) / 99),
   }));
-  const candidates = worldCandidates(cards, team => LIM.ok(team.map(c => c.id)), 12, 71);
+  const candidates = worldCandidates(cards, team => LIM.ok(team.map(c => c.id)), 12, 71, { links: G.LINKS || [] });
   TRI = new Uint16Array(candidates.length * 3);
   const represented = new Set();
   candidates.forEach((team,i) => team.forEach((card,j) => {
