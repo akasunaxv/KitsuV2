@@ -39,7 +39,8 @@ test('Les recommandations, graphiques et exports utilisent les validations équi
  assert.ok(!source.includes('planRows(w,data)'));
  assert.doesNotMatch(source,/function planRows/);
  assert.doesNotMatch(source,/function validatedTeams/);
- assert.ok(source.includes('function exportUnified(data,world)'));
+ assert.ok(source.includes("function exportUnified(data,world,scope='owned')"));
+ assert.ok(source.includes("scope==='global'?'GLOBAL':'MA COLLECTION'"));
  assert.ok(source.includes('function strategyReport(data)'));
  assert.ok(source.includes('oldExport.onclick='));
 });
@@ -148,4 +149,44 @@ test('La Campagne Global transmet un niveau accepté sans toucher aux niveaux 99
  assert.match(launch,/roster==='global'\?'99':o\.v2\?\.roster==='owned'\?'actuel'/);
  assert.match(campaign,/\['99', 'actuel'\]\.includes\(NIV\)/);
  assert.match(campaign,/ROSTER_MODE === 'global' \? \(AW\(id\) \? 100 : 99\)/);
+});
+
+test('Suivi Global : profil rapide, temps écoulé, et durée réelle après la fin',()=>{
+ const raw=source.slice(source.indexOf(' function globalRunNumbers('),source.indexOf(' function renderGlobalCampaignProgress()'));
+ const run=new Function(raw+'\nreturn globalRunNumbers;')();
+ const config={mode:'quick',diffs:6,trials:64,specialists:0};
+ const start=Date.parse('2026-12-18T12:00:00Z'),end=start+120000;
+ const last={date:new Date(start+1000).toISOString(),duration:117,scanTested:768,scanElapsedMs:14000,mode:'quick',difficultyCount:6,trials:64,specialistsMinutes:0,engineVersion:'patch'};
+ const preview={engineVersion:'patch',candidates:9491,candidatesByMode:{quick:768,wide:14000000},last};
+ assert.equal(run(preview,null,config,start).planned,768);
+ assert.equal(run(preview,null,config,start).duration,117);
+ assert.equal(run(preview,null,{...config,mode:'wide'},start).duration,null);
+ assert.equal(run(preview,null,{...config,trials:128},start).duration,null);
+ assert.equal(run({...preview,engineVersion:'autre'},null,config,start).duration,null);
+ const job={action:'cauchemar3',roster:'global',debut:start,fin:null,lignes:['[   2 s] Balayage auto 512/768 · prêt']};
+ assert.equal(run(preview,job,config,start+20000).scanPlanned,768);
+ assert.equal(run(preview,job,config,start+20000).elapsed,20);
+ const done=run(preview,{...job,fin:end,code:0},config,end+50000);
+ assert.equal(done.ended,true);
+ assert.equal(done.elapsed,120);
+ assert.equal(done.observed,768);
+ assert.equal(done.sweep,14);
+ assert.equal(done.duration,null);
+ assert.equal(run(preview,{...job,fin:end,code:1},config,end).observed,null);
+ const server=readFileSync(new URL('../../moteur/serveur.mjs',import.meta.url),'utf8');
+ assert.match(server,/quick:Math.min\(candidates.length,raceLimit\('quick'\)\)/);
+ assert.match(server,/mode:raw.modulesV2\?\.manifest\?\.mode/);
+});
+
+test('Le rapport Global reste lisible après une nouvelle synchronisation personnelle',()=>{
+ const raw=source.slice(source.indexOf('function campaignReportMatches('),source.indexOf('function renderCampaignResult('));
+ const matches=new Function(raw+'\nreturn campaignReportMatches;')();
+ const data={manifest:{rosterMode:'global'},fingerprint:'ancienne',globalValidated:[],worlds:[{}]};
+ assert.equal(matches({modulesV2:data},'global','nouvelle'),true);
+ assert.equal(matches({modulesV2:data},'global',null),true);
+ assert.equal(matches({modulesV2:data},'owned','ancienne'),false);
+ const own={modulesV2:{...data,manifest:{rosterMode:'owned'}}};
+ assert.equal(matches(own,'global','ancienne'),false);
+ assert.equal(matches(own,'owned','nouvelle'),false);
+ assert.equal(matches(own,'owned','ancienne'),true);
 });
