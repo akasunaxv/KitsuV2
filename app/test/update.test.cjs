@@ -24,3 +24,24 @@ test('Téléchargement automatique et installation différée à la fermeture',(
  assert.equal(api.disableDifferentialDownload,true);
  assert.equal(api.disableWebInstaller,true);
 });
+
+test('Le canal stable résout directement le manifeste et son installateur', async()=>{
+ const {GenericProvider}=require('electron-updater/out/providers/GenericProvider.js');
+ const config=require('../package.json').build.publish[0];
+ const base='https://github.com/akasunaxv/KitsuV2/releases/latest/download/';
+ const filename='KitsuV2-Setup-7.0.0.exe';
+ const checksum=Buffer.alloc(64,7).toString('base64');
+ const manifest=`version: 7.0.0\nfiles:\n  - url: ${filename}\n    sha512: ${checksum}\n`;
+ assert.deepEqual(config,{provider:'generic',url:base,channel:'latest'});
+ const provider=new GenericProvider(config,{isAddNoCacheQuery:true},{platform:'win32',isUseMultipleRangeRequest:false});
+ let requests=0;
+ provider.httpRequest=async url=>{
+  assert.equal(url.origin+url.pathname,base+'latest.yml');
+  assert.ok(url.search.length>0,'la vérification doit éviter une réponse mise en cache');
+  requests++;return manifest;
+ };
+ const info=await provider.getLatestVersion();
+ assert.equal(requests,1);assert.equal(info.version,'7.0.0');
+ const [file]=provider.resolveFiles(info);
+ assert.equal(file.url.href,base+filename);assert.equal(file.info.sha512,checksum);
+});
