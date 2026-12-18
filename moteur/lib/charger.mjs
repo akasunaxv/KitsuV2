@@ -1,6 +1,7 @@
 // Charge le moteur du jeu dans Node, avec le minimum d'objets du navigateur simules.
 import { readFileSync, existsSync, writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dir as D } from './chemins.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -39,15 +40,18 @@ export function memoriserCollectifs(src) {
 function fichierMemo(dir, dom) {
   if (process.env.KITSU_SANS_MEMO === '1') return null;
   try {
-    const f = path.join(dir, 'assets', dom.replace(/\.js$/, '') + '.memo.js');
+    const source = readFileSync(path.join(dir, 'assets', dom), 'utf8');
+    const hash = createHash('sha256').update(source).digest('hex').slice(0, 16);
+    const f = path.join(dir, 'assets', dom.replace(/\.js$/, '') + '.' + hash + '.memo.js');
     if (existsSync(f) && readFileSync(f, 'utf8').startsWith(MEMO_V)) return path.basename(f);
-    const m = memoriserCollectifs(readFileSync(path.join(dir, 'assets', dom), 'utf8')); if (!m) return null;
+    const m = memoriserCollectifs(source); if (!m) return null;
     const tmp = f + '.' + Math.random().toString(36).slice(2) + '.tmp'; writeFileSync(tmp, m.code); renameSync(tmp, f); return path.basename(f);
   } catch { return null; }
 }
 export async function loadEngine(ver) {
   shim();
   const dir = engineDir(ver), man = JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+  if (typeof man.dom !== 'string' || !man.dom || path.basename(man.dom) !== man.dom || !man.dom.endsWith('.js')) throw new Error('Manifest moteur invalide : asset dom');
   const memo = fichierMemo(dir, man.dom); let m = null, avecMemo = null;
   // 5.61 : le moteur clock-*.js (28/11) lance un minuteur a son chargement, qui empechait les scripts Node de se terminer
   // (telecharger.mjs restait ouvert). Les minuteurs crees pendant l'import ne gardent plus le processus en vie.
