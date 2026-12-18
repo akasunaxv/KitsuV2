@@ -1,3 +1,7 @@
+## 6.13.29
+
+- Journal : la comparaison locale examine toutes les cartes par identifiant, les stats, capacités, passifs et collectifs exposés par les deux moteurs. Les données non comparables sont signalées ; elles ne sont pas présentées comme des modifications.
+
 ## 6.13.28
 
 - Journal : résumé séparé de l’annonce Kitsu du 18 décembre, 27 cartes recherchables et collectifs ; une comparaison moteur échouée sera réessayée au prochain démarrage sans bloquer l’interface.
