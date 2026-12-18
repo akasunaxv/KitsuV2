@@ -1,3 +1,10 @@
+## 6.12.10 — Campagne et Cauchemar
+
+- Correction des éveils et du calcul de puissance pour les trios personnels et globaux.
+- Filtrage des candidats aux raretés MR, LR-X et LR.
+- Reprise des simulations après une interruption et meilleure gestion des erreurs de calcul.
+- Inclusion du module de sélection des trios dans l’installation Windows.
+
 ## 6.12.9 — Suivi indépendant des calculs Campagne
 
 - **Suivi personnel déplacé sous son bouton** : statistiques, frise et progression regroupés dans un seul bloc.
