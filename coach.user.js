@@ -3982,20 +3982,30 @@
     if (readyMarker()) { notice?.remove(); return; }
     if (!document.body) return;
     if (!notice) {
-      notice = document.createElement('aside'); notice.id = id;
-      notice.setAttribute('role','status');
-      Object.assign(notice.style,{position:'fixed',left:'12px',bottom:'12px',zIndex:'10000',maxWidth:'min(350px, calc(100vw - 24px))',padding:'8px 12px',border:'1px solid #d85872',borderRadius:'8px',color:'#fff',background:'#241821',font:'13px/1.4 system-ui'});
-      document.body.appendChild(notice);
+      notice = document.createElement('details'); notice.id = id;
+      notice.setAttribute('open',''); notice.setAttribute('aria-label','KitsuV2 · Panneau local');
+      Object.assign(notice.style,{position:'fixed',left:'16px',top:'78px',zIndex:'10000',width:'min(300px, calc(100vw - 32px))',boxSizing:'border-box',border:'1px solid #d85872',borderRadius:'9px',color:'#fff',background:'#241821',boxShadow:'0 6px 24px #0008',font:'13px/1.4 system-ui'});
+      const heading = document.createElement('summary'); heading.textContent = 'KitsuV2 · Panneau local';
+      Object.assign(heading.style,{cursor:'pointer',padding:'8px 12px',fontWeight:'700',background:'#39222d',borderRadius:'8px'});
+      const content = document.createElement('div'); content.style.padding = '9px 12px';
+      const status = document.createElement('p'); status.id = 'kitsuCoachLocalState'; status.setAttribute('role','status'); status.style.margin = '0 0 6px';
+      const nav = document.createElement('nav'); nav.id = 'kitsuCoachLocalLinks'; nav.setAttribute('aria-label','Raccourcis KitsuV2');
+      Object.assign(nav.style,{gap:'7px 10px',flexWrap:'wrap',margin:'8px 0 5px'});
+      for(const [target,label] of [['accueil','Tableau de bord'],['campagne','Campagne'],['synchrov2','Synchronisation']]){
+        const link = document.createElement('a');
+        link.href = 'http://127.0.0.1:47123/#'+target; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        link.textContent = label;
+        Object.assign(link.style,{padding:'3px 6px',border:'1px solid #865464',borderRadius:'4px',color:'#ffc8d3',textDecoration:'underline'});
+        nav.appendChild(link);
+      }
+      const note = document.createElement('small'); note.textContent = 'Conseils dans le jeu indisponibles.'; note.style.color = '#ddc6cf';
+      content.append(status,nav,note);notice.append(heading,content);document.body.appendChild(notice);
     }
-    const connected = result.ok && result.data?.ok;
-    notice.textContent = connected
-      ? 'KitsuV2 : relais local connecté, conseils dans le jeu indisponibles. '
-      : 'KitsuV2 : relais local inaccessible. Ouvre l’application pour connecter le Coach.';
-    if (connected) {
-      const link = document.createElement('a');
-      link.href = 'http://127.0.0.1:47123/'; link.target = '_blank'; link.rel = 'noopener noreferrer';
-      link.textContent = 'Ouvrir le panneau local'; link.style.color = '#ffc8d3'; notice.appendChild(link);
-    }
+    const connected = !!(result.ok && result.data?.ok);
+    const status = notice.querySelector('#kitsuCoachLocalState');
+    const state = connected ? (result.data.busy?'PC connecté · moteur occupé':'PC connecté · moteur prêt') : 'PC non joignable. Ouvre l’application KitsuV2.';
+    if(status.textContent!==state)status.textContent=state;
+    notice.querySelector('#kitsuCoachLocalLinks').style.display = connected?'flex':'none';
   });
   if(document.body)heartbeat();
   else document.addEventListener('DOMContentLoaded',heartbeat,{once:true});
