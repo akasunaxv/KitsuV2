@@ -143,27 +143,6 @@ for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['syn
  link.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="'+glyph+'"/></svg>'+label;
  sidebar.before(link);
  if(page==='cards'){
-  const pick=el('input','');pick.type='file';pick.accept='.json';pick.hidden=true;
-  const preview=el('details','');preview.append(el('summary','','Cartes importées depuis un aperçu (hors simulations)'));
-  const rows=el('div',''),dialog=el('div','');preview.append(rows);
-  function show(part){rows.replaceChildren(...(part?.cartes||[]).map(c=>el('div','muted',c.nom+' · '+c.rarete+(c.niveau==null?'':' · niv. '+c.niveau)+(c.etoiles==null?'':' · '+c.etoiles+'★'))));}
-  api('/api/collection/apercu').then(show).catch(()=>{});
-  pick.addEventListener('change',async()=>{
-   dialog.replaceChildren();
-   try{const file=pick.files?.[0];if(!file)return;if(file.size>2e6)throw Error('Fichier trop volumineux.');
-    const source=JSON.parse(await file.text());
-    const upload=confirmer=>api('/api/collection/apercu',{method:'POST',body:JSON.stringify({source,confirmer})});
-    const result=await upload(false);
-    if(!result.importees)throw Error('Aucune carte reconnue par le catalogue.');
-    const ok=button('Confirmer l’import de l’aperçu',async()=>{
-      ok.disabled=true;
-      try{const saved=await upload(true);if(!saved.importees)throw Error('Aucune carte reconnue.');show(saved);preview.open=true;dialog.replaceChildren();toast('Aperçu de collection importé.');}
-      catch(e){toast(e.message);ok.disabled=false;}
-    });
-    dialog.append(el('p','muted',result.importees+' cartes reconnues, '+result.ignorees+' lignes ignorées. Les modules, la sauvegarde et les simulations ne changent pas.'),ok,button('Annuler',()=>dialog.replaceChildren(),'ghost'));
-   }catch(e){toast(e.message)}finally{pick.value='';}
-  });
-  section.append(button('Importer un aperçu de cartes (JSON)',()=>pick.click()),pick,dialog,preview);
   const relay=el('details','card'),relayState=el('p','muted'),relayCode=el('p','muted'),relayCards=el('div','coll');
   relay.append(el('summary','','Cartes visibles du jeu · aperçu automatique'),relayState,relayCode,relayCards);
   const pair=async(activer)=>{

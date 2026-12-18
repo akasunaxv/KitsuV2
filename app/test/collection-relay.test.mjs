@@ -45,3 +45,13 @@ test('Loopback relay rejects missing pair, wrong host and rate-limits without sa
  assert.match(route,/writePreviewFile\(previewRelayFile\(\)/);
  assert.doesNotMatch(route,/sauvegarde/);
 });
+
+test('Ma collection exposes only automatic previews; full backup routes remain separate',()=>{
+ const dashboard=read('../src/dashboard.html');
+ const server=read('../../moteur/serveur.mjs');
+ assert.doesNotMatch(dashboard,/Importer un aperçu de cartes \(JSON\)|Cartes importées depuis un aperçu/);
+ for(const label of ['Cartes visibles du jeu','Créer un code d’appairage','Désactiver et effacer','Exporter mes cartes et modules'])assert.ok(dashboard.includes(label));
+ assert.match(dashboard,/pf\(c.id,true\)/);
+ assert.ok(server.includes('/api/collection/apercu'));
+ assert.ok(server.includes('/api/sauvegarde'));
+});
