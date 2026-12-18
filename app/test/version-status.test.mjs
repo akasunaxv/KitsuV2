@@ -28,3 +28,12 @@ test('Le Coach stable reste associé à sa version publiée',()=>{
  for(const version of ['6.13.1','6.13.2','6.13.3'])
   assert.equal(coachUrl(version),'https://github.com/akasunaxv/KitsuV2/releases/download/v'+version+'/coach-classique.user.js');
 });
+
+test('Un relais détecté ne déclare pas les conseils actifs',()=>{
+ const t=200000,version='6.13.10',relay={v:version,t};
+ assert.deepEqual(coachStatus(version,null,t,relay),{script:version,lastScript:version,status:'relay-only'});
+ assert.equal(coachStatus(version,{v:'6.13.9',t},t,relay).status,'relay-only');
+ assert.equal(coachStatus(version,{v:version,t},t,relay).status,'compatible');
+ assert.equal(coachStatus(version,null,t,{v:'6.13.9',t}).status,'update-script');
+ assert.equal(coachStatus(version,null,t+150000,relay).status,'absent');
+});

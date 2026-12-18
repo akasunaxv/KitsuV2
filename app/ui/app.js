@@ -816,6 +816,7 @@ function sync() {
     esc(
       {
         compatible: "Coach connecté · versions compatibles",
+        "relay-only": "Script détecté · relais connecté, conseils en jeu indisponibles",
         "update-app": "Mets à jour l’application",
         "update-script": "Mets à jour le script",
         absent: "Coach non connecté récemment. Recharge kitsu.games après installation.",

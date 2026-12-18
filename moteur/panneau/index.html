@@ -904,14 +904,14 @@
   <section class="page" id="p-script">
     <div class="eyebrow">Tampermonkey</div>
     <h1>Script du jeu</h1>
-    <p class="lead">Le script ajoute le guide, le panneau de combat et la roadmap sur kitsu.games. Il envoie l'état du combat à KitsuV2 pour le conseil calculé sur ton PC.</p>
+    <p class="lead">Le script signale sa présence à KitsuV2. La connexion locale et le démarrage des conseils dans la page sont vérifiés séparément.</p>
     <div class="grid g3" id="scrTiles"></div>
     <div class="sp"></div>
     <div class="grid g2">
       <div class="card">
         <h2>Actions</h2>
         <div class="row">
-          <button onclick="ouvrir(SCRIPT_URL)">Installer ou mettre à jour</button>
+          <button id="scrInstall" onclick="ouvrir(SCRIPT_URL)">Installer ou mettre à jour</button>
           <button class="ghost" onclick="copierScript()">Copier le script</button>
           <button class="ghost" onclick="voirScript()">Voir le code</button>
         </div>
@@ -925,8 +925,9 @@
         <ol class="how">
           <li>Installe l'extension Tampermonkey dans ton navigateur.</li>
           <li>Clique sur <b>Installer ou mettre à jour</b> : Tampermonkey affiche la page d'installation, valide.</li>
-          <li>Au premier combat, Tampermonkey demande l'accès à <b>127.0.0.1</b> : accepte (c'est ton PC).</li>
-          <li>Recharge kitsu.games. Le dock KitsuV2 apparaît en bas à droite.</li>
+          <li>Si le script ne se lance pas, vérifie <b>Autoriser les scripts utilisateur</b> dans les paramètres de l’extension et recharge kitsu.games.</li>
+          <li>Si Tampermonkey demande l’accès à <b>127.0.0.1</b>, il s’agit de la connexion à ton application locale.</li>
+          <li>Sans conseils en jeu, un petit badge KitsuV2 indique l’état de la connexion en bas à gauche.</li>
         </ol>
         <div class="note" style="margin-top:12px">Sans réseau, <b>Copier le script</b> puis Tampermonkey, <b>Créer un nouveau script</b>, colle, enregistre.</div>
       </div>
@@ -1211,7 +1212,11 @@ async function refresh() {
   { const t = E.journal.join('\n'); if ($('journal').textContent !== t) { $('journal').textContent = t; $('journal').scrollTop = 1e9; } }
   hp('hist').innerHTML = (E.historique || []).map(h => `<div><span>${esc(h.nom)}</span><span class="${h.code === 0 ? 'okc' : 'badc'}" style="flex:0">${h.code === 0 ? 'OK' : 'erreur'}</span><span class="muted" style="flex:0;white-space:nowrap">${quand(h.fin)}</span></div>`).join('') || '<div class="muted">Rien pour l’instant.</div>';
   // tuiles
-  const s = E.sauvegarde, sc = E.script || {}, vu = sc.vu, scOk = vu && vu.v === sc.version && Date.now() - vu.t < 180000;
+  const s=E.sauvegarde,sc=E.script||{},vu=sc.relais||sc.vu;
+  const scOk=!!sc.vu&&sc.vu.v===vu?.v;
+  const installed=!!vu&&vu.v===sc.version;
+  const install=hp('scrInstall');install.disabled=installed;
+  install.textContent=installed?'Script à jour':'Installer ou mettre à jour';
   const tile = (k, v, sub, cls = '') => `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
   // bandeaux : patch du jeu non vu, calcul conseille
   const pk = (E.patchs || [])[0], cc = E.calculConseille || [];
@@ -1236,8 +1241,8 @@ async function refresh() {
   // script
   hp('scrTiles').innerHTML = [
     tile('Version disponible', sc.trouve ? 'v' + esc(sc.version) : '-', sc.trouve ? `${sc.lignes} lignes · ${Math.round(sc.taille / 1024)} Ko` : 'fichier introuvable'),
-    tile('Version installée', vu ? 'v' + esc(vu.v) : 'inconnue', vu ? 'vue ' + quand(vu.t) : 'ouvre kitsu.games avec le script', !vu || vu.v !== sc.version ? 'warn' : ''),
-    tile('Connexion au PC', scOk ? 'active' : vu ? 'en veille' : 'aucune', scOk ? 'le conseil en combat est calculé ici' : 'le script contacte KitsuV2 toutes les minutes', scOk ? '' : 'warn'),
+    tile('Version détectée',vu?'v'+esc(vu.v):'non détectée',vu?'vue '+quand(vu.t):'recharge kitsu.games avec le script activé',installed?'':'warn'),
+    tile('Connexion au PC',vu?'active':'aucune',scOk?'conseils en jeu démarrés':vu?'relais actif · conseils en jeu indisponibles':'ouvre KitsuV2 et vérifie le badge sur kitsu.games',vu?'':'warn'),
   ].join('');
   // resultats
   renderRes();

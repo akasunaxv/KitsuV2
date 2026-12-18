@@ -1,3 +1,9 @@
+## 6.13.10 — Détection du script Tampermonkey
+
+- KitsuV2 détecte la version du script dès que son relais répond, même si les conseils en jeu n’ont pas démarré.
+- Un badge visible propose le panneau local en cas de blocage. La page Script ne demande plus de réinstaller une version déjà détectée.
+- Aucun changement des protections du site, du moteur de calcul ni des données locales.
+
 ## 6.13.9 — Démarrage du tableau de bord
 
 - Affiche un écran de chargement jusqu’à ce que le véritable tableau de bord soit prêt. Le panneau de secours ne clignote plus pendant un démarrage normal.
