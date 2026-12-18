@@ -686,7 +686,7 @@ function renderQueue(state){
  });
 }
 const buttons=el('div','kvLine');
-buttons.append(queueSelect,button('Ajouter',()=>lancer(queueSelect.value,true,true)),button('Démarrer la file',()=>dispatchQueue('run')),button('Suspendre après la tâche',()=>dispatchQueue('pause'),'ghost'));
+buttons.append(queueSelect,button('Ajouter',()=>lancer(queueSelect.value,true,{},true)),button('Démarrer la file',()=>dispatchQueue('run')),button('Suspendre après la tâche',()=>dispatchQueue('pause'),'ghost'));
 queuePanel.append(el('h2','','File de calculs'),buttons,queueState,queueRows);
 document.querySelector('#p-calculs .lead').after(queuePanel);
 setInterval(()=>renderQueue(E?.attente),1200);
@@ -721,8 +721,13 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
  globalCampaignSettings={difficulty:globalDifficulty,specialists:globalSpecialists,trials:globalTrials,practice:globalPractice,scope:globalScope,profileMode:globalProfile};
 
  const globalRunButton=button('Lancer le calcul global',()=>{
-  if(E?.job&&!E.job.fin||window.v2Busy)return toast('Un calcul est déjà actif.');
-  activeCampaignRoster='global';lancer('cauchemar3',true,{roster:'global'});
+  activeCampaignRoster='global';
+  if(E?.job&&!E.job.fin||window.v2Busy){
+   lancer('cauchemar3',true,{roster:'global'},true);
+   toast('Calcul global ajouté à la file · il démarrera après le calcul en cours.');
+   return;
+  }
+  lancer('cauchemar3',true,{roster:'global'});
  },'big');
  globalBox.append(globalFields,el('p','muted','Niveaux 99 / 100 · palier de référence 9 · plafond 64 points · modules du catalogue à farmer. En recherche exhaustive, tous les trios légaux passent un test court.'),globalRunButton);
  const globalProgressPanel=el('div','');
