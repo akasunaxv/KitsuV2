@@ -51,7 +51,18 @@ test('Ma collection exposes only automatic previews; full backup routes remain s
  const server=read('../../moteur/serveur.mjs');
  assert.doesNotMatch(dashboard,/Importer un aperçu de cartes \(JSON\)|Cartes importées depuis un aperçu/);
  for(const label of ['Cartes visibles du jeu','Créer un code d’appairage','Désactiver et effacer','Exporter mes cartes et modules'])assert.ok(dashboard.includes(label));
- assert.match(dashboard,/pf\(c.id,true\)/);
+ assert.match(dashboard,/el\('img',''\)/);
  assert.ok(server.includes('/api/collection/apercu'));
  assert.ok(server.includes('/api/sauvegarde'));
+});
+
+test('Unified view keeps saved cards ahead of the relay, deduplicating only canonical equivalents',()=>{
+ const s=read('../src/dashboard.html');
+ const fn=runInNewContext(s.slice(s.indexOf('function visibleCollectionExtras'),s.indexOf('let relayCollection'))+'\nvisibleCollectionExtras');
+ const cat={'1':['base'],'2':['awakened'],'3':Object.assign([], {11:1})},saved=['1'];
+ const rows=[null,{id:'3',rarete:'MR'},{id:'2',rarete:'LR-X',niveau:null},{id:'2',rarete:'LR-X'},{id:'7',rarete:'LR'}];
+ assert.deepEqual(JSON.parse(JSON.stringify(fn(saved,rows,cat))),[{id:'2',rarete:'LR-X',niveau:null}]);
+ assert.deepEqual(saved,['1']);
+ assert.match(s,/if\(d.page==='cards'\)refreshVisibleCollectionGrid/);
+ assert.doesNotMatch(s,/relayCards/);
 });

@@ -2,6 +2,10 @@
 
 - Ma collection : import local des aperçus JSON, avec validation et confirmation, séparé de la sauvegarde, des modules et des simulations.
 
+## 6.13.26
+
+- Ma collection : les cartes du dernier aperçu du jeu rejoignent la grille principale, sans doublons ni modification de la sauvegarde ou des simulations.
+
 ## 6.13.25
 
 - Ma collection : retire les deux commandes de l’aperçu manuel JSON. La synchronisation visible et les sauvegardes restent inchangées.

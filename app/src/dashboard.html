@@ -132,6 +132,45 @@ window.v2RouteJob=action=>{
  if(!mode)return false;
  navigate(mode);return true;
 };
+// Display-only: relay rows never become save data or calculation inputs.
+function visibleCollectionExtras(ids, rows, catalogue) {
+ const canonical=id=>String(catalogue?.[id]?.[11]??id);
+ const saved=new Set(ids.map(canonical)), extras=[];
+ for(const r of rows||[]){
+  const id=String(r?.id);
+  if(!/^\d{1,12}$/.test(id)||!['MR','LR-X','LR'].includes(r.rarete)||!catalogue?.[id]||saved.has(canonical(id)))continue;
+  saved.add(canonical(id));extras.push(r);
+ }
+ return extras;
+}
+let relayCollection=null;
+function refreshVisibleCollectionGrid(){
+ const shadow=hosts.cards, grid=shadow?.querySelector('.list');
+ if(!grid)return;
+ const ids=[...grid.querySelectorAll('.unit:not([data-relay-card]) button[data-card]')].map(b=>b.dataset.card);
+ const extras=visibleCollectionExtras(ids,relayCollection?.cartes,CARTES);
+ const key=JSON.stringify([extras,ids,CARTES!=null,relayCollection?.t]);if(grid.relayRender===key)return;grid.relayRender=key;
+ for(const old of grid.querySelectorAll('[data-relay-card]'))old.remove();
+ let note=shadow.querySelector('[data-relay-summary]');
+ if(!note){note=el('p','muted');note.dataset.relaySummary='1';grid.before(note);}
+ note.textContent=relayCollection?.t?extras.length+' carte(s) affichée(s) en plus depuis le dernier aperçu partiel du jeu ('+new Date(relayCollection.t).toLocaleString('fr-FR')+'). Hors sauvegarde et calculs.':'';
+ note.hidden=!note.textContent;
+ const connect=grid.querySelector(':scope > [data-page="sync"]');if(connect)connect.hidden=extras.length>0;
+ for(const r of extras){
+  const c=carte(r.id),name=c.n,card=el('div','unit'),b=el('button','card '+r.rarete,name.split(' ')[0]);
+  const detail='Dernier aperçu du jeu'+(r.niveau==null?'':' · niv. '+r.niveau)+(r.etoiles==null?'':' · '+r.etoiles+'★');
+  card.dataset.relayCard='1';b.type='button';b.dataset.card=r.id;b.title=name+' · '+detail;
+  if(c.img){
+   try{const u=new URL(c.img,'https://kitsu.games/');
+    if(['https://kitsu.games','https://s4.anilist.co'].includes(u.origin)){
+     const image=el('img','');image.alt=name;image.src=localArt[c.img]||localArt[u.href]||u.href;image.loading='lazy';image.onerror=()=>image.hidden=true;b.append(image);
+    }
+   }catch{}
+  }
+  b.append(el('span','',r.rarete));card.append(b,el('div','name',name.split(' (')[0]),el('small','muted','Aperçu du jeu'));grid.append(card);
+ }
+}
+
 const sidebar=document.querySelector('#nav .grp:nth-of-type(3)');
 const hosts={};
 for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['sync','Synchronisation'],['brain','Kitsu Brain']]){
@@ -143,8 +182,8 @@ for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['syn
  link.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="'+glyph+'"/></svg>'+label;
  sidebar.before(link);
  if(page==='cards'){
-  const relay=el('details','card'),relayState=el('p','muted'),relayCode=el('p','muted'),relayCards=el('div','coll');
-  relay.append(el('summary','','Cartes visibles du jeu · aperçu automatique'),relayState,relayCode,relayCards);
+  const relay=el('details','card'),relayState=el('p','muted'),relayCode=el('p','muted');
+  relay.append(el('summary','','Cartes visibles du jeu · aperçu automatique'),relayState,relayCode);
   const pair=async(activer)=>{
    if(!activer&&!window.confirm('Désactiver le relais et effacer son aperçu ?'))return;
    if(activer&&!window.confirm('Créer un code local pour ton compte Kitsu et remplacer le code précédent ?'))return;
@@ -157,12 +196,12 @@ for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['syn
   relay.append(button('Créer un code d’appairage',()=>pair(true)),button('Désactiver et effacer',()=>pair(false),'ghost'));
   let relayRendered='';
   async function readRelay(){
-   if(!relay.open||document.hidden||pageAct()!==id)return;
+   if(document.hidden||pageAct()!==id)return;
    try{
     const r=await api('/api/collection/relais'),key=JSON.stringify([r,CARTES!=null]);if(key===relayRendered)return;relayRendered=key;
     relayState.textContent=(r.actif?'Appairage autorisé. ':'Non appairé. ')+(r.t?'Dernier changement : '+new Date(r.t).toLocaleString('fr-FR')+' · '+r.cartes.length+' cartes reconnues'+(r.ignorees?' · '+r.ignorees+' ignorées':'')+'. ':'En attente des cartes. ')+
       'Ouvre Collection → Mes cartes dans le jeu. Aperçu partiel : pas de modules, de sauvegarde ni de simulations.';
-    relayCards.innerHTML=(r.cartes||[]).map(c=>'<div class="it">'+pf(c.id,true)+'<span>'+esc(c.nom)+'</span><small>'+esc(c.rarete)+(c.niveau==null?'':' · niv. '+c.niveau)+(c.etoiles==null?'':' · '+c.etoiles+'★')+'</small></div>').join('');
+    relayCollection=r;refreshVisibleCollectionGrid();
    }catch{relayState.textContent='Relais local indisponible.';}
   }
   relay.addEventListener('toggle',()=>{if(!relay.open)relayCode.textContent='';void readRelay();});
@@ -174,7 +213,7 @@ for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['syn
     toast('Inventaire local exporté.');
    }catch(e){toast(e.message)}
   });
-  section.append(copy,el('p','muted','Export local automatique à partir de la dernière sauvegarde importée : MR, LR-X, LR et modules possédés. Ce fichier n’est pas une sauvegarde complète du jeu.'));
+  section.append(copy,el('p','muted','Export de la sauvegarde uniquement (sans les cartes reçues du relais) : MR, LR-X, LR et modules possédés. Ce fichier n’est pas une sauvegarde complète du jeu.'));
  }
  if(page==='sync')section.append(button('Importer un fichier JSON',()=>document.getElementById('file').click()),button('Installer le coach',()=>send('install-coach'),'ghost'));
  tools.append(button(label,()=>navigate(page)));
@@ -303,6 +342,7 @@ function display(d){
  const run=tmp.content.querySelector('#run');if(run){if(unified.has(d.page))run.style.display='none';if(d.busy)run.disabled=true;}
  tmp.content.querySelector('#clear')?.remove();
  shadow.replaceChildren(el('style','',css+(unified.has(d.page)?' section:first-of-type{background:none;border:0;padding:0;box-shadow:none} .tag{display:none}':'')),tmp.content);
+ if(d.page==='cards')refreshVisibleCollectionGrid();
  unified.get(d.page)?.refresh();
 }
 const nativeSeen=new Map();
