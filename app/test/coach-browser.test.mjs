@@ -84,7 +84,8 @@ test('Un relais actif ne se déclare pas Coach prêt si les conseils ne démarre
   document,(q,done)=>{ping=q.path;done(result)},()=>{},()=>{});
  heartbeat();
  const id='kitsuCoachRelayStatus';
- assert.equal(ping,'/ping');
+ assert.equal(ping,'/ping?relay=5.74.11');
+ assert.equal(document.getElementById(id).style.position,'fixed');
  assert.match(document.getElementById(id).textContent,/conseils dans le jeu indisponibles/);
  assert.equal(document.getElementById(id).querySelector('a').href,'http://127.0.0.1:47123/');
  result={ok:false};heartbeat();

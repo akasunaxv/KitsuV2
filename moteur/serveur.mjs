@@ -83,7 +83,7 @@ function arenaHistoryIndex(dir){
   arenaArchiveMeta.set(file,{signature,value});return value;
  }).filter(Boolean).sort((a,b)=>b.date-a.date);
 }
-const scriptsVus = createScriptPresence();
+const scriptsVus = createScriptPresence(), relaisVus = createScriptPresence();
 let jeu = null;
 // ---------- plan d'XP et de banniere (5.21) : tous les modes, a partir des resultats deja calcules, sans simulation ----------
 // Le script prive (extension) peut ajouter sa part : Tour exacte, Arene, cartes a guetter (EXT.planPrive). Sans lui : public seul.
@@ -307,7 +307,7 @@ function calculConseille() {
   return out;
 }
 const scriptFile = () => [path.join(CODE, '..', 'kitsu_ai.user.js'), path.join(CODE, 'kitsu_ai.user.js')].find(f => existsSync(f));
-function scriptInfo() { const f = scriptFile(); if (!f) return { trouve: false, vu: scriptsVus.current() }; const t = readFileSync(f, 'utf8'); return { trouve: true, version: (t.match(/@version\s+(\S+)/) || [])[1], taille: t.length, lignes: t.split('\n').length, vu: scriptsVus.current(), url: 'https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js' }; }
+function scriptInfo() { const f = scriptFile(), relais = relaisVus.current(); if (!f) return { trouve: false, vu: scriptsVus.current(), relais }; const t = readFileSync(f, 'utf8'); return { trouve: true, relais, version: (t.match(/@version\s+(\S+)/) || [])[1], taille: t.length, lignes: t.split('\n').length, vu: scriptsVus.current(), url: 'https://github.com/akasunaxv/KitsuV2/releases/latest/download/coach-classique.user.js' }; }
 
 // ---------- Raid (5.20) : conseil du tour et meilleur trio au salon, demandes par le script ----------
 // Tour : l'etat du combat lu par le script (celui que la page affiche), son siege, les actions deja prevues par les partenaires.
@@ -596,8 +596,12 @@ http.createServer(async (req, res) => {
     // Pour le script du jeu
     if (u.pathname === '/ping') {
       const versionScript = u.searchParams.get('v');
-      if (versionScript) scriptsVus.record(versionScript);
-      return send(res, 200, { ok: true, version: VER, dom: MAN.dom, fils: NPOOL, busy: !!(job && !job.fin) || poolActifs > 0 || !!(lastConseil?.t && Date.now() - lastConseil.t < 30000), poidsT: readJ(D('data', 'poids.json'))?.t || 0, scriptVu: scriptsVus.current() }, 'application/json', CORS);
+      const versionRelais = u.searchParams.get('relay');
+      if (req.method === 'GET' && req.headers['x-kitsu-script'] === '1') {
+        if (versionRelais) relaisVus.record(versionRelais);
+        if (versionScript) { scriptsVus.record(versionScript); relaisVus.record(versionScript); }
+      }
+      return send(res, 200, { ok: true, version: VER, dom: MAN.dom, fils: NPOOL, busy: !!(job && !job.fin) || poolActifs > 0 || !!(lastConseil?.t && Date.now() - lastConseil.t < 30000), poidsT: readJ(D('data', 'poids.json'))?.t || 0, scriptVu: scriptsVus.current(), relaisVu: relaisVus.current() }, 'application/json', CORS);
     }
     if (u.pathname === '/poids') { const p = readJ(D('data', 'poids.json')); return send(res, p ? 200 : 404, p || {}, 'application/json', CORS); }
     const duScript = req.headers['x-kitsu-script'] === '1';

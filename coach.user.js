@@ -882,7 +882,8 @@
         // Nom du fichier du moteur du jeu (comme le manifeste du moteur local depuis 5.61), compare par le serveur du PC.
         const domFile = () => MOTEUR?.file || (assetUrl(/\/assets\/dom-[^/]+\.js$/) || '').split('/').pop();
         const localPing = async () => {
-          const r = await localAsk('/ping?v=' + encodeURIComponent(window.KitsuAI?.__v || ''), null, 4000);
+          const stage = window.__kitsuCoachBoot?.stage;
+          const r = await localAsk('/ping?' + (stage==='ready'?'v':'relay') + '=' + encodeURIComponent(window.KitsuAI?.__v || ''), null, 4000);
           if (r?.ok) try { await trouveMoteur(); } catch {} localPC.t = Date.now(); localPC.connected = !!r?.ok; localPC.ok = localPC.connected && (!r.dom || r.dom === domFile()); localPC.fils = r?.fils || 0;
           localPC.msg = r?.ok && r.dom && r.dom !== domFile() ? 'moteur du PC pas a jour : panneau KitsuAI, « Mettre a jour » puis « Recharger le moteur »' : r?.ok ? '' : localPC.transportError || 'Serveur local inaccessible';
           // Reglages de l'IA entraines sur le PC (panneau local) : adoptes s'ils sont plus recents.
@@ -3943,7 +3944,7 @@
   // Début du relais KitsuV2 : exécuté dans le contexte privilégié de Tampermonkey.
   const allowedLocal = new Set(['/conseil','/poids','/equipes','/sauvegarde','/jeu','/raid','/plan','/arene-contre']);
   function requestLocal(q, done) {
-    if (!q || typeof q.path !== 'string' || !(/^\/ping(\?v=[\w.%-]*)?$/.test(q.path) || allowedLocal.has(q.path))) {
+    if (!q || typeof q.path !== 'string' || !(/^\/ping(\?(?:v|relay)=[\w.%-]*)?$/.test(q.path) || allowedLocal.has(q.path))) {
       done({ok:false,error:'Route locale refusée'}); return;
     }
     const finish = (ok, data, error) => done({ok,data,error});
@@ -3975,14 +3976,16 @@
   });
   // Diagnostic dans le bac à sable : un relais joignable ne prouve pas que le Coach a démarré.
   const readyMarker = () => document.documentElement?.getAttribute('data-kitsu-coach-ready') === '1';
-  const heartbeat = () => requestLocal({path:readyMarker()?'/ping?v=5.74.11':'/ping',timeout:4000}, result => {
+  const heartbeat = () => requestLocal({path:readyMarker()?'/ping?v=5.74.11':'/ping?relay=5.74.11',timeout:4000}, result => {
     const id = 'kitsuCoachRelayStatus';
     let notice = document.getElementById(id);
     if (readyMarker()) { notice?.remove(); return; }
     if (!document.body) return;
     if (!notice) {
       notice = document.createElement('aside'); notice.id = id;
-      notice.setAttribute('role','status'); document.body.appendChild(notice);
+      notice.setAttribute('role','status');
+      Object.assign(notice.style,{position:'fixed',left:'12px',bottom:'12px',zIndex:'10000',maxWidth:'min(350px, calc(100vw - 24px))',padding:'8px 12px',border:'1px solid #d85872',borderRadius:'8px',color:'#fff',background:'#241821',font:'13px/1.4 system-ui'});
+      document.body.appendChild(notice);
     }
     const connected = result.ok && result.data?.ok;
     notice.textContent = connected
@@ -3991,10 +3994,12 @@
     if (connected) {
       const link = document.createElement('a');
       link.href = 'http://127.0.0.1:47123/'; link.target = '_blank'; link.rel = 'noopener noreferrer';
-      link.textContent = 'Ouvrir le panneau local'; notice.appendChild(link);
+      link.textContent = 'Ouvrir le panneau local'; link.style.color = '#ffc8d3'; notice.appendChild(link);
     }
   });
-  setTimeout(heartbeat,15000);
+  if(document.body)heartbeat();
+  else document.addEventListener('DOMContentLoaded',heartbeat,{once:true});
+  setTimeout(heartbeat,5000);
   setInterval(heartbeat,30000);
   // Fin du relais KitsuV2.
   const s = document.createElement('script');

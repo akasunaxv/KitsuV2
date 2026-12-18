@@ -1,8 +1,12 @@
 const semver=require('semver');
-function coachStatus(version,seen,now=Date.now()){
- const lastScript=typeof seen?.v==='string'&&semver.valid(seen.v)?seen.v:null;
- const script=lastScript&&Number.isFinite(seen?.t)&&seen.t<=now+5000&&now-seen.t<150000?lastScript:null;
- const status=!script?'absent':!semver.valid(version)?'invalid':semver.eq(script,version)?'compatible':semver.lt(script,version)?'update-script':'update-app';
+function coachStatus(version,seen,now=Date.now(),relay=null){
+ const valid=x=>typeof x?.v==='string'&&semver.valid(x.v);
+ const fresh=x=>valid(x)&&Number.isFinite(x.t)&&x.t<=now+5000&&now-x.t<150000;
+ const newest=rows=>rows.sort((a,b)=>semver.rcompare(a.v,b.v))[0]?.v??null;
+ const lastScript=newest([seen,relay].filter(valid));
+ const script=newest([seen,relay].filter(fresh));
+ const active=fresh(seen)&&seen.v===script;
+ const status=!script?'absent':!semver.valid(version)?'invalid':semver.eq(script,version)?active?'compatible':'relay-only':semver.lt(script,version)?'update-script':'update-app';
  return {script,lastScript,status};
 }
 function coachUrl(version){

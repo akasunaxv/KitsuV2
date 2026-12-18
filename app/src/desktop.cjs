@@ -228,23 +228,23 @@ else
       }
     };
     handle("classic", startClassic);
-    let polling = false, coachStamp = "", lastCoach=null;
+    let polling = false, coachStamp = "", lastCoach=null,lastRelay=null;
     const pollCoach = async () => {
       if (!child || polling) return;
       polling = true;
       try {
         const response = await fetch("http://127.0.0.1:47124/ping", { signal: AbortSignal.timeout(2500) });
         if (!response.ok) throw Error("Serveur local indisponible");
-        const { scriptVu, busy: engineBusy } = await response.json();
-        lastCoach=scriptVu;
-        const next=coachStatus(app.getVersion(),lastCoach);
+        const { scriptVu, relaisVu, busy: engineBusy } = await response.json();
+        lastCoach=scriptVu;lastRelay=relaisVu;
+        const next=coachStatus(app.getVersion(),lastCoach,Date.now(),lastRelay);
         if(Object.keys(next).some(k=>state[k]!==next[k]))notify(next);
         const fs = require("node:fs/promises");
         const file = join(classicData, "data", "sauvegarde.json");
         coachStamp = await pollCollection({file,stamp:coachStamp,fs,send}).catch(()=>coachStamp);
         if (engineBusy === false) await applyClassicEngineIfIdle(false);
       } catch { /* Retry on the next poll; never replace a valid save with an error. */
-        const next=coachStatus(app.getVersion(),lastCoach);
+        const next=coachStatus(app.getVersion(),lastCoach,Date.now(),lastRelay);
         if(Object.keys(next).some(k=>state[k]!==next[k]))notify(next);
       }
       finally { polling = false; }
