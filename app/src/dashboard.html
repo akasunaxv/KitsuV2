@@ -111,7 +111,6 @@ body{background-color:#060506}.side,.top{background:#090708f7!important}
 
 .kvFight .kvFix .kvLineWide{margin-bottom:0}
 @media(max-width:850px){.kvRank{grid-template-columns:1fr}.kvRankMetric{text-align:left}.kvLineWide{grid-template-columns:1fr}}
-
 .kbShell{min-width:0}.kbIntro h2{margin-bottom:4px}.kbControls input{min-width:180px;flex:1;background:var(--panel2);color:var(--txt);border:1px solid var(--line2);padding:10px;border-radius:8px}.kbLegend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--mute);margin:10px 0}.kbLegend i{width:9px;height:9px;display:inline-block;border-radius:50%;margin-right:5px}.kbLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,280px);gap:10px;align-items:stretch}.kbGraph{position:relative;min-width:0;min-height:380px;background:radial-gradient(ellipse at center,#1a1117,#080608 75%);border:1px solid var(--line);border-radius:12px;overflow:hidden}.kbGraph svg{display:block;width:100%;height:auto;min-height:380px;touch-action:none;cursor:grab}.kbZoom{position:absolute;z-index:2;top:10px;left:10px;display:flex;gap:4px}.kbZoom button{padding:5px 10px}.kbNode{cursor:pointer;outline:none}.kbNode:hover circle,.kbNode:focus-visible circle{stroke:white;stroke-width:2.5}.kbNode text{pointer-events:none}.kbDetail{max-height:640px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;overflow-wrap:anywhere}.kbDetail button,.kbResults button{display:inline-block;white-space:normal;text-align:left;margin:3px;padding:6px 9px;font-size:11px}.kbDetail p{margin:5px 0 10px}.kbResults{margin-top:12px}@media(max-width:900px){.kbLayout{grid-template-columns:1fr}.kbDetail{max-height:360px}}
 </style>
 <script>
@@ -145,7 +144,6 @@ for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['syn
  tools.append(button(label,()=>navigate(page)));
 }
 root.before(tools);
-/*__BRAIN_DASHBOARD__*/
 let nativePending=false;
 const arenaWorldUI={marker:null,report:null,selected:null,loading:false};
 let activeCampaignRoster='owned',globalCampaignSettings=null;
@@ -191,7 +189,8 @@ for(const [key,value] of Object.entries({campaign:'Campagne',tower:'Tour',raid:'
 bar.after(links);
 const css=__CSS__+' :host{display:block;color:#f6f1f1;font:14px/1.45 var(--body);--line:#362128;--panel:#110e11} h1{font-size:38px} section{background:#100d10;border-color:#312027} button.hot{background:linear-gradient(110deg,#ed1533,#ad001f)} .hero,.tag{display:none}.single{max-width:none}.single .tile{display:flex;flex-direction:row;align-items:center;gap:15px;flex-wrap:wrap;background:#110d10}.single .tile .team{width:205px;margin:0;padding:0}.single .tile .chance{max-width:130px}.single .tile .between{gap:9px} .podium {gap:10px} .podium section{padding:10px} .tile .team{margin:auto} .list{margin-bottom:20px}';
 for(const [m,id] of Object.entries(routes)){
- if(m==='home'||m==='campaign')continue;
+ // Brain is an optional lazy-loaded page; it has no native combat form.
+ if(m==='home'||m==='campaign'||m==='brain')continue;
  const section=document.getElementById('p-'+id);
  const host=el('div','v2embed'),shadow=host.attachShadow({mode:'open'});
  hosts[m]=shadow;
@@ -448,36 +447,17 @@ function renderArenaWorld(r){
    ? a.observedValidationOpponents+' adversaires viennent de tes matchs réellement observés ; leurs cartes sont rejouées au compte de référence, sans équipement adverse connu.'
    : 'Aucun adversaire réellement observé sur ce patch.';
  const referenceNote='Aucune équipe fixe n’est imposée : les trios sont générés automatiquement à partir des liens, franchises et cartes du patch.';
- const rulesNote='PV ×3 est appliqué par le simulateur, mais sa conformité aux règles PvP réelles n’est pas encore vérifiée.';
  w.info.textContent=(r.version!==w.installed?'Archive · moteur actuel '+w.installed+' · ':'Patch du moteur '+r.version+' · ')+
-  'Compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Les équipes candidates sont testées avec des plans de liens alternatifs et des modules du catalogue. '+observedNote+' '+referenceNote+' '+rulesNote+' Modèle local, pas un classement officiel.';
- const search=a.searchCoverage||{},sim=a.simulations||{};
- w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes MR / LR-X / LR',awNum(a.cardCount)),
-   awMetric('Combinaisons théoriques',awNum(search.rawCombinations)),awMetric('Propositions générées',awNum(search.generatedProposals)),awMetric('Candidats uniques examinés',awNum(search.uniqueCandidatesExamined)),
-   awMetric('Candidats retenus par le modèle',awNum(search.legalCandidatesFound)),awMetric('Candidats rejetés',awNum(search.rejectedByRules)),awMetric('Propositions répétées ignorées',awNum(search.duplicateProposals)),awMetric('Combinaisons hors présélection',awNum(search.notExamined)),
-   awMetric('Cartes présentes dans un trio',awNum(a.cardsCovered)),awMetric('Trios distincts nouvellement simulés',awNum(sim.newTrios)),awMetric('Trios distincts repris',awNum(sim.reusedTrios)),awMetric('Trios distincts évalués',awNum(sim.uniqueTrios)),awMetric('Duels réellement simulés',awNum(sim.newDuels??r.total)),
-   awMetric('Duels repris du cache',awNum(sim.reusedDuels??r.reused)),awMetric('Dont rapport complet',awNum(sim.reportReusedDuels)),awMetric('Dont journal de duels',awNum(sim.journalReusedDuels)),awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),
-   awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),awMetric('Variantes de modules',awNum(a.moduleVariantsTested||0)),
+  'Compte de référence : niveau 99 / cartes X niveau 100, 0 étoile, éveil compte 0, plafond '+a.cap+'. Les équipes candidates sont testées avec des plans de liens alternatifs et des modules du catalogue. '+observedNote+' '+referenceNote+' Modèle PvP local (PV ×3), pas un classement officiel.';
+ w.metrics.replaceChildren(awMetric('Patch',r.version),awMetric('Cartes dans le catalogue',awNum(a.cardCount)),
+   awMetric('Cartes dans un trio testé',awNum(a.cardsCovered)),awMetric('Trios candidats',awNum(a.candidateCount)),
+   awMetric('Adversaires observés',awNum(a.observedValidationOpponents||0)),awMetric('Ancrages automatiques',awNum(a.referenceAnchors?.length||0)),awMetric('Plans de liens testés',awNum(a.linkPlansTested||0)),
+   awMetric('Variantes de modules',awNum(a.moduleVariantsTested||0)),
+   awMetric('Nouvelles simulations',awNum(r.total)),awMetric('Simulations reprises',awNum(r.reused)),
    awMetric('Adversaires de validation',awNum(a.validationOpponents)),...(a.auditOpponents?[awMetric('Adversaires d’audit',awNum(a.auditOpponents))]:[]));
  w.ranking.replaceChildren(el('h3','','Top '+rows.length+' · taux de victoire simulés'));
  if(a.uncoveredCards?.length)w.ranking.append(el('p','muted',a.uncoveredCards.length+' cartes sans trio légal trouvé dans le budget de recherche. Elles ne sont pas déclarées évaluées.'));
  w.ranking.append(el('p','muted',a.holdout?'Adversaires de validation distincts de la présélection. Intervalles à 95 % conditionnels à ce panel.':'Panel limité · pas de validation sur adversaires distincts.'));
- if(a.searchCoverage){
-  const c=a.searchCoverage,details=el('details','');
-  details.append(el('summary','','Détail de la recherche et des exclusions'));
-  details.append(el('p','muted','Nombre exact de trios légaux : non calculé. La recherche est volontairement bornée et ne prétend pas explorer toutes les combinaisons.'));
-  details.append(el('p','muted','Rejets parmi les candidats examinés : '+awNum(c.rejectedDuplicateBase||0)+' doublons de base · '+awNum(c.rejectedByRole||0)+' incompatibilités de rôle · '+awNum(c.rejectedByPowerCap||0)+' dépassements du plafond · '+awNum(c.rejectedByOtherRules||0)+' autres règles natives · '+awNum(c.rejectedByRules||0)+' rejets au total.'));
-  details.append(el('p','muted','Les '+awNum(c.notExamined||0)+' combinaisons restantes ne sont pas déclarées illégales : elles n’ont simplement pas été proposées par l’échantillonnage.'));
-  details.append(el('p','muted','Propositions rejetées avant unicité : '+awNum(c.invalidShape)+' mal formées · '+awNum(c.duplicateCardIds)+' identifiants répétés. Les trios simulés/repris incluent les étapes ultérieures (contre, équipement, tier list) ; un trio peut appartenir aux deux catégories, mais le total distinct ne le compte qu’une fois.'));
-  details.append(el('p','muted',c.method||'Méthode de recherche non renseignée.'));
-  details.append(el('p','muted','Politique de combat : les deux équipes sont pilotées par auto() / BattleCore.autoChoice. Les taux mesurent donc un modèle auto contre auto, pas la performance contre des joueurs humains ou des stratégies manuelles.'));
-  details.append(el('p','muted','Génération des candidats : collectifs natifs, franchises et échantillonnage générique. Les passifs du moteur sont actifs pendant les simulations, mais leurs synergies ne sont pas encore indexées explicitement pour proposer les trios ; des équipes fondées uniquement sur ces synergies peuvent être manquées.'));
-  details.append(el('p','muted','Ordre des personnages : les trios sont normalisés par identifiant. Le moteur alterne les côtés et l’ordre global des équipes, mais ne teste pas encore les six permutations internes des trois positions.'));
-  details.append(el('p','muted','Variantes : l’Arène mondiale autorise actuellement deux identifiants distincts d’une même base dans un trio. Cette règle de composition n’a pas encore été confirmée en jeu.'));
-  w.ranking.append(details);
- }
- if(a.rulesVerification?.hpMultiplierVerifiedAgainstLiveGame!==true)
-  w.ranking.append(el('p','muted','À valider avant toute conclusion PvP : le multiplicateur PV ×3 est codé, mais aucune comparaison concluante avec un combat réel n’est enregistrée.'));
  if(a.auditOpponents)w.ranking.append(el('p','muted','Audit séparé : les adversaires d’audit ne servent ni au choix du Top 20 ni au réglage des modules. Les écarts ne modifient pas le rang.'));
  if(a.referenceAnchors?.length){
     const anchors=el('details','');
@@ -675,7 +655,7 @@ trials.value='64';
 const hint=el('p','muted');fields.after(hint);
 function hintText(){
  const n=CP.prev?.gearCount;
- const modeHint=({wide:'Tous les trios légaux passent un test auto court sur les combats représentatifs. Les finalistes sont ensuite validés sur tous les mondes et difficultés. Le calcul peut durer plusieurs heures ou jours selon le PC.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course longue sur toute la présélection structurée, avec davantage de finalistes et de recherche spécialisée. Ce n’est pas une énumération exhaustive de toutes les combinaisons légales.',custom:'Course personnalisée sur toute la présélection structurée. Ce n’est pas une énumération exhaustive de toutes les combinaisons légales.'})[profileMode.value];
+ const modeHint=({wide:'Chaque trio autorisé passe un test auto court. Seuls les meilleurs et une sélection diversifiée passent en finale. Le temps peut être long.',quick:'Rapide · 768 trios maximum, puis 48, 16 et 8.',deep:'Approfondie · 6 144 trios maximum, puis 512, 128, 48 et 24.',night:'Course longue sans plafond de présélection.',custom:'Course personnalisée sans plafond de présélection.'})[profileMode.value];
  hint.textContent=(n==null?'Inventaire absent · actualise le Coach ou choisis À farmer ou Sans module.':n+(n===1?' module':' modules')+' dans la sauvegarde.')+' '+((gear.value==='stock'||gear.value==='farm')?'Équipement initial par trio, puis comparaison des modules et collectifs sur un échantillon élargi. ':'')+modeHint+' Les résultats restent des simulations locales.';
 }
 gear.onchange=()=>{localStorage.setItem('kv2-campaign-modules-695',gear.value);hintText()};hintText();
@@ -736,28 +716,15 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
  const globalScope=globalField('Périmètre','v2global-scope',[['remaining','Combats restants'],['all','Tous · inclure les 3★']]);
  const globalProfile=globalField('Recherche','v2global-profile',[['quick','Rapide'],['wide','Tous les trios légaux · auto'],['deep','Approfondie'],['night','Nocturne'],['custom','Personnalisée']]);
  globalTrials.value='64';globalProfile.value='quick';
- const globalSearchHint=el('p','muted');
- function updateGlobalSearchHint(){
-  const scope=({
-   quick:'Rapide · jusqu’à 768 candidats structurés, puis sélection et validation des finalistes.',
-   wide:'Exhaustif · tous les trios légaux passent un test court sur les combats représentatifs. Les finalistes sont ensuite validés sur tous les mondes et difficultés. Peut durer plusieurs heures ou jours selon le PC.',
-   deep:'Approfondie · jusqu’à 6 144 candidats structurés, puis recherche et validation approfondies. Pas exhaustive de toutes les combinaisons légales.',
-   night:'Nocturne · toute la présélection structurée et davantage de recherche spécialisée. Pas exhaustive de toutes les combinaisons légales.',
-   custom:'Personnalisée · toute la présélection structurée avec le nombre d’essais choisi. Pas exhaustive de toutes les combinaisons légales.'
-  })[globalProfile.value];
-  globalSearchHint.textContent=scope+' '+(globalSpecialists.value==='0'?'Recherche de spécialistes désactivée.':'Recherche de spécialistes supplémentaire : '+globalSpecialists.selectedOptions[0].text+'.');
- }
- globalFields.after(globalSearchHint);updateGlobalSearchHint();
- globalSpecialists.addEventListener('change',updateGlobalSearchHint);
- globalProfile.onchange=()=>{if(globalProfile.value!=='custom')globalTrials.value=String(({quick:64,wide:128,deep:128,night:256})[globalProfile.value]);updateGlobalSearchHint();};
- globalTrials.onchange=()=>{globalProfile.value='custom';updateGlobalSearchHint();};
+ globalProfile.onchange=()=>{if(globalProfile.value!=='custom')globalTrials.value=String(({quick:64,wide:128,deep:128,night:256})[globalProfile.value]);};
+ globalTrials.onchange=()=>{globalProfile.value='custom';};
  globalCampaignSettings={difficulty:globalDifficulty,specialists:globalSpecialists,trials:globalTrials,practice:globalPractice,scope:globalScope,profileMode:globalProfile};
 
  const globalRunButton=button('Lancer le calcul global',()=>{
   if(E?.job&&!E.job.fin||window.v2Busy)return toast('Un calcul est déjà actif.');
   activeCampaignRoster='global';lancer('cauchemar3',true,{roster:'global'});
  },'big');
- globalBox.append(globalFields,el('p','muted','Niveaux 99 / 100 · palier de référence 9 · plafond 64 points · modules du catalogue à farmer.'),globalRunButton);
+ globalBox.append(globalFields,el('p','muted','Niveaux 99 / 100 · palier de référence 9 · plafond 64 points · modules du catalogue à farmer. En recherche exhaustive, tous les trios légaux passent un test court.'),globalRunButton);
  const globalProgressPanel=el('div','');
  globalProgressPanel.id='v2campaign-global-progress';
  globalProgressPanel.style.cssText='margin-top:16px;padding-top:16px;border-top:1px solid var(--line)';
@@ -774,25 +741,16 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
  const globalCount=n=>Number(n||0).toLocaleString('fr-FR');
  const globalDuration=s=>{
   if(!Number.isFinite(s)||s<0)return '—';
-  const n=Math.round(s),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),sec=n%60;
-  return d?d+' j '+h+' h '+m+' min':h?h+' h '+m+' min':m?m+' min '+sec+' s':sec+' s';
+  const n=Math.round(s),h=Math.floor(n/3600),m=Math.floor(n%3600/60),sec=n%60;
+  return h?h+' h '+m+' min':m?m+' min '+sec+' s':sec+' s';
  };
- const globalClock=s=>{
-  const d=Math.floor(Math.max(0,s)/86400),clock=new Date(Date.now()+s*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
-  return (d?d+' j · ':'')+clock;
- };
+ const globalClock=s=>new Date(Date.now()+s*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
  const globalTile=(k,v,sub,cls='')=>{const tile=el('div','tile '+cls);tile.append(el('div','k',k),el('div','v',v),el('div','s',sub));return tile;};
- function globalScanCount(preview){
-  const mode=globalProfile.value,limit={quick:768,deep:6144,wide:Infinity,night:Infinity,custom:Infinity}[mode]??Infinity;
-  return mode==='wide'?Number(preview?.eligible)||0:Math.min(Number(preview?.candidates)||0,limit);
- }
  function globalEstimate(preview){
-  const last=preview?.last;if(!last?.duration)return null;
+  const last=preview?.last;if(!last?.duration||!last.trios)return null;
   const weight={quick:48,wide:180,deep:432,night:3072,custom:1152};
   const mode=globalProfile.value,lastMode=last.mode||'quick',diffs=globalDifficulty.value==='cauchemar'?3:6;
-  const target=globalScanCount(preview),previous=Number(last.scanTested)||0;
-  if(!target||!previous)return null;
-  const candidateScale=target/previous,difficultyScale=diffs/Math.max(1,last.difficultyCount||3);
+  const candidateScale=preview.candidates/last.trios,difficultyScale=diffs/Math.max(1,last.difficultyCount||3);
   const trialsScale=(+globalTrials.value||64)/Math.max(1,last.trials||64),modeScale=(weight[mode]||48)/(weight[lastMode]||48);
   const estimate=last.duration*candidateScale*difficultyScale*trialsScale*modeScale;
   return Number.isFinite(estimate)&&estimate>0?Math.round(estimate):null;
@@ -801,15 +759,15 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
   const preview=globalCampaignPreview,job=E?.job;
   if(!preview){globalStats.replaceChildren();globalProgressBar.classList.remove('run');globalProgressFill.style.width='0%';globalProgressStatus.textContent=globalCampaignPreviewError?'Suivi indisponible : '+globalCampaignPreviewError:'Chargement du catalogue global MR / LR-X / LR…';globalProgressDetail.textContent='Les calculs personnels et globaux restent indépendants.';return;}
   const keys=globalDifficulty.value==='cauchemar'?['normal','difficile','extreme']:['normal','difficile','extreme','campNormal','campDifficile','campExtreme'];
-  const probeCount=keys.reduce((n,k)=>n+(preview.probesByDifficulty?.[k]||0),0),scanCount=globalScanCount(preview),firstRound=preview.speed>0?scanCount*probeCount/preview.speed:null,estimate=globalEstimate(preview),exhaustive=globalProfile.value==='wide';
+  const probeCount=keys.reduce((n,k)=>n+(preview.probesByDifficulty?.[k]||0),0),firstRound=preview.speed>0?preview.candidates*probeCount/preview.speed:null,estimate=globalEstimate(preview);
   const mb=preview.journalOctets?Math.round(preview.journalOctets/1048576)+' Mo':'0 Mo';
   globalStats.replaceChildren(
    globalTile('Cartes',globalCount(preview.cards),'MR · LR-X · LR'),
-   globalTile(exhaustive?'Trios légaux à balayer':'Candidats présélectionnés',globalCount(scanCount),globalCount(preview.represented)+' cartes · '+globalCount(preview.links)+' liens · '+globalCount(preview.seriesGroups)+' franchises'),
-   globalTile('Journal global',mb,'résultats réutilisables après interruption'),
-   globalTile('Validations personnelles','0','non reprises dans le catalogue global'),
-   globalTile('1er tour',firstRound==null?'À mesurer':globalDuration(firstRound),probeCount+' combats représentatifs par trio'),
-   globalTile('Durée prévue',estimate==null?'À mesurer':globalDuration(estimate),preview.last?'estimation basée sur le dernier balayage':'première mesure après ce calcul'),
+   globalTile('Trios présélectionnés',globalCount(preview.candidates),globalCount(preview.represented)+' cartes représentées'),
+   globalTile('Déjà en mémoire',mb,'journal global · reprises automatiques'),
+   globalTile('Validés en jeu','0','les validations personnelles ne sont pas réutilisées'),
+   globalTile('1er tour',firstRound==null?'À mesurer':globalDuration(firstRound),probeCount+' combats de présélection · estimation'),
+   globalTile('Durée prévue',estimate==null?'À mesurer':globalDuration(estimate),preview.last?'basée sur le dernier calcul global':'première mesure après ce calcul'),
    globalTile('Fin vers',estimate==null?'À mesurer':globalClock(estimate),'si le PC reste allumé')
   );
   const isGlobal=job?.action==='cauchemar3'&&job.roster==='global';
@@ -821,7 +779,7 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
   }else if(isGlobal&&job.fin){
    globalProgressBar.classList.remove('run');globalProgressFill.style.width=job.code===0?'100%':'0%';
    globalProgressStatus.textContent=job.code===0?'Calcul global terminé.':'Calcul global arrêté avant la fin.';
-   globalProgressDetail.textContent=job.pause?'Pause atteinte : relance le calcul pour continuer ; les lots enregistrés sont repris du journal.':'Les résultats globaux restent indépendants de ta collection.';
+   globalProgressDetail.textContent=job.pause?'Pause atteinte : relance le calcul pour continuer, rien n’est refait.':'Les résultats globaux restent indépendants de ta collection.';
    if(globalProgressLastRefresh!==job.id){globalProgressLastRefresh=job.id;loadGlobalCampaignPreview(true);}
   }else{
    globalProgressBar.classList.remove('run');globalProgressFill.style.width=preview.last?'100%':'0%';
@@ -1035,7 +993,7 @@ function unifiedGlobal(data){
  const box=el('div','kvMore'),rows=data.globalValidated||[];
  
  if(!rows.length){box.append(el('p','muted','Relance un calcul pour obtenir le classement unifié. Les anciennes présélections ne sont pas un podium validé.'));return box}
- box.append(el('p','muted',data.globalSample+' combats représentatifs communs · '+data.n+' tirages par combat · modules et collectifs inclus. Le podium global compare les équipes sur ce panel commun ; chaque meilleure équipe par monde est ensuite validée sur les combats de son monde.'));
+ box.append(el('p','muted',data.globalSample+' combats représentatifs communs · '+data.n+' tirages par combat · modules et collectifs inclus. Classement par couverture à 90 %, puis moyenne 3★. Ce n’est pas une validation exhaustive de tous les mondes.'));
  const podium=el('div','kvGlobalPodium');
  for(const [i,row] of rows.slice(0,3).entries()){
   const c=el('div','kvMore');c.append(el('strong','', '#'+(i+1)+' · '+pct(row.safe,row.total)+' au seuil'),el('p','muted',pct(row.points,row.attempts)+' de 3★'),lineup(row.cards));podium.append(c);
@@ -1109,7 +1067,7 @@ function renderCampaignResult(report,target,scope){
   if(scope==='owned')draw();
   return;
  }
- const viewHeading=el('h3','kvViewHeading','Meilleure composition trouvée · monde sélectionné'),view=el('div','worldResult');
+ const viewHeading=el('h3','kvViewHeading','Composition recommandée · monde sélectionné'),view=el('div','worldResult');
  target.append(campaignMap(data,w=>{choose(w);view.scrollIntoView({block:'start',behavior:'smooth'})}));
  const exports=el('div','kvLine');
  exports.append(button('Exporter la planche auto PNG',()=>exportUnified(data,null,scope),'ghost'),button('Exporter le monde sélectionné',()=>exportUnified(data,selected,scope),'ghost'));
@@ -1118,11 +1076,9 @@ function renderCampaignResult(report,target,scope){
  const specialists=specialistsPanel(data);if(specialists)target.append(specialists);
  const audit=el('details','kvMore');
  audit.append(el('summary','','Méthode et versions'),
-  el('p','muted',(data.scan?.exhaustive?'Balayage exhaustif de tous les trios légaux':'Recherche structurée sur une présélection')+' · '+data.tests.toLocaleString('fr-FR')+' essais nouveaux · '+data.reused.toLocaleString('fr-FR')+' repris · '+(data.elapsedMs/1000).toFixed(1)+' s au total · pic du processus '+Math.round(data.peakKiB/1024)+' Mo'),
-  el('p','muted','Les propositions finalistes sont validées sur les combats et difficultés du rapport. Les résultats restent des simulations locales, pas une garantie en jeu.'));
- if(data.scan?.tested)audit.append(el('p','muted',data.scan.tested.toLocaleString('fr-FR')+' trios '+(data.scan.exhaustive?'légaux parcourus':'présélectionnés évalués')+' sur '+data.scan.fights.length+' combats représentatifs · '+data.scan.leaders.length+' retenus au balayage · '+(data.scan.elapsedMs/1000).toFixed(1)+' s'+(data.scan.reused?' · '+data.scan.reused.toLocaleString('fr-FR')+' essais repris':'')+'.'));
- if(scope==='global'&&report.rosterCoverage)audit.append(el('p','muted','Graphe global · '+report.rosterCoverage.candidates.toLocaleString('fr-FR')+' candidats structurés · '+Number(report.rosterCoverage.links||0).toLocaleString('fr-FR')+' liens du jeu · '+Number(report.rosterCoverage.seriesGroups||0).toLocaleString('fr-FR')+' franchises · '+report.rosterCoverage.represented.toLocaleString('fr-FR')+'/'+report.rosterCoverage.cards.toLocaleString('fr-FR')+' cartes représentées.'));
-
+  el('p','muted','Recherche approchée · '+data.tests.toLocaleString('fr-FR')+' essais nouveaux · '+data.reused.toLocaleString('fr-FR')+' repris · '+(data.elapsedMs/1000).toFixed(1)+' s de finale · pic du processus '+Math.round(data.peakKiB/1024)+' Mo'),
+  el('p','muted','Les propositions sont validées automatiquement sur des tirages séparés. Les résultats restent des simulations locales, pas une garantie en jeu.'));
+ if(data.scan?.tested)audit.append(el('p','muted',data.scan.tested.toLocaleString('fr-FR')+' trios comparés sur '+data.scan.fights.length+' combats communs · '+data.scan.leaders.length+' retenus au balayage · '+(data.scan.elapsedMs/1000).toFixed(1)+' s.'));
  if(data.comparison)audit.append(el('p','muted',data.comparison.changed.length?'Historique précédent non comparable · paramètres différents ('+data.comparison.changed.length+')':'Historique comparable · variation de couverture '+(data.comparison.delta>=0?'+':'')+data.comparison.delta+' combats · moyenne 3★ '+data.comparison.deltaPct.toFixed(2)+' points.'));
  for(const prev of data.changes||[])audit.append(el('p','muted','Historique · '+new Date(prev.date).toLocaleString('fr-FR')+' · '+prev.delta+' combats au seuil · '+prev.deltaPct.toFixed(2)+' points de 3★'));
  if(Number.isFinite(data.specialistElapsed))audit.append(el('p','muted','Recherche approfondie des spécialistes auto : '+Math.round(data.specialistElapsed/1000)+' s · budget '+Math.round(data.specialistBudget/60000)+' min, contrôlé entre lots.'));
@@ -1350,5 +1306,18 @@ window.v2status=fallback=>{
  return MAJDISPO&&status==='Application à jour'?'Nouvelle version disponible · téléchargement manuel sur GitHub':status||fallback;
 };
 send('ready');
+// Keep the existing dashboard independent of optional Brain initialization.
+function openBrainPage(){
+ if(location.hash!=='#brainv2')return;
+ window.removeEventListener('hashchange',openBrainPage);
+ try{
+ /*__BRAIN_DASHBOARD__*/
+ }catch(error){
+  console.error(error);
+  document.getElementById('p-brainv2').textContent='Kitsu Brain indisponible. '+error.message;
+ }
+}
+window.addEventListener('hashchange',openBrainPage);
+openBrainPage();
 })();
 </script>
