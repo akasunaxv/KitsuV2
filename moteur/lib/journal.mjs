@@ -5,7 +5,7 @@
 //   - les combats du paquet (definition des ennemis) ;
 //   - les reglages de l'IA qui joue tes coups.
 // Un patch qui ne touche que les bannieres ou les boutiques ne vide donc pas le journal.
-import { existsSync, readFileSync, appendFileSync, openSync, readSync, closeSync, mkdirSync, writeFileSync, renameSync, readdirSync, statSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync, appendFileSync, openSync, readSync, closeSync, mkdirSync, writeFileSync, renameSync, readdirSync, statSync, unlinkSync, truncateSync } from 'node:fs';
 import path from 'node:path';
 
 // Hachage 53 bits (deux FNV-1a 32 bits) : ~0,0003 collision attendue pour 3 millions d'entrees.
@@ -41,10 +41,14 @@ export function signatureCombat(G, B, S, W) {
 // car `i` departage deux collectifs de meme % dans le choix des 6 actifs (G.linkOrder) : ils sont donc ranges par `i`.
 export const collectifSansNumero = l => { const { i, ...reste } = l; return JSON.stringify(reste); };
 export function makeSigCarte(G, B) {
-  const memo = new Map();
+  const memo = new Map(), byId = new Map();
+  for (const link of G.LINKS || []) for (const id of new Set(link.ids || [])) {
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id).push(link);
+  }
   return id => {
     if (!memo.has(id)) {
-      const links = (G.LINKS || []).filter(l => l.ids.includes(id)).sort((a, b) => (a.i ?? 0) - (b.i ?? 0)).map(collectifSansNumero).join('|');
+      const links = (byId.get(id) || []).slice().sort((a, b) => (a.i ?? 0) - (b.i ?? 0)).map(collectifSansNumero).join('|');
       memo.set(id, h53(JSON.stringify(G.CHAR_BY_ID[id] || {}) + '#' + JSON.stringify(B.KITS?.[id] || {}) + '#' + links));
     }
     return memo.get(id);
@@ -64,15 +68,16 @@ export function makeSigCarte(G, B) {
 const B36 = /^[0-9a-z]{1,11}$/, DEUX32 = 4294967296;
 const nombreDe = k => { if (!B36.test(k)) return -1; const x = parseInt(k, 36); return Number.isSafeInteger(x) && x.toString(36) === k ? x : -1; }; // forme exacte de h53 (sans zero devant)
 function lireLignes(fichier, f) {
-  const fd = openSync(fichier, 'r'), buf = Buffer.allocUnsafe(32 << 20); let reste = Buffer.alloc(0), n;
+  const fd = openSync(fichier, 'r'), buf = Buffer.allocUnsafe(32 << 20); let reste = Buffer.alloc(0), n, total = 0;
   try {
     while ((n = readSync(fd, buf, 0, buf.length, null)) > 0) {
+      total += n;
       const b = reste.length ? Buffer.concat([reste, buf.subarray(0, n)]) : buf.subarray(0, n), fin = b.lastIndexOf(10);
       if (fin < 0) { reste = Buffer.from(b); continue; }
       for (const l of b.toString('utf8', 0, fin).split('\n')) if (l) f(l);
       reste = Buffer.from(b.subarray(fin + 1));
     }
-    // Ignore a torn final record after an interrupted append.
+    return { total, validBytes: total - reste.length };
   } finally { closeSync(fd); }
 }
 // Table cle numerique -> (valeur, generation). 14 octets par case, remplie au plus a 70 %.
@@ -95,10 +100,12 @@ export function ouvrirJournal(fichier) {
   const T = tableNombres(), autres = new Map(), pool = [], idDe = new Map(); let g = 0, gMax = 0; // autres : cle texte -> [valeur, generation]
   const id = v => { let i = idDe.get(v); if (i === undefined) { i = pool.length; pool.push(v); idDe.set(v, i); } return i; };
   const poser = (k, v, gen) => { const x = nombreDe(k); if (x >= 0) T.poser(x, id(v), gen); else autres.set(k, [v, gen]); };
-  if (existsSync(fichier)) lireLignes(fichier, l => {
+  if (existsSync(fichier)) { const scan = lireLignes(fichier, l => {
     if (l.startsWith('#g ')) { const next = Number(l.slice(3)); if (!Number.isInteger(next) || next < 0 || next > 65535) return; g = next; if (g > gMax) gMax = g; return; }
     const i = l.indexOf(' '); if (i <= 0 || i === l.length - 1) return; poser(l.slice(0, i), l.slice(i + 1), g);
   });
+    if (scan.validBytes < scan.total && statSync(fichier).size === scan.total) truncateSync(fichier, scan.validBytes);
+  }
   const G = Math.min(gMax + 1, 65535); let tampon = [], marque = false;
   const flush = () => { if (tampon.length) { appendFileSync(fichier, (marque ? '' : `#g ${G}\n`) + tampon.join('\n') + '\n'); marque = true; tampon = []; } };
   const get = k => { const x = nombreDe(k);
