@@ -1,3 +1,4 @@
+import {coachOverview,coachLocalBackup} from './lib/coach-overview.mjs';
 import { analyserArene, nativeCounters } from './lib/arene.mjs';
 import { goalOf, mergeObservations, observedModel, investmentPreview } from './lib/strategie.mjs';
 import { mergeBattleRecords, battleJournalCoverage } from './lib/battle-journal.mjs';
@@ -671,7 +672,14 @@ http.createServer(async (req, res) => {
     }
     // Carte qui recoit les parchemins d'XP, pour le script (le moteur du jeu n'est pas charge pour ca : noms lus dans la page).
     // suite (5.37) : 6 premieres montees du plan global (Campagne, Tour, Raid, Arene en prive), dans son ordre : poids d'XP du farm.
-    if (u.pathname === '/plan' && req.method === 'GET') { const p = await planCalcule(ENG?.G || null); return send(res, 200, p.err ? p : { t: p.t, score: p.score, cible: p.cible && { id: p.cible.id, niveau: p.cible.niveau, xp: p.cible.xp, raison: p.cible.raison }, suite: (p.cartes || []).slice(0, 6).map(c => c.ids), marche: marcheConseil(), invocation: invocationScript(p.invocation), garder: (g => g?.cartes ? { ids: g.cartes.map(c => c.id), bonus: g.bonus, palier: g.palier, gardes: g.campagne.gardes, combats: g.campagne.avecTout } : null)((() => { try { return garderCalcule(); } catch { return null; } })()) }, 'application/json', CORS); }
+    if (u.pathname === '/plan' && req.method === 'GET') {
+      const p=await planCalcule(ENG?.G||null);
+      const result=p.err?p:{ t: p.t, score: p.score, cible: p.cible && { id: p.cible.id, niveau: p.cible.niveau, xp: p.cible.xp, raison: p.cible.raison }, suite: (p.cartes || []).slice(0, 6).map(c => c.ids), marche: marcheConseil(), invocation: invocationScript(p.invocation), garder: (g => g?.cartes ? { ids: g.cartes.map(c => c.id), bonus: g.bonus, palier: g.palier, gardes: g.campagne.gardes, combats: g.campagne.avecTout } : null)((() => { try { return garderCalcule(); } catch { return null; } })()) };
+      if(duScript&&u.searchParams.get('dock')==='1'){
+        result.dock=coachOverview({plan:result,report:readJc(D('resultats','cauchemar3-global.json')),engineVersion:VER,catalogue:ENG?.G?.CHAR_BY_ID});
+      }
+      return send(res,200,result,'application/json',CORS);
+    }
     if (u.pathname === '/raid' && req.method === 'POST') return send(res, 200, await raidConseil(JSON.parse(await body(req))), 'application/json', CORS);
     if (u.pathname === '/conseil' && req.method === 'POST') {
       const q = JSON.parse(await body(req));
@@ -683,6 +691,11 @@ http.createServer(async (req, res) => {
     if (u.pathname === '/app/alertes' && process.env.KITSU_APP_SECRET && req.headers['x-kitsu-app'] === process.env.KITSU_APP_SECRET) { const depuis = +(u.searchParams.get('depuis') || 0); return send(res, 200, alertes.filter(a => a.id > depuis)); }
     // Panneau
     if (u.pathname === '/' || u.pathname === '/index.html') return send(res, 200, readFileSync(path.join(here, 'panneau', 'index.html'), 'utf8').replace('__TOKEN__', TOKEN).replace('<!--EXT-->', EXT?.panneau?.() || ''), 'text/html; charset=utf-8');
+    if(u.pathname==='/api/sauvegarde/export'&&req.method==='GET'){
+      if(!own(req))return send(res,403,{err:'jeton invalide (recharge le panneau)'});
+      const save=coachLocalBackup(readJc(D('data','sauvegarde.json')));
+      return send(res,save?200:404,save||{err:'Aucune sauvegarde locale à exporter.'});
+    }
     if (u.pathname.startsWith('/api/')) {
       await moteur();
       if (!own(req)) return send(res, 403, { err: 'jeton invalide (recharge le panneau)' });

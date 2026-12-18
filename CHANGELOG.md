@@ -1,3 +1,10 @@
+## 6.13.15 — Résultats KitsuV2 dans le panneau en jeu
+
+- Équipe : cartes nommées, choix du monde, trio Global de référence et modules vraiment simulés.
+- Plan et Roadmap : couverture à 90 %, priorités et combats de Cauchemar extrême à retravailler, issus d’un rapport Global du moteur actif.
+- Santé : raccourci vers la sauvegarde et l’export JSON de la dernière copie enregistrée sur le PC. Pas de nouvelle synchro depuis le jeu.
+- Le panneau n’affiche plus l’onglet Combat inactif. Aucun changement au moteur de conseil en direct.
+
 ## 6.13.14 — Panneau KitsuV2 pour Tampermonkey
 
 - Le bouton « Installer ou mettre à jour » distribue le panneau à sept onglets. Pas de script à copier : Tampermonkey conserve le canal de mise à jour existant.

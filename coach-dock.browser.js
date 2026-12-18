@@ -3,15 +3,15 @@ function mountBrowserDock({version, port, gmRequest, gmGet, gmSet}) {
 
   const VERSION = version, LOCAL = 'http://127.0.0.1:' + port;
   const liveReady = () => document.documentElement.getAttribute('data-kitsu-coach-ready') === '1';
-  const names = ['Combat','Équipe','Plan','Roadmap','Tirage','Avenir','Santé'];
-  const session = {tab:6, pc:null, plan:null, readAt:0, request:null, error:null};
+  const names = [null,'Équipe','Plan','Roadmap','Tirage','Avenir','Santé'];
+  const session = {tab:6, pc:null, plan:null, world:0, readAt:0, request:null, error:null};
   const getPref = (key, fallback) => { try { return gmGet(key, fallback); } catch { return fallback; } };
   const setPref = (key, value) => { try { gmSet(key, value); } catch {} };
   const array = value => Array.isArray(value) ? value : [];
   const number = value => Number.isFinite(value) ? value.toLocaleString('fr-FR') : '—';
   const date = value => { const d = value ? new Date(value) : null; return d && Number.isFinite(d.getTime()) ? d.toLocaleString('fr-FR') : '—'; };
   const get = path => new Promise(resolve => {
-    if (path !== '/plan' && path !== '/ping?relay=' + VERSION) return resolve(null);
+    if (path !== '/plan?dock=1' && path !== '/ping?relay=' + VERSION) return resolve(null);
     const fail = () => resolve(null);
     try {
       gmRequest({
@@ -51,6 +51,7 @@ function mountBrowserDock({version, port, gmRequest, gmGet, gmSet}) {
     button:hover,a:hover{background:#422334}
     button:focus-visible,a:focus-visible{outline:2px solid #ff9aa9;outline-offset:1px}
     nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#c9b8c2;padding:6px 5px}
+    .world{max-width:100%;margin:4px 0;color:#ffe8ee;background:#281a24;border:1px solid #4d3040;border-radius:5px;padding:4px 7px;font:inherit}
     nav button[aria-pressed=true]{color:white;border-color:#ff3155;font-weight:700}
     .main{max-height:min(65vh,520px);overflow:auto;padding:8px 10px 10px;overflow-wrap:anywhere}
     h2{color:#fff;margin:0 0 7px;text-transform:uppercase;font:bold italic 15px/1.2 system-ui}
@@ -72,8 +73,8 @@ function mountBrowserDock({version, port, gmRequest, gmGet, gmSet}) {
   head.append(fox,title,context,pc,collapse);
   dock.append(head,summary,nav,main); root.append(css,dock); document.body.append(host);
 
-  const tabs=names.map((name,i)=>button(name,()=>{session.tab=i; setPref('tab',i); render(); if([1,2,3,4,5].includes(i))loadPlan();}));
-  nav.append(...tabs);
+  const tabs=names.map((name,i)=>name&&button(name,()=>{session.tab=i; setPref('tab',i); render(); if([1,2,3,4,5].includes(i))loadPlan();}));
+  nav.append(...tabs.filter(Boolean));
   const savedTab=getPref('tab',6);
   if (Number.isInteger(savedTab) && names[savedTab]) session.tab=savedTab;
   function setCollapsed(value) {
@@ -119,12 +120,8 @@ function mountBrowserDock({version, port, gmRequest, gmGet, gmSet}) {
     const p=session.plan, iv=p?.invocation, fresh=iv?.mesure===true && iv.aRefaire===false, rd=iv?.roadmap;
     summary.textContent=fresh&&iv.gemmesTxt?String(iv.gemmesTxt).slice(0,300):session.pc?'Relais local connecté · lecture seule':status();
     summary.className='summary '+(fresh&&iv.gemmes==='garder'?'good':'');
-    tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===session.tab)));
+    tabs.forEach((b,i)=>b?.setAttribute('aria-pressed',String(i===session.tab)));
     main.replaceChildren(el('h2',null,session.tab===6?'Santé de KitsuV2':names[session.tab]));
-    if(session.tab===0){
-      note('Pas de conseil en direct : le jeu ne transmet pas l’état du combat à ce panneau.');
-      links(link('Résultats Campagne','campagne')); return;
-    }
     if(session.tab===6){
       row('Script', 'v'+VERSION);
       row('Calcul du PC',status()+(session.pc&&Number.isFinite(session.pc.fils)?' ('+session.pc.fils+' fils)':''),session.pc?'good':'warn');
@@ -132,35 +129,63 @@ function mountBrowserDock({version, port, gmRequest, gmGet, gmSet}) {
       row('Données du plan',p?date(p.t):'Non lues');
       row('Combat en direct','Non connecté','warn');
       if(session.error)note(session.error);
-      links(button('Actualiser',()=>refresh(true)),link('Tableau de bord','accueil')); return;
+      links(button('Actualiser',()=>refresh(true)),link('Sauvegarde locale','sauvegarde'),link('Tableau de bord','accueil')); return;
     }
     if(!p){
       note(session.error||(session.request?'Lecture du PC…':'Pas de données locales lues.'));
       links(button('Relire le plan',()=>loadPlan(true)),link('Ouvrir KitsuV2','accueil'));
       return;
     }
+    const campaign=p.dock?.campaign, worlds=array(campaign?.worlds);
+    const cardName=id=>typeof p.dock?.names?.[id]==='string'?p.dock.names[id]:null;
+    const named=ids=>array(ids).flat().map(cardName).filter(Boolean);
     if(session.tab===1){
-      const ids=array(p.garder?.ids).filter(x=>Number.isSafeInteger(x)&&x>0);
-      if(ids.length)row('Cartes à garder · identifiants',ids.join(' · '),'good');
-      else note('Aucune équipe publiée par le plan local.');
-      note('Les trios simulés par monde et leurs modules restent dans les résultats Campagne.');
+      const namesToKeep=named(p.garder?.ids);
+      if(namesToKeep.length)row('Cartes à garder à la Transcendance',namesToKeep.join(' · '),'good');
+      if(worlds.length){
+        note('Trio de référence du rapport Global. Pas forcément équipé ni possédé.');
+        session.world=Math.min(session.world,worlds.length-1);
+        const picker=el('select','world');picker.setAttribute('aria-label','Monde');
+        worlds.forEach((w,i)=>{const o=el('option',null,w.name);o.value=String(i);picker.append(o);});
+        picker.value=String(session.world);picker.onchange=()=>{session.world=Number(picker.value);render();main.querySelector('select')?.focus();};
+        main.append(picker);
+        const cards=array(worlds[session.world]?.cards);
+        if(!cards.length)note('Pas de trio publié pour ce monde.');
+        for(const c of cards){
+          const modules=array(c.modules).map(g=>[g.name,g.grade,Number.isFinite(g.level)?'+'+g.level:null].filter(Boolean).join(' '));
+          card(c.name,[c.rarity,Number.isFinite(c.level)?'niv. '+c.level:null,...modules].filter(Boolean).join(' · '));
+        }
+      } else if(!namesToKeep.length)note('Aucun trio nommé dans les résultats locaux. Lance un calcul Campagne Global.');
       links(link('Voir les trios et modules','campagne')); return;
     }
     if(session.tab===2){
-      if(p.cible?.id){row('Carte à entraîner','#'+p.cible.id);row('Niveau cible',number(p.cible.niveau));if(p.cible.raison)note(p.cible.raison);}
-      else note('Aucune carte prioritaire dans le plan local.');
-      if(Number.isFinite(p.cible?.xp))row('XP',number(p.cible.xp));
-      const next=array(p.suite).flat().filter(x=>Number.isSafeInteger(x)&&x>0).slice(0,18);
-      if(next.length)row('Suite · identifiants',next.join(' · '));
+      if(worlds.length){
+        const c=worlds.reduce((x,w)=>({safe:x.safe+w.safe,total:x.total+w.total}),{safe:0,total:0});
+        row('Global · combats au seuil de 90 %',number(c.safe)+' / '+number(c.total),'good');
+        note(campaign.attempts+' essais par combat · résultats simulés.');
+        for(const w of worlds)row(w.name,number(w.safe)+' / '+number(w.total));
+      }
+      const target=cardName(p.cible?.id), next=[...new Set(named(p.suite))].slice(0,12);
+      if(target){row('Carte à entraîner',target);row('Niveau cible',number(p.cible.niveau));if(p.cible.raison)note(p.cible.raison);}
+      if(target&&Number.isFinite(p.cible?.xp))row('XP',number(p.cible.xp));
+      if(next.length) row('Suite',next.join(' · '));
+      if(!worlds.length&&!target&&!next.length)note('Aucun plan calculé à afficher.');
       links(link('Voir la Campagne','campagne')); return;
     }
     if(session.tab===3){
       const actions=fresh?array(rd?.actions):[];
-      if(!actions.length)note(fresh?'Aucune action prioritaire mesurée.':'Roadmap à recalculer dans KitsuV2.');
+      const priorities=worlds.filter(w=>w.total>w.safe).sort((a,b)=>(b.total-b.safe)-(a.total-a.safe));
+      if(priorities.length)note('Campagne Global · mondes à retravailler en priorité');
+      for(const w of priorities.slice(0,5))row(w.name,number(w.total-w.safe)+' sous le seuil','warn');
+      const extreme=array(campaign?.extreme);
+      if(extreme.length)note('Cauchemar extrême · sans spécialiste confirmé');
+      for(const f of extreme)row(f.world+' · '+f.title,f.stars+'/'+campaign.attempts+' à 3★','warn');
+      if(!priorities.length&&worlds.length)note('Tous les combats du rapport Global atteignent le seuil.');
+      if(!worlds.length&&!actions.length)note('Aucun rapport à jour. Lance un calcul Campagne Global.');
       if(actions.length&&rd.partial)note('Couverture partielle du catalogue.');
       for(const a of actions.slice(0,8)) if(a?.label)card(a.label,a.condition);
       if(fresh&&rd?.raison)note(rd.raison);
-      return;
+      links(link('Voir les résultats','campagne')); return;
     }
     if(session.tab===4){
       if(!fresh){note(iv?.aRefaire?'Mesure périmée : relance le calcul avant de dépenser.':'Aucune mesure de bannière à jour.');return;}
@@ -183,8 +208,8 @@ function mountBrowserDock({version, port, gmRequest, gmGet, gmSet}) {
     if(!force && Date.now()-session.readAt<60000)return;
     session.readAt=Date.now();
     session.request=(async()=>{
-      const reply=await get('/plan');
-      session.plan=reply&&typeof reply==='object'&&!Array.isArray(reply)&&!reply.err?reply:null;
+      const reply=await get('/plan?dock=1');
+      session.plan=reply&&typeof reply==='object'&&!Array.isArray(reply)&&(!reply.err||reply.dock?.campaign)?reply:null;
       session.error=session.plan?null:typeof reply?.err==='string'?reply.err:'Plan indisponible : ouvre le moteur local KitsuV2.';
     })();
     render();
