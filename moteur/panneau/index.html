@@ -1579,7 +1579,7 @@ async function voir(f) {
   else html = `<pre style="max-height:70vh">${esc(/\.json$/.test(f) ? JSON.stringify(JSON.parse(t), null, 1) : t)}</pre>`;
   $('mbox').innerHTML = `<h2>${esc(f)}</h2>${html}`; $('modal').style.display = 'flex';
 }
-async function importer(file) { try { await api('/api/sauvegarde', { method: 'POST', body: await file.text() }); toast('Sauvegarde importée'); refresh(); colCharger(); } catch (e) { alert('Import impossible : ' + e.message); } }
+async function importer(file) { try { await api('/api/sauvegarde', { method: 'POST', body: await file.text() }); toast('Sauvegarde importée'); if(window.parent!==window)window.parent.postMessage('inventory-imported','*');refresh(); colCharger(); } catch (e) { alert('Import impossible : ' + e.message); } }
 document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => lancer(b.dataset.act));
 const drop = $('drop'); drop.onclick = () => $('file').click(); $('file').onchange = e => e.target.files[0] && importer(e.target.files[0]);
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('hot'); }; drop.ondragleave = () => drop.classList.remove('hot');
