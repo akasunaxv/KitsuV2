@@ -946,12 +946,12 @@
     <h1>Sauvegarde</h1>
     <p class="lead">Ta sauvegarde personnelle et le catalogue complet du jeu restent distincts. Les cartes globales MR, LR-X et LR sont consultables même si tu ne les possèdes pas.</p>
     <div class="grid g2">
-      <div class="card"><h2>Export actuel <span class="r"><button class="ghost" onclick="dossier('data')">Ouvrir le dossier</button></span></h2><div class="kv" id="sv"></div></div>
+      <div class="card"><h2>Copie locale <span class="r"><button class="ghost" onclick="exporterSauvegardeLocale()">Exporter JSON</button><button class="ghost" onclick="dossier('data')">Ouvrir le dossier</button></span></h2><div class="kv" id="sv"></div></div>
       <div class="card">
         <h2>Importer</h2>
         <div class="drop" id="drop">Dépose ici <b>sauvegarde.json</b><br><span style="font-size:12px">ou clique pour choisir le fichier</span></div>
         <input type="file" id="file" accept=".json" hidden>
-        <ol class="how" style="margin-top:14px"><li>Sur kitsu.games, dock KitsuV2, onglet <b>Santé</b>.</li><li>Bouton <b>Exporter pour le moteur local</b> : <b>sauvegarde.json</b> est téléchargé.</li><li>Glisse-le ici, puis lance <b>Tout lancer</b>.</li></ol>
+        <p class="muted" style="margin-top:14px">Importe un export KitsuV2 existant. Le bouton Exporter JSON télécharge la dernière copie enregistrée sur ce PC, pas l’état actuel du jeu.</p>
       </div>
     </div>
     <div class="sp"></div>
@@ -1614,6 +1614,16 @@ async function dossier(d) { await api('/api/dossier', { method: 'POST', body: JS
 async function ouvrir(url) { await api('/api/ouvrir', { method: 'POST', body: JSON.stringify({ url }) }); }
 const scriptCode = () => fetch('/api/script/code', { headers: { 'X-Kitsu-Token': TOKEN } }).then(r => r.text());
 async function copierScript() { const t = await scriptCode(); try { await navigator.clipboard.writeText(t); toast('Script copié (' + Math.round(t.length / 1024) + ' Ko)'); } catch { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); toast('Script copié'); } }
+async function exporterSauvegardeLocale() {
+  try {
+    const save=await api('/api/sauvegarde/export');
+    if(!save?.owned||!save?.lv)throw Error('Aucune sauvegarde locale à exporter.');
+    const url=URL.createObjectURL(new Blob([JSON.stringify(save,null,2)],{type:'application/json'}));
+    const a=document.createElement('a');a.href=url;a.download='kitsu-sauvegarde-locale.json';
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+    toast('Copie locale exportée.');
+  } catch(e) { toast(e.message||'Export indisponible.'); }
+}
 async function voirScript() { const t = await scriptCode(); $('mbox').innerHTML = `<h2>kitsu_ai.user.js <span class="r"><button class="ghost" onclick="copierScript()">Copier</button></span></h2><pre style="max-height:70vh">${esc(t)}</pre>`; $('modal').style.display = 'flex'; }
 async function voir(f) {
   const t = await (await fetch('/api/resultat?f=' + encodeURIComponent(f), { headers: { 'X-Kitsu-Token': TOKEN } })).text(); let html;
