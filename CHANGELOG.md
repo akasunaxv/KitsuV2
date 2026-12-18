@@ -2,6 +2,10 @@
 
 - Ma collection : import local des aperçus JSON, avec validation et confirmation, séparé de la sauvegarde, des modules et des simulations.
 
+## 6.13.25
+
+- Ma collection : retire les deux commandes de l’aperçu manuel JSON. La synchronisation visible et les sauvegardes restent inchangées.
+
 ## 6.13.24
 
 - Aperçu automatique des cartes visibles sous Ma collection, avec appairage local révocable. Aucun changement de sauvegarde ou de calcul.
