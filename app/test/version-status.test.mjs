@@ -23,3 +23,8 @@ test('Coach : ancienne version active, ancienne version déconnectée et version
  assert.equal(coachStatus('6.10.3',{v:'6.10.4',t:now},now).status,'update-app');
  assert.equal(coachUrl('6.10.3'),'https://github.com/akasunaxv/KitsuV2/releases/download/v6.10.3/coach-classique.user.js');
 });
+
+test('Le Coach stable reste associé à sa version publiée',()=>{
+ for(const version of ['6.13.1','6.13.2','6.13.3'])
+  assert.equal(coachUrl(version),'https://github.com/akasunaxv/KitsuV2/releases/download/v'+version+'/coach-classique.user.js');
+});

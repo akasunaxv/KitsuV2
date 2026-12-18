@@ -7,6 +7,6 @@ function coachStatus(version,seen,now=Date.now()){
 }
 function coachUrl(version){
  if(!semver.valid(version)||!/^\d+\.\d+\.\d+$/.test(version))throw Error('Version invalide');
- return 'https://github.com/akasunaxv/KitsuV2/releases/download/v'+version+(version==='6.13.1'?'-beta.2':'')+'/coach-classique.user.js';
+ return 'https://github.com/akasunaxv/KitsuV2/releases/download/v'+version+'/coach-classique.user.js';
 }
 module.exports={coachStatus,coachUrl};

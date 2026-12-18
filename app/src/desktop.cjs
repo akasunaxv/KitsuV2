@@ -11,6 +11,7 @@ const { autoUpdater } = require("electron-updater");
 const { join } = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { bridge } = require("./bridge.cjs");
+const {switchEngine,pollCollection}=require("./coach-refresh.cjs");
 const { load, fingerprint } = require("./assets.cjs");
 const url = pathToFileURL(join(__dirname, "../ui/index.html")).href;
 const base = "https://github.com/akasunaxv/KitsuV2/releases/latest";
@@ -71,7 +72,7 @@ else
     );
     handle("state", () => state);
     let cached, child, starting, lastEngineVersion = null;
-    let pendingClassicFiles = null, engineRefreshRunning = false, restartingClassic = false;
+    let rejectedVersion = null, activeFiles = null, pendingClassicFiles = null, engineRefreshRunning = false, restartingClassic = false;
     const engineDir = join(app.getPath("userData"), "engine6");
     const engine = (refresh = false) => {
       if (refresh) cached = null;
@@ -149,12 +150,11 @@ else
       );
     });
     const startClassic = async (save) => {
-      if (child) return true;
       if (starting) return starting;
+      if (child) return true;
       starting = (async () => {
         const files = pendingClassicFiles || await engine();
         const version = await prepareClassicEngine(files);
-        pendingClassicFiles = null;
         child ??= await require("./classic.cjs").startPrepared(
           join(classicRoot, "moteur"),
           classicData,
@@ -163,6 +163,8 @@ else
           classicClosed,
           save,
         );
+        activeFiles = files;
+        if(pendingClassicFiles===files)pendingClassicFiles=null;
         return true;
       })();
       try {
@@ -177,11 +179,10 @@ else
       restartingClassic = true;
       const previous = child;
       const files = pendingClassicFiles;
-      try {
-        await new Promise((resolve) => {
+      starting = (async () => {
+        await new Promise((resolve,reject) => {
           const timer = setTimeout(() => {
-            previous.kill();
-            resolve();
+            reject(Error("Le Coach précédent ne répond pas."));
           }, 7000);
           previous.once("close", () => {
             clearTimeout(timer);
@@ -190,31 +191,39 @@ else
           previous.kill();
         });
         if (child === previous) child = null;
-        const version = await prepareClassicEngine(files);
-        const next = await require("./classic.cjs").startPrepared(
-          join(classicRoot, "moteur"),
-          classicData,
-          version,
-          app.getVersion(),
-          classicClosed,
-          null,
-        );
-        child = next;
-        pendingClassicFiles = null;
-        notify({
-          engineStatus: "Moteur du Coach actualisé",
-          engineVersion: fingerprint(files),
+        const next = await switchEngine(files,activeFiles,async candidate=>{
+          const version = await prepareClassicEngine(candidate);
+          return require("./classic.cjs").startPrepared(
+            join(classicRoot,"moteur"),classicData,version,app.getVersion(),classicClosed,null,
+          );
         });
-        send("engine-updated", { version: fingerprint(files) });
+        child = next.child;
+        activeFiles = next.files;
+        if (pendingClassicFiles === files) pendingClassicFiles = null;
+        rejectedVersion = next.restored ? fingerprint(files) : null;
+        if (next.restored) {
+          cached = Promise.resolve(activeFiles);
+          lastEngineVersion = fingerprint(activeFiles);
+        }
+        notify({
+          engineStatus: next.restored ? "Mise à jour incompatible · moteur précédent restauré" : "Moteur du Coach actualisé",
+          engineVersion: fingerprint(activeFiles),
+        });
+        if(!next.restored)send("engine-updated", {version:fingerprint(activeFiles)});
         send("panel-reload");
         return true;
+      })();
+      try {
+        return await starting;
       } catch {
-        pendingClassicFiles = files;
+        pendingClassicFiles ??= files;
+        if(!child)send("panel-ended");
         notify({
           engineStatus: "Mise à jour téléchargée · redémarrage du Coach à réessayer",
         });
         return false;
       } finally {
+        starting = null;
         restartingClassic = false;
       }
     };
@@ -232,13 +241,8 @@ else
         if(Object.keys(next).some(k=>state[k]!==next[k]))notify(next);
         const fs = require("node:fs/promises");
         const file = join(classicData, "data", "sauvegarde.json");
-        const st = await fs.stat(file);
-        const stamp = `${st.mtimeMs}:${st.size}`;
-        if (stamp !== coachStamp) {
-          const save = JSON.parse(await fs.readFile(file, "utf8"));
-          if (save?.owned && save?.lv) { coachStamp = stamp; send("collection", save); }
-        }
-        await applyClassicEngineIfIdle(!!engineBusy);
+        coachStamp = await pollCollection({file,stamp:coachStamp,fs,send}).catch(()=>coachStamp);
+        if (engineBusy === false) await applyClassicEngineIfIdle(false);
       } catch { /* Retry on the next poll; never replace a valid save with an error. */
         const next=coachStatus(app.getVersion(),lastCoach);
         if(Object.keys(next).some(k=>state[k]!==next[k]))notify(next);
@@ -247,18 +251,22 @@ else
     };
     const coachTimer = setInterval(pollCoach, 5000);
     const engineTimer = setInterval(async () => {
-      if (engineRefreshRunning) return;
+      if (engineRefreshRunning || restartingClassic || starting) return;
       engineRefreshRunning = true;
       const previous = lastEngineVersion;
       try {
         const files = await engine(true);
         const current = fingerprint(files);
-        if (files.__stale) {
+        if (activeFiles && rejectedVersion === current) {
+          cached = Promise.resolve(activeFiles);
+          lastEngineVersion = fingerprint(activeFiles);
+          notify({engineStatus:"Moteur incompatible ignoré pour cette session",engineVersion:lastEngineVersion});
+        } else if (files.__stale) {
           notify({
             engineStatus: "Vérification impossible · moteur précédent conservé",
             engineVersion: current,
           });
-        } else if (previous && current !== previous) {
+        } else if (!previous || current !== previous || (child && activeFiles && fingerprint(activeFiles)!==current && !pendingClassicFiles)) {
           if (child || starting) {
             pendingClassicFiles = files;
             notify({
