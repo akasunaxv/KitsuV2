@@ -44,6 +44,7 @@
         ><input id="file" type="file" accept=".json" hidden />
       </header>
       <div id="alert" hidden></div>
+      <p id="startup-warning" role="status" hidden>Le tableau de bord n’a pas encore répondu. Le chargement continue en arrière-plan. Si les boutons ne réagissent pas, relance KitsuV2 sans effacer ta sauvegarde.</p>
       <div id="body"></div>
       <section id="job" hidden>
         <div class="between">
@@ -60,6 +61,7 @@
       <form method="dialog"><button>Fermer ×</button></form>
       <div id="details"></div>
     </dialog>
+    <script src="startup-watchdog.js"></script>
     <script src="app.js" type="module"></script>
   </body>
 </html>

@@ -7,7 +7,7 @@ const ROOT = "https://kitsu.games";
 const MAX_FILES = 120;
 const MAX_TOTAL = 50 * 1024 * 1024;
 const MAX_FILE = 16 * 1024 * 1024;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const { setTimeout: sleep } = require("node:timers/promises");
 
 function fingerprint(files) {
   const hash = createHash("sha256");
@@ -61,10 +61,11 @@ function importedAssets(code, base) {
   return [...found.values()];
 }
 
-async function request(get, url) {
+async function request(get, url, deadline) {
   let last;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
+      deadline.throwIfAborted();
       const response = await get(url, {
         credentials: "omit",
         redirect: "error",
@@ -74,7 +75,7 @@ async function request(get, url) {
           "Cache-Control": "no-cache",
           Pragma: "no-cache",
         },
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.any([deadline, AbortSignal.timeout(15000)]),
       });
       if (response.status === 404)
         throw Object.assign(Error("Fichier absent · " + url), {
@@ -88,8 +89,12 @@ async function request(get, url) {
       return code;
     } catch (error) {
       last = error;
-      if (error.permanent || attempt === 3) break;
-      await sleep(attempt * 900);
+      if (deadline.aborted || error.permanent || attempt === 3) break;
+      try {
+        await sleep(attempt * 900, undefined, { signal: deadline });
+      } catch {
+        break;
+      }
     }
   }
   throw last || Error("Téléchargement impossible · " + url);
@@ -203,7 +208,7 @@ async function writeCache(dir, files, version, dom, entries) {
   return files;
 }
 
-async function loadPinned(dir, get) {
+async function loadPinned(dir, get, deadline) {
   await fs.mkdir(dir, { recursive: true });
   return Object.fromEntries(
     await Promise.all(
@@ -217,7 +222,7 @@ async function loadPinned(dir, get) {
           const response = await get(ROOT + "/assets/" + name, {
             credentials: "omit",
             redirect: "error",
-            signal: AbortSignal.timeout(30000),
+            signal: AbortSignal.any([deadline, AbortSignal.timeout(15000)]),
           });
           if (!response.ok)
             throw Error("Moteur indisponible · HTTP " + response.status);
@@ -234,10 +239,11 @@ async function loadPinned(dir, get) {
   );
 }
 
-async function load(dir, get) {
+async function load(dir, get, { refreshMs = 30000, pinnedMs = 12000 } = {}) {
+  const deadline = AbortSignal.timeout(refreshMs);
   await fs.mkdir(dir, { recursive: true });
   try {
-    const html = await request(get, ROOT + "/");
+    const html = await request(get, ROOT + "/", deadline);
     const entries = entryAssets(html);
     if (!entries.length)
       throw Error("Aucun fichier JavaScript Kitsu détecté.");
@@ -253,7 +259,7 @@ async function load(dir, get) {
       if (seen.size > MAX_FILES)
         throw Error("Trop de fichiers moteur · mise à jour refusée.");
 
-      const code = await request(get, url.href);
+      const code = await request(get, url.href, deadline);
       const name = path.posix.basename(url.pathname);
       if (files[name] && files[name] !== code)
         throw Error("Collision de noms dans les fichiers du moteur.");
@@ -281,6 +287,7 @@ async function load(dir, get) {
       throw Error("Alias du moteur déjà utilisé.");
     files[alias] = files[dom];
 
+    deadline.throwIfAborted();
     const version = fingerprint(files);
     await writeCache(
       dir,
@@ -302,7 +309,7 @@ async function load(dir, get) {
     const cached = await readCache(dir);
     if (cached) return markStale(cached);
     try {
-      return markStale(await loadPinned(dir, get));
+      return markStale(await loadPinned(dir, get, AbortSignal.timeout(pinnedMs)));
     } catch {
       throw error;
     }
