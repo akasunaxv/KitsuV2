@@ -1071,6 +1071,20 @@ function run(opt) {
 }
 const panel = $("panel");
 const originPanel = "http://127.0.0.1:47124";
+let startupNotice = "", panelLoadTimer;
+const startupTimer = setTimeout(() => {
+  startupFailed("Le démarrage prend plus de temps que prévu. Le chargement continue.");
+}, 45000);
+function finishStartup() {
+  clearTimeout(startupTimer);
+  document.body.classList.remove("starting");
+}
+function startupFailed(message) {
+  if (document.body.classList.contains("starting") || startupNotice)
+    startupNotice = message;
+  finishStartup();
+  error(message);
+}
 let panelReady = false,
   target = "accueil",
   opening = false,
@@ -1135,16 +1149,18 @@ function displayPanel(on) {
   document.body.classList.toggle("dashboard", on);
 }
 function closePanel() {
+  clearTimeout(panelLoadTimer);
   panelReady = false;
   displayPanel(false);
   panel.removeAttribute("src");
 }
 api.ended?.(() => {
   closePanel();
-  error("Panneau interrompu. Clique sur Tableau de bord pour le relancer.");
+  startupFailed("Panneau interrompu. Clique sur Tableau de bord pour le relancer.");
 });
 api.onPanelReload?.(() => {
-  const reopen = panel.hasAttribute("src") && !panel.hidden;
+  const reopen = panel.hasAttribute("src");
+  clearTimeout(panelLoadTimer);
   panelReady = false;
   panel.removeAttribute("src");
   if (reopen) {
@@ -1166,14 +1182,15 @@ async function openPanel(where) {
       save || JSON.parse(localStorage.getItem(key) || "{}").save,
     );
     panel.src = originPanel + "/#" + where;
-    setTimeout(() => {
+    clearTimeout(panelLoadTimer);
+    panelLoadTimer = setTimeout(() => {
       if (!panelReady && panel.hasAttribute("src")) {
         closePanel();
-        error("Panneau indisponible. Réessaie depuis Tableau de bord.");
+        startupFailed("Panneau indisponible. Réessaie depuis Tableau de bord.");
       }
     }, 15000);
   } catch (e) {
-    error(e.message);
+    startupFailed(e.message);
   } finally {
     opening = false;
     if (panelReloadPending) {
@@ -1186,8 +1203,12 @@ window.addEventListener("message", (e) => {
   if (e.origin !== originPanel || e.source !== panel.contentWindow) return;
   const msg = e.data;
   if (msg === "ready") {
+    clearTimeout(panelLoadTimer);
     panelReady = true;
     displayPanel(true);
+    finishStartup();
+    if (startupNotice && $("alert").textContent === startupNotice) error("");
+    startupNotice = "";
     sendPanel(target);
     if (!save && !JSON.parse(localStorage.getItem(key) || "{}").save)
       api
@@ -1264,12 +1285,13 @@ api
   .then((files) => {
     engineFiles=files;worker.postMessage({ files });
     if (api.classic) {
+      $("startup-status").textContent = "Ouverture du tableau de bord…";
       if (page === "home") openPanel("accueil");
       else api.classic(save || JSON.parse(localStorage.getItem(key) || "{}").save).catch(e => error(e.message));
-    }
+    } else finishStartup();
   })
   .catch((e) => {
-    error(e.message);
+    startupFailed(e.message);
     $("status").textContent = "Moteur indisponible";
   });
 document.addEventListener(

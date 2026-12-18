@@ -1,3 +1,8 @@
+## 6.13.9 — Démarrage du tableau de bord
+
+- Affiche un écran de chargement jusqu’à ce que le véritable tableau de bord soit prêt. Le panneau de secours ne clignote plus pendant un démarrage normal.
+- Si le moteur ne démarre pas, le panneau de secours reste disponible avec un message. La collection et les résultats enregistrés ne changent pas.
+
 ## 6.13.8 — Suivi de la Campagne Global
 
 - Compte les trios à balayer selon le profil choisi et affiche la durée réelle à la fin du calcul.
