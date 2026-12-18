@@ -278,19 +278,20 @@ patch("panneau/index.html",
   "const mine = r.liens.filter(l => l.ids.length > 1).sort((a, b) => l2(b) - l2(a) || b.garde - a.garde || b.pct - a.pct), l2 = l => l.ids.includes(+id) ? 1 : 0;",
   "const l2 = l => l.ids.includes(+id) ? 1 : 0; const mine = r.liens.filter(l => l.ids.length > 1).sort((a, b) => l2(b) - l2(a) || b.garde - a.garde || b.pct - a.pct);");
 fs.copyFileSync(path.join(__dirname,'race.mjs'),path.join(filesRoot,'lib/race.mjs'));
+patch('cauchemar3.mjs','const useCompact = false;', 'const useCompact = unifiedCampaign;');
 patch('cauchemar3.mjs',"if (arg('max-trios')) rangs =",`import {sampleRanks,raceLimit,reduceRace} from './lib/race.mjs';
 const raceMode=JSON.parse(process.env.KITSU_GEAR||'null')?.mode;
 const exhaustiveGlobal=ROSTER_MODE==='global'&&raceMode==='wide'&&!arg('max-trios');
-const candidateCount=rangs?.length??NTOT;
+const candidateCount=compact?.size??rangs?.length??NTOT;
 const eligibleCount=ROSTER_MODE==='global'?(exhaustiveGlobal?countLegalWorldTeams(NI,legalPosition):null):candidateCount;
 if(rosterCoverage)rosterCoverage={...rosterCoverage,eligible:eligibleCount,exhaustive:exhaustiveGlobal};
 if(!exhaustiveGlobal&&candidateCount>raceLimit(raceMode)){
- const prior=[SAVE.team,SAVE.pve?.team].filter(Array.isArray);
+ const prior=ROSTER_MODE==='global'?[]:[SAVE.team,SAVE.pve?.team].filter(Array.isArray);
  try{
   const prev=JSON.parse(readFileSync(D('resultats',F3),'utf8')).modulesV2;
   for(const w of prev?.worlds||[])prior.push(w.cards.map(c=>c.id));
  }catch{/* premier calcul */}
- rangs=sampleRanks({ranks:rangs,tri:TRI,ids:IDS,limit:raceLimit(raceMode),priority:prior,
+ rangs=sampleRanks({index:compact,ranks:rangs,tri:TRI,ids:IDS,limit:raceLimit(raceMode),priority:prior,
   power:id=>{const x=CH[id];return ((x.atk||0)+(x.def||0))*(1+ET(id)*.04)*LV(id)},
   series:id=>CH[id].series?.id});
  log('Recherche approchée · '+rangs.length+' trios présélectionnés sur '+candidateCount);
@@ -315,8 +316,8 @@ if(unifiedCampaign){
  try{previous=JSON.parse(readFileSync(D('resultats',F3),'utf8'))}catch{/* premier calcul */}
  const previousScope=previous?.rosterMode||'owned',compatiblePrevious=previousScope===ROSTER_MODE;
  const priorStudies=compatiblePrevious?(previous?.modulesV2?.worlds?.flatMap(w=>w.studies||[])||[]):[];
- const priorTeams=[SAVE.team,SAVE.pve?.team,...(compatiblePrevious?(previous?.modulesV2?.worlds||[]).map(w=>w.cards.map(c=>c.id)):[]),...(compatiblePrevious?(previous?.modulesV2?.globalValidated||[]).map(w=>w.cards.map(c=>c.id)):[])];
- const out={version,signatureCombat:sigG,date:new Date().toISOString(),niveaux:NIV,rosterMode:ROSTER_MODE,cartes:IDS.length,raretes:RARETES,trios:T,eligibleCount,
+ const priorTeams=[...(ROSTER_MODE==='global'?[]:[SAVE.team,SAVE.pve?.team]),...(compatiblePrevious?(previous?.modulesV2?.worlds||[]).map(w=>w.cards.map(c=>c.id)):[]),...(compatiblePrevious?(previous?.modulesV2?.globalValidated||[]).map(w=>w.cards.map(c=>c.id)):[])];
+ const out={version,signatureCombat:sigG,date:new Date().toISOString(),niveaux:NIV,rosterMode:ROSTER_MODE,rosterCoverage,cartes:IDS.length,raretes:RARETES,trios:T,eligibleCount,
   puissance:LIM.actif?{plafond:LIM.plafond,transcendances:LIM.rb,palierChoisi:LIM.force,triosTotal:NTOT}:null,
   eveil:EV.aw||0,combats:Object.fromEntries(DIFF.map(([d],i)=>[d,NCOMB[i]])),difficultes:DIFF.map(d=>d[0]),mondes:MONDES,
   mode:'auto-unified',valides:VALIDES.size,partage:{coupe:'Politique auto KitsuV2 : scores historiques non interchangeables'}};
