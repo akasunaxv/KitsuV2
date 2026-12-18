@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {ARENA_BASELINE} from './arena-paired-trials.mjs';
 // Stage 1: evaluation of frozen, paired real-match predictions. No model training.
 const EPS=1e-6;
 const mean=xs=>xs.reduce((a,b)=>a+b,0)/xs.length;
@@ -54,4 +56,37 @@ export function evaluateArenaPairs({patch,baselineCommit,candidateCommit,exclude
   metrics,calibration:{baseline:calibration(paired,'baseline'),candidate:calibration(paired,'candidate')},
   intervalMethod:'Approximate paired player-cluster percentile bootstrap, 10000 replicates; withheld below 40 clusters',
   status:'descriptive-only',note:'Manifest checks do not prove independence, cohort adequacy, or authentic timestamps. No automatic release decision.'};
+}
+
+// Seal the complete prediction ledger before attaching outcomes. Archive the digest
+// independently. A hash cannot certify chronology, identity or independence.
+const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const validId=x=>nonempty(x)&&x===x.trim();
+export function arenaLedgerDigest({patch,baselineCommit,candidateCommit,excludedIds,rows}={}){
+ if(!validId(patch)||baselineCommit!==ARENA_BASELINE||!validId(candidateCommit)||
+    !/^[a-f0-9]{40}$/.test(candidateCommit)||candidateCommit===baselineCommit||
+    !Array.isArray(excludedIds)||excludedIds.length<10||!excludedIds.every(validId)||
+    new Set(excludedIds).size!==excludedIds.length||!Array.isArray(rows)||!rows.length)
+  throw Error('Invalid baseline or diagnostic exclusion list');
+ const used=new Set(excludedIds);
+ const ledger=[];
+ for(const r of rows){
+  if(!validId(r?.id)||used.has(r.id)||!validId(r.cluster)||r.patch!==patch||r.cohort!=='validation')
+   throw Error('Invalid validation cohort');
+  used.add(r.id);
+  const a=r.baseline,b=r.candidate;
+  if(!a||!b||a.commit!==baselineCommit||b.commit!==candidateCommit||
+     !validId(a.configuration)||a.configuration!==b.configuration||!validId(a.seeds)||a.seeds!==b.seeds||
+     ![a,b].every(x=>probability(x.p)&&Number.isSafeInteger(x.predictedAt)&&x.predictedAt>0))
+   throw Error('Invalid prediction pair');
+  ledger.push([r.id,r.cluster,a.configuration,a.seeds,a.p,a.predictedAt,b.p,b.predictedAt]);
+ }
+ return digest(['arena-ledger-v1',patch,baselineCommit,candidateCommit,excludedIds,ledger]);
+}
+export function evaluateFrozenArenaPairs(manifest,archivedDigest){
+ if(arenaLedgerDigest(manifest)!==archivedDigest)throw Error('Prediction ledger changed');
+ for(const r of manifest.rows){
+  if(!Number.isSafeInteger(r.outcomeAt)||r.conflicting===true)throw Error('Unreliable outcome');
+ }
+ return {...evaluateArenaPairs(manifest),ledgerDigest:archivedDigest};
 }

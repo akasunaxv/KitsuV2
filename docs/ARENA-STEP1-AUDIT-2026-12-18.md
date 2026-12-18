@@ -55,3 +55,9 @@ Le code audité avait deux écarts : une reprise complète remettait le compteur
 Le compteur de propositions générées inclut toutes les propositions réellement soumises au contrôle du générateur (dont formes invalides, identifiants répétés et doublons). Il ne signifie pas que tous les trios théoriques ont été générés. Les compteurs sont affichés dans les composants Arène existants ; aucune palette, CSS, typographie ou navigation modifiée. Quatre nouveaux tests de comptage synthétiques passent localement (8 tests du lot au total). Aucune mesure de performance réelle ni de taux de victoire en jeu n'est annoncée.
 
 CI du premier lot (64040361e30df7194352dfa6af4693846543e020, run 50185812640) : 206/206 tests Node et 62/62 contrôles de puissance, lint et construction Windows réussis ; publication ignorée. La CI du correctif de comptage doit à son tour réussir.
+
+## Contrôle du lot de validation
+
+Pour une comparaison formelle, utiliser arenaLedgerDigest(manifest) sur le registre ordonné des prédictions avant de joindre les résultats. Archiver cette empreinte SHA-256 séparément, dans un support indépendant daté. Conserver tous les identifiants de diagnostic et de pilote dans excludedIds (minimum dix distincts). Référence imposée 6.12.9. Les temps sont en millisecondes entières positives. Après rapprochement avec les résultats serveur, appeler evaluateFrozenArenaPairs(manifest, empreinteArchivée). Une suppression, un changement de groupe, de configuration, de graines ou de prédiction invalide la comparaison. Les nuls et résultats absents bloquent cette analyse binaire, sans suppression silencieuse.
+
+Le calcul descriptif historique reste disponible. L'empreinte ne prouve ni la date du dépôt initial, ni la provenance des données, ni l'absence de sélection avant archivage. Ne jamais recalculer la référence après lecture des résultats. Aucune collecte prospective automatique n'est ajoutée par ce changement.

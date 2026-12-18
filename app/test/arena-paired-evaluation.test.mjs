@@ -43,3 +43,28 @@ test('Log loss stays finite at probabilities zero and one without clipping Brier
  assert.equal(result.metrics.brier.baseline,1);assert.equal(result.metrics.brier.candidate,0);
  assert.ok(Number.isFinite(result.metrics.logLoss.baseline));
 });
+
+import {arenaLedgerDigest,evaluateFrozenArenaPairs} from '../src/arena-paired-evaluation.mjs';
+import {ARENA_BASELINE} from '../src/arena-paired-trials.mjs';
+function cohort(){
+ const m=manifest([match(0),match(1,0)]);
+ m.baselineCommit=ARENA_BASELINE;m.candidateCommit='a'.repeat(40);
+ m.excludedIds=Array.from({length:10},(_,i)=>'diag-'+i);
+ for(const r of m.rows){r.baseline.commit=m.baselineCommit;r.candidate.commit=m.candidateCommit;}
+ return m;
+}
+test('Frozen ledger can be archived before outcomes and then verified',()=>{
+ const m=cohort(),early=structuredClone(m);
+ for(const r of early.rows){delete r.outcome;delete r.outcomeAt;delete r.resultSource;}
+ const hash=arenaLedgerDigest(early);
+ assert.equal(evaluateFrozenArenaPairs(m,hash).n,2);
+ assert.throws(()=>evaluateFrozenArenaPairs(early,hash));
+});
+test('Frozen evaluation rejects deletions, changed predictions and regrouping',()=>{
+ const hash=arenaLedgerDigest(cohort());
+ for(const mutate of [m=>m.rows.pop(),m=>m.rows[0].candidate.p=.2,m=>m.rows[0].cluster='other',
+  m=>m.excludedIds.pop(),m=>m.rows[0].id='diag-0',m=>m.rows[0].conflicting=true,
+  m=>m.rows[0].id=' m1',m=>m.baselineCommit='b'.repeat(40),m=>m.rows[0].resultSource='replay']){
+  const m=cohort();mutate(m);assert.throws(()=>evaluateFrozenArenaPairs(m,hash));
+ }
+});
