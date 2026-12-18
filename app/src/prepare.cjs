@@ -148,8 +148,8 @@ patch(
 );
 patch(
   "lib/journal.mjs",
-  "return h53(code + '#' + out.join(';'));",
-  "return h53((G.v2Equipment || '') + code + '#' + out.join(';'));",
+  "return h53(code + '#' + simCode + '#' + out.join(';'));",
+  "return h53((G.v2Equipment || '') + code + '#' + simCode + '#' + out.join(';'));",
 );
 patch(
   "lib/sim.mjs",
@@ -204,7 +204,7 @@ patch("serveur.mjs","const p = D('resultats', f); if (!existsSync(p))",`const p 
           if(!sv || !data?.modulesV2 || data.modulesV2.fingerprint!==profileV2(sv) || data.version!==VER)return send(res,404,{err:'Calcul nécessaire pour cette collection'});
         }
         if (!existsSync(p))`);
-patch("cauchemar3.mjs","const PART_ON = !arg('sans-partage')", "const PART_ON = !unifiedCampaign && !G.v2Equipment && !arg('sans-partage')");
+patch("cauchemar3.mjs","const PART_ON = ROSTER_MODE !== 'global' && !arg('sans-partage')", "const PART_ON = !unifiedCampaign && !G.v2Equipment && ROSTER_MODE !== 'global' && !arg('sans-partage')");
 // The source now filters positive owned counts and supports the global catalogue directly.
 patch("cauchemar3.mjs","const VALIDES = new Set(","const VALIDES = new Set("+"/* liste filtrée avant la course */");
 patch("cauchemar3.mjs","const paquets = DIFF.map",`const validKeys=new Set(camp.flatMap(f=>DIFF.map(([,s])=>f+s)));
@@ -295,9 +295,9 @@ if (arg('max-trios')) rangs =`);
 patch('cauchemar3.mjs','alive = eliminer(alive, pi); entonnoir.push',`alive = eliminer(alive, pi);
   alive=reduceRace(alive,raceMode,pi,score,objsAvec([IMOY,2,1,0]));
   entonnoir.push`);
-patch('cauchemar3.mjs','raretes: RARETES, trios: T,','raretes: RARETES, trios: T, eligibleCount, rosterCoverage,');
+patch('cauchemar3.mjs','raretes: RARETES, trios: T,','raretes: RARETES, trios: T, eligibleCount,');
 
-patch('cauchemar3.mjs',"const ANCIENS = nettoyerAnciens(D('cache'), CACHE_PREFIX, FJ);","const ANCIENS = unifiedCampaign ? [] : nettoyerAnciens(D('cache'), CACHE_PREFIX, FJ);");
+patch('cauchemar3.mjs',"const ANCIENS = nettoyerAnciens(D('cache'),","const ANCIENS = unifiedCampaign ? [] : nettoyerAnciens(D('cache'),");
 patch('cauchemar3.mjs','let alive = DIRECT ? [] : [...Array(T).keys()]; const entonnoir = [];',`
 if(unifiedCampaign){
  const {finishCampaign,projectCampaign}=await import('./lib/campaign.mjs');
@@ -441,7 +441,7 @@ fs.copyFileSync(path.join(__dirname,'native-search.mjs'),path.join(filesRoot,'op
 fs.copyFileSync(path.join(__dirname,'fast.cjs'),path.join(filesRoot,'lib/fast.cjs'));
 patch('lib/charger.mjs',"const MEMO_V = '/*kitsuai-memo-collectifs v1*/';",`import fastV2 from './fast.cjs';
 const MEMO_V = '/*kitsuv2-index-v2*/';`);
-patch('lib/charger.mjs',"const m = memoriserCollectifs(readFileSync(path.join(dir, 'assets', dom), 'utf8'));",`const m = memoriserCollectifs(fastV2.specialize(readFileSync(path.join(dir, 'assets', dom), 'utf8')));`);
+patch('lib/charger.mjs',"const m = memoriserCollectifs(source);",`const m = memoriserCollectifs(fastV2.specialize(source));`);
 
 for(const name of ['tactics.mjs','paired.mjs','team-memory.mjs','team-memory-store.mjs'])fs.copyFileSync(path.join(__dirname,name),path.join(filesRoot,'lib',name));
 
