@@ -15,3 +15,12 @@ test('Échec réseau et vérification relançable',async()=>{
  api.checkForUpdates=async()=>{throw Error()};await ctrl.check();assert.equal(ctrl.install(),false);
  api.checkForUpdates=async()=>api.emit('update-not-available');await ctrl.check();assert.deepEqual(log,['checking','error','checking','idle']);
 });
+
+test('Téléchargement automatique et installation différée à la fermeture',()=>{
+ const api=new EventEmitter();
+ attach(api,()=>{},true);
+ assert.equal(api.autoDownload,true);
+ assert.equal(api.autoInstallOnAppQuit,true);
+ assert.equal(api.disableDifferentialDownload,true);
+ assert.equal(api.disableWebInstaller,true);
+});

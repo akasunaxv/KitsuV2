@@ -1,3 +1,9 @@
+## 6.13.5 — Campagne Global et mises à jour
+
+- Campagne Global : le calcul rejoint la file si le moteur est occupé, sans perdre les paramètres globaux.
+- Application Windows : recherche des mises à jour au démarrage, au retour au premier plan et toutes les 15 minutes. Téléchargement automatique et installation à la fermeture de l’application.
+- Tableau de bord inchangé. Installateur Windows non signé lorsque le certificat n’est pas configuré.
+
 ## 6.13.4 — Retour du tableau de bord
 
 - Retour à la présentation du tableau de bord de la 6.12.10. Le chargement de Kitsu Brain est isolé du démarrage.
