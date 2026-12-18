@@ -60,7 +60,7 @@ const nom = id => CH[id]?.n || String(id), noms = t => t.map(nom).join(' / ');
 // et toujours avec l'IA commune (poids-communs.json), sinon les resultats ne se recoupent pas d'un PC a l'autre.
 const PART = PARTAGE.reglagesPartage();
 // IA commune : celle publiee sur le serveur (cache si pas d'internet), sinon celle livree avec l'appli.
-const PART_ON = !arg('sans-partage') && (PART.utiliser || PART.envoyer || PART.verifier);
+const PART_ON = ROSTER_MODE !== 'global' && !arg('sans-partage') && (PART.utiliser || PART.envoyer || PART.verifier);
 const IAC = PART_ON ? await PARTAGE.iaCommune(PART) : null, WCX = IAC ? construireWC(IAC.p) : WC;
 // Ton IA nettement meilleure que l'IA commune (derniere comparaison, memes IA) : la Campagne tourne avec la tienne et
 // ce calcul ne partage rien (ses resultats ne se recoupent pas avec la base). Le partage reprend quand tu la publies.
@@ -178,7 +178,7 @@ const NCOMB = paquets.map(p => p.reduce((s, x) => s + x.f.length, 0)), TOURS = M
 // finale) ; recherche directe 1 090 s pour ces 81, 334 s pour 30. --course : course quand meme.
 const NREST = NCOMB.slice(0, 3).reduce((a, b) => a + b, 0), SEUIL_DIRECT = +arg('seuil-direct', 100), DIRECT = VALIDES.size > 0 && NREST < SEUIL_DIRECT && !arg('course');
 const CACHE_PREFIX = ROSTER_MODE === 'global' ? 'cauchemar3-global-' : 'cauchemar3-';
-const FJ = D('cache', `${CACHE_PREFIX}${sigG}-${wKey}.jsonl`), J = ouvrirJournal(FJ);
+const FJ = D('cache', `${CACHE_PREFIX}${sigG}-${wKey}${ROSTER_MODE === 'global' ? '-reference-v2' : ''}.jsonl`), J = ouvrirJournal(FJ);
 // 5.42 : journaux d'un ancien code de combat ou d'une ancienne IA, inutilises depuis 30 jours, supprimes.
 const ANCIENS = nettoyerAnciens(D('cache'), CACHE_PREFIX, FJ);
 const cle = (di, pi, seed, ck) => h53(`${sigG}|${wKey}|${paquets[di][pi].cle}|${seed}|${ck}`);
