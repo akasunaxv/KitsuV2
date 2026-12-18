@@ -4,7 +4,8 @@
 - Recherche Campagne globale et personnelle, suivi de la couverture et conservation des correctifs Cauchemar.
 - Actualisation automatique du moteur avec conservation du dernier moteur validé.
 - Arène avec décompte des simulations et export du diagnostic. Les projections restent à comparer aux combats réels.
-- Sanctuaire avec identification des entrées inconnues et contrôle de signature Windows pour la distribution.
+- Sanctuaire avec identification des entrées inconnues et correction de leur affichage.
+- Installateur Windows 6.13.1 non signé. Windows peut indiquer « Éditeur inconnu ».
 
 ## 6.12.10 — Campagne et Cauchemar
 
