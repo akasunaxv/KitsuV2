@@ -977,10 +977,10 @@
     <div class="pn-cols" id="pnCols"></div>
     <div class="sp"></div>
     <div class="card" id="pkCard">
-  <div class="pk-head"><div><h2>Journal des patchs du jeu <span class="r" id="pkCount"></span></h2><p class="muted">Chaque mise à jour est comparée à la précédente. Les patchs archivés restent consultables ici.</p></div>
+  <div class="pk-head"><div><h2>Journal des patchs du jeu <span class="r" id="pkCount"></span></h2><p class="muted">Les annonces Kitsu et les différences mesurées entre versions du moteur sont affichées séparément.</p></div>
     <div class="pk-actions"><button class="ghost" onclick="chargerPatchs(true)">Actualiser</button><button class="ghost" onclick="patchToutLire()">Tout marquer comme lu</button></div></div>
   <div class="pk-controls"><input id="pkSearch" type="search" placeholder="Rechercher une franchise, une carte ou une bannière..." oninput="renderPatchs()">
-    <select id="pkFilter" onchange="renderPatchs()"><option value="all">Tous les patchs</option><option value="unread">Non lus</option><option value="cards">Nouvelles cartes</option><option value="changes">Cartes modifiées</option><option value="banners">Bannières</option></select></div>
+    <select id="pkFilter" onchange="renderPatchs()"><option value="all">Tous les patchs</option><option value="unread">Non lus</option><option value="cards">Nouvelles cartes</option><option value="changes">Cartes modifiées</option><option value="announcements">Annonces Kitsu</option><option value="banners">Bannières</option></select></div>
   <div class="pk-stats" id="pkStats"></div><div id="pk"></div>
 </div>
     <div class="sp"></div>
@@ -1263,6 +1263,7 @@ async function chargerReleases(force) {
 }
 let lastAlerte = 0, regInit = false;
 function resumePatch(p) {
+  if (p.source === "annonce") return "Annonce Kitsu · " + p.cartesAnnoncees.length + " cartes annoncées";
   const cards = p.nouvellesCartes || [];
   const series = p.resumeNouvelles?.length || new Set(cards.map(c => c.serie).filter(Boolean)).size;
   const r = [];
@@ -1276,7 +1277,19 @@ function resumePatch(p) {
   if ((p.tesCartes || []).length) r.push((p.tesCartes || []).length + ' de tes cartes concernées');
   return r.join(' · ') || 'Aucun changement visible';
 }
-function detailPatch(p) {
+function detailPatch(p, query = '') {
+  if (p.source === 'annonce') {
+    const matches = row => !query || patchSearchKey(row.join(' ')).includes(query);
+    const list = rows => '<ul class="patch-list">' + rows.map(row =>
+      '<li><b>' + esc(row.length === 3 ? row[1] : row[0]) + '</b>' +
+      (row.length === 3 ? ' <span class="muted">· ' + esc(row[0]) + '</span>' : '') +
+      ' : ' + esc(row.at(-1)) + '</li>').join('') + '</ul>';
+    const cards = p.cartesAnnoncees.filter(matches), groups = p.collectifsAnnonces.filter(matches);
+    const matched = cards.length || groups.length;
+    return '<p class="muted">Résumé de l’annonce du jeu. Ne confirme pas que ces changements sont présents dans ton moteur installé.</p>'
+      + ((cards.length || !matched) ? '<h3>Cartes annoncées</h3>' + list(matched ? cards : p.cartesAnnoncees) : '')
+      + ((groups.length || !matched) ? '<h3>Collectifs annoncés</h3>' + list(matched ? groups : p.collectifsAnnonces) : '');
+  }
   const arr = x => Array.isArray(x) ? x : [];
   const f = v => typeof v === 'number' ? String(+v.toFixed(3)).replace('.', ',') : esc(v ?? '-');
   const parts = [];
@@ -1305,6 +1318,7 @@ function detailPatch(p) {
   return parts.join('') || '<p class="muted">Aucun détail supplémentaire pour ce patch.</p>';
 }
 let PATCHES = null, PATCHES_AT = 0, PATCHES_BUSY = false, PATCHES_VISIBLE = [];
+const patchSearchKey = text => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr');
 function renderPatchs() {
   if (!PATCHES) return;
   const all = PATCHES.filter(p => !p.vide).slice().sort((a, b) => (b.date || 0) - (a.date || 0));
@@ -1316,17 +1330,18 @@ function renderPatchs() {
   const badge = $('nbPatch');
   if (badge) { badge.textContent = unread ? String(unread) : ''; badge.style.display = unread ? '' : 'none'; }
   const stats = $('pkStats');
-  if (stats) stats.innerHTML = '<div class="pk-stat"><b>' + all.length + '</b><span>Patchs archivés</span></div><div class="pk-stat"><b>' + unread + '</b><span>À lire</span></div><div class="pk-stat"><b>' + added.toLocaleString('fr-FR') + '</b><span>Ajouts recensés</span></div><div class="pk-stat"><b>' + changed.toLocaleString('fr-FR') + '</b><span>Cartes modifiées</span></div>';
-  const query = ($('pkSearch')?.value || '').trim().toLocaleLowerCase('fr');
+  if (stats) stats.innerHTML = '<div class="pk-stat"><b>' + all.length + '</b><span>Patchs archivés</span></div><div class="pk-stat"><b>' + unread + '</b><span>À lire</span></div><div class="pk-stat"><b>' + added.toLocaleString('fr-FR') + '</b><span>Ajouts recensés</span></div><div class="pk-stat"><b>' + changed.toLocaleString('fr-FR') + '</b><span>Modifications mesurées</span></div>';
+  const query = patchSearchKey(($('pkSearch')?.value || '').trim());
   const filter = $('pkFilter')?.value || 'all';
   const visible = all.filter(p => {
     if (filter === 'unread' && p.vu) return false;
     if (filter === 'cards' && !(p.nouvellesCartes || []).length) return false;
-    if (filter === 'changes' && !(p.cartesModifiees || []).length) return false;
+    if (filter === 'changes' && !(p.cartesModifiees || p.cartesAnnoncees || []).length) return false;
+    if (filter === 'announcements' && p.source !== 'annonce') return false;
     if (filter === 'banners' && !(p.nouvellesBannieres || []).length) return false;
     if (query) {
-      const text = [p.de, p.vers, ...(p.resumeNouvelles || []).map(x => x.serie), ...(p.nouvellesCartes || []).map(x => x.n), ...(p.cartesModifiees || []).map(x => x.n), ...(p.cartesRetirees || []).map(x => x.n), ...(p.nouveauxMondes || []).map(x => x.nom), ...(p.nouveauxEvenements || []).map(x => x.titre), ...(p.nouvellesBannieres || []).map(x => x.serie)].join(' ').toLocaleLowerCase('fr');
-      if (!text.includes(query)) return false;
+      const text = [p.de, p.vers, p.titre, ...(p.cartesAnnoncees || []).flat(), ...(p.collectifsAnnonces || []).flat(), ...(p.resumeNouvelles || []).map(x => x.serie), ...(p.nouvellesCartes || []).map(x => x.n), ...(p.cartesModifiees || []).map(x => x.n), ...(p.cartesRetirees || []).map(x => x.n), ...(p.nouveauxMondes || []).map(x => x.nom), ...(p.nouveauxEvenements || []).map(x => x.titre), ...(p.nouvellesBannieres || []).map(x => x.serie)].join(' ');
+      if (!patchSearchKey(text).includes(query)) return false;
     }
     return true;
   });
@@ -1336,7 +1351,7 @@ function renderPatchs() {
   host.innerHTML = visible.map((p, i) => {
     const status = p.vu ? '<span class="pk-status">Lu</span>' : '<span class="pk-status new">À lire</span>';
     const action = p.vu ? '' : '<button class="ghost" data-patch-read="' + i + '">Marquer comme lu</button>';
-    return '<details class="rel pk-entry"><summary><b>' + esc(p.de) + ' → ' + esc(p.vers) + '</b><span class="pk-meta">' + quand(p.date) + ' · ' + esc(resumePatch(p)) + '</span>' + status + '</summary><div class="body">' + detailPatch(p) + '<div class="pk-actions">' + action + '</div></div></details>';
+    return '<details class="rel pk-entry"' + (query && p.source === 'annonce' ? ' open' : '') + '><summary><b>' + esc(p.titre || (p.de + ' → ' + p.vers)) + '</b><span class="pk-meta">' + quand(p.date) + ' · ' + esc(resumePatch(p)) + '</span>' + status + '</summary><div class="body">' + detailPatch(p, query) + '<div class="pk-actions">' + action + '</div></div></details>';
   }).join('') || '<div class="muted">' + (all.length ? 'Aucun patch ne correspond à ta recherche.' : 'Aucun patch détecté depuis l’installation. KitsuV2 compare chaque nouvelle version du jeu à la précédente.') + '</div>';
   host.querySelectorAll('[data-patch-read]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); patchLire(Number(b.dataset.patchRead)); }));
 }

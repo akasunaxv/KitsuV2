@@ -22,6 +22,9 @@ if (previous && previous !== current) {
   }
 }
 
+if (previous && previous !== current && !existsSync(D("engine", previous, "resume.json")))
+  throw Error("Résumé précédent absent : comparaison à réessayer.");
+
 const next = await loadEngine(current);
 const diff = enregistrer(next.G, next.B, current, previous);
 if (diff) {

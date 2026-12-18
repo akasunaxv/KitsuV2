@@ -1,3 +1,7 @@
+## 6.13.28
+
+- Journal : résumé séparé de l’annonce Kitsu du 18 décembre, 27 cartes recherchables et collectifs ; une comparaison moteur échouée sera réessayée au prochain démarrage sans bloquer l’interface.
+
 ## 6.13.27
 
 - Démarrage : l’interface de secours s’affiche sans attendre le réseau ; les téléchargements moteur sont bornés et le cache précédent est conservé si un patch est incompatible.
