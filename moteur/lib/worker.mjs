@@ -14,7 +14,7 @@ function roll(j) {
   return j.cands.map(c => {
     let n = 0, s2 = 0, s3 = 0, win = 0, hp = 0; // hp : PV gardes par tes cartes en fin de combat (Tour : comptent pour les etages suivants)
     for (let r = 0; r < j.n; r++) {
-      const st = JSON.parse(j.st); st.rng = B.seeded((j.seed + r * 7919 + c.i * 104729) >>> 0);
+      const st = JSON.parse(j.st); st.rng = B.seeded((j.seed + r * 7919) >>> 0);
       const u = st.units.find(x => x.key === j.key); if (!u) break;
       S.doAct(st, u, { kind: c.kind, target: c.tgt != null ? st.units.find(x => x.key === c.tgt) : undefined });
       for (let i = 0; i < 400; i++) { const v = S.step(st); if (!v) break; S.doAct(st, v, pol(st, v)); }
