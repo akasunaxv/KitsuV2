@@ -34,6 +34,8 @@ const ROSTER_MODE=GEAR_REQUEST.roster==='global'?'global':'owned';
 const unifiedCampaign=!!GEAR_REQUEST?.kind;
 const { G, B, version } = await loadEngine(); const CH = G.CHAR_BY_ID, SIM = makeSim(G, B);
 const NIV = String(arg('niveaux', '99')), K = +arg('garder', 30), Z = +arg('z', 3), PAQ = +arg('paquet', 16);
+if (!['99', 'actuel'].includes(NIV) || !Number.isSafeInteger(K) || K < 1 || !Number.isFinite(Z) || Z < 0 || !Number.isSafeInteger(PAQ) || PAQ < 1) throw new Error('Parametres de campagne invalides');
+for (const name of ['max-trios', 'max-combats']) { const v = arg(name); if (v !== undefined && (!Number.isSafeInteger(+v) || +v < 1)) throw new Error('Parametre invalide : ' + name); }
 const OWNED_IDS=new Set(Object.keys(SAVE.owned||{}).filter(id=>SAVE.owned[id]>0).map(Number));
 // Ordre fixe : les 3 Cauchemar d'abord (cles du journal et resultats inchanges), puis la Campagne si demandee.
 const TOUTES = String(arg('difficultes', 'toutes')) !== 'cauchemar';
@@ -84,6 +86,7 @@ const cleCarte = (id, lk = LK(id)) => { const e = ROSTER_MODE === 'global' && AW
 // 5.42.1 : trios ranges en tableau compact (3 x 16 bits par trio : place des cartes dans IDS) au lieu de 7 M petits tableaux, et
 // cles de journal calculees a la demande depuis la cle de chaque carte (avant : 7 M chaines gardees en memoire).
 // trios[t] et cleTrio[t] s'utilisent comme avant (meme ordre, memes valeurs).
+if (IDS.length > 65536) throw new Error('Catalogue trop grand pour les indices de trios');
 const NI = IDS.length, POS = new Map(IDS.map((id, i) => [id, i]));
 const C2 = k => k * (k - 1) / 2, debutA = new Float64Array(NI + 1); for (let a = 0; a < NI; a++) debutA[a + 1] = debutA[a] + C2(NI - 1 - a);
 const rangDe = (a, b, c) => debutA[a] + (b - a - 1) * (NI - 2 - a) - C2(b - a - 1) + (c - b - 1);
@@ -98,7 +101,7 @@ if (ROSTER_MODE === 'global') {
   const cards = IDS.map((id,i) => ({
     id,
     base: BASES[i],
-    power: (Number(G.cardPower(id)) || Number(CH[id]?.pw) || 0) * (1 + ET(id) * 0.04) * (LV(id) / 99),
+    power: (Number(G.cardPower?.(id)) || Number(CH[id]?.pw) || 0) * (1 + ET(id) * 0.04) * (LV(id) / 99),
   }));
   const candidates = worldCandidates(cards, team => LIM.ok(team.map(c => c.id)), 12, 71);
   TRI = new Uint16Array(candidates.length * 3);
@@ -146,6 +149,7 @@ if (ROSTER_MODE === 'global') {
 const trios = new Proxy([], { get: (o, k) => { if (k === 'length') return T; if (typeof k === 'string' && k.length && k.charCodeAt(0) >= 48 && k.charCodeAt(0) <= 57) { const t = +k; return t < T ? [IDS[TRI[3*t]], IDS[TRI[3*t+1]], IDS[TRI[3*t+2]]] : undefined; } return undefined; } });
 // Index d'un trio a partir de ses cartes (dans n'importe quel ordre), ou undefined.
 const indexDe = ids => {
+  if (!Array.isArray(ids) || ids.length !== 3) return undefined;
   if (ROSTER_MODE === 'global') return globalIndex.get(ids.map(Number).sort((a,b)=>a-b).join(','));
   const p = ids.map(id => POS.get(id));
   if (p.length !== 3 || p.some(x => x === undefined)) return undefined;
