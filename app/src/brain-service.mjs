@@ -2,7 +2,7 @@
 import {buildKnowledgeGraph} from './brain.mjs';
 import {indexMechanics} from './brain-mechanics.mjs';
 import {recordNativeSnapshot,readPatchChange} from './brain-patches.mjs';
-import {saveEvidence,loadEvidence,brainEvidenceView,evidenceProfile} from './brain-evidence.mjs';
+import {saveEvidence,makeEvidence,loadEvidence,brainEvidenceView,evidenceProfile} from './brain-evidence.mjs';
 const number=x=>typeof x==='number'&&Number.isFinite(x);
 const integer=x=>Number.isSafeInteger(x)&&x>=0;
 const text=x=>typeof x==='string'&&x.trim().length>0;
@@ -48,13 +48,32 @@ export function brainCatalogue({G,B,SAVE,patch,roster='owned'}){
  }
  return {graph,facts};
 }
+// Compter les événements du patch courant une fois, après la mise en quarantaine.
+export function journalSummary(rows,patch,store){
+ const stats={eligible:0,incomplete:0,conflicts:0,duplicates:0,otherPatch:0};
+ const blocked=new Set(store.conflicts||[]),seen=new Set();
+ const accepted=new Set(store.records.filter(r=>r.kind==='battle-observation'&&r.patch===patch).map(r=>r.id));
+ for(const row of rows){
+  if(row?.engineVersion!==patch){stats.otherPatch++;continue}
+  const record=makeEvidence(journalEvidence(row));
+  if(!record){stats.incomplete++;continue}
+  if(blocked.has(record.eventHash)||record.kind==='battle-conflict'){stats.conflicts++;continue}
+  if(!accepted.has(record.id)){stats.incomplete++;continue}
+  if(seen.has(record.eventHash)){stats.duplicates++;continue}
+  seen.add(record.eventHash);stats.eligible++;
+ }
+ return stats;
+}
 export function refreshBrain(dir,{G,B,SAVE,patch,roster='owned',journal=[],mode=null,profile=null}={}){
  const {graph,facts}=brainCatalogue({G,B,SAVE,patch,roster});
  const observed=roster==='owned'?(Array.isArray(journal)?journal:[]).map(journalEvidence).filter(Boolean):[];
  const report=saveEvidence(dir,[...facts,...observed]);
  const mechanics=indexMechanics({graph,G,patch});
  const patchChange=roster==='global'?recordNativeSnapshot(dir,graph,mechanics):readPatchChange(dir);
- return {graph,mechanics,patchChange,report,journalExcluded:roster==='owned'?(Array.isArray(journal)?journal.length:0)-observed.filter(x=>x.kind==='battle-observation').length:0,
-  journalEligible:observed.filter(x=>x.kind==='battle-observation'&&x.patch===patch).length,
-  knowledge:brainEvidenceView(loadEvidence(dir),{patch,roster,mode,profile})};
+ const store=loadEvidence(dir);
+ const journalStats=journalSummary(roster==='owned'&&Array.isArray(journal)?journal:[],patch,store);
+ return {graph,mechanics,patchChange,report,journalStats,
+  journalExcluded:journalStats.incomplete+journalStats.conflicts+journalStats.duplicates,
+  journalEligible:journalStats.eligible,
+  knowledge:brainEvidenceView(store,{patch,roster,mode,profile})};
 }

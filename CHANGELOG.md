@@ -1,3 +1,10 @@
+## 6.13.2 — Campagne et mémoire de Kitsu Brain
+
+- En Campagne personnelle, le moteur indexe les trios légaux par paire de cartes pour limiter les allocations mémoire.
+- Le rapport global conserve la couverture de la présélection, les liens et les franchises. L’équipe personnelle ne reçoit plus de priorité dans la recherche globale.
+- Kitsu Brain distingue les observations du patch actif des captures incomplètes, doublons, conflits et autres patchs.
+- Installateur Windows 6.13.2 non signé. Windows peut indiquer « Éditeur inconnu ».
+
 ## 6.13.1 — Kitsu Brain
 
 - Accès à Kitsu Brain depuis le tableau de bord et le menu. Mémoire locale et journal des combats observés par le Coach.

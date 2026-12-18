@@ -119,6 +119,12 @@ if(brainHost){
    const tile=el('div','');tile.append(el('strong','',String(value??0)),el('small','muted',label));grid.append(tile);
   }
   capturePanel.append(grid,el('p','muted','Patch actif uniquement. Admissible signifie configuration documentée et résultat serveur signalé, pas validation indépendante.'));
+  const stats=data.journalStats;
+  if(stats){
+   capturePanel.append(el('p','muted','Captures incomplètes · '+stats.incomplete+'  |  Doublons · '+stats.duplicates+'  |  Lignes en conflit · '+stats.conflicts));
+   if(stats.otherPatch)capturePanel.append(el('p','muted',stats.otherPatch+' captures hors du patch actif sont conservées à part.'));
+   if(stats.incomplete)capturePanel.append(el('p','muted','Pour obtenir une capture complète, laisse le Coach ouvert du début du combat jusqu’au résultat serveur.'));
+  }
   if(!r.records)capturePanel.append(el('p','muted','Aucun combat capturé sur ce patch. Le Coach enregistre automatiquement pendant le jeu.'));
   for(const p of r.hpDiagnostic?.patches||[]){
    const median=p.pvpToObservedPve?.median;
@@ -159,7 +165,7 @@ if(brainHost){
   for(const t of p.tasks){const item=el('div','kvMore');item.append(el('b','',names[t.kind]+' · '+(t.card||t.module||t.description.slice(0,100))),el('p','muted',t.description.slice(0,500)),el('small','muted','À vérifier · aucun gain mesuré'));mechanicsPanel.append(item)}
  }
  function render(data){
-  const v=data.view;state.textContent='Patch '+data.patch+' · '+(data.journalExcluded??0)+' observations insuffisantes · apprentissage non activé';
+  const v=data.view;state.textContent='Patch '+data.patch+' · '+(data.journalExcluded??0)+' captures écartées sur ce patch · apprentissage non activé';
   stats.replaceChildren();for(const [label,value] of [['Cartes',data.summary.cards],['Nœuds',v.totalNodes],['Connexions',v.totalEdges],['Faits natifs',data.facts],['Hypothèses',data.hypotheses],['Contradictions',data.contradictions]]){const box=el('div','');box.append(el('strong','',String(value??0)),el('small','muted',label));stats.append(box)}
   renderPatch(data);renderCapture(data);renderDiagnostic(data.diagnostic);renderMotors(data.motors);renderMechanics(data.mechanics);renderGraph(v);renderDetails(v);results.replaceChildren(el('p','muted',v.nodes.length+' nœuds affichés sur '+v.totalNodes+' · '+v.matching+' résultats de recherche · affichage limité pour la fluidité.'));
   if(search.value||filter.value!=='all')for(const n of v.matches)results.append(button(n.name+' · '+labels[n.kind],()=>selectNode(n.key),'ghost'));

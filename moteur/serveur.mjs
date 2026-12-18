@@ -720,7 +720,7 @@ http.createServer(async (req, res) => {
           brainCache.set('global',{patch,engineVersion:VER,save:null,journal:null,data:global});
         }
         const {graph,knowledge,journalExcluded,journalEligible,mechanics}=data;
-        const capture=roster==='owned'?(data.capture??=battleJournalCoverage((journal||[]).filter(r=>r.engineVersion===patch))):null;
+        const capture=roster==='owned'?(data.capture??=battleJournalCoverage((Array.isArray(journal)?journal:[]).filter(r=>r?.engineVersion===patch))):null;
         const nativeAudit=brainAudit.status({version:VER,patch});
         const {readPatchChange}=await import('./lib/brain-patches.mjs');
         const patchChange=readPatchChange(D('data','brain'));
@@ -741,7 +741,7 @@ http.createServer(async (req, res) => {
         const question=u.searchParams.get('ask');
         const assistant=question?answerBrain(question.slice(0,300),{graph,motors,mechanics,patchChange,knowledge}):null;
         const diagnostic=roster==='owned'?readDiagnostic(D('data','brain'),{patch,profile:profileV2(save),mode:'campaign',patchChange}):null;
-        return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,journalEligible,assistant,patchChange,diagnostic,capture,nativeAudit,quarantinedObservations:knowledge.quarantinedObservations,
+        return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,journalEligible,journalStats:data.journalStats,assistant,patchChange,diagnostic,capture,nativeAudit,quarantinedObservations:knowledge.quarantinedObservations,
           motors,mechanics:{summary:mechanics.summary,plan:mechanicPlan},facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
           contradictions:knowledge.contradictions.filter(f=>subjects.has(f.subject)).length,learningReady:false});
       }

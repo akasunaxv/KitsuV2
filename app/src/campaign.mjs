@@ -281,7 +281,7 @@ function variants(ids,offset){
  if(mode==='wide'||request?.nativeSelection){
   const fights=probes(paquets.map(ps=>ps.flatMap(p=>p.f)),meta);
   const scope=h53(JSON.stringify([base,fights,idsAll.map(id=>carte(id))]));
-  const exhaustive=mode==='wide'&&!request?.selectionLimited;
+  const exhaustive=!request?.selectionLimited&&(mode==='wide'||(rosterMode==='owned'&&request?.nativeSelection&&out.eligibleCount===trios.length&&typeof legal==='function'));
   const teams=exhaustive?legalTeams(idsAll,legal):(function*(){for(let i=0;i<trios.length;i++)yield trios[i]})();
   scan=await sweep({teams,fights,carte,pool,WA,log,total:exhaustive?out.eligibleCount:trios.length,J,key:x=>h53('scan1'+scope+x),check});
   scan={...scan,exhaustive,total:exhaustive?out.eligibleCount:trios.length,shortlist:trios.length};

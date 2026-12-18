@@ -94,6 +94,9 @@ const BASES = IDS.map(id => G.baseCardId(id));
 const powerPosition = LIM.actif ? LIM.okPositions(IDS) : () => true;
 const legalPosition = (a,b,c) => BASES[a] !== BASES[b] && BASES[a] !== BASES[c] && BASES[b] !== BASES[c] && powerPosition(a,b,c);
 const F3 = ROSTER_MODE === 'global' ? 'cauchemar3-global.json' : nomResultat('cauchemar3', LIM);
+import { legalIndex } from './lib/legal-index.mjs';
+const useCompact = false; // Activé par la préparation du moteur unifié.
+let compact = null;
 let TRI, NTOT, rangVers = null, rangs = null, globalIndex = null, rosterCoverage = null;
 if (ROSTER_MODE === 'global') {
   // Structured shortlist for fast/deep profiles. "wide" later scans every legal
@@ -122,6 +125,10 @@ if (ROSTER_MODE === 'global') {
     exhaustive: false,
   };
   log(`Catalogue global : ${IDS.length} cartes, ${search.represented} representees, ${search.links.length} liens, ${search.seriesGroups} franchises, ${candidates.length} candidats structures`);
+} else if (useCompact && !arg('max-trios')) {
+  NTOT = debutA[NI];
+  compact = legalIndex(NI,legalPosition);
+  log(compact.size+' trios légaux sur '+NTOT+' · index compact '+compact.bytes+' octets');
 } else {
   NTOT = debutA[NI];
   TRI = new Uint16Array(3 * NTOT);
@@ -134,7 +141,11 @@ if (ROSTER_MODE === 'global') {
   }
 }
 if (arg('max-trios')) rangs = shuffle(rangs ? Array.from(rangs) : [...Array(NTOT).keys()], 5).slice(0, +arg('max-trios'));
-if (rangs) {
+if (compact && rangs) {
+  TRI = new Uint16Array(3*rangs.length);
+  for(let i=0;i<rangs.length;i++)TRI.set(compact.at(rangs[i]),3*i);
+  compact = null;
+} else if (rangs) {
   const t2 = new Uint16Array(3 * rangs.length);
   if (ROSTER_MODE !== 'global') rangVers = new Int32Array(NTOT).fill(-1);
   for (let i = 0; i < rangs.length; i++) {
@@ -143,7 +154,7 @@ if (rangs) {
   }
   TRI = t2;
 }
-const T = TRI.length / 3;
+const T = compact?.size ?? TRI.length / 3;
 if (!T) { log('Aucun trio legal dans ce perimetre et ce palier.'); process.exit(1); }
 if (ROSTER_MODE === 'global') {
   globalIndex = new Map();
@@ -154,7 +165,7 @@ if (ROSTER_MODE === 'global') {
   const represented = new Set(TRI);
   rosterCoverage = { ...rosterCoverage, represented: represented.size, candidates:T };
 }
-const trios = new Proxy([], { get: (o, k) => { if (k === 'length') return T; if (typeof k === 'string' && k.length && k.charCodeAt(0) >= 48 && k.charCodeAt(0) <= 57) { const t = +k; return t < T ? [IDS[TRI[3*t]], IDS[TRI[3*t+1]], IDS[TRI[3*t+2]]] : undefined; } return undefined; } });
+const trios = new Proxy([], { get: (o, k) => { if (k === 'length') return T; if (typeof k === 'string' && k.length && k.charCodeAt(0) >= 48 && k.charCodeAt(0) <= 57) { const t = +k; if(compact && t<T)return compact.at(t).map(i=>IDS[i]); return t < T ? [IDS[TRI[3*t]], IDS[TRI[3*t+1]], IDS[TRI[3*t+2]]] : undefined; } return undefined; } });
 // Index d'un trio a partir de ses cartes (dans n'importe quel ordre), ou undefined.
 const indexDe = ids => {
   if (!Array.isArray(ids) || ids.length !== 3) return undefined;
@@ -284,7 +295,7 @@ async function pause() {
 }
 
 // ---------- course avec elimination ----------
-const N = new Uint16Array(T * ND), S3 = new Uint16Array(T * ND); // 5.42.1 : 16 bits suffisent (au plus 3 tirages x 1 979 combats = 5 937 par difficulte)
+const N = new Uint16Array(useCompact ? 0 : T * ND), S3 = new Uint16Array(useCompact ? 0 : T * ND); // 5.42.1 : 16 bits suffisent (au plus 3 tirages x 1 979 combats = 5 937 par difficulte)
 // 5.51 : une difficulte dont tous les combats sont valides ne compte pas (sinon son erreur type, sans combat, empeche toute elimination).
 const OBJS_D = OBJS.map(x => x.d.filter(d => NCOMB[d] > 0)), objsAvec = L => L.filter(o => OBJS_D[o].length);
 const score = (t, o) => { // proportion de 3 etoiles et erreur type, par difficulte ou en moyenne
