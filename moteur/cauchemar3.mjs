@@ -524,7 +524,7 @@ if (!arg('sans-etages')) {
 }
 
 // ---------- resultats ----------
-const out = { version, signatureCombat: sigG, collection: collectionSignature(SAVE), date: new Date().toISOString(), niveaux: NIV, cartes: IDS.length, raretes: RARETES, trios: T,
+const out = { version, signatureCombat: sigG, roster: ROSTER_MODE, rosterCoverage, collection: collectionSignature(SAVE), date: new Date().toISOString(), niveaux: NIV, cartes: IDS.length, raretes: RARETES, trios: T,
   puissance: LIM.actif ? { plafond: LIM.plafond, transcendances: LIM.rb, palierChoisi: LIM.force, triosTotal: NTOT } : null, eveil: EV.aw || 0, combats: Object.fromEntries(DIFF.map(([d], i) => [d, NCOMB[i]])), difficultes: DIFF.map(d => d[0]),
   finalistes: alive.length, combatsSimules: simules, paquetsRepris: repris, duree: Math.round((Date.now() - T0) / 1000),
   vitesse: Math.round(simules / Math.max(1, (Date.now() - T0) / 1000)), entonnoir, demiPaquet: DEMI ? { ecartes: demiEcartes, combatsEvites: demiEconomie } : null, mondes: MONDES, repartition,
