@@ -45,7 +45,7 @@ jobs:
         working-directory: app
       - run: npm run lint
         working-directory: app
-      - name: Build unsigned test or approved 6.13.4 package
+      - name: Build unsigned Windows package
         if: env.KITSU_REQUIRE_SIGNATURE != 'true'
         run: npm run release
         working-directory: app
