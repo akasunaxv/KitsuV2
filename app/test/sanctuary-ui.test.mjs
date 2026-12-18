@@ -20,3 +20,11 @@ test('Le conseiller automatique et son moteur de simulations sont retirés',()=>
  assert.ok(!worker.includes('sanctuary'));
  assert.ok(!worker.includes('data.start.advice'));
 });
+
+
+test('Une entrée absente du catalogue ne devient jamais un faux module au niveau maximum',()=>{
+ assert.ok(app.includes('const findDef=m=>catalog.find(x=>String(x.id)===String(m.id)&&Number(x.r)===Number(m.r))'));
+ assert.ok(app.includes('Entrée non reconnue'));
+ assert.ok(app.includes('Non répertorié'));
+ assert.ok(app.includes('exemplaires reconnus'));
+});

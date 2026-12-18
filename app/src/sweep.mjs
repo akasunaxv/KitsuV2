@@ -13,7 +13,8 @@ export function probes(lists,meta){
 export async function sweep({teams,fights,carte,pool,WA,log,total,J,key,check}){
  if(!fights.length)return {tested:0,tests:0,reused:0,leaders:[]};
  const started=Date.now(),lanes=[[],[],[]];
- let tested=0,tests=0,reused=0,batch=[];
+ let tested=0,tests=0,reused=0,batch=[],lastLogged=0;
+ const logEvery=Math.max(512,Math.ceil((Number(total)||512)/200));
  const trim=()=>lanes.forEach((lane,i)=>{lane.sort((a,b)=>b.score[i]-a.score[i]||b.score[0]-a.score[0]||a.rank-b.rank);lane.length=Math.min(48,lane.length)});
  async function flush(){
   const stamp=key(JSON.stringify(batch)),count=batch.length*fights.length;
@@ -28,7 +29,10 @@ export async function sweep({teams,fights,carte,pool,WA,log,total,J,key,check}){
    for(const lane of lanes)lane.push(entry);
   }
   trim();batch=[];
-  log('Balayage auto '+tested+'/'+total+' · '+Math.round((Date.now()-started)/1000*(total-tested)/tested)+' s restantes');
+  if(tested===total||tested-lastLogged>=logEvery){
+   log('Balayage auto '+tested+'/'+total+' · '+Math.round((Date.now()-started)/1000*(total-tested)/tested)+' s restantes');
+   lastLogged=tested;
+  }
   await check();
  }
  for(const ids of teams){batch.push(ids);if(batch.length===512)await flush()}

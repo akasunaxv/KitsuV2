@@ -11,7 +11,7 @@ const { autoUpdater } = require("electron-updater");
 const { join } = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { bridge } = require("./bridge.cjs");
-const { load } = require("./assets.cjs");
+const { load, fingerprint } = require("./assets.cjs");
 const url = pathToFileURL(join(__dirname, "../ui/index.html")).href;
 const base = "https://github.com/akasunaxv/KitsuV2/releases/latest";
 const {coachStatus,coachUrl}=require("./coach-version.cjs");
@@ -20,6 +20,8 @@ const state = {
   version: app.getVersion(),
   update: "En attente",
   status: "absent",
+  engineStatus: "Vérification du moteur en attente",
+  engineVersion: null,
 };
 function send(ch, data) {
   if (win && !win.isDestroyed()) win.webContents.send(ch, data);
@@ -68,19 +70,49 @@ else
       cb(false),
     );
     handle("state", () => state);
-    let cached, child, starting;
-    const engine = () =>
-      (cached ??= load(join(app.getPath("userData"), "engine6"), (...args) =>
-        net.fetch(...args),
-      ).catch((e) => {
-        cached = null;
-        throw e;
-      }));
-    handle("engine", engine);
+    let cached, child, starting, lastEngineVersion = null;
+    let pendingClassicFiles = null, engineRefreshRunning = false, restartingClassic = false;
+    const engineDir = join(app.getPath("userData"), "engine6");
+    const engine = (refresh = false) => {
+      if (refresh) cached = null;
+      return (cached ??= load(engineDir, (...args) => net.fetch(...args))
+        .then((files) => {
+          lastEngineVersion = fingerprint(files);
+          return files;
+        })
+        .catch((e) => {
+          cached = null;
+          throw e;
+        }));
+    };
+    handle("engine", () => engine());
     handle("coach", () =>
       shell.openExternal(coachUrl(app.getVersion())),
     );
     const classicData = join(app.getPath("userData"), "classique");
+    const classicRoot = app.isPackaged
+      ? process.resourcesPath
+      : join(__dirname, "../..");
+    const classicClosed = () => {
+      child = null;
+      if (!restartingClassic) send("panel-ended");
+    };
+    let enginePrepareQueue = Promise.resolve(), preparedEngineVersion = null;
+    const prepareClassicEngine = (files) => {
+      const requested = fingerprint(files);
+      const operation = enginePrepareQueue.then(async () => {
+        if (preparedEngineVersion === requested) return requested;
+        const installed = await require("./classic.cjs").prepare(
+          join(classicRoot, "moteur"),
+          classicData,
+          files,
+        );
+        preparedEngineVersion = installed;
+        return installed;
+      });
+      enginePrepareQueue = operation.catch(() => {});
+      return operation;
+    };
     handle("seed", (save) => require("./classic.cjs").seed(classicData, save));
     handle("readCoach", async () => {
       // The local Coach engine owns the save file. Start it before trying to
@@ -120,18 +152,15 @@ else
       if (child) return true;
       if (starting) return starting;
       starting = (async () => {
-        const root = app.isPackaged
-          ? process.resourcesPath
-          : join(__dirname, "../..");
-        child ??= await require("./classic.cjs").start(
-          join(root, "moteur"),
-          join(app.getPath("userData"), "classique"),
-          await engine(),
+        const files = pendingClassicFiles || await engine();
+        const version = await prepareClassicEngine(files);
+        pendingClassicFiles = null;
+        child ??= await require("./classic.cjs").startPrepared(
+          join(classicRoot, "moteur"),
+          classicData,
+          version,
           app.getVersion(),
-          () => {
-            child = null;
-            send("panel-ended");
-          },
+          classicClosed,
           save,
         );
         return true;
@@ -142,6 +171,53 @@ else
         starting = null;
       }
     };
+    const applyClassicEngineIfIdle = async (busy) => {
+      if (!child || !pendingClassicFiles || busy || restartingClassic || starting)
+        return false;
+      restartingClassic = true;
+      const previous = child;
+      const files = pendingClassicFiles;
+      try {
+        await new Promise((resolve) => {
+          const timer = setTimeout(() => {
+            previous.kill();
+            resolve();
+          }, 7000);
+          previous.once("close", () => {
+            clearTimeout(timer);
+            resolve();
+          });
+          previous.kill();
+        });
+        if (child === previous) child = null;
+        const version = await prepareClassicEngine(files);
+        const next = await require("./classic.cjs").startPrepared(
+          join(classicRoot, "moteur"),
+          classicData,
+          version,
+          app.getVersion(),
+          classicClosed,
+          null,
+        );
+        child = next;
+        pendingClassicFiles = null;
+        notify({
+          engineStatus: "Moteur du Coach actualisé",
+          engineVersion: fingerprint(files),
+        });
+        send("engine-updated", { version: fingerprint(files) });
+        send("panel-reload");
+        return true;
+      } catch {
+        pendingClassicFiles = files;
+        notify({
+          engineStatus: "Mise à jour téléchargée · redémarrage du Coach à réessayer",
+        });
+        return false;
+      } finally {
+        restartingClassic = false;
+      }
+    };
     handle("classic", startClassic);
     let polling = false, coachStamp = "", lastCoach=null;
     const pollCoach = async () => {
@@ -150,7 +226,7 @@ else
       try {
         const response = await fetch("http://127.0.0.1:47124/ping", { signal: AbortSignal.timeout(2500) });
         if (!response.ok) throw Error("Serveur local indisponible");
-        const { scriptVu } = await response.json();
+        const { scriptVu, busy: engineBusy } = await response.json();
         lastCoach=scriptVu;
         const next=coachStatus(app.getVersion(),lastCoach);
         if(Object.keys(next).some(k=>state[k]!==next[k]))notify(next);
@@ -162,6 +238,7 @@ else
           const save = JSON.parse(await fs.readFile(file, "utf8"));
           if (save?.owned && save?.lv) { coachStamp = stamp; send("collection", save); }
         }
+        await applyClassicEngineIfIdle(!!engineBusy);
       } catch { /* Retry on the next poll; never replace a valid save with an error. */
         const next=coachStatus(app.getVersion(),lastCoach);
         if(Object.keys(next).some(k=>state[k]!==next[k]))notify(next);
@@ -169,7 +246,59 @@ else
       finally { polling = false; }
     };
     const coachTimer = setInterval(pollCoach, 5000);
+    const engineTimer = setInterval(async () => {
+      if (engineRefreshRunning) return;
+      engineRefreshRunning = true;
+      const previous = lastEngineVersion;
+      try {
+        const files = await engine(true);
+        const current = fingerprint(files);
+        if (files.__stale) {
+          notify({
+            engineStatus: "Vérification impossible · moteur précédent conservé",
+            engineVersion: current,
+          });
+        } else if (previous && current !== previous) {
+          if (child || starting) {
+            pendingClassicFiles = files;
+            notify({
+              engineStatus: "Nouveau moteur détecté · installation après le démarrage ou le calcul en cours",
+              engineVersion: current,
+            });
+          } else {
+            await prepareClassicEngine(files);
+            pendingClassicFiles = null;
+            notify({
+              engineStatus: "Moteur Kitsu actualisé automatiquement",
+              engineVersion: current,
+            });
+            send("engine-updated", { previous, version: current });
+          }
+        } else {
+          notify({ engineStatus: "Moteur Kitsu à jour", engineVersion: current });
+        }
+      } catch {
+        notify({
+          engineStatus: "Vérification impossible · moteur précédent conservé",
+        });
+      } finally {
+        engineRefreshRunning = false;
+      }
+    }, 15 * 60 * 1000);
+    engineTimer.unref();
+    engine().then(async (files) => {
+      await prepareClassicEngine(files);
+      notify({
+        engineStatus: files.__stale
+          ? "Vérification impossible · moteur précédent conservé"
+          : "Moteur Kitsu vérifié et prêt",
+        engineVersion: fingerprint(files),
+      });
+    }).catch(() => {
+      notify({ engineStatus: "Moteur Kitsu indisponible · version locale conservée" });
+    });
     app.on("will-quit", () => require("node:timers").clearInterval(coachTimer));
+    app.on("will-quit", () => require("node:timers").clearInterval(engineTimer));
     app.on("will-quit", () => child?.kill());
     const {check,install}=require('./updater.cjs').attach(autoUpdater,notify,app.isPackaged);
     handle("check", check);

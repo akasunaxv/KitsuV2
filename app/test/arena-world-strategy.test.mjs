@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   worldCandidates,
+  worldCampaignCandidates,
+  countLegalWorldTeams,
   worldLinkVariants,
   worldLinkDetails,
   observedWorldOpponents,
@@ -134,4 +136,37 @@ test('PvP link policies return distinct legal plans and readable active links',(
   const team=[1,2,3].map(id=>({id,lk:plans.at(-1)[id]}));
   const detailed=worldLinkDetails(G,team);
   assert.ok(detailed.some(c=>c.linkDetails.some(l=>l.name==='Lien défensif')));
+});
+
+test('Global campaign candidate builder passes real series and link graphs into the sampler',()=>{
+ const G={
+  CHAR_BY_ID:{
+   1:{n:'A',r:'M',series:{id:'series-a'}},
+   2:{n:'B',r:'M',series:{id:'series-a'}},
+   3:{n:'C',r:'M',series:{id:'series-a'}},
+   4:{n:'D',r:'M',series:{id:'series-b'}}
+  },
+  baseCardId:id=>id,
+  gearSlots:()=>1,
+  cardPower:id=>100-id,
+  LINKS:[
+   {ids:[1,2],pct:20,name:'A+B'},
+   {ids:[1,3],pct:15,name:'A+C'},
+   {ids:[2,3],pct:10,name:'B+C'},
+   {ids:[1,999],pct:99,name:'Outside catalogue'}
+  ]
+ };
+ const result=worldCampaignCandidates(G,[1,2,3,4],()=>true,{perCard:1,salt:71});
+ assert.equal(result.cards.length,4);
+ assert.equal(result.links.length,3);
+ assert.equal(result.seriesGroups,2);
+ assert.ok(result.teams.some(team=>team.map(c=>c.id).sort((a,b)=>a-b).join(',')==='1,2,3'));
+ assert.ok(result.anchors.includes(1));
+});
+
+test('Global exhaustive count visits every legal triple exactly once',()=>{
+ assert.equal(countLegalWorldTeams(4,()=>true),4);
+ assert.equal(countLegalWorldTeams(4,(a,b,c)=>a===0||b===0||c===0),3);
+ assert.equal(countLegalWorldTeams(3,()=>false),0);
+ assert.equal(countLegalWorldTeams(587,()=>true),33538245);
 });

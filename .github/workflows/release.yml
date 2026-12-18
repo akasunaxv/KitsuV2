@@ -13,6 +13,9 @@ concurrency:
 jobs:
   package:
     runs-on: windows-latest
+    env:
+      KITSU_REQUIRE_SIGNATURE: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+      KITSU_PUBLISHER_NAME: ${{ vars.KITSU_PUBLISHER_NAME }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,8 +27,22 @@ jobs:
         working-directory: app
       - run: npm run lint
         working-directory: app
-      - run: npm run release
+      - name: Build unsigned candidate (never publish)
+        if: env.KITSU_REQUIRE_SIGNATURE != 'true'
+        run: npm run release
         working-directory: app
+      - name: Build authenticated signed release
+        if: env.KITSU_REQUIRE_SIGNATURE == 'true'
+        working-directory: app
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          if (!$env:WIN_CSC_LINK -or !$env:WIN_CSC_KEY_PASSWORD -or !$env:KITSU_PUBLISHER_NAME) { throw 'Signature de publication non configurée' }
+          npm run release -- --config.forceCodeSigning=true
+          if ($LASTEXITCODE -ne 0) { throw 'Compilation signée échouée' }
+      - run: node --check moteur/tests.mjs
       - run: node moteur/tests-puissance.mjs
       - shell: pwsh
         run: |
@@ -34,6 +51,15 @@ jobs:
           $hash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes("app/dist/$exe")))
           $manifest = Get-Content app/dist/latest.yml -Raw
           if (!$manifest.Contains($hash) -or !$manifest.Contains($exe) -or !(Test-Path "app/dist/$exe.blockmap")) {throw "Manifeste incomplet"}
+          if ($env:KITSU_REQUIRE_SIGNATURE -eq "true") {
+            ./tools/verify-windows-signature.ps1 -File "app/dist/$exe" -ExpectedPublisher $env:KITSU_PUBLISHER_NAME
+          } else {
+            # Negative regression: a deliberately impossible publisher must be rejected.
+            $rejected = $false
+            try { ./tools/verify-windows-signature.ps1 -File "app/dist/$exe" -ExpectedPublisher "KitsuV2 test publisher - invalid" }
+            catch { $rejected = $true }
+            if (!$rejected) { throw "Signature guard did not reject unsigned or unexpected publisher" }
+          }
           $dir = Join-Path $env:RUNNER_TEMP KitsuV2
           if ($v -eq "6.10.1") {
             $old = Join-Path $env:RUNNER_TEMP previous.exe
@@ -47,10 +73,13 @@ jobs:
           if ($setup.ExitCode -ne 0) {throw "Installation impossible"}
           if ($oldHash -and (Get-FileHash "$dir/resources/app.asar").Hash -eq $oldHash) {throw "Version précédente encore installée"}
           if (!(Select-String -Path "$dir/resources/moteur/panneau/index.html" -SimpleMatch "v2-start" -Quiet)) {throw "Tableau de bord incomplet"}
+          if ($env:KITSU_REQUIRE_SIGNATURE -eq "true") { ./tools/verify-windows-signature.ps1 -File "$dir/KitsuV2.exe" -ExpectedPublisher $env:KITSU_PUBLISHER_NAME }
           $test = Start-Process "$dir/KitsuV2.exe" -ArgumentList "--verify-installation" -PassThru
           if (!$test.WaitForExit(60000) -or $test.ExitCode -ne 0) {throw "Echec au lancement du tableau de bord"}
           Copy-Item kitsu_v2.user.js app/dist/
           if (!(Test-Path "$dir/resources/moteur/serveur.mjs") -or !(Test-Path "$dir/resources/kitsu_ai.user.js")) {throw "Panneau classique absent"}
+          if ((Get-FileHash kitsu_ai.user.js -Algorithm SHA256).Hash -ne (Get-FileHash "$dir/resources/kitsu_ai.user.js" -Algorithm SHA256).Hash) { throw "Coach embarqué différent du script généré" }
+          if ((Get-FileHash coach-classique.user.js -Algorithm SHA256).Hash -ne (Get-FileHash kitsu_ai.user.js -Algorithm SHA256).Hash) { throw "Alias Coach incohérent" }
           Copy-Item kitsu_ai.user.js app/dist/
           Copy-Item coach-classique.user.js app/dist/
       - uses: actions/upload-artifact@v4
@@ -61,8 +90,24 @@ jobs:
             app/dist/*.blockmap
             app/dist/latest.yml
             app/dist/*.user.js
+  dependency-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Audit the committed lockfile (application and build tools)
+        working-directory: app
+        run: |
+          npm audit --audit-level=low
+          npm audit --omit=dev --audit-level=low
   publish:
-    needs: package
+    needs: [package, dependency-security]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
