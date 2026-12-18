@@ -189,7 +189,8 @@ for(const [key,value] of Object.entries({campaign:'Campagne',tower:'Tour',raid:'
 bar.after(links);
 const css=__CSS__+' :host{display:block;color:#f6f1f1;font:14px/1.45 var(--body);--line:#362128;--panel:#110e11} h1{font-size:38px} section{background:#100d10;border-color:#312027} button.hot{background:linear-gradient(110deg,#ed1533,#ad001f)} .hero,.tag{display:none}.single{max-width:none}.single .tile{display:flex;flex-direction:row;align-items:center;gap:15px;flex-wrap:wrap;background:#110d10}.single .tile .team{width:205px;margin:0;padding:0}.single .tile .chance{max-width:130px}.single .tile .between{gap:9px} .podium {gap:10px} .podium section{padding:10px} .tile .team{margin:auto} .list{margin-bottom:20px}';
 for(const [m,id] of Object.entries(routes)){
- if(m==='home'||m==='campaign')continue;
+ // Brain is an optional lazy-loaded page; it has no native combat form.
+ if(m==='home'||m==='campaign'||m==='brain')continue;
  const section=document.getElementById('p-'+id);
  const host=el('div','v2embed'),shadow=host.attachShadow({mode:'open'});
  hosts[m]=shadow;
