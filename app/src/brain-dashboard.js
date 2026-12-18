@@ -125,7 +125,18 @@ if(brainHost){
    capturePanel.append(el('h4','','PV · '+p.gameVersion),el('p','muted',p.eligiblePvp+' PvP et '+p.eligiblePve+' PvE admissibles pour le diagnostic · '+p.pairedMatches+' paires comparables'));
    if(Number.isFinite(median))capturePanel.append(el('p','','Ratio médian PvP/PvE observé : '+median.toFixed(3)));
   }
-  capturePanel.append(el('p','muted','Multiplicateur natif non confirmé. Les bonus et configurations adverses peuvent modifier les PV.'));
+  const exportState=el('small','muted','');
+  capturePanel.append(el('p','muted','Multiplicateur natif non confirmé. Les bonus et configurations adverses peuvent modifier les PV.'),
+   button('Exporter le diagnostic PV',()=>{
+    try{
+     const report={schema:1,kind:'kitsu-hp-diagnostic',patch:data.patch,records:r.records,pve:r.pve,pvp:r.pvp,start:r.start,hpDiagnostic:r.hpDiagnostic};
+     const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
+     const url=URL.createObjectURL(blob),a=el('a','');a.href=url;a.download='KitsuV2-diagnostic-PV.json';
+     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+     exportState.textContent='Export local demandé. Aucun envoi automatique.';
+    }catch{exportState.textContent='Export indisponible. Le journal reste enregistré localement.'}
+   },'ghost'),exportState);
+
  }
  function renderMotors(plan){
   motorPanel.replaceChildren(el('summary','','Centre de décision · état des moteurs'));
