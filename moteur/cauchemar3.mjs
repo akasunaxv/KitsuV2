@@ -428,12 +428,12 @@ async function complet(tr, lvf = LV) {
 const details = new Map();
 for (const t of new Set(tops.flatMap(x => x.map(y => y.t)))) details.set(t, await complet(trios[t]));
 const LVA = id => ROSTER_MODE === 'global' ? LV(id) : (SAVE.lv?.[id]?.l || 1);
-const ligne = (x, o) => ({ equipe: trios[x.t].map(nom), ids: trios[x.t], niveaux: trios[x.t].map(LVA), etoiles: trios[x.t].map(ET), troisEtoiles: +(100 * x.p).toFixed(1), marge: +(200 * x.se).toFixed(1), objectif: OBJ[o], parDifficulte: details.get(x.t) });
+const ligne = (x, o) => ({ equipe: trios[x.t].map(nom), ids: trios[x.t], niveaux: trios[x.t].map(LV), etoiles: trios[x.t].map(ET), troisEtoiles: +(100 * x.p).toFixed(1), marge: +(200 * x.se).toFixed(1), objectif: OBJ[o], parDifficulte: details.get(x.t) });
 log(`detail complet : ${details.size} trios`);
 // Ton equipe (niveaux actuels et niveau 99) et les 5 meilleurs trios a tes niveaux actuels : ce qui est faisable tout de suite.
 const equipe = ROSTER_MODE === 'global' ? [] : (SAVE.team || []).map(Number).filter(id => CH[id]);
-const equipeActuelle = equipe.length === 3 ? { equipe: equipe.map(nom), ids: equipe, niveaux: equipe.map(LVA), actuel: await complet(equipe, LVA), niveau99: await complet(equipe, () => 99) } : null;
-const maintenant = []; for (const x of tops[IMOY].slice(0, 5)) maintenant.push({ equipe: trios[x.t].map(nom), ids: trios[x.t], niveaux: trios[x.t].map(LVA), parDifficulte: await complet(trios[x.t], LVA) });
+const equipeActuelle = equipe.length === 3 ? { equipe: equipe.map(nom), ids: equipe, niveaux: equipe.map(LVA), actuel: await complet(equipe, LVA), niveau99: await complet(equipe, id => AW(id) ? 100 : 99) } : null;
+const maintenant = []; for (const x of tops[IMOY].slice(0, 5)) maintenant.push({ equipe: trios[x.t].map(nom), ids: trios[x.t], niveaux: trios[x.t].map(LVA), parDifficulte: trios[x.t].every(id => LVA(id) === LV(id)) ? details.get(x.t) : await complet(trios[x.t], LVA) });
 // Cartes qui reviennent le plus dans les 50 meilleurs trios de chaque objectif.
 const cartesCles = Object.fromEntries(OBJ.map((o, i) => { const c = new Map(); for (const x of top(i, 50)) for (const id of trios[x.t]) c.set(id, (c.get(id) || 0) + 1); return [o, [...c].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id, k]) => ({ id, carte: nom(id), rarete: CH[id].r, niveau: LVA(id), dans: k }))]; }));
 // Repartition des 3 etoiles (moyenne) chez les finalistes.
@@ -481,7 +481,7 @@ if (!arg('sans-etages')) {
   const ecartesTop = (k, f) => { const L = []; if (k <= 0) return L; for (let t = 0; t < T; t++) { if (!N[t * ND] || enCourse.has(t) || !f(t)) continue; const v = lo(t); if (L.length < k || parLo({ t, lo: v }, L[L.length - 1]) < 0) { L.push({ t, lo: v }); L.sort(parLo); if (L.length > k) L.pop(); } } return L; };
   const vivants = alive.map(t => ({ t, lo: lo(t) })).sort(parLo), classes = vivants.slice(0, NCE);
   if (classes.length < NCE) classes.push(...ecartesTop(NCE - classes.length, () => true));
-  const cur = indexTrio.get(equipe.slice().sort((a, b) => a - b).join('-'));
+  const cur = equipe.length === 3 ? indexTrio.get(equipe.slice().sort((a, b) => a - b).join('-')) : undefined;
   // 5.43 : plus les meilleurs trios deja prets (3 cartes au niveau 99), pour que chaque combat ait un trio jouable tout de suite.
   const au99 = id => LVA(id) >= 99, NPRET = +arg('candidats-prets', 40);
   // 5.43.2 : comme la 5.43.0, les NPRET premiers trios prets de tout le classement (en course d'abord, puis les ecartes).
