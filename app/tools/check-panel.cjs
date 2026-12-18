@@ -27,8 +27,15 @@ app.whenReady().then(async()=>{
   if(link)link.click();
   await new Promise(r=>setTimeout(r,250));
   const campaign=d.querySelector('#p-campagne');
-  return {ready:window.ready,missing,campaign:!!campaign&&d.defaultView.getComputedStyle(campaign).display!=='none'};
+  const launcher=d.querySelector('#v2LocalCoachOpen'),dock=d.querySelector('#v2LocalCoach');
+  const startsClosed=!!dock&&dock.hidden;
+  launcher?.click();
+  const opens=!!dock&&!dock.hidden&&dock.querySelectorAll('[data-coach-tab]').length===7;
+  dock?.querySelector('[data-coach-tab="plan"]')?.click();
+  const plan=!!dock?.querySelector('#v2LocalCoachBody')?.textContent.includes('Aucun rapport calculé');
+  dock?.querySelector('button[aria-label="Fermer le Coach"]')?.click();
+  return {ready:window.ready,missing,campaign:!!campaign&&d.defaultView.getComputedStyle(campaign).display!=='none',coach:startsClosed&&opens&&plan&&dock.hidden};
  })()`);
  console.log('Panel smoke',JSON.stringify(result));
- app.exit(result.ready&&result.campaign&&!result.missing.length?0:1);
+ app.exit(result.ready&&result.campaign&&result.coach&&!result.missing.length?0:1);
 }).catch(e=>{console.error(e);app.exit(1)});

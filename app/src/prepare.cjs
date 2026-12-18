@@ -76,6 +76,7 @@ for (const [id, file] of Object.entries(art))
 const extra = fs
   .readFileSync(path.join(__dirname, "dashboard.html"), "utf8")
   .replace("/*__BRAIN_DASHBOARD__*/",()=>fs.readFileSync(path.join(__dirname,"brain-dashboard.js"),"utf8"))
+  .replace("/*__LOCAL_COACH__*/",()=>fs.readFileSync(path.join(__dirname,"coach-dock-model.mjs"),"utf8").replace("export function coachDockModel","function coachDockModel")+"\n"+fs.readFileSync(path.join(__dirname,"coach-dock-local.js"),"utf8"))
   .replace("__ART__", () => JSON.stringify(art))
   .replace("__PATHS__", () => pathsByUrl)
   .replace("__CSS__", () =>

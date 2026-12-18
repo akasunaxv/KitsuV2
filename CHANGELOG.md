@@ -1,3 +1,8 @@
+## 6.13.13 — Coach local dans KitsuV2
+
+- Ouvre le dock depuis Tableau de bord → Coach ou Alt+K dans l’application Windows. Vue Équipe, Plan, Roadmap, Tirage et Santé alimentée par les résultats locaux existants.
+- Aucun nouveau calcul ni changement dans le site du jeu. Le conseil de combat en direct et les prévisions non mesurées ne sont pas simulés par l’interface.
+
 ## 6.13.12 — Base du dock KitsuAI
 
 - Prépare les données locales des onglets Équipe, Plan, Roadmap, Tirage et Santé à partir des résultats KitsuV2.

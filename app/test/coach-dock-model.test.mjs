@@ -44,3 +44,18 @@ test('Tirage suit seulement une mesure actuelle et Avenir reste non mesuré',()=
  assert.equal(coachDockModel({invocation:{...invocation,aRefaire:true}}).tirage.state,'not-measured');
  assert.equal(coachDockModel().avenir.state,'not-measured');
 });
+
+test('Le dock local est branché au panneau livré, sans inscription Tampermonkey ni requête au jeu',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const text=p=>readFileSync(new URL(p,import.meta.url),'utf8');
+ const source=text('../src/coach-dock-local.js');
+ assert.match(text('../src/dashboard.html'),/reportsOf:\(\)=>\(\{owned:personalCampaignReport,global:globalCampaignReport\}\)/);
+ assert.match(source,/tools.append\(launch\);document.body.append\(dock\)/);
+ assert.match(source,/v2LocalCoachOpen/);
+ assert.doesNotMatch(source,/GM_xmlhttpRequest|kitsu\.games|\.click\(/);
+ assert.match(text('../src/prepare.cjs'),/\/\*__LOCAL_COACH__\*\//);
+ assert.match(text('../tools/check-panel.cjs'),/coach:startsClosed&&opens&&plan&&dock.hidden/);
+ const panel=text('../../moteur/panneau/index.html').split('<!--v2-start-->')[1];
+ assert.ok(panel?.includes('function mountCoachDock'));
+ assert.doesNotThrow(()=>new Function(panel.split('<script>')[1].split('</script>')[0]));
+});
