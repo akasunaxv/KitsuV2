@@ -1,3 +1,9 @@
+## 6.13.8 — Suivi de la Campagne Global
+
+- Compte les trios à balayer selon le profil choisi et affiche la durée réelle à la fin du calcul.
+- Un changement de collection personnelle ne masque plus un rapport Global existant.
+- Le titre du PNG indique s’il s’agit du Global ou de la collection. Les simulations et les résultats enregistrés ne changent pas.
+
 ## 6.13.7 — Campagne Global et diagnostic du Coach
 
 - Campagne Global : le lanceur transmet un réglage accepté par le moteur. Les niveaux de référence restent 99 et 100 pour les LR-X.

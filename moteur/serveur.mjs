@@ -38,6 +38,7 @@ import { guidePalier } from './lib/guide.mjs';
 import { cartesAGarder, estOffice, peutLRX } from './lib/garder.mjs';
 import { albums as albumsDe } from './lib/albums.mjs';
 import { probes } from './lib/sweep.mjs';
+import { raceLimit } from './lib/race.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = +(process.env.KITSU_PORT || 47123), TOKEN = randomBytes(16).toString('hex');
 let FICHE = { v: null };
@@ -208,15 +209,15 @@ function previsionGlobal(){
     const lists=suffixes.map(suffix=>worlds.flatMap(w=>w.fights.map(f=>f.id+suffix).filter(id=>{try{return !!G.findFight(id)}catch{return false}})));
     const meta=id=>{let f;try{f=G.findFight(id)}catch{}return {index:f?.idx??0,boss:!!f?.boss}};
     const keys=['normal','difficile','extreme','campNormal','campDifficile','campExtreme'];
-    GLOBAL_CAMPAIGN_PREVIEW={version:VER,data:{cards:ids.length,candidates:candidates.length,represented:search.represented,eligible,links:search.links.length,seriesGroups:search.seriesGroups,worlds:worlds.length,combatsByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,lists[i].length])),probesByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,probes([lists[i]],meta).length]))}};
+    GLOBAL_CAMPAIGN_PREVIEW={version:VER,data:{cards:ids.length,candidates:candidates.length,candidatesByMode:{quick:Math.min(candidates.length,raceLimit('quick')),wide:eligible,deep:Math.min(candidates.length,raceLimit('deep')),night:candidates.length,custom:candidates.length},represented:search.represented,eligible,links:search.links.length,seriesGroups:search.seriesGroups,worlds:worlds.length,combatsByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,lists[i].length])),probesByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,probes([lists[i]],meta).length]))}};
   }
   let journalOctets=0;
   try{for(const f of readdirSync(D('cache')).filter(x=>/^cauchemar3-global-.*\.jsonl$/.test(x)))journalOctets+=statSync(D('cache',f)).size}catch{}
   const raw=readJ(D('resultats','cauchemar3-global.json'));
-  const last=raw&&(raw.rosterMode==='global'||raw.modulesV2?.manifest?.rosterMode==='global')?{date:raw.date||null,duration:raw.duree??Math.round((raw.modulesV2?.elapsedMs||0)/1000),cards:raw.cartes??null,trios:raw.trios??null,eligible:raw.eligibleCount??raw.modulesV2?.manifest?.eligible??null,difficultyCount:raw.difficulties?.length||3,mode:raw.modulesV2?.mode||'quick',trials:raw.modulesV2?.n||64,specialistsMinutes:raw.modulesV2?.manifest?.specialistsMinutes??60,tests:raw.modulesV2?.tests||0,reused:raw.modulesV2?.reused||0,elapsedMs:raw.modulesV2?.elapsedMs||0,peakKiB:raw.modulesV2?.peakKiB||0,probeFights:raw.modulesV2?.scan?.fights?.length||0,scanTested:raw.modulesV2?.scan?.tested||0,scanElapsedMs:raw.modulesV2?.scan?.elapsedMs||0,scanTests:raw.modulesV2?.scan?.tests||0,scanReused:raw.modulesV2?.scan?.reused||0,exhaustive:!!raw.modulesV2?.scan?.exhaustive}:null;
+  const last=raw&&(raw.rosterMode==='global'||raw.modulesV2?.manifest?.rosterMode==='global')?{date:raw.date||null,duration:raw.duree??Math.round((raw.modulesV2?.elapsedMs||0)/1000),cards:raw.cartes??null,trios:raw.trios??null,eligible:raw.eligibleCount??raw.modulesV2?.manifest?.eligible??null,difficultyCount:raw.difficulties?.length||3,mode:raw.modulesV2?.manifest?.mode??raw.modulesV2?.mode??null,engineVersion:raw.version??null,trials:raw.modulesV2?.n||64,specialistsMinutes:raw.modulesV2?.manifest?.specialistsMinutes??60,tests:raw.modulesV2?.tests||0,reused:raw.modulesV2?.reused||0,elapsedMs:raw.modulesV2?.elapsedMs||0,peakKiB:raw.modulesV2?.peakKiB||0,probeFights:raw.modulesV2?.scan?.fights?.length||0,scanTested:raw.modulesV2?.scan?.tested||0,scanElapsedMs:raw.modulesV2?.scan?.elapsedMs||0,scanTests:raw.modulesV2?.scan?.tests||0,scanReused:raw.modulesV2?.scan?.reused||0,exhaustive:!!raw.modulesV2?.scan?.exhaustive}:null;
   const scan=last?.scanTested?last:null;
   const speed=scan?.scanElapsedMs>0?((scan.scanTests||0)+(scan.scanReused||0))/(scan.scanElapsedMs/1000):0;
-  return {...GLOBAL_CAMPAIGN_PREVIEW.data,journalOctets,last,speed};
+  return {...GLOBAL_CAMPAIGN_PREVIEW.data,engineVersion:VER,journalOctets,last,speed};
 }
 
 // Tour : meme principe (cartes SSR/UR/LR possedees, tous leurs trios), journal cache/tour-*.jsonl.

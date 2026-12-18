@@ -749,33 +749,38 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
   const n=Math.round(s),h=Math.floor(n/3600),m=Math.floor(n%3600/60),sec=n%60;
   return h?h+' h '+m+' min':m?m+' min '+sec+' s':sec+' s';
  };
- const globalClock=s=>new Date(Date.now()+s*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+ const globalClock=ms=>new Date(ms).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
  const globalTile=(k,v,sub,cls='')=>{const tile=el('div','tile '+cls);tile.append(el('div','k',k),el('div','v',v),el('div','s',sub));return tile;};
- function globalEstimate(preview){
-  const last=preview?.last;if(!last?.duration||!last.trios)return null;
-  const weight={quick:48,wide:180,deep:432,night:3072,custom:1152};
-  const mode=globalProfile.value,lastMode=last.mode||'quick',diffs=globalDifficulty.value==='cauchemar'?3:6;
-  const candidateScale=preview.candidates/last.trios,difficultyScale=diffs/Math.max(1,last.difficultyCount||3);
-  const trialsScale=(+globalTrials.value||64)/Math.max(1,last.trials||64),modeScale=(weight[mode]||48)/(weight[lastMode]||48);
-  const estimate=last.duration*candidateScale*difficultyScale*trialsScale*modeScale;
-  return Number.isFinite(estimate)&&estimate>0?Math.round(estimate):null;
+ function globalRunNumbers(preview,job,options,now){
+  const active=job?.action==='cauchemar3'&&job.roster==='global';
+  const ended=active&&Number.isFinite(job.fin);
+  const elapsed=active&&Number.isFinite(job.debut)?Math.max(0,((ended?job.fin:now)-job.debut)/1000):null;
+  const last=preview.last;
+  const sameReport=ended&&job.code===0&&!job.pause&&last&&Date.parse(last.date)>=job.debut&&Date.parse(last.date)<=job.fin;
+  const sameConfig=last&&last.engineVersion===preview.engineVersion&&last.mode===options.mode&&last.difficultyCount===options.diffs&&last.trials===options.trials&&last.specialistsMinutes===options.specialists;
+  const planned=preview.candidatesByMode?.[options.mode]??null;
+  const scan=active?[...(job.lignes||[])].reverse().map(l=>/^\s*(?:\[[^\]]+\]\s*)?Balayage auto \d+\/(\d+)/.exec(l)).find(Boolean):null;
+  return {active,ended,elapsed,planned,observed:sameReport&&last.scanTested>0?last.scanTested:null,
+   scanPlanned:scan?Number(scan[1]):null,
+   duration:!active&&sameConfig&&planned>0&&last.scanTested===planned&&last.duration>0?last.duration:null,
+   sweep:sameReport&&last.scanElapsedMs>0?last.scanElapsedMs/1000:!active&&sameConfig&&planned>0&&last.scanTested===planned&&last.scanElapsedMs>0?last.scanElapsedMs/1000:null};
  }
  function renderGlobalCampaignProgress(){
   const preview=globalCampaignPreview,job=E?.job;
   if(!preview){globalStats.replaceChildren();globalProgressBar.classList.remove('run');globalProgressFill.style.width='0%';globalProgressStatus.textContent=globalCampaignPreviewError?'Suivi indisponible : '+globalCampaignPreviewError:'Chargement du catalogue global MR / LR-X / LR…';globalProgressDetail.textContent='Les calculs personnels et globaux restent indépendants.';return;}
-  const keys=globalDifficulty.value==='cauchemar'?['normal','difficile','extreme']:['normal','difficile','extreme','campNormal','campDifficile','campExtreme'];
-  const probeCount=keys.reduce((n,k)=>n+(preview.probesByDifficulty?.[k]||0),0),firstRound=preview.speed>0?preview.candidates*probeCount/preview.speed:null,estimate=globalEstimate(preview);
+  const options={mode:globalProfile.value,diffs:globalDifficulty.value==='cauchemar'?3:6,trials:+globalTrials.value,specialists:+globalSpecialists.value};
+  const numbers=globalRunNumbers(preview,job,options,Date.now()),isGlobal=numbers.active;
   const mb=preview.journalOctets?Math.round(preview.journalOctets/1048576)+' Mo':'0 Mo';
+  const trios=numbers.observed??(numbers.active?numbers.scanPlanned:numbers.planned);
   globalStats.replaceChildren(
    globalTile('Cartes',globalCount(preview.cards),'MR · LR-X · LR'),
-   globalTile('Trios présélectionnés',globalCount(preview.candidates),globalCount(preview.represented)+' cartes représentées'),
+   globalTile(numbers.observed!=null?'Trios balayés':'Trios à balayer',trios==null?'—':globalCount(trios),globalCount(preview.candidates)+' dans le vivier initial'),
    globalTile('Déjà en mémoire',mb,'journal global · reprises automatiques'),
    globalTile('Validés en jeu','0','les validations personnelles ne sont pas réutilisées'),
-   globalTile('1er tour',firstRound==null?'À mesurer':globalDuration(firstRound),probeCount+' combats de présélection · estimation'),
-   globalTile('Durée prévue',estimate==null?'À mesurer':globalDuration(estimate),preview.last?'basée sur le dernier calcul global':'première mesure après ce calcul'),
-   globalTile('Fin vers',estimate==null?'À mesurer':globalClock(estimate),'si le PC reste allumé')
+   globalTile('Balayage',numbers.sweep==null?'—':globalDuration(numbers.sweep),numbers.ended?'durée mesurée':'dernier calcul comparable'),
+   globalTile(numbers.ended?'Durée réelle':numbers.active?'Temps écoulé':'Durée indicative',numbers.active?globalDuration(numbers.elapsed??NaN):numbers.duration==null?'À mesurer':globalDuration(numbers.duration),numbers.active?'depuis le lancement':'dernier calcul comparable'),
+   globalTile(numbers.ended?(job.pause?'Mis en pause à':job.code===0?'Terminé à':'Arrêté à'):'Fin',numbers.ended?globalClock(job.fin):'—',numbers.ended?'heure locale':'non estimée en continu')
   );
-  const isGlobal=job?.action==='cauchemar3'&&job.roster==='global';
   if(isGlobal&&!job.fin){
    const pg=typeof campProgres==='function'?campProgres((job.lignes||[]).filter(l=>l.trim())):null,pct=Math.max(2,Math.min(100,Number(pg?.pct)||2));
    globalProgressBar.classList.toggle('run',!pg);globalProgressFill.style.width=pct+'%';
@@ -783,7 +788,7 @@ const result=el('div','card');result.id='v2campaign';campBox.after(result);
    globalProgressDetail.textContent=pg?pg.pct+' % environ. '+pg.txt:'Préparation du moteur global…';
   }else if(isGlobal&&job.fin){
    globalProgressBar.classList.remove('run');globalProgressFill.style.width=job.code===0?'100%':'0%';
-   globalProgressStatus.textContent=job.code===0?'Calcul global terminé.':'Calcul global arrêté avant la fin.';
+   globalProgressStatus.textContent=job.pause?'Calcul global en pause.':job.code===0?'Calcul global terminé.':'Calcul global arrêté avant la fin.';
    globalProgressDetail.textContent=job.pause?'Pause atteinte : relance le calcul pour continuer, rien n’est refait.':job.code===0?'Les résultats globaux restent indépendants de ta collection.':'Consulte le journal dans Calculs pour voir pourquoi le moteur s’est arrêté.';
    if(globalProgressLastRefresh!==job.id){globalProgressLastRefresh=job.id;loadGlobalCampaignPreview(true);}
   }else{
@@ -989,7 +994,7 @@ function campaignMap(data,onChoose){
    for(const r of rows){const dot=el('i','');dot.style.background=r.points*10>=data.n*9?'#ffcb55':r.points*10>=data.n*6?'#ff863b':'#bd2446';dot.title='Étape '+(r.index+1)+' · '+r.title+' · '+pct(r.points,data.n);dots.append(dot)}
    const bar=el('progress','kvMapBar');bar.max=rows.length;bar.value=good;tile.append(dots,bar);grid.append(tile);
   }
-  summary.textContent=safe+' / '+total+' combats simulés au seuil de 90 % · '+(diffNames[selected]||'Aucune difficulté')+' · '+data.n+' essais par combat';
+  summary.textContent=safe+' / '+total+' combats atteignent le seuil de 90 % en simulation · '+(diffNames[selected]||'Aucune difficulté')+' · '+data.n+' essais par combat';
  }
  for(const k of available){const b=button(diffNames[k],()=>{selected=k;renderMap()},'ghost');b.dataset.k=String(k);filters.append(b);}
  renderMap();return card;
@@ -1042,12 +1047,11 @@ function strategyReport(data){
  }
  return box;
 }
-function exportUnified(data,world){
- const scope=arguments[2]||'owned';
+function exportUnified(data,world,scope='owned'){
  const rows=world?[world]:data.worlds;
  const c=document.createElement('canvas'),x=c.getContext('2d');
  c.width=1500;c.height=180+rows.length*230;
- x.fillStyle='#100b10';x.fillRect(0,0,c.width,c.height);x.fillStyle='#ff3155';x.font='bold 34px sans-serif';x.fillText('KITSUV2 · CAMPAGNE',36,60);
+ x.fillStyle='#100b10';x.fillRect(0,0,c.width,c.height);x.fillStyle='#ff3155';x.font='bold 34px sans-serif';x.fillText('KITSUV2 · CAMPAGNE '+(scope==='global'?'GLOBAL':'MA COLLECTION'),36,60);
  x.fillStyle='#fff';x.font='23px sans-serif';x.fillText(data.n+' essais par combat · seuil 90 % · simulations auto',36,105);
  for(const [i,w] of rows.entries()){
   const y=145+i*230;
@@ -1060,14 +1064,20 @@ function exportUnified(data,world){
  }
  telecharger(c,'kitsuv2-campagne-auto'+(scope==='global'?'-global':'-collection')+(world?'-monde':'-planche')+'.png');
 }
+function campaignReportMatches(report,scope,profile){
+ const data=report?.modulesV2;
+ if(!data?.manifest||!Array.isArray(data.globalValidated)||!data.worlds?.length)return false;
+ const reportScope=report.rosterMode??data.manifest.rosterMode??data.rosterMode??'owned';
+ return reportScope===scope&&(scope==='global'||data.fingerprint===profile);
+}
 function renderCampaignResult(report,target,scope){
- const data=report?.modulesV2,profile=E?.sauvegarde?.profil;
+ const data=report?.modulesV2,profile=scope==='owned'?E?.sauvegarde?.profil:null;
  const key=[scope,profile,report?.date,data?.manifest?.algorithm].join('|');
  if(lastCampaigns.get(scope)===key)return;
  lastCampaigns.set(scope,key);
  let selected=selectedWorldByScope.get(scope)||null;
  target.replaceChildren(el('h2','',scope==='global'?'Résultats · Global':'Résultats · Ma collection'));
- if(!data?.manifest||!Array.isArray(data.globalValidated)||!data.worlds?.length||data.fingerprint!==profile){
+ if(!campaignReportMatches(report,scope,profile)){
   target.append(empty(),el('p','muted',scope==='global'?'Lance le calcul global pour obtenir les meilleures compositions de toutes les cartes MR, LR-X et LR.':'Lance le calcul personnel pour obtenir les meilleurs trios de ta collection MR, LR-X et LR.'));
   if(scope==='owned')draw();
   return;
