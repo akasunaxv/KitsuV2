@@ -261,6 +261,7 @@ if (PARTS.includes('souvenirs') && TEAMS.length) {
 // Regles lues dans le moteur du jeu (pull / goldPull) : taux d'une banniere LR 0,4 %, UR 1 % par carte, moitie sur les vedettes ;
 // Souvenirs : en plus la MR a 0,01 %. Pity +1 par x10 seulement, a 50 une LR vedette AU HASARD. Ticket LR : LR au hasard parmi toutes.
 if (PARTS.includes('invocation')) {
+  const invocationStarted=Date.now();
   const now = Date.now(), up = typeof G.BANNER_UP === 'number' ? G.BANNER_UP : 0.5, tauxMR = (G.MEMORY_MR_RATE ?? 0.01) / 100;
   const force = id => (CH[id].atk || 0) + (CH[id].def || 0) + (CH[id].hp || 0) / 10;
   const mine = [...new Set([...Object.keys(SAVE.owned || {}).filter(id=>Number(SAVE.owned[id])>0).map(Number), ...(SAVE.eveil?.cartes || []).map(Number)])].filter(id => CH[id] && ['M', 'L', 'E'].includes(CH[id].r));
@@ -422,16 +423,34 @@ if (PARTS.includes('invocation')) {
     const tower=await meilleurMode(trios,o,'tower'),raid=await meilleurMode(trios,o,'raid');
     return pve?{...pve,t:pve.t.map(c=>c.id),pvp:pvp?.v??null,tower:tower?.v??null,raid:raid?.v??null,details:{pve,pvp,tower,raid}}:null;
   };
+  const S1 = { ...SAVE, rb: { ...(SAVE.rb || {}) } }, ouvSouv = b => { try { return !!SAVE.rb?.at && typeof G.memoryBannerOpen === 'function' && G.memoryBannerOpen(S1, now, b); } catch { return false; } };
+  const ouvNorm = b => { try { return typeof G.bannersOpen === 'function' ? !!G.bannersOpen(now, b) : b.until > now && (b.opens || b.from || 0) <= now; } catch { return false; } };
+  const memeSerie = (c, b) => c.s === b.s?.id || c.s === b.from || c.special?.banner === b.series;
+  const openBanners=[];
+  for (const b of G.BANNERS || []) {
+    const norm = ouvNorm(b), souv = ouvSouv(b); if (!norm && !souv) continue;
+    let lr = []; try { lr = (G.pityPool(b, now) || []).filter(c => !c.awakenX).map(c => c.id); } catch {}
+    // Les versions X (awakenX : UR-X, LR-X) ne sortent jamais d'une banniere : elles viennent de l'Eveil.
+    const ur = Object.values(CH).filter(c => c.r === 'L' && !c.awakenX && !c.memoryExclusive && !c.raidExclusive && (b.pool?.L ? b.pool.L.includes(c.n) && memeSerie(c, b) : c.s === b.s?.id && (!c.special || c.special.banner === b.series))).map(c => c.id);
+    const mr = souv || b.mr ? Object.values(CH).filter(c => c.memoryExclusive && classeRarete(c)==='MR' && c.s === (b.from || b.s?.id)).map(c => c.id) : [];
+    openBanners.push({b,norm,souv,lr,pools:browseBannerPools({lr,ur,mr},quick)});
+  }
+  const activeCount=new Set(openBanners.flatMap(({pools})=>pools.flatMap(([ids])=>ids.filter(id=>CH[id])))).size;
   const quickBase=searchMode==='quick'?sampleInvocationTrios(previewRoster,baseCard,okT,null,budgetQuick.base,seedTeams):null;
   const tri=()=>quickBase||legalInvocationTrios(ref,baseCard,okT);
   let triCount=0;for(const t of tri())if(t.length===3)triCount++;
   log('invocation · recherche '+(searchMode==='quick'?'bornée':'exhaustive')+' · '+ref.length+' partenaires · '+(searchMode==='quick'?budgetQuick.base+' trios de référence / '+budgetQuick.perCard+' par carte, bannières ouvertes seulement':triCount+' trios légaux'));
+  log('Bannières · référence · '+activeCount+' cartes à comparer');
   const base=(await meilleur(tri))||{t:null,v:null,pvp:null,tower:null,raid:null,s2:null,s3:null};
   log('invocation · référence de collection mesurée');
   const vu = new Map();
-  let cardsEvaluated=0;
+  const activeStarted=Date.now();
+  let cardsEvaluated=0, measuredActive=true;
+  const status=()=>log('Bannières · cartes '+cardsEvaluated+'/'+activeCount+' · '+(Date.now()-activeStarted)+' ms · '+resumedCards+' reprises');
+  status();
   const finishValue=(id,result)=>{
     cardsEvaluated++;
+    if(measuredActive)status();
     if(cardsEvaluated===1||cardsEvaluated%10===0)log('invocation · '+cardsEvaluated+' cartes évaluées · dernière : '+nom(id));
     return result;
   };
@@ -480,18 +499,11 @@ if (PARTS.includes('invocation')) {
     r.pveGlobalFresh=pveGlobalFresh;r.pvpGlobalFresh=pvpGlobalFresh;
     if(immediate?.details)r.validatedTeams=Object.fromEntries(Object.entries(immediate.details).filter(([,v])=>v?.t).map(([k,v])=>[k,{t:v.t,v:v.v}]));
     vu.set(id,r);checkpoints.set(checkpointKey,JSON.stringify({id,result:r}));checkpoints.flush();return finishValue(id,r);
-  };  const S1 = { ...SAVE, rb: { ...(SAVE.rb || {}) } }, ouvSouv = b => { try { return !!SAVE.rb?.at && typeof G.memoryBannerOpen === 'function' && G.memoryBannerOpen(S1, now, b); } catch { return false; } };
-  const ouvNorm = b => { try { return typeof G.bannersOpen === 'function' ? !!G.bannersOpen(now, b) : b.until > now && (b.opens || b.from || 0) <= now; } catch { return false; } };
-  const memeSerie = (c, b) => c.s === b.s?.id || c.s === b.from || c.special?.banner === b.series;
-  const bannieres = [];
-  for (const b of G.BANNERS || []) {
-    const norm = ouvNorm(b), souv = ouvSouv(b); if (!norm && !souv) continue;
-    let lr = []; try { lr = (G.pityPool(b, now) || []).filter(c => !c.awakenX).map(c => c.id); } catch {}
-    // Les versions X (awakenX : UR-X, LR-X) ne sortent jamais d'une banniere : elles viennent de l'Eveil.
-    const ur = Object.values(CH).filter(c => c.r === 'L' && !c.awakenX && !c.memoryExclusive && !c.raidExclusive && (b.pool?.L ? b.pool.L.includes(c.n) && memeSerie(c, b) : c.s === b.s?.id && (!c.special || c.special.banner === b.series))).map(c => c.id);
-    const mr = souv || b.mr ? Object.values(CH).filter(c => c.memoryExclusive && classeRarete(c)==='MR' && c.s === (b.from || b.s?.id)).map(c => c.id) : [];
+  };
+  const bannieres=[];
+  for(const {b,norm,souv,lr,pools} of openBanners){
     const cartes = [];
-    for (const [ids,rar] of browseBannerPools({lr,ur,mr},quick)){
+    for (const [ids,rar] of pools){
       const p1=(rar==='LR'?0.004*up:rar==='UR'?0.01*up:tauxMR)/Math.max(1,ids.length);
       for(const id of ids)if(CH[id])cartes.push({id,carte:nom(id),rarete:rar,chanceX10:+(100*(1-(1-p1)**10)).toFixed(3),...(await valeur(id))});
     }
@@ -505,9 +517,11 @@ if (PARTS.includes('invocation')) {
     bannieres.push({serie:b.series,index:(G.BANNERS||[]).indexOf(b),souvenir:souv&&!norm,souvenirAussi:souv&&norm,fin:b.until||null,garantie,parX10,meilleurGain,verdict,pityMax,probabilitesVerifiees:false,meilleure:cartes[0]||null,cartes});
     log(`invocation ${souv && !norm ? 'Souvenirs ' : ''}${b.series} : ${cartes[0]?.carte} (${cartes[0]?.gain}), garantie indicative ${garantie??'non mesurée'}, taux à vérifier`);
   }
+  measuredActive=false;
+  log(quick?'Bannières · enregistrement':'Bannières · analyse du catalogue');
   bannieres.sort((x,y)=>(y.parX10??-1)-(x.parX10??-1)||y.meilleurGain-x.meilleurGain||(y.garantie??-1)-(x.garantie??-1));
   if(quick){
-    const summary={scope:'active-banners',searchRevision:2,searchMode,searchBudget:budgetQuick,version,date:new Date().toISOString(),palier:LIM.rb,
+    const summary={scope:'active-banners',searchRevision:2,searchMode,searchBudget:budgetQuick,elapsedMs:Date.now()-invocationStarted,version,date:new Date().toISOString(),palier:LIM.rb,
       nativePaired:true,profile:optimizationProfile(SAVE),inventoryKnown,collection:collectionSignature(SAVE),bruit:3,partenaires:ref.length,
       combats:bench.length,compositionsTestees:triCount,simulationsReutilisees:reused,simulationsNouvelles:simulated,resumedCards,
       reference:base.t?{s3:pct(base.s3),s2:pct(base.s2),source:'kitsuv2-auto',origine:NATIVE_TEAMS.length?'campagne':'simulation-collection'}:{source:'indisponible'},
