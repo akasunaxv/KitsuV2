@@ -19,9 +19,9 @@ export const tient = (choix, classeDe, places = 5) => choix.length <= places || 
 
 // c3 : resultat cauchemar3 (avec etages) ; tw : resultat tour (ou null) ; owned : ids possedes ; office(id) : garde d'office ;
 // classeDe(id) : 'LR', 'UR', 'SSR', 'MR', 'LR-X'... ; places : 5 (REBIRTH.KEEP).
-export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classeDe, places = 5, nom = String, lrx = () => false, force = () => 0, progress = () => ({}), base = id => id }) {
-  const E = c3?.etages;
-  if (!E?.combats?.length || !E.trios) return { err: 'calcul Campagne par combat absent' };
+export function cartesAGarder({ c3, provisional = false, tw = null, modes = [], owned, office, classeDe, places = 5, nom = String, lrx = () => false, force = () => 0, progress = () => ({}), base = id => id }) {
+  const E = provisional ? {combats:[],trios:[],seuil:90} : c3?.etages;
+  if ((!provisional&&!E?.combats?.length) || !Array.isArray(E?.trios)) return { err: 'calcul Campagne par combat absent' };
   const own = new Set(owned.map(Number)), off = new Set([...own].filter(office));
   const progression = id => {
     const raw = progress(id) || {};
@@ -34,7 +34,7 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
     const score = stars * 250000000 + level * 100000 + modules * 10000 + moduleLevels * 1000 + (awakened ? 100000 : 0);
     return { stars, level, modules, moduleLevels, awakened, score };
   };
-  const priority = id => progression(id).score + (Number(force(id)) || 0);
+  const priority = id => id==null?0:progression(id).score + (Number(force(id)) || 0);
   const T = E.trios, seuil = E.seuil ?? 60, noms = (E.resume || []).map(r => r.difficulte);
   // Presence in safe reference teams also values an owned card when its best global teammates are not owned yet.
   const metaPresence = new Map();
@@ -63,7 +63,6 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
       (priority(id) === priority(previous) && (metaPresence.get(id) || 0) > (metaPresence.get(previous) || 0))) lrByBase.set(key, id);
   }
   const lr = new Set(lrByBase.values());
-  if (!lr.size) return { err: 'aucune LR pouvant devenir LR-X dans ta collection', office: [...off] };
   const bonusPool = [...own].filter(id => !off.has(id) && BONUS.has(classeDe(id)));
   const trioCombats = new Map();
   for (let i = 0; i < combats.length; i++) for (const t of combats[i].surs) {
@@ -183,7 +182,7 @@ export function cartesAGarder({ c3, tw = null, modes = [], owned, office, classe
     cards.push({ id: best.bonus, nom: nom(best.bonus), classe: classeDe(best.bonus), combats: perte, globalPresence:metaPresence.get(best.bonus)||0, stars:p.stars, level:p.level, awakened:p.awakened, modules:p.modules, moduleLevels:p.moduleLevels, raison:`Bonus UR/SSR · ${p.stars}★`, campagne: perte > 0, tour, raid, arena, devientLRX: false, bonus: true });
   }
   return {
-    seuil, places, office: [...off].map(id => ({ id, nom: nom(id), classe: classeDe(id) })),
+    seuil, places, provisional, office: [...off].map(id => ({ id, nom: nom(id), classe: classeDe(id) })),
     modesAnalyses:[...new Set(modeTeams.map(x=>x.mode))], cartes: cards, bonus: best.bonus, libres: Math.max(0, places - best.selected.length),
     avertissement: best.selected.length < places ? 'Moins de cinq LR éligibles disponibles.' : null,
     campagne: { combats: combats.length, gardes, avecTout: tous, parDiff, difficultes: noms },

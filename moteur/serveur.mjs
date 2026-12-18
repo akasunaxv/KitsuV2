@@ -1,3 +1,4 @@
+import {keepBannerReports} from './lib/banner-quick.mjs';
 import {coachOverview,coachLocalBackup} from './lib/coach-overview.mjs';
 import { analyserArene, nativeCounters } from './lib/arene.mjs';
 import { goalOf, mergeObservations, observedModel, investmentPreview } from './lib/strategie.mjs';
@@ -128,12 +129,12 @@ async function storeBattleRecords(incoming){
   }catch(e){say('Brain : ingestion différée, journal conservé ('+e.message+')');}
   return {...battleJournalCoverage(next),brainIngestion};
 }
-const planCalcule = async G => {
+const planCalcule = async (G, catalogueComplet=false) => {
   const S = readJc(D('data', 'sauvegarde.json')); if (!S?.owned) return { err: 'aucune sauvegarde : ouvre le jeu avec le script, ou importe-la' };
   let prive = null; if (EXT?.planPrive) { try { prive = await EXT.planPrive({ D, readJ: readJc, S }); } catch (e) { say('plan prive : ' + e.message); } }
   const R = f => readJc(D('resultats', f));
   const records=readJ(D('data','combats-observes.json'))||[],engine=VER;
-  const p=planXp({ G, S, engineVersion:VER, strategicGoal:goalOf(reglages().strategicGoal), observations:observedModel(records,engine), campagne: R('cauchemar3.json'), tour: R('tour.json'), raid: R('raid.json'), conseils: R('conseils-ia.json'), jeu, prive });
+  const p=planXp({ G, S, engineVersion:VER, strategicGoal:goalOf(reglages().strategicGoal), observations:observedModel(records,engine), campagne: R('cauchemar3.json'), tour: R('tour.json'), raid: R('raid.json'), conseils: catalogueComplet?R('conseils-ia.json'):keepBannerReports(R('conseils-ia.json'),R('conseils-invocation-rapide.json'),{version:VER,profile:optimizationProfile(S),collection:collectionSignature(S),palier:Number.isInteger(S.rb?.n)?S.rb.n:0}), jeu, prive });
   return p;
 };
 // Le modele vivant (5.28) : instantane apres chaque calcul et a l'ouverture de la page, ajoute seulement si quelque chose a change.
@@ -385,14 +386,12 @@ function garderCalcule() {
   const G = ENG?.G, S = readJc(D('data', 'sauvegarde.json')); if (!G) return { err: 'moteur du jeu absent' }; if (!S?.owned) return { err: 'aucune sauvegarde' };
   const reel = Number.isInteger(S?.rb?.n) && S.rb.n > 0 ? S.rb.n : 0, R = f => readJc(D('resultats', f));
   const lire = n => {
-    const global=R(fichierDuPalier('cauchemar3-global',n,reel));
-    if(global?.rosterMode==='global'&&global.etages&&global.version===VER&&global.modulesV2?.fingerprint===profileV2(S)&&(global.puissance?.transcendances??reel)===n)return global;
     const owned=R(fichierDuPalier('cauchemar3',n,reel));
-    return owned?.etages&&owned.version===VER&&owned.modulesV2?.fingerprint===profileV2(S)&&(owned.puissance?.transcendances??reel)===n?owned:null;
+    return owned?.etages?.combats?.length&&owned.rosterMode!=='global'&&owned.version===VER&&owned.modulesV2?.fingerprint===profileV2(S)&&(owned.puissance?.transcendances??reel)===n?owned:null;
   };
-  let palier = reel + 1, c3 = lire(palier); if (!c3) { palier = reel; c3 = lire(reel); }
-  if (!c3) return { err: 'calcul Campagne absent', palierSuivant: reel + 1 };
-  const scope=c3.rosterMode==='global'?'global':'owned';
+  let palier=reel+1,c3=lire(palier);
+  if(!c3){palier=reel;c3=lire(reel);}
+  const scope='owned';
   const nativeReport=mode=>{const x=R('optimisation-'+mode+(scope==='global'?'-global':'')+'.json');return x&&x.rosterMode===scope&&x.version===VER&&(mode==='arena'&&scope==='global'?!!x.worldArena:x.fingerprint===optimizationProfile(S)&&(mode!=='arena'||x.arenaContext===arenaContext(S)))?x:null};
   const teams=(report,mode)=>{
     const rows=[...(report?.podium||[]),...(report?.globalValidated||[]),...(report?.trios||[]),...(report?.classement||[])],seen=new Set(),out=[];
@@ -413,20 +412,20 @@ function garderCalcule() {
   const towerTeams=teams(towerReport,'tower'),raidTeams=teams(raidReport,'raid');
   const modes=[...towerTeams,...raidTeams,...teams(native.arena,'arena')];
   const tw={trios:towerTeams};
-  const cle=[c3.date,towerReport?.date,raidReport?.date,native.arena?.date,scope,optimizationProfile(S),palier].join('|');if(GARDER.cle===cle)return GARDER.r;
-  const CH=G.CHAR_BY_ID||{},owned=Object.keys(S.owned).map(Number).filter(id=>CH[id]);
+  const cle=[VER,c3?.date,towerReport?.date,raidReport?.date,native.arena?.date,scope,optimizationProfile(S),palier].join('|');if(GARDER.cle===cle)return GARDER.r;
+  const CH=G.CHAR_BY_ID||{},owned=Object.keys(S.owned).filter(id=>Number(S.owned[id])>0).map(Number).filter(id=>CH[id]);
   const gearByUid=new Map((S.gear?.items||[]).map(x=>[String(x.uid),x]));
   const progression=id=>{
     const stars=Math.max(0,Math.min(7,Number(S.stars?.[id])||0));
-    const level=Math.max(1,Math.min(100,Number(S.lv?.[id]?.l)||1));
+    const level=Math.max(1,Math.min(100,Number(S.lv?.[id]?.l??S.lv?.[id])||1));
     const awakened=!!G.cardIsAwakened?.(S,id)||!!S.eveil?.cartes?.map(Number).includes(+id);
     const uids=Array.isArray(S.gear?.eq?.[id])?S.gear.eq[id]:[];
     const modules=uids.map(uid=>gearByUid.get(String(uid))).filter(Boolean);
     const moduleLevels=modules.reduce((n,x)=>n+(Number(x.lv)||0)+(Math.max(1,Number(x.r)||1)-1)*10,0);
     return {stars,level,awakened,modules:modules.length,moduleLevels};
   };
-  const r=cartesAGarder({c3,tw,modes,owned,office:id=>estOffice(G,S,CH[id]),classeDe:id=>classeRarete(CH[id])||CH[id]?.r,nom:id=>CH[id]?.n||String(id),lrx:id=>peutLRX(CH[id]),force:id=>Number(CH[id]?.pw)||0,progress:progression,base:id=>G.baseCardId?.(id)??id,places:G.REBIRTH?.KEEP||5});
-  const res = r.err ? r : { ...r, rosterMode:scope, palier, palierReel: reel, suivant: palier === reel + 1, campagneDate: c3.date, tourDate: towerReport?.date || null };
+  const r=cartesAGarder({c3,provisional:!c3,tw,modes,owned,office:id=>estOffice(G,S,CH[id]),classeDe:id=>classeRarete(CH[id])||CH[id]?.r,nom:id=>CH[id]?.n||String(id),lrx:id=>peutLRX(CH[id]),force:id=>Number(CH[id]?.pw)||0,progress:progression,base:id=>G.baseCardId?.(id)??id,places:G.REBIRTH?.KEEP||5});
+  const res = r.err ? r : { ...r, rosterMode:scope, palier, palierReel: reel, suivant: !!c3&&palier === reel + 1, campagneDate: c3?.date??null, tourDate: towerReport?.date || null };
   GARDER = { cle, r: res }; return res;
 }
 function marcheConseil() {
@@ -674,7 +673,7 @@ http.createServer(async (req, res) => {
     // suite (5.37) : 6 premieres montees du plan global (Campagne, Tour, Raid, Arene en prive), dans son ordre : poids d'XP du farm.
     if (u.pathname === '/plan' && req.method === 'GET') {
       const p=await planCalcule(ENG?.G||null);
-      const result=p.err?p:{ t: p.t, score: p.score, cible: p.cible && { id: p.cible.id, niveau: p.cible.niveau, xp: p.cible.xp, raison: p.cible.raison }, suite: (p.cartes || []).slice(0, 6).map(c => c.ids), marche: marcheConseil(), invocation: invocationScript(p.invocation), garder: (g => g?.cartes ? { ids: g.cartes.map(c => c.id), bonus: g.bonus, palier: g.palier, gardes: g.campagne.gardes, combats: g.campagne.avecTout } : null)((() => { try { return garderCalcule(); } catch { return null; } })()) };
+      const result=p.err?p:{ t: p.t, score: p.score, cible: p.cible && { id: p.cible.id, niveau: p.cible.niveau, xp: p.cible.xp, raison: p.cible.raison }, suite: (p.cartes || []).slice(0, 6).map(c => c.ids), marche: marcheConseil(), invocation: invocationScript(p.invocation), garder: (g => g?.cartes&&!g.provisional ? { ids: g.cartes.map(c => c.id), bonus: g.bonus, palier: g.palier, gardes: g.campagne.gardes, combats: g.campagne.avecTout } : null)((() => { try { return garderCalcule(); } catch { return null; } })()) };
       if(duScript&&u.searchParams.get('dock')==='1'){
         result.dock=coachOverview({plan:result,report:readJc(D('resultats','cauchemar3-global.json')),engineVersion:VER,catalogue:ENG?.G?.CHAR_BY_ID});
       }
@@ -849,7 +848,7 @@ http.createServer(async (req, res) => {
         }
         return send(res,200,budgetScenarios(actions,q.budget,goalOf(reglages().strategicGoal)));
       }
-      if (u.pathname === '/api/plan') return send(res, 200, await planCalcule(ENG.G));
+      if (u.pathname === '/api/plan') return send(res, 200, await planCalcule(ENG.G,u.searchParams.get('invocation')==='catalogue'));
       // Repond tout de suite avec l'historique ; s'il manque un instantane, il est pris apres la reponse (le panneau redemande ensuite).
       if (u.pathname === '/api/modele') { const enCours = !MODELE.aJour(); send(res, 200, { historique: MODELE.historique(), adn: MODELE.adn(), enCours }); if (enCours) setImmediate(() => noterModele().catch(e => say('modele : ' + e.message))); return; }
       // Base commune (partage des calculs Campagne) : etat de mon ID, supprimer mes envois, changer d'ID. Les interrupteurs passent par /api/reglages.
