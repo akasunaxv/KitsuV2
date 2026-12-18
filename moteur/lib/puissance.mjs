@@ -17,7 +17,8 @@ export function limitePuissance(G, S, opts = {}) {
   const actif = dispo && !sans && G.POWER_LIMIT?.on !== false;
   const plafond = actif ? G.powerCap({ ...(S || {}), rb: { ...(S?.rb || {}), n: rb } }) : Infinity;
   const reel = transcendancesDe(S);
-  if (!actif || !Number.isFinite(plafond)) return { actif: false, rb, reel, plafond: Infinity, cout: ids => (dispo ? G.teamPowerSum(ids) : 0), ok: () => true, okPositions: () => () => true, compter: l => { const n = l.length; return { total: n * (n - 1) * (n - 2) / 6, ok: n * (n - 1) * (n - 2) / 6 }; }, force: force !== undefined };
+  if (actif && (!Number.isFinite(plafond) || plafond < 0)) throw new Error('Plafond de puissance invalide');
+  if (!actif) return { actif: false, rb, reel, plafond: Infinity, cout: ids => (dispo ? G.teamPowerSum(ids) : 0), ok: () => true, okPositions: () => () => true, compter: l => { const n = l.length; return { total: n * (n - 1) * (n - 2) / 6, ok: n * (n - 1) * (n - 2) / 6 }; }, force: force !== undefined };
   // Le cout d'une equipe ne depend que du cout de chaque carte et de sa rarete (LR comptees a part, MR a part) : on le
   // calcule une fois par combinaison de classes avec des cartes representatives (7 M trios : quelques classes seulement).
   const CH = G.CHAR_BY_ID || {}, classe = new Map(), reps = new Map(), cache = new Map();
@@ -28,7 +29,7 @@ export function limitePuissance(G, S, opts = {}) {
     if (v === undefined) { const vus = new Map(), rep = ks.map(k => { const i = vus.get(k) || 0; vus.set(k, i + 1); return reps.get(k)[i]; }); v = rep.every(x => x !== undefined) ? G.teamPowerSum(rep) : G.teamPowerSum(u); cache.set(cle, v); }
     return v;
   };
-  const ok = ids => cout(ids) <= plafond;
+  const ok = ids => new Set(ids).size === ids.length && cout(ids) <= plafond;
   // Pour les grosses enumerations (7 M trios) : verdict par positions dans une liste de cartes, une table par triple de classes.
   const okPositions = liste => {
     const ks = liste.map(classeDe), u = [...new Set(ks)], NC = u.length, ci = Int32Array.from(ks.map(k => u.indexOf(k))), tab = new Int8Array(NC * NC * NC).fill(-1);
@@ -63,8 +64,8 @@ export function awDuPalier(G, S, n) {
 export function eveilDe(S, G = null, L = null) {
   const awP = G && L?.force ? awDuPalier(G, S, L.rb) : null;
   const aw = awP != null ? awP : +S?.eveil?.aw || 0, ev = new Set((S?.eveil?.cartes || []).map(Number));
-  const champs = id => ({ ...(aw ? { aw } : {}), ...(aw && ev.has(+id) ? { awakened: true } : {}) });
-  return { aw, eveillee: id => ev.has(+id), champs, niveauMax: id => ev.has(+id) ? 100 : 99, cle: id => (aw ? `a${aw}${ev.has(+id) ? 'e' : ''}` : '') };
+  const champs = id => ({ ...(aw ? { aw } : {}), ...(ev.has(+id) ? { awakened: true } : {}) });
+  return { aw, eveillee: id => ev.has(+id), champs, niveauMax: id => ev.has(+id) ? 100 : 99, cle: id => (aw || ev.has(+id) ? `a${aw}${ev.has(+id) ? 'e' : ''}` : '') };
 }
 
 // 5.63 : resultats par palier. Le calcul de ton palier reel garde les noms habituels (cauchemar3.json, tour.json) ;
@@ -88,5 +89,6 @@ export function raretesChoisies(txt) {
   const l = String(txt || '').split(',').map(x => x.trim()).filter(Boolean), ancien = { LR: ['MR', 'LR-X', 'LR'], UR: ['UR-X', 'UR'], SSR: ['SSR-X', 'SSR'] };
   const v2 = l.some(x => x.endsWith('-X') || x === 'MR') || l.length === 0 ? l : l.flatMap(x => ancien[x] || []);
   const r = RARETES_V2.filter(x => v2.includes(x));
+  if (l.length && !r.length) throw new Error('Filtre de raretes invalide : ' + txt);
   return r.length ? r : RARETES_V2.slice();
 }
