@@ -9,7 +9,7 @@ function fixture(){
  const classes=new Set(['starting']),alert={textContent:''},panel={hidden:true,contentWindow:{}};
  const timer=fn=>{timers.set(++sequence,fn);return sequence};
  const context={window:{addEventListener(){}},originPanel:'http://127.0.0.1:47124',panel,panelReady:false,target:'accueil',save:{},localStorage:{getItem:()=>null},key:'test',api:{},
-  document:{body:{classList:{contains:x=>classes.has(x),remove:x=>{classes.delete(x);actions.push('hide-splash')}}}},
+  document:{getElementById:()=>null,body:{classList:{contains:x=>classes.has(x),remove:x=>{classes.delete(x);actions.push('hide-splash')}}}},
   $:()=>alert,displayPanel(on){panel.hidden=!on;actions.push('show-panel')},sendPanel(){actions.push('send-panel')},error(msg){alert.textContent=msg},
   setTimeout:timer,clearTimeout:i=>timers.delete(i)};
  const functions=source.slice(source.indexOf('let startupNotice'),source.indexOf('let panelReady'));
@@ -40,4 +40,24 @@ test('Un délai dépassé permet de récupérer, puis le vrai tableau efface son
  t.control.receive({origin:'http://127.0.0.1:47124',source:t.panel.contentWindow,data:'ready'});
  assert.equal(t.panel.hidden,false);
  assert.equal(t.alert.textContent,'');
+});
+
+
+test('Le secours révèle le diagnostic même si app.js ne démarre jamais', () => {
+ const warning = { hidden: true };
+ const classes = new Set(['starting']);
+ let run;
+ const html = read('index.html');
+ assert.match(html, /<script src="startup-watchdog.js"><\/script>\s*<script src="app.js"/);
+ runInNewContext(read('startup-watchdog.js'), {
+  setTimeout(fn, ms) { assert.equal(ms, 8000); run = fn; },
+  document: {
+   body: { classList: { contains: cls => classes.has(cls), remove: cls => classes.delete(cls) } },
+   getElementById(id) { assert.equal(id, 'startup-warning'); return warning; },
+  },
+ });
+ assert.equal(warning.hidden, true);
+ run();
+ assert.equal(classes.has('starting'), false);
+ assert.equal(warning.hidden, false);
 });

@@ -30,8 +30,8 @@ jobs:
           if ($env:HAS_PASSWORD -ne 'true') { $missing += 'secret WIN_CSC_KEY_PASSWORD' }
           if ([string]::IsNullOrWhiteSpace($env:KITSU_PUBLISHER_NAME)) { $missing += 'variable KITSU_PUBLISHER_NAME' }
           $version = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
-          if ($version -eq '6.13.26' -and $missing.Count -eq 3) {
-            Write-Output '::warning::KitsuV2 6.13.26 sera distribuée sans signature Authenticode.'
+          if ($version -eq '6.13.27' -and $missing.Count -eq 3) {
+            Write-Output '::warning::KitsuV2 6.13.27 sera distribuée sans signature Authenticode.'
             Add-Content $env:GITHUB_ENV 'KITSU_REQUIRE_SIGNATURE=false'
           } elseif ($missing.Count) {
             $reason = 'Publication bloquée. Paramètres GitHub Actions manquants — ' + ($missing -join ', ')
@@ -48,7 +48,7 @@ jobs:
         working-directory: app
       - run: npm run lint
         working-directory: app
-      - name: Build unsigned test or approved 6.13.26 package
+      - name: Build unsigned test or approved 6.13.27 package
         if: env.KITSU_REQUIRE_SIGNATURE != 'true'
         run: npm run release
         working-directory: app

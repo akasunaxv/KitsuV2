@@ -1,3 +1,7 @@
+## 6.13.27
+
+- Démarrage : l’interface de secours s’affiche sans attendre le réseau ; les téléchargements moteur sont bornés et le cache précédent est conservé si un patch est incompatible.
+
 # 6.13.23
 
 - Ma collection : import local des aperçus JSON, avec validation et confirmation, séparé de la sauvegarde, des modules et des simulations.

@@ -154,7 +154,7 @@ const workerMessage = ({ data: d }) => {
   }
   if (d.ready) {
     ready = true;
-    $("status").textContent = "● Moteur vérifié";
+    $("status").textContent = "● Moteur local chargé";
     if (save) return load(save);
     const last = JSON.parse(localStorage.getItem(key) || "{}");
     if (last.save) {
@@ -1082,9 +1082,11 @@ const startupTimer = setTimeout(() => {
 function finishStartup() {
   clearTimeout(startupTimer);
   document.body.classList.remove("starting");
+  const warning = document.getElementById("startup-warning");
+  if (warning) warning.hidden = true;
 }
 function startupFailed(message) {
-  if (document.body.classList.contains("starting") || startupNotice)
+  if (document.body.classList.contains("starting") || startupNotice || document.getElementById("startup-warning")?.hidden === false)
     startupNotice = message;
   finishStartup();
   error(message);
