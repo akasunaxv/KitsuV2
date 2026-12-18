@@ -1,3 +1,8 @@
+# 6.13.19
+
+- Bannières : vedettes et pools propres à chaque bannière ; les formes éveillées ne sont plus proposées au tirage. Relancer le comparatif après la mise à jour.
+- Sauvegarde : une seule fiche par MR, avec son état éveillé si possédé. Les éditions distinctes, LR et LR-X restent séparées.
+
 ## 6.13.18 — Progresser recentré sur les bannières
 
 - Retrait des sections Objectif stratégique, Centre stratégique, Priorité XP et Conseils complémentaires de Progresser. Le comparatif des bannières, sa progression et son analyse avancée restent accessibles.

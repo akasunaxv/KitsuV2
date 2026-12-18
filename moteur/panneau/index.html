@@ -1111,7 +1111,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // ---------- cartes : portraits, raretes, icones ----------
 let CARTES = null, PAR_NOM = {}, CARTES_S = {};
-async function chargerCartes() { try { const r = await api('/api/cartes'); CARTES = r.c; CARTES_S = r.s || {}; PAR_NOM = {}; for (const [id, c] of Object.entries(CARTES)) if (!(c[0] in PAR_NOM)) PAR_NOM[c[0]] = id; HC.clear(); if (AL.j) alRender(); refresh(); if (CP.j) campRender(); colRender(); } catch { setTimeout(chargerCartes, 5000); } }
+async function chargerCartes() { try { const r = await api('/api/cartes?schema=2'); CARTES = r.c; CARTES_S = r.s || {}; PAR_NOM = {}; for (const [id, c] of Object.entries(CARTES)) if (!(c[0] in PAR_NOM)) PAR_NOM[c[0]] = id; HC.clear(); if (AL.j) alRender(); refresh(); if (CP.j) campRender(); colRender(); } catch { setTimeout(chargerCartes, 5000); } }
 const carte = x => { const id = typeof x === 'number' || /^\d+$/.test(String(x)) ? String(x) : PAR_NOM[x]; const c = CARTES?.[id]; return c ? { id, n: c[0], r: c[1], img: c[2], s: c[3], sid: c[4], pw: c[5], atk: c[6], def: c[7], spd: c[8], crit: c[9], k: c[10] || c[1] } : { n: String(x ?? '?'), r: '', k: '', img: '' }; };
 function pf(x, big) {
   const c = carte(x), ini = c.n.replace(/\(.*\)/, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
@@ -1841,8 +1841,8 @@ function planRender() {
     if(ch?.utile&&ch.carte)h+='<div class="tile"><div class="k">À regarder en premier</div><div class="v">'+esc(ch.serie)+'</div><div class="s">'+pf(ch.carte.id)+' '+esc(ch.carte.nom)+'</div></div>';
     h+='<p class="warnc">'+esc(iv.gemmes?.txt||'Estimation uniquement.')+'</p>';
     const cards=(iv.bannieres||[]).map(b=>{
-      const rows=(b.cartes||[]).slice(0,4).map(c=>'<div class="sy-row">'+pf(c.id)+' <strong>'+esc(c.carte)+'</strong> <span class="muted">'+esc(c.possedee?(c.evolution||'Doublon'):(c.rarete||'Nouvelle carte'))+'</span> <b>'+fmt(c.gain)+'</b></div>').join('');
-      return '<div class="card"><h3>'+esc((b.souvenir?'Souvenirs ':'')+b.serie)+'</h3><div class="muted">'+esc(b.verdict||'Analyse indicative')+'</div>'+ (rows||'<p class="muted">Aucune carte au-dessus du seuil ou classée dans les rapports disponibles.</p>')+'</div>';
+      const rows=(b.cartes||[]).map(c=>'<div class="sy-row">'+pf(c.id)+' <strong>'+esc(c.carte)+'</strong> <span class="muted">'+esc(c.possedee?(c.evolution||'Doublon'):(c.rarete||'Nouvelle carte'))+'</span> <b>'+fmt(c.gain)+'</b></div>').join('');
+      return '<div class="card"><h3>'+esc((b.souvenir?'Souvenirs ':'')+b.serie)+'</h3><div class="muted">'+esc(b.verdict||'Analyse indicative')+'</div>'+ (rows||(b.rosterAvailable===false?'<p class="muted">La composition exacte de cette bannière est inconnue.</p>':'<p class="muted">Aucune carte LR ou MR mesurée pour cette bannière.</p>'))+'</div>';
     }).join('');
     h+=cards?'<div class="grid g2">'+cards+'</div>':'<p class="muted">Aucune bannière ouverte mesurée.</p>';
     h+='<div style="margin-top:12px">'+runButton()+'</div>';
@@ -2856,20 +2856,23 @@ function colSet(k,v) { if (k === 'q') COL_Q = String(v || ''); else if (k === 'r
 function colRender() {
   if (pageAct() !== 'sauvegarde') return;
   if (!CARTES) { setH('coll','<div class="skel" style="grid-column:1/-1"></div>'); $('colN').textContent=''; return; }
-  const all=Object.entries(CARTES).map(([id,c])=>({id,c,r:c[10]||c[1],name:c[0]||String(id),series:c[3]||''}))
+  const mrForms=new Map(Object.entries(CARTES).filter(([,c])=>c[11]!=null).map(([id,c])=>[String(c[11]),id]));
+  const awakened=new Set((COL.j?.lrx||[]).map(String));
+  const all=Object.entries(CARTES).filter(([,c])=>c[11]==null).map(([id,c])=>({id,c,r:c[10]||c[1],name:c[0]||String(id),series:c[3]||''}))
     .filter(x=>['MR','LR-X','LR'].includes(x.r));
   const counts=all.reduce((a,x)=>(a[x.r]=(a[x.r]||0)+1,a),{MR:0,'LR-X':0,LR:0});
   const q=sansAcc(COL_Q.trim()),own=COL.j?.owned||{},order={MR:0,'LR-X':1,LR:2};
   const list=all.filter(x=>(COL_RARITY==='all'||x.r===COL_RARITY)&&(!q||sansAcc(x.name+' '+x.series).includes(q)))
     .sort((a,b)=>(order[a.r]??99)-(order[b.r]??99)||String(a.series||'').localeCompare(String(b.series||''),'fr')||String(a.name||'').localeCompare(String(b.name||''),'fr'));
   const tiles=list.map(x=>{
-    const possessed=!!COL.j&&!!own[x.id];
-    const rawLevel=COL.j?.lv?.[x.id];
+    const formId=mrForms.get(x.id),altOwned=formId!=null&&Number(own[formId])>0;
+    const ownedId=altOwned?formId:x.id,possessed=!!COL.j&&(altOwned||Number(own[x.id])>0);
+    const rawLevel=COL.j?.lv?.[ownedId]??COL.j?.lv?.[x.id];
     const level=rawLevel&&typeof rawLevel==='object'?(rawLevel.l??1):(rawLevel??1);
-    const state=!COL.j?'Sauvegarde non importée':possessed?`Possédée · Niv. ${level} · ${COL.j.stars?.[x.id]||0}★`:'Non possédée';
+    const state=!COL.j?'Sauvegarde non importée':possessed?`Possédée · Niv. ${level} · ${COL.j.stars?.[ownedId]??COL.j.stars?.[x.id]??0}★${formId&&(altOwned||awakened.has(x.id))?' · MR-X éveillée':''}`:'Non possédée';
     return `<div class="it">${pf(x.id)}<span>${esc(x.name)}</span><small>${esc(x.r)} · ${esc(x.series||'Série inconnue')}<br>${esc(state)}</small></div>`;
   }).join('');
-  const nOwned=all.filter(x=>!!own[x.id]).length;
+  const nOwned=all.filter(x=>Number(own[x.id])>0||(mrForms.has(x.id)&&Number(own[mrForms.get(x.id)])>0)).length;
   $('colN').textContent=`${list.length} / ${all.length} cartes`;
   setH('colStats',`${all.length} cartes au total · ${counts.MR} MR · ${counts['LR-X']} LR-X · ${counts.LR} LR · ${COL.j?`${nOwned} possédées`:'importe ta sauvegarde pour voir lesquelles tu possèdes'}`);
   setH('coll',tiles||'<div class="muted" style="grid-column:1/-1">Aucune carte ne correspond à cette recherche.</div>');
