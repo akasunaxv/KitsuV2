@@ -30,11 +30,14 @@ jobs:
           if ($env:HAS_PASSWORD -ne 'true') { $missing += 'secret WIN_CSC_KEY_PASSWORD' }
           if ([string]::IsNullOrWhiteSpace($env:KITSU_PUBLISHER_NAME)) { $missing += 'variable KITSU_PUBLISHER_NAME' }
           $version = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
-          if ($missing.Count) {
-            $reason = 'Configuration Authenticode incomplète — ' + ($missing -join ', ') + '. Publication sans signature, conformément au canal KitsuV2.'
-            Write-Output "::warning::$reason"
+          if ($version -eq '6.13.5' -and $missing.Count -eq 3) {
+            Write-Output '::warning::KitsuV2 6.13.5 sera distribuée sans signature Authenticode.'
             Add-Content $env:GITHUB_ENV 'KITSU_REQUIRE_SIGNATURE=false'
-            Add-Content $env:GITHUB_STEP_SUMMARY "$reason"
+          } elseif ($missing.Count) {
+            $reason = 'Publication bloquée. Paramètres GitHub Actions manquants — ' + ($missing -join ', ')
+            Write-Output "::error::$reason"
+            Add-Content $env:GITHUB_STEP_SUMMARY "$reason. Après configuration, relancer KitsuV2 Windows sur main."
+            exit 1
           }
       - uses: actions/setup-node@v4
         with:
@@ -45,7 +48,7 @@ jobs:
         working-directory: app
       - run: npm run lint
         working-directory: app
-      - name: Build unsigned Windows package
+      - name: Build unsigned test or approved 6.13.5 package
         if: env.KITSU_REQUIRE_SIGNATURE != 'true'
         run: npm run release
         working-directory: app
