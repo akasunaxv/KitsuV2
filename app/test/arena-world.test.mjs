@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {worldArenaProfile,worldArenaCards,worldCandidates,wilson,worldSummary,worldReferenceCompositions} from '../src/arena-world.mjs';
+import {worldArenaProfile,worldArenaCards,worldCandidates,worldCombinationCount,wilson,worldSummary,worldReferenceCompositions,worldTrialPlan,worldFixedBatches} from '../src/arena-world.mjs';
 import {gearVariants} from '../src/arena-insights.mjs';
-import {inspect,scenes} from '../src/search.mjs';
+import {inspect,scenes,duel,ARENA_RULES} from '../src/search.mjs';
 
 const G={CHAR_BY_ID:{
   1:{n:'MR',r:'M',appearanceRarity:'MR'},
@@ -81,4 +81,110 @@ test('Unresolved matches are not reported as losses or guaranteed victories',()=
  assert.ok(summary.interval[0]<95/200&&summary.interval[1]>95/200);
  assert.ok(wilson(100,100)[0]<1);
  assert.equal(wilson(0,0),null);
+});
+
+
+test('World Arena reports raw combinations separately from bounded legal candidates',()=>{
+ assert.equal(worldCombinationCount(0),0);
+ assert.equal(worldCombinationCount(2),0);
+ assert.equal(worldCombinationCount(5),10);
+ assert.equal(worldCombinationCount(7579),72529142829);
+ assert.equal(worldCombinationCount(-1),null);
+ const cards=Array.from({length:8},(_,i)=>({id:i+1,base:i+1,power:i+1}));
+ const diagnostics={};
+ const rows=worldCandidates(cards,t=>t.reduce((sum,c)=>sum+c.power,0)<=12,4,0,{diagnostics});
+ assert.ok(rows.length>0);
+ assert.equal(diagnostics.legalCandidates,rows.length);
+ assert.equal(diagnostics.uniqueCandidatesExamined,diagnostics.legalCandidates+diagnostics.rejectedByRules);
+ assert.ok(diagnostics.uniqueCandidatesExamined<=worldCombinationCount(cards.length));
+ assert.ok(diagnostics.duplicateProposals>=0);
+});
+
+test('World Arena counts real duels separately from exact cached duel results',()=>{
+ const cache=new Map(),team=[{id:1},{id:2},{id:3}],enemy=[{id:4},{id:5},{id:6}];
+ let calls=0;
+ const evaluate=()=>{calls++;return {win:1,unresolved:0,fast:1,hp:1,turns:5};};
+ const first=worldFixedBatches(team,enemy,33,7,evaluate,cache);
+ assert.equal(first.newTrials,33);assert.equal(first.reusedTrials,0);assert.equal(calls,33);
+ const second=worldFixedBatches(team,enemy,33,7,evaluate,cache);
+ assert.equal(second.newTrials,0);assert.equal(second.reusedTrials,33);assert.equal(calls,33);
+ assert.equal(second.wins,33);assert.equal(second.n,33);
+});
+
+test('World Arena raw trio count uses combinations of three distinct card IDs',()=>{
+ assert.equal(worldCombinationCount(0),0);
+ assert.equal(worldCombinationCount(2),0);
+ assert.equal(worldCombinationCount(3),1);
+ assert.equal(worldCombinationCount(7579),72529142829);
+ assert.equal(worldCombinationCount(-1),null);
+});
+test('World Arena trial planning covers the opponent panel and balances sides',()=>{
+ const n=128,field=24,plan=Array.from({length:n},(_,i)=>worldTrialPlan(i,n,field,false));
+ assert.deepEqual(new Set(plan.map(x=>x.index)),new Set(Array.from({length:field},(_,i)=>i)));
+ for(let i=0;i<n;i+=2){
+  assert.equal(plan[i].index,plan[i+1].index);
+  assert.equal(plan[i].swap,false);
+  assert.equal(plan[i+1].swap,true);
+  assert.equal(plan[i].reverse,plan[i+1].reverse);
+ }
+ assert.equal(plan.filter(x=>x.swap).length,n/2);
+});
+test('World Arena explicit duels alternate sides and unit order',()=>{
+ const plan=Array.from({length:16},(_,i)=>worldTrialPlan(i,16,24,true));
+ assert.ok(plan.every(x=>x.index===0));
+ for(let i=0;i<16;i++){
+  assert.equal(plan[i].swap,i%2===1);
+  assert.equal(plan[i].reverse,Math.floor(i/2)%2===1);
+ }
+});
+test('World Arena cache keys isolate different teams, opponents and seed offsets',()=>{
+ const cache=new Map(),team=[{id:1},{id:2},{id:3}],enemy=[{id:4},{id:5},{id:6}];
+ let calls=0;
+ const evaluate=()=>{calls++;return {win:1,unresolved:0,fast:1,hp:1,turns:5};};
+ const first=worldFixedBatches(team,enemy,17,7,evaluate,cache);
+ const same=worldFixedBatches(team,enemy,17,7,evaluate,cache);
+ const otherTeam=worldFixedBatches([{id:1},{id:2},{id:7}],enemy,17,7,evaluate,cache);
+ const otherEnemy=worldFixedBatches(team,[{id:4},{id:5},{id:8}],17,7,evaluate,cache);
+ const otherOffset=worldFixedBatches(team,enemy,17,8,evaluate,cache);
+ assert.equal(first.newTrials,17);
+ assert.equal(same.newTrials,0);assert.equal(same.reusedTrials,17);
+ assert.equal(otherTeam.newTrials,17);
+ assert.equal(otherEnemy.newTrials,17);
+ assert.equal(otherOffset.newTrials,17);
+ assert.equal(calls,68);
+});
+test('World Arena rejects duplicate base variants unless explicitly allowed',()=>{
+ const cards=[{id:1,base:10,power:10},{id:2,base:10,power:9},{id:3,base:30,power:8}],strictDiagnostics={},openDiagnostics={};
+ const strict=worldCandidates(cards,()=>true,4,0,{diagnostics:strictDiagnostics});
+ const permissive=worldCandidates(cards,()=>true,4,0,{allowVariantDuplicates:true,diagnostics:openDiagnostics});
+ assert.equal(strict.length,0);
+ assert.equal(strictDiagnostics.rejectedDuplicateBase,1);
+ assert.equal(strictDiagnostics.uniqueCandidatesExamined,1);
+ assert.ok(permissive.some(t=>t.map(c=>c.id).join(',')==='1,2,3'));
+ assert.equal(openDiagnostics.legalCandidates,1);
+});
+
+test('Arena HP multiplier is centralized, explicitly unverified, and applied before links/modules',()=>{
+ assert.deepEqual(ARENA_RULES,{hpMultiplier:3,hpMultiplierStage:'before-links-and-modules',verifiedAgainstLiveGame:false,source:'inherited-6.12.9'});
+ const calls=[];
+ const B={
+  ally(base){return {...base};},
+  create({allies,enemies}){return {units:[...allies,...enemies]};},
+  seeded(seed){return seed;}
+ };
+ const G={
+  BC:B,
+  CHAR_BY_ID:Object.fromEntries([1,2,3,4,5,6].map(id=>[id,{id}])),
+  allyBase(){return {maxHp:100,hp:100};},
+  withLk(u){calls.push(['links',u.maxHp]);u.maxHp+=10;},
+  gearUp(u){calls.push(['gear',u.maxHp]);u.maxHp+=5;},
+  applyBonuses(team){calls.push(['bonus',team[0].maxHp]);for(const u of team){u.maxHp+=20;u.hp=u.maxHp;}}
+ };
+ const team=[1,2,3].map(id=>({id,lv:99,stars:0,lk:[],aw:0,awakened:false,g:[]}));
+ const enemy=[4,5,6].map(id=>({id,lv:99,stars:0,lk:[],aw:0,awakened:false,g:[]}));
+ const state=duel(G,team,enemy,7,false);
+ assert.equal(calls[0][0],'links');assert.equal(calls[0][1],300);
+ assert.equal(calls[6][0],'gear');assert.equal(calls[6][1],310);
+ assert.equal(calls[12][0],'bonus');assert.equal(calls[12][1],315);
+ assert.ok(state.units.every(u=>u.maxHp===335&&u.hp===335));
 });

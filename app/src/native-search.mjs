@@ -8,7 +8,7 @@ import {ouvrirJournal} from './lib/journal.mjs';
 import {dir as D} from './lib/chemins.mjs';
 import {optimizationProfile,arenaContext} from './lib/campaign.mjs';
 import {search} from './lib/v2search/search.mjs';
-import {worldArenaProfile,worldArenaCards,observedWorldOpponents} from './lib/v2search/arena-world.mjs';
+import {worldArenaProfile,worldArenaCards,observedWorldOpponents,worldRunCounts} from './lib/v2search/arena-world.mjs';
 import {openScoreCache} from './lib/v2search/score-cache.mjs';
 
 import {readMemory,writeMemory} from './lib/team-memory-store.mjs';
@@ -62,7 +62,7 @@ if(worldRanking){
  catch(e){log('Cache SQLite indisponible : journal local de secours ('+e.message+').');}
 }
 J??=ouvrirJournal(D('data','journal-optimisation-'+opt.mode+(world?'-world-'+key.slice(0,24):'')+'.jsonl'));
-let reused=0;
+let reused=0,reportReusedDuels=0;
 const memo={get:k=>{const x=J.get(hash([key,k]))??(oldKey?J.get(hash([oldKey,k])):null);if(x==null)return null;try{const v=JSON.parse(x);return Number.isFinite(v.score)?v:null}catch{return null}},
  set:(k,v)=>J.set(hash([key,k]),JSON.stringify(v)),hit:n=>{reused+=n}};
 if(worldRanking)memo.world={get:k=>{try{return JSON.parse(J.get(hash([duelNamespace,k]))??'null')}catch{return null}},set:(k,v)=>J.set(hash([duelNamespace,k]),JSON.stringify(v))};
@@ -74,7 +74,7 @@ const file=D('resultats','optimisation-'+opt.mode+(world&&!worldRanking?'-global
  try{
   const old=JSON.parse(readFileSync(file,'utf8'));
   if(old.analysisKey===key&&old.podium?.length){
-   previous={...old,total:0};reused+=(old.total||0)+(old.reused||0);
+   previous={...old,total:0};reportReusedDuels=(old.total||0)+(old.reused||0);reused+=reportReusedDuels;
    log('Podium compatible · reprise sans rejouer les simulations.');
   }
  }catch{/* No compatible finished report. */}
@@ -91,6 +91,7 @@ try{
    peakRss=Math.max(peakRss,process.memoryUsage().rss);
    const cpu=process.cpuUsage(cpuStart);
    const result={...item.value,performance:{durationMs:Date.now()-started,cpuMs:(cpu.user+cpu.system)/1000,peakRssSampled:peakRss,startRss:memoryStart,journalEntries:J.taille(),cacheBackend:J.backend||'jsonl',cacheKiB:J.cacheKiB??null,reused},modelKey,trainingSamples:memory.length,proposed:proposals.length,fingerprint,version,date:Date.now(),reused,analysisKey:key,rosterMode:opt.roster,...(context?{arenaContext:context}:{})};
+   if(result.worldArena)result.worldArena={...result.worldArena,simulations:worldRunCounts({newDuels:result.total,reusedDuels:reused,reportReusedDuels,trios:result.worldArena.simulations,reusedReport:!!previous})};
    if(result.tactics)result.tactics.label=labels[result.tactics.active];
    mkdirSync(D('resultats'),{recursive:true});
    if(result.tactics||result.learned){
@@ -123,3 +124,4 @@ try{
   }
  }
 }finally{try{J.flush()}finally{J.close?.()}}
+

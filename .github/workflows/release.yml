@@ -26,6 +26,7 @@ jobs:
         working-directory: app
       - run: npm run release
         working-directory: app
+      - run: node --check moteur/tests.mjs
       - run: node moteur/tests-puissance.mjs
       - shell: pwsh
         run: |
