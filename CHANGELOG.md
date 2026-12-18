@@ -1,3 +1,8 @@
+## 6.13.12 — Base du dock KitsuAI
+
+- Prépare les données locales des onglets Équipe, Plan, Roadmap, Tirage et Santé à partir des résultats KitsuV2.
+- Aucun nouveau panneau visible ni conseil en direct dans le jeu. Le raccordement côté KITSU reste nécessaire.
+
 ## 6.13.11 — Panneau KitsuV2 en haut à gauche
 
 - Dans le jeu, un panneau réductible remplace le badge. Il affiche l’état du PC et ouvre Tableau de bord, Campagne ou Synchronisation dans le panneau local.
