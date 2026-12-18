@@ -1,3 +1,8 @@
+## 6.13.6 — Téléchargement automatique sur Windows
+
+- L’application lit le manifeste directement sur le canal stable GitHub au lieu de passer par le fil des publications.
+- Téléchargement automatique et contrôle d’intégrité conservés. Aucun changement de l’interface.
+
 ## 6.13.5 — Campagne Global et mises à jour
 
 - Campagne Global : le calcul rejoint la file si le moteur est occupé, sans perdre les paramètres globaux.
