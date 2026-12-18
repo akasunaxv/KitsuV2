@@ -706,7 +706,7 @@
     <div class="sp"></div>
     <div class="card">
       <h3>Ma meilleure équipe</h3>
-      <p class="muted">Aperçu rapide des trios de ta collection face à des cartes de référence. Le classement PvP mondial, limité à toutes les cartes MR, LR-X et LR du jeu, avec optimisation des modules théoriques légaux, se trouve dans Conseils complémentaires.</p>
+      <p class="muted">Aperçu rapide des trios de ta collection face à des cartes de référence.</p>
       <button data-act="arene">Analyser ma collection</button>
       <div id="areneResultat" class="muted" style="margin-top:12px">Aucune analyse lancée.</div>
     </div>
@@ -812,14 +812,8 @@
   <section class="page" id="p-resultats">
     <div class="eyebrow">Analyses</div>
     <h1>Progresser</h1>
-    <p class="lead">Deux décisions concrètes : quoi monter et quand invoquer.</p>
+    <p class="lead">Compare les bannières ouvertes avec les cartes de ta collection.</p>
     <div id="syProg"><div class="card"><div class="muted">Chargement…</div></div></div>
-    <details class="sy-det" id="resDet">
-      <summary>Conseils complémentaires <span class="r">Collectifs, XP, tirages et marché</span></summary>
-      <div class="sp"></div>
-      <div class="sub" id="tabsCons"></div>
-      <div class="card" id="cons"><div class="muted">Lance « Conseils de cartes » dans Calculs pour afficher ces résultats.</div></div>
-    </details>
   </section>
 
   <!-- ===================== ALBUMS (5.68) ===================== -->
@@ -1187,7 +1181,7 @@ async function afficherAnalyseArene(job) {
     const liste = rows => '<ol>' + rows.map(trio => '<li><b>' + trio.noms.map(esc).join(' / ') + '</b> · ' + fmt(trio.score) + ' pts</li>').join('') + '</ol>';
     bloc.innerHTML = '<h4>Aperçu de ta collection</h4>' + liste(resultat.ranking || []) +
       '<div class="muted">' + resultat.cartes + ' cartes · ' + resultat.trios + ' trios indicatifs évalués</div>' +
-      '<p class="muted" style="margin-top:10px">Score comparatif basé sur les previews de confrontation et les rôles. Pour les compositions PVP 3v3 avec modules, lance l’optimisation native depuis Conseils complémentaires.</p>';
+      '<p class="muted" style="margin-top:10px">Score comparatif basé sur les previews de confrontation et les rôles.</p>';
   } catch { bloc.textContent = 'Résultats indisponibles.'; }
 }
 async function refresh() {
@@ -1245,55 +1239,9 @@ async function refresh() {
     tile('Connexion au PC',vu?'active':'aucune',scOk?'conseils en jeu démarrés':vu?'relais actif · conseils en jeu indisponibles':'ouvre KitsuV2 et vérifie le badge sur kitsu.games',vu?'':'warn'),
   ].join('');
   // resultats
-  renderRes();
   sideRender(run); dashRender(); vedette(); const pa = pageAct(); if (pa === 'event') evRender(); if (pa === 'tour') twRender(); if (pa === 'raid') rdRender(); if (pa === 'sauvegarde') colRender(); if (pa === 'resultats'){updateInvocationProgress(E.job);planCharger();} mdMaj(); syMaj();
 }
-let consTab = 'collectifs';
-function renderCons() {
-  const C = E?.conseils;
-  if (!C || !PX.j?.collection || C.collection !== PX.j.collection) {
-    setH('tabsCons', '');
-    setH('cons', '<div class="muted">Aucun conseil à jour pour cette sauvegarde. Lance « Conseils de cartes » après avoir synchronisé ta collection et recalculé la Campagne.</div>');
-    return;
-  }
-  const T = { collectifs: 'Collectifs', marche: 'Marché' } /* XP et tirage : dans le plan d'XP et de banniere (5.21) */, ks = Object.keys(T).filter(k => C[k]); if (!ks.includes(consTab)) consTab = ks[0]; if (!consTab) return;
-  setH('tabsCons', ks.map(k => `<a class="${k === consTab ? 'on' : ''}" onclick="consTab='${k}';renderCons()">${ic(k)}${T[k]}</a>`).join(''));
-  const pc = (a, b) => `${a} %${b != null ? ` <span class="muted">→</span> <b style="color:${b > a ? 'var(--ok,#22c55e)' : 'inherit'}">${b} %</b>` : ''}`; let h = `<h2>${ic(consTab)}${T[consTab]} <span class="r">${quand(C.date)} · ${C.combats} combats Cauchemar Extrême</span></h2>`;
-  if (consTab === 'collectifs') {
-    const unlocks=C.collectifsDeblocables||[];
-    if(C.collectifsMeta){
-      h+='<h3>Collectifs à débloquer ou à compléter</h3><p class="muted">Comparaison de remplacements au niveau maximal, sur les mêmes combats et adversaires. Les gains mesurent le remplacement complet, pas seulement le bonus du collectif. '+(C.collectifsMeta.inventoryKnown?'Modules équipés légaux conservés.':'Inventaire non synchronisé.')+' '+C.collectifsMeta.references+' références · '+C.collectifsMeta.limiteCandidats+' candidats au maximum.</p>';
-      h+=unlocks.length?'<table><tr><th>Collectif</th><th>Carte à ajouter</th><th>Carte à remplacer</th><th>À obtenir</th><th>Campagne 3★</th><th>Arène</th></tr>'+unlocks.map(x=>'<tr><td>'+esc(x.nom)+' · '+esc(x.stat)+' +'+esc(x.bonus)+' %</td><td>'+carteHTML(x.ajouter)+'</td><td>'+carteHTML(x.remplacer)+'</td><td>'+(x.manquantes.length?x.manquantes.map(id=>carteHTML(id)).join(' '):'Déjà possédée')+'</td><td>'+fmt(x.avant.pve)+' → '+fmt(x.apres.pve)+' %</td><td>'+(x.avant.pvp==null||x.apres.pvp==null?'Non mesuré':fmt(x.avant.pvp)+' → '+fmt(x.apres.pvp)+' %')+'</td></tr>').join('')+'</table>':'<p class="muted">Aucun collectif supplémentaire retenu dans les références testées.</p>';
-      h+='<h3>Collectifs actifs à sélectionner</h3>';
-    }
-    const L = C.collectifs.flatMap(e => [...e.cartes.map(c => ({ e, c })), ...(e.ensemble ? [{ e, c: { carte: 'Les deux ensemble', actifs: '', utile: e.ensemble.utile, seul: e.ensemble.seul, conseil: [], retirer: [], avant: e.ensemble.avant, apres: e.ensemble.apres, tous: 1 } }] : [])]);
-    h += L.length ? `<table><tr><th>Équipe</th><th>Carte</th><th>Coche ces 6 collectifs</th><th class="n">3 étoiles</th></tr>` + L.map(({ e, c }) => `<tr><td>${equipeHTML(e.ids || e.equipe, 1)}</td><td>${c.tous ? esc(c.carte) : carteHTML(c.id || c.carte, `<div class="muted" style="font-size:11px">${c.actifs} collectifs actifs</div>`)}</td><td style="font-size:12px">${c.tous ? `<span class="muted">${c.utile ? 'les choix ci-dessus combinés' : `combinés, ils ne font pas mieux : change seulement ${esc(c.seul || 'la meilleure carte')}`}</span>` : c.utile ? c.conseil.map(esc).join('<br>') : '<span class="muted">ton choix actuel est déjà le meilleur</span>'}${c.utile && c.retirer.length ? `<div class="muted" style="margin-top:4px">décoche : ${c.retirer.map(esc).join(', ')}</div>` : ''}</td><td class="n">${pc(c.avant.s3, c.utile ? c.apres.s3 : null)}</td></tr>`).join('') + '</table>' : '<div class="muted">Aucune carte de tes meilleures équipes n’a plus de 6 collectifs actifs : rien à choisir.</div>';
-  }
-  if (consTab === 'xp') {
-    const X = C.xp, ref = X.reference;
-    h += `<p class="muted">Référence : ${esc(ref?.equipe || '-')} (${ref?.s3} % de 3 étoiles, ${ref?.s2} % de 2+). Une carte vaut l’XP seulement si sa progression améliore le résultat de référence. Nombre de combats : estimation sur le combat de référence le plus payant${X.xpParCombat ? ` (≈ ${X.xpParCombat.toLocaleString('fr-FR')} XP par combat à 3★, sans le bonus de difficulté)` : ''}.</p><table><tr><th>Carte</th><th>3 étoiles selon le niveau</th><th>Conseil</th></tr>` + X.cartes.map(c => `<tr><td>${carteHTML(c.id || c.carte, ` <span class="muted">niv ${c.niveau}</span>`)}</td><td style="font-size:12px">${c.paliers.map(p => `${p.niveau} : ${p.s3} %`).join(' · ')}</td><td>${c.conseil ? `<b>monter au ${c.conseil.jusqua}</b><div class="muted" style="font-size:11px">${c.conseil.xp.toLocaleString('fr-FR')} XP${c.conseil.combats ? ` · ≈ ${c.conseil.combats.toLocaleString('fr-FR')} combats gagnés à 3★` : ''}</div>` : '<span class="muted">pas prioritaire</span>'}</td></tr>`).join('') + '</table>';
-  }
-  if (consTab === 'tirage') {
-    h += C.tirage.map(b => `<h3 style="margin-top:14px">${esc(b.banniere)} <span class="muted" style="font-weight:400;font-size:12px">jusqu’au ${new Date(b.fin).toLocaleDateString('fr-FR')} · gain moyen d’une LR : ${b.gainMoyenLR ?? '-'} pts</span></h3><table><tr><th>Carte</th><th class="n">2+ étoiles</th><th class="n">3 étoiles</th><th class="n">Gain</th></tr>` + b.cartes.map(c => `<tr><td>${carteHTML(c.id || c.carte, c.possedee ? '<div class="muted" style="font-size:11px">déjà à toi (+1 étoile)</div>' : '')}</td><td class="n">${c.s2 ?? '-'} %</td><td class="n">${c.s3 ?? '-'} %</td><td class="n" style="color:${(c.gain || 0) > 0 ? 'var(--ok,#22c55e)' : 'var(--mute)'}">${c.gain > 0 ? '+' : ''}${c.gain ?? '-'}</td></tr>`).join('') + '</table>').join('') + `<p class="muted" style="margin-top:8px">Gain = points de score (2+ étoiles, plus la moitié des 3 étoiles) par rapport au score de référence de ta collection. Carte supposée niveau 99.</p>`;
-  }
-  if (consTab === 'marche') {
-    const Mk = C.marche, g = x => `<b style="color:${x > 0 ? 'var(--ok,#22c55e)' : 'inherit'}">${x > 0 ? '+' : ''}${x} pts</b>`;
-    h += `<p class="muted">Ventes, enchères et échanges. Gain = amélioration estimée du score de progression (référence : ${Mk.reference?.s2 ?? '-'} % de 2+ étoiles). ${Mk.total} lots au marché.</p>`;
-    h += Mk.offres.length ? `<h3>Offres reçues</h3><table><tr><th>Tu donnes</th><th>Tu reçois</th><th class="n">Gain</th><th>Conseil</th></tr>` + Mk.offres.map(o => `<tr><td>${carteHTML(o.donnesId)}</td><td>${carteHTML(o.recoisId)} <span class="muted">niv ${o.niveau}</span></td><td class="n">${g(o.gain)}</td><td>${esc(o.verdict)}</td></tr>`).join('') + '</table>' : '';
-    // 5.65 : prix en Ki (vente ou enchere), gain pour 1 000 Ki, compare au pity d'une banniere (LR garantie pour 2 500 Ki).
-    const ki = x => x == null ? '-' : Math.round(x).toLocaleString('fr-FR') + ' Ki', md = m => ({ fixed: 'vente', auction: 'enchère', exchange: 'échange' })[m] || '-';
-    const verdict = l => l.prix == null ? 'échange' : l.gain <= 0.5 ? 'sans intérêt' : l.budgetOk === false ? 'pas assez de Ki' : l.prix <= (Mk.pity?.ki || 2500) ? 'acheter' : 'acheter (plus cher que le pity, mais la carte n’est pas en bannière)';
-    // 5.66 : budget (Ki en réserve, Ki rendus à la prochaine Transcendance) et doublons pour monter une carte de tes trios à 7 étoiles.
-    const Bu = Mk.budget || {};
-    h += `<p class="muted" style="font-size:12px">Ton Ki : ${ki(Bu.ki)}. Une Transcendance rendrait ${ki(Bu.rendusTranscendance)} (la réserve de Ki, elle, est perdue : dépense-la avant).</p>`;
-    if (Mk.doublons) h += `<h3>Doublons pour 7 étoiles</h3><p class="muted" style="font-size:12px">Cartes de tes meilleurs trios en vente au marché : chaque copie fusionnée donne +1 étoile (+2 % de stats), jusqu’à 7. À 7 étoiles et niveau 99, la carte peut être éveillée (LR en LR-X). Gain mesuré : ton trio rejoué avec les étoiles atteintes.</p>` + (Mk.doublons.length ? `<table><tr><th>Carte</th><th class="n">★</th><th class="n">Après achat</th><th class="n">Copies</th><th class="n">Coût</th><th>Trio</th><th class="n">Gain</th><th>Conseil</th></tr>` + Mk.doublons.map(d => `<tr><td>${carteHTML(d.id)}</td><td class="n">${d.etoiles}</td><td class="n">${d.vise}${d.sept ? ' (Éveil possible)' : ''}</td><td class="n">${d.copies} sur ${d.enVente}</td><td class="n">${ki(d.cout)}</td><td>${equipeHTML(d.ids, 1)}</td><td class="n">${g(d.gain)}</td><td>${d.budgetOk === false ? 'pas assez de Ki' : d.gain > 0.5 || d.sept ? 'acheter' : 'sans intérêt'}</td></tr>`).join('') + '</table>' : '<div class="muted">Aucune copie de tes cartes clés en vente en ce moment.</div>');
-    h += `<h3>Lots qui valent le coup</h3><p class="muted" style="font-size:12px">Prix le plus bas de chaque carte (vente ou enchère en cours, commission de 10 % payée par le vendeur). Repère : une LR de bannière garantie par le pity coûte ${ki(Mk.pity?.ki || 2500)}.</p><table><tr><th>Carte</th><th class="n">Niveau</th><th>Lot</th><th class="n">Prix</th><th class="n">Gain</th><th class="n">Gain / 1 000 Ki</th><th>Conseil</th><th>Tu peux proposer</th></tr>` + Mk.lots.filter(l => l.gain > 0).sort((a, b) => (Math.round(2 * b.gain) - Math.round(2 * a.gain)) || (alGemmes(b.id) - alGemmes(a.id)) || (b.gain - a.gain)).map(l => `<tr><td>${carteHTML(l.id, alBonus(l.id).length ? ' ' + alTagCarte(l.id) : '')}</td><td class="n">${l.niveau}</td><td>${md(l.mode)}</td><td class="n">${ki(l.prix)}</td><td class="n">${g(l.gain)}</td><td class="n">${l.parMilleKi ?? '-'}</td><td>${verdict(l)}</td><td>${esc(l.proposer.join(', ') || '-')}</td></tr>`).join('') + '</table>';
-  }
-  setH('cons', h);
-}
-function renderRes() { renderCons(); }
-// ---------- plan d'XP et de banniere (5.21) : /api/plan, tous les modes, sans simulation ----------
-const PX = { j: null, audit:null, t: 0 };
+const PX = { j: null, t: 0 };
 // ---------- mise a jour et notes de version ----------
 const APP = window.kitsuApp || null; let MAJ = { etat: APP ? 'inconnu' : 'navigateur' }, RELS = null, relT = 0, curV = null;
 const vcmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
@@ -1813,9 +1761,6 @@ function rgRender() {
   el.innerHTML = h;
 }
 
-async function setStrategicGoal(value){
-  try{await api('/api/reglages',{method:'POST',body:JSON.stringify({strategicGoal:value})});await planCharger(true);toast('Objectif stratégique enregistré');}catch(e){toast(e.message)}
-}
 async function previewInvestment(){
   const target=$('strategicInvestmentTarget'),output=$('strategicInvestmentResult');
   if(!target?.value||!output)return;
@@ -1833,27 +1778,10 @@ async function previewBudget(){
   for(let i=0;i<4;i++){const raw=$('strategicBudgetTarget'+i)?.value,cost=$('strategicBudgetCost'+i)?.value;if(!raw||cost==null||cost==='')continue;const [type,id]=JSON.parse(raw);actions.push({type,id,cost:Number(cost)});}
   try{const x=await api('/api/investissements',{method:'POST',body:JSON.stringify({actions,budget:Number(budget)})});output.textContent=x.best?x.best.actions.map(a=>a.label).join(' + ')+' · Coût '+x.best.cost+' · Solde '+x.best.remaining+' · '+x.reason:'Aucune combinaison compatible, ou gains incomplets pour cet objectif.';}catch(e){output.textContent=e.message}
 }
-function strategicAuditHTML(){
-  const a=PX.audit;if(!a||a.err)return '<div class="card"><h2>Centre stratégique</h2><p class="muted">'+esc(a?.err||'Données en cours de chargement')+'</p></div>';
-  const labels={campaign:'Campagne',arena:'Arène',tower:'Tour',raid:'Raid',campagne:'Campagne',arene:'Arène'};
-  const n=x=>Number.isFinite(x)?Number(x.toFixed(2)).toLocaleString('fr-FR'):'—';
-  let h='<div class="card"><h2>Centre stratégique</h2><details open><summary><b>Diagnostic automatique</b></summary>';
-  h+=(a.diagnostic?.issues||[]).length?a.diagnostic.issues.map(x=>'<p class="'+(x.level==='error'?'warnc':'muted')+'">'+esc(x.label)+'</p>').join(''):'<p>Aucun problème détecté par les contrôles disponibles.</p>';
-  h+='</details><details><summary><b>IA autocritique et laboratoire expérimental</b></summary><p class="muted">Erreur de probabilité de Brier : plus bas = mieux. Correction expérimentale testée sur des combats chronologiquement séparés, jamais appliquée automatiquement.</p><table><tr><th>Mode</th><th>Observés / prédits</th><th>Brier</th><th>Défaites imprévues</th><th>Expérience</th></tr>';
-  h+=(a.audit||[]).map(x=>'<tr><td>'+esc(labels[x.mode])+'</td><td>'+(a.observedCounts?.[x.mode]??0)+' / '+x.n+'</td><td>'+n(x.brier)+'</td><td>'+x.unexpectedLosses+'</td><td>'+n(x.experiment.baseline)+' → '+n(x.experiment.corrected)+(x.experiment.eligible?' · candidate':' · non validée')+'</td></tr>').join('')+'</table></details>';
-  h+='<details><summary><b>Analyse des défaites</b></summary><p class="muted">Constats du combat terminé, pas de cause inventée.</p>'+((a.weakness||[]).length?'<table><tr><th>Combat</th><th>Trio</th><th>Défaites</th><th>KO / adversaires survivants</th></tr>'+a.weakness.map(x=>'<tr><td>'+esc(labels[x.mode]||x.mode)+' · '+esc(x.fight)+'</td><td>'+x.team.map(id=>pf(id)).join(' ')+'</td><td>'+x.losses+'/'+x.n+'</td><td>'+(x.details?n(x.ko/x.details)+' / '+n(x.enemySurvivors/x.details):'Non observé')+'</td></tr>').join('')+'</table>':'<p class="muted">Aucune défaite enregistrée sur ce moteur.</p>')+'</details>';
-  h+='<details><summary><b>Optimiseur de farm XP</b></summary><p class="muted">'+esc(a.farm?.reason||'')+'</p><table><tr><th>Combat</th><th>Énergie</th><th>XP</th><th>XP / énergie</th><th>Essais possibles</th></tr>'+(a.farm?.rows||[]).map(x=>'<tr><td>'+esc(x.world)+' · '+esc(x.name||x.id)+'</td><td>'+n(x.energy)+'</td><td>'+n(x.xp)+'</td><td>'+n(x.xpPerEnergy)+'</td><td>'+n(x.runs)+'</td></tr>').join('')+'</table></details>';
-  h+='<details><summary><b>Éveils : conditions natives</b></summary><p class="muted">Coûts et disponibilité selon le moteur et la sauvegarde synchronisée ; aucune dépense.</p><table><tr><th>Carte</th><th>Éligible</th><th>Coût</th><th>Solde</th></tr>'+(a.awakening?.rows||[]).slice(0,100).map(x=>'<tr><td>'+pf(x.id)+' '+esc(x.name)+'</td><td>'+(x.ready?'Oui':'Non')+'</td><td>'+n(x.cost)+'</td><td>'+n(x.balance)+'</td></tr>').join('')+'</table></details>';
-  const tr=a.transcendence;
-  if(tr){h+='<details><summary><b>Projection de Transcendance</b></summary><p>Palier '+tr.current+' → '+tr.next+' · plafond '+n(tr.capBefore)+' → '+n(tr.capAfter)+'</p><p class="muted">'+esc(tr.reason)+'</p>';if(tr.guide){h+='<p>Cartes proposées : '+(tr.guide.cartes||[]).map(x=>pf(x.id)+' '+esc(x.nom)).join(' · ')+'</p>';if(tr.guide.bonus!=null){const bonus=(tr.guide.cartes||[]).find(x=>x.id===tr.guide.bonus);h+='<p>Bonus UR/SSR : '+pf(tr.guide.bonus)+' '+esc(bonus?.nom||'')+'</p>';}h+='<p>Couverture de référence conservée : '+n(tr.guide.campagne?.gardes)+' / '+n(tr.guide.campagne?.avecTout)+'</p>'}h+='</details>';}
-  h+='<details><summary><b>Calendrier intelligent</b></summary>'+(!a.calendarFresh?'<p class="muted">Coach non synchronisé récemment.</p>':'')+(a.calendar||[]).map(x=>'<p>'+esc(x.name)+' · '+esc(new Date(x.end).toLocaleString('fr-FR'))+' · '+n(x.remainingHours)+' h restantes</p>').join('')+'</details>';
-  h+='<details><summary><b>Détection de régression</b></summary>'+(!a.regression?.comparable?'<p class="muted">Aucune référence de patch strictement comparable.</p>':(a.regression.changes||[]).length?a.regression.changes.map(x=>'<p>'+esc(labels[x.mode]||x.mode)+' : '+n(x.before)+' → '+n(x.after)+'</p>').join(''):'<p>Aucune baisse dépassant le seuil retenu.</p>')+'</details></div>';
-  return h;
-}
 let catalogueInvocation=false;
 function afficherCatalogueInvocation(value){catalogueInvocation=value;return planCharger(true);}
 function lancerInvocation(exhaustive){catalogueInvocation=exhaustive;return lancer('invocation',{search:exhaustive?'exhaustive':'quick'});}
-async function planCharger(force) { if (!force && Date.now() - PX.t < 5000) return; PX.t = Date.now(); const [p,a]=await Promise.all([api(catalogueInvocation?'/api/plan?invocation=catalogue':'/api/plan').catch(e=>({err:e.message})),api('/api/strategie').catch(e=>({err:e.message}))]); PX.j=p;PX.audit=a;planRender();renderCons(); }
+async function planCharger(force) { if (!force && Date.now() - PX.t < 5000) return; PX.t = Date.now(); PX.j=await api(catalogueInvocation?'/api/plan?invocation=catalogue':'/api/plan').catch(e=>({err:e.message})); planRender(); }
 const nbFr = x => String(x).replace('.', ',');
 function invocationProgress(job, now=Date.now()) {
   if(job?.action!=='invocation')return '';
@@ -1885,57 +1813,21 @@ function updateInvocationProgress(job){
 function planRender() {
   const j = PX.j; if (!j) return;
   if (j.err) return setH('syProg', '<div class="card"><h2>Progresser</h2><div class="muted">' + esc(j.err) + '</div></div>');
-  const iv = j.invocation, c1 = (j.cartes || [])[0];
+  const iv = j.invocation;
   const fmt = x => x == null ? '-' : (x > 0 ? '+' : '') + nbFr(x);
-  const xpFmt = x => Math.max(0, Math.round(Number(x) || 0)).toLocaleString('fr-FR');
-  const goalLabels={balanced:'Équilibré',pve:'PVE',campaign:'Campagne',pvp:'PVP / Arène',tower:'Tour',raid:'Raids'};
   const modeLabels={pve:'Campagne',pvp:'Arène',campaign:'Campagne',arena:'Arène',tower:'Tour',raid:'Raid',gainPve:'Campagne',gainPvp:'Arène'};
-  let h='<div class="card"><h2>Objectif stratégique</h2><label>Priorité <select onchange="setStrategicGoal(this.value)">'+Object.entries(goalLabels).map(([k,v])=>'<option value="'+k+'" '+(j.strategicGoal===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label><p class="muted">Les priorités XP, invocations et roadmap sont recalculées selon cet objectif. Les scores de combat restent indépendants.</p>';
-  const ob=j.observations;
-  if(ob){h+='<p><b>Apprentissage réel — Campagne</b> : '+ob.n+' combats observés, '+ob.wins+' victoires.</p><p class="muted">'+(ob.meanPrediction==null?'Aucune prédiction compatible.':'Victoire prédite en moyenne : '+fmt(100*ob.meanPrediction)+' %')+' · '+(ob.signals?.length||0)+' signaux avec au moins 10 observations. Les signaux orientent la recherche, sans remplacer la validation.</p>'}
-  h+='</div>'+strategicAuditHTML();
-  // Priorité XP : uniquement à partir des rapports natifs signés pour cette sauvegarde.
-  if (c1) {
-    const gains = Object.entries(c1.gains || {}).map(([k, g]) => {
-      const nom = { campagne: 'Campagne', tour: 'Tour', raid: 'Raid', arene: 'Arène' }[k] || k;
-      const valeur = k === 'campagne'
-        ? '+' + nbFr(g.v) + ' combat(s) Cauchemar sûrs à 3★'
-        : '+' + nbFr(g.v) + ' ' + esc(g.unite || '');
-      const detail = g.parDiff?.length
-        ? '<div class="x">' + g.parDiff.map(d => esc(d.d) + ' : +' + d.plus).join(' · ') + '</div>'
-        : '';
-      return '<div class="sy-row"><div><b>' + nom + ' : ' + valeur + '</b>' + detail + '</div></div>';
-    }).join('');
-    h += '<div class="card hot"><h2>1. Priorité XP</h2>' +
-      '<div class="hero" style="padding:6px 0 0">' + (c1.ids || []).map(id => pf(id, 'xl')).join('') +
-      '<div class="txt" style="flex:1;min-width:0"><div class="bigv">Monte ' + esc((c1.noms || []).join(' + ')) + ' au niveau 99</div>' +
-      '<div class="s">Niveau actuel : ' + (c1.niveaux || []).join(' / ') + '. Il reste <b style="color:var(--txt)">' + xpFmt(c1.xp) +
-      ' XP</b> (environ ' + Math.ceil((c1.xp || 0) / 10000).toLocaleString('fr-FR') + ' grands parchemins).</div>' +
-      '<div style="margin-top:10px">' + gains + '</div></div></div>' +
-      '<p class="muted" style="font-size:12px;margin:12px 0 0">Classement calculé avec les trios natifs encore possédés. Les rapports d’une ancienne collection ou d’un calcul qui n’est pas au niveau 99 sont ignorés.</p></div>';
-  } else {
-    const noms = { campagne: 'Campagne Cauchemar', tour: 'Tour de l’infini', raid: 'Raids' };
-    const manques = (j.manque || []).map(k => noms[k] || k);
-    const raison = manques.length
-      ? 'Résultats absents ou périmés : ' + manques.join(', ') + '.'
-      : 'Aucune montée ne débloque de progression supplémentaire mesurable avec les résultats disponibles.';
-    h += '<div class="card"><h2>1. Priorité XP</h2><div class="muted">' + raison +
-      ' Relance les calculs concernés avec ta sauvegarde actuelle et les cartes au niveau 99 pour obtenir une recommandation fiable.</div>' +
-      (manques.includes('Campagne Cauchemar') ? '<div style="margin-top:12px"><button class="ghost" onclick="go(&quot;campagne&quot;)">Ouvrir Campagne</button></div>' : '') +
-      '</div>';
-  }
-
+  let h='';
   const progressHTML='<div id="invocationProgress" role="status">'+(typeof E==='undefined'?'':invocationProgress(E?.job))+'</div>';
   const runButton = () => '<button data-act="invocation" onclick="lancerInvocation(false)">Comparer les bannières ouvertes</button> <details style="margin-top:8px"><summary>Analyse avancée</summary><p class="muted">Catalogue complet, ticket LR et comparaisons de modules. Ce calcul peut durer longtemps.</p>' + (catalogueInvocation ? '<button class="ghost" onclick="afficherCatalogueInvocation(false)">Revenir au comparatif</button>' : '<button class="ghost" onclick="afficherCatalogueInvocation(true)">Afficher le dernier catalogue</button>') + ' <button class="ghost" data-act="invocation" onclick="lancerInvocation(true)">Lancer le catalogue complet</button></details>';
   if (!iv?.mesure) {
-    h += '<div class="sp"></div><div class="card hot"><h2>2. Priorité d’invocation</h2>' + progressHTML +
+    h += '<div class="card hot"><h2>Priorité d’invocation</h2>' + progressHTML +
       '<p class="muted">Le comparatif rapide mesure les LR et MR des bannières ouvertes avec ta collection. Le catalogue et le ticket LR sont séparés.</p>' +
       '<div style="margin-top:12px">' + runButton() + '</div></div>';
     setH('syProg', h); return;
   }
 
   const date = iv.date ? new Date(iv.date).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
-  h += '<div class="sp"></div><div class="card hot"><h2>2. Priorité d’invocation <span class="r">' +
+  h += '<div class="card hot"><h2>Priorité d’invocation <span class="r">' +
     (iv.aRefaire ? 'Mesure à actualiser' : 'Mesure du ' + date) + '</span></h2>'+progressHTML;
 
   if (iv.aRefaire) {
@@ -2048,7 +1940,7 @@ function planRender() {
 }
 // ---------- 5.68 : albums 2.0 et mini-collections (/api/albums) ----------
 const AL = { j: null, t: 0, f: 'proches', q: '' };
-async function alCharger(force) { if (!force && Date.now() - AL.t < 60000) { alRender(); return; } AL.t = Date.now(); try { AL.j = await api('/api/albums'); } catch (e) { AL.j = { err: e.message }; } alRender(); if (pageAct() === 'resultats') { planRender(); renderCons(); } }
+async function alCharger(force) { if (!force && Date.now() - AL.t < 60000) { alRender(); return; } AL.t = Date.now(); try { AL.j = await api('/api/albums'); } catch (e) { AL.j = { err: e.message }; } alRender(); }
 const alSerie = nom => AL.j?.albums?.find(a => a.nom === nom) || null;
 // Ce que l'achat ou l'invocation d'une carte apporte en plus : palier d'album franchi, mini-collection finie.
 const alBonus = id => AL.j?.parCarte?.[id] || [];
@@ -2584,7 +2476,7 @@ function route() {
   const t = PAGES[p] || ['', p]; $('crumb').innerHTML = (t[0] ? esc(t[0]) + ' · ' : '') + `<b>${esc(t[1])}</b>`;
   document.body.classList.remove('menu'); vedette(); pageVue(p);
 }
-function pageVue(p) { if (p === 'nouveautes') chargerPatchs(); if (p === 'campagne') syCampRender(); if (p === 'tour') syTourRender(); if (p === 'modele') mdRender(); if (p === 'accueil' && !MD.j) mdCharger(); if (p === 'tour') twRender(); if (p === 'raid') rdRender(); if (p === 'event') evRender(); if (p === 'sauvegarde') { if (!COL.j && !COL.charge) colCharger(); else colRender(); gdCharger(); } if (p === 'albums' || p === 'resultats') alCharger(); }
+function pageVue(p) { if (p === 'nouveautes') chargerPatchs(); if (p === 'campagne') syCampRender(); if (p === 'tour') syTourRender(); if (p === 'modele') mdRender(); if (p === 'accueil' && !MD.j) mdCharger(); if (p === 'tour') twRender(); if (p === 'raid') rdRender(); if (p === 'event') evRender(); if (p === 'sauvegarde') { if (!COL.j && !COL.charge) colCharger(); else colRender(); gdCharger(); } if (p === 'albums') alCharger(); }
 const menu = () => document.body.classList.toggle('menu');
 function fermer() { document.body.classList.remove('menu'); $('drawer').classList.remove('on'); $('kbar').classList.remove('on'); $('veil').classList.remove('on'); }
 const voile = () => $('veil').classList.add('on');

@@ -1,3 +1,8 @@
+## 6.13.18 — Progresser recentré sur les bannières
+
+- Retrait des sections Objectif stratégique, Centre stratégique, Priorité XP et Conseils complémentaires de Progresser. Le comparatif des bannières, sa progression et son analyse avancée restent accessibles.
+- La liste des cartes à garder reste disponible dans le guide de Transcendance. Aucun calcul enregistré ni élément de collection supprimé.
+
 ## 6.13.17 — Progression du comparatif des bannières
 
 - Progresser → Priorité d’invocation affiche l’étape, le temps écoulé et une barre avec les cartes traitées sur le total des bannières ouvertes.

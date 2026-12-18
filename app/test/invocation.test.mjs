@@ -101,7 +101,7 @@ test("Une référence historique ne peut jamais autoriser une dépense", () => {
 test("Progresser ne présente plus les classements historiques ni l'équipe idéale théorique", () => {
   const panel = readFileSync(new URL("../../moteur/panneau/index.html", import.meta.url), "utf8");
   assert.doesNotMatch(panel, /id="idlBox"|function idlRender|tabsNiv|tabsCat|id="rescat"|Vers le modèle parfait|Équipe idéale \(toutes les cartes du jeu\)/);
-  assert.match(panel, /Priorité XP/);
+  assert.doesNotMatch(panel, /Priorité XP|Centre stratégique|Objectif stratégique|Conseils complémentaires|id="resDet"|id="tabsCons"/);
   assert.match(panel, /Valeur \/ ×10/);
   assert.match(panel, /Rentabilité/);
   assert.match(panel, /Comparer les bannières ouvertes/);
