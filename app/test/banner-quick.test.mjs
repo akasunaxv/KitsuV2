@@ -12,7 +12,7 @@ test('bannières ouvertes : seuls les candidats LR et MR entrent dans le calcul 
  assert.equal(quickBannerBudget.base,96);
  assert.equal(quickBannerBudget.perCard,24);
  assert.equal(quickPanel(Array.from({length:120},(_,i)=>i),quickBannerBudget.fights).length,24);
- const source=readFileSync(new URL('../../moteur/conseils.mjs',import.meta.url),'utf8');
+ const source=readFileSync(new URL('../../moteur/conseils.mjs',import.meta.url),'utf8').replaceAll('\r\n','\n');
  assert.match(source,/if\(quick\)\{[\s\S]*ecrire\('conseils-invocation-rapide.json'[\s\S]*\} else \{\n  \/\/ Ticket LR/);
 });
 test('le résultat rapide n’écrase jamais le catalogue, et un mauvais profil est refusé',()=>{
