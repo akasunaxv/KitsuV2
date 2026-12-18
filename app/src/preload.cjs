@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("kitsu", {
   ),
   downloadRelease: (version) => ipcRenderer.invoke("downloadRelease", version),
   ended: (f) => ipcRenderer.on("panel-ended", f),
+  importCollection: (s) => ipcRenderer.invoke("importCollection",s),
   seed: (s) => ipcRenderer.invoke("seed", s),
   readCoach: () => ipcRenderer.invoke("readCoach"),
   classic: (s) => ipcRenderer.invoke("classic", s),

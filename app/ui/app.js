@@ -334,9 +334,12 @@ $("versions").onclick = () => go("sync");
 $("import").onclick = () => $("file").showPicker();
 $("file").onchange = async (e) => {
   try {
-    load(JSON.parse(await e.target.files[0].text()));
-  } catch {
-    error("Fichier JSON illisible.");
+    if(busy)return error('Attends la fin du calcul avant de changer de collection.');
+    const snapshot=JSON.parse(await e.target.files[0].text());
+    await api.importCollection(snapshot);
+    load(snapshot);
+  } catch (reason) {
+    error(reason?.message||"Fichier JSON illisible.");
   }
   e.target.value = "";
 };
@@ -1244,6 +1247,10 @@ window.addEventListener("message", (e) => {
   if(msg?.type==='native-result'&&['arena','tower','raid'].includes(msg.result?.opt?.mode)){
     pendingNativeResults.set(msg.result.opt.mode,msg.result);
     flushNativeResults();
+    return;
+  }
+  if(msg==='inventory-imported'){
+    api.readCoach().then(load).catch(e=>error(e.message));
     return;
   }
   if (msg === "import-file") {

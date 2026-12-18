@@ -1,3 +1,4 @@
+import {personalCollection,keepCalculation} from './lib/personal-collection.mjs';
 import {liveCardPools,selectiveTargets} from './lib/card-shortlist.mjs';
 import {keepBannerReports} from './lib/banner-quick.mjs';
 import {coachOverview,coachLocalBackup} from './lib/coach-overview.mjs';
@@ -70,6 +71,18 @@ const brainAudit=createBrainAudit({engineRoot:D('engine')});
 let brainDiagnosticBusy=false;
 let ALB = { S: null, v: null, j: null };
 const readJc = f => { let st; try { st = statSync(f); } catch { jCache.delete(f); return null; } const c = jCache.get(f), k = st.mtimeMs + ':' + st.size; if (c && c.k === k) return c.v; const v = readJ(f); jCache.set(f, { k, v }); return v; };
+// A separate local projection, never used to restore or overwrite the game save.
+let inventoryMirror={snapshot:null,engine:null,report:null};
+function inventoryExport(){
+ const save=readJc(D('data','sauvegarde.json'));
+ if(!save||!ENG?.G)return null;
+ if(inventoryMirror.snapshot===save&&inventoryMirror.engine===VER)return inventoryMirror.report;
+ const report=personalCollection(ENG.G,save);
+ if(!report)return null;
+ const target=D('data','collection-personnelle.json'),json=JSON.stringify(report,null,2);
+ if(!existsSync(target)||readFileSync(target,'utf8')!==json){writeFileSync(target+'.tmp',json,{mode:0o600});renameSync(target+'.tmp',target)}
+ inventoryMirror={snapshot:save,engine:VER,report};return report;
+}
 // Arena archives can include many thousands of observations and detailed simulations.
 // Cache only their metadata, not one full decoded report per historical patch.
 const arenaArchiveMeta=new Map();
@@ -416,7 +429,7 @@ function garderCalcule() {
   const towerTeams=teams(towerReport,'tower'),raidTeams=teams(raidReport,'raid');
   const modes=[...towerTeams,...raidTeams,...teams(native.arena,'arena')];
   const tw={trios:towerTeams};
-  const cle=[VER,c3?.date,towerReport?.date,raidReport?.date,native.arena?.date,scope,optimizationProfile(S),palier].join('|');if(GARDER.cle===cle)return GARDER.r;
+  const cle=[VER,c3?.date,towerReport?.date,raidReport?.date,native.arena?.date,scope,profileV2(S),palier].join('|');if(GARDER.cle===cle)return GARDER.r;
   const CH=G.CHAR_BY_ID||{},owned=Object.keys(S.owned).filter(id=>Number(S.owned[id])>0).map(Number).filter(id=>CH[id]);
   const gearByUid=new Map((S.gear?.items||[]).map(x=>[String(x.uid),x]));
   const progression=id=>{
@@ -766,7 +779,18 @@ http.createServer(async (req, res) => {
           motors,mechanics:{summary:mechanics.summary,plan:mechanicPlan},facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
           contradictions:knowledge.contradictions.filter(f=>subjects.has(f.subject)).length,learningReady:false});
       }
-      if (u.pathname === '/api/etat') return send(res, 200, etat());
+      if(u.pathname==='/api/collection/export'&&req.method==='GET'){
+        const report=inventoryExport();return send(res,report?200:404,report||{err:'Aucune collection locale disponible.'});
+      }
+      if(u.pathname==='/api/garder/calcul'&&req.method==='POST'){
+        const q=JSON.parse(await body(req)),save=readJc(D('data','sauvegarde.json'));
+        if(!save?.owned)return send(res,409,{err:'Importe ta collection.'});
+        if(q.profile&&q.profile!==profileV2(save))return send(res,409,{err:'La collection a changé. Actualise puis relance.'});
+        if(brainDiagnosticBusy||(job&&!job.fin))return send(res,409,{err:'Un calcul est déjà en cours.'});
+        const options=keepCalculation(save,garderCalcule(),q.force===true);
+        return send(res,200,options?{id:lancer('cauchemar3',options),palier:options.palier}:{cached:true});
+      }
+      if (u.pathname === '/api/etat') { try{inventoryExport()}catch(e){if(!inventoryMirror.warned){inventoryMirror.warned=true;say('Export de collection indisponible : '+e.message)}}return send(res,200,etat()); }
       if (u.pathname === '/api/lancer' && req.method === 'POST') { if(brainDiagnosticBusy)return send(res,409,{err:'Un diagnostic Brain est en cours.'}); const q = JSON.parse(await body(req)); return send(res, 200, { id: lancer(q.action, q.options || {}) }); }
       if (u.pathname === '/api/arreter' && req.method === 'POST') { if (job && !job.fin) { if (job.chaine) job.chaine.arretee = true; job.proc.kill(); say(job.nom + ' : arrete'); } return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/script') return send(res, 200, scriptInfo(false));
@@ -885,7 +909,7 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/script/code') { const f = scriptFile(); return send(res, f ? 200 : 404, f ? readFileSync(f, 'utf8') : 'introuvable', 'text/plain; charset=utf-8'); }
       if (u.pathname === '/api/ouvrir' && req.method === 'POST') { const url = JSON.parse(await body(req)).url; if (/^https:\/\/(github\.com\/(?:Drien95\/kitsu-ai|akasunaxv\/KitsuV2)|kitsu\.games|www\.tampermonkey\.net)\b/.test(url)) exec(process.platform === 'win32' ? `start "" "${url}"` : `xdg-open "${url}"`); return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/resultat') { const f = path.basename(u.searchParams.get('f') || ''); const p = D('resultats', f); if (!existsSync(p)) return send(res, 404, { err: 'introuvable' }); return send(res, 200, readFileSync(p), /\.json$/.test(f) ? 'application/json' : 'text/plain; charset=utf-8'); }
-      if (u.pathname === '/api/sauvegarde' && req.method === 'POST') { const b = await body(req); const j = JSON.parse(b); if (!j.owned || !j.lv) return send(res, 400, { err: "ce n'est pas un export KitsuV2" }); mkdirSync(D('data'), { recursive: true }); writeFileSync(D('data', 'sauvegarde.json'), b); say(`sauvegarde importee (${Object.keys(j.owned).length} cartes)`); return send(res, 200, { ok: true }); }
+      if (u.pathname === '/api/sauvegarde' && req.method === 'POST') { const b = await body(req); const j = JSON.parse(b); if (!j?.owned || !j.lv || typeof j.owned!=='object' || typeof j.lv!=='object' || Array.isArray(j.owned) || Array.isArray(j.lv) || !Object.keys(j.owned).length) return send(res, 400, { err: "ce n'est pas une sauvegarde complète KitsuV2" }); mkdirSync(D('data'), { recursive: true }); const file=D('data','sauvegarde.json'),old=readJ(file); if(old?.owned){const previous=D('data','sauvegarde.precedente.json');writeFileSync(previous+'.tmp',JSON.stringify(old));renameSync(previous+'.tmp',previous)}writeFileSync(file+'.tmp',b);renameSync(file+'.tmp',file);jCache.delete(file); say(`sauvegarde importee (${Object.keys(j.owned).length} cartes)`); return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/dossier' && req.method === 'POST') { const d = { resultats: 'resultats', data: 'data', moteur: '.' }[JSON.parse(await body(req)).d] || '.'; const p = D(d); mkdirSync(p, { recursive: true }); exec(process.platform === 'win32' ? `explorer "${p}"` : `xdg-open "${p}"`); return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/redemarrer-pool' && req.method === 'POST') { await fermerPool(); ENG = await loadEngine(); VER = ENG.version; MAN = JSON.parse(readFileSync(D('engine', VER, 'manifest.json'), 'utf8')); brainCache.clear(); brainAudit.reset(); say(`moteur recharge : ${VER}`); return send(res, 200, { ok: true, version: VER }); }
     }

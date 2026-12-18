@@ -114,6 +114,7 @@ else
       enginePrepareQueue = operation.catch(() => {});
       return operation;
     };
+    handle("importCollection", (save) => require("./classic.cjs").importCollection(classicData, save));
     handle("seed", (save) => require("./classic.cjs").seed(classicData, save));
     handle("readCoach", async () => {
       // The local Coach engine owns the save file. Start it before trying to

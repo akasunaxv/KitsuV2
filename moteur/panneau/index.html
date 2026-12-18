@@ -1579,7 +1579,7 @@ async function voir(f) {
   else html = `<pre style="max-height:70vh">${esc(/\.json$/.test(f) ? JSON.stringify(JSON.parse(t), null, 1) : t)}</pre>`;
   $('mbox').innerHTML = `<h2>${esc(f)}</h2>${html}`; $('modal').style.display = 'flex';
 }
-async function importer(file) { try { await api('/api/sauvegarde', { method: 'POST', body: await file.text() }); toast('Sauvegarde importée'); refresh(); colCharger(); } catch (e) { alert('Import impossible : ' + e.message); } }
+async function importer(file) { try { await api('/api/sauvegarde', { method: 'POST', body: await file.text() }); toast('Sauvegarde importée'); if(window.parent!==window)window.parent.postMessage('inventory-imported','*');refresh(); colCharger(); } catch (e) { alert('Import impossible : ' + e.message); } }
 document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => lancer(b.dataset.act));
 const drop = $('drop'); drop.onclick = () => $('file').click(); $('file').onchange = e => e.target.files[0] && importer(e.target.files[0]);
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('hot'); }; drop.ondragleave = () => drop.classList.remove('hot');
@@ -2654,7 +2654,7 @@ function syRaid() {
   return { joues: H.length, gagnes: g, der: H[0]?.t || null, prevu: r0 ? r0.par?.['bons-3']?.victoire ?? r0.note : null, ids: r0?.ids || null };
 }
 function syArene() { const m = syModes().arene; return m ? { prevu: m.now, ids: m.trio, prive: m.source !== 'public' } : null; }
-function syTout() { if (!E) return; sideRender(E.job && !E.job.fin); dashRender(); const p = pageAct(); if (p === 'campagne') syCampRender(); if (p === 'tour') syTourRender(); if (p === 'resultats') planRender(); }
+function syTout() { if (!E) return; sideRender(E.job && !E.job.fin); dashRender(); const p = pageAct(); if (p === 'campagne') syCampRender(); if (p === 'tour') syTourRender(); if (p === 'resultats') {planRender();gdTick();} }
 
 // ---- page Tour : un seul cadre ----
 function syTourRender() {
@@ -2880,6 +2880,19 @@ function colRender() {
 // ---------- 5.69 : cartes a garder a la Transcendance (/api/garder, calcul Campagne et Tour du palier suivant) ----------
 const GD = { j: null, charge: false }, gdJour = d => jourMois(typeof d === 'number' ? d : Date.parse(d) || Date.now());
 async function gdCharger() { if (GD.charge) return; GD.charge = true; try { GD.j = await api('/api/garder'); } catch (e) { GD.j = { err: e.message }; } GD.charge = false; gdRender(); }
+async function gdRun(force){
+ if(GD.sending||window.v2Busy)return toast('Un calcul est déjà en cours.');
+ GD.sending=true;
+ try{const r=await api('/api/garder/calcul',{method:'POST',body:JSON.stringify({profile:E?.sauvegarde?.profil,force})});
+ GD.jobId=r.id;await gdCharger();toast(r.cached?'Liste actualisée depuis le calcul personnel compatible.':'Calcul Campagne personnel lancé pour le palier '+r.palier+'.');await refresh();
+ }catch(e){toast(e.message);await gdCharger()}finally{GD.sending=false}
+}
+function gdTick(){
+ const profile=E?.sauvegarde?.profil,j=E?.job;
+ if(GD.profile!==profile){GD.profile=profile;gdCharger()}
+ if(GD.jobId&&j?.id===GD.jobId&&j.fin){GD.jobId=null;gdCharger()}
+ if(GD.j)gdRender();
+}
 function gdRender() {
   const j = GD.j, ent = '<h2>Cartes à garder à la Transcendance</h2>';
   if (!j) return setH('gdBox', `<div class="card">${ent}<div class="skel"></div></div><div class="sp"></div>`);
@@ -2897,8 +2910,14 @@ function gdRender() {
     (selected.map(c=>'<div class="sy-row">'+pf(c.id)+' <b>'+esc(c.nom)+'</b> · '+(c.stars??0)+'★ · niv. '+(c.level??1)+'</div>').join('')||'<p class="muted">Aucune LR éligible.</p>')+
     '</div><div><h3>Bonus UR / SSR</h3>'+(bonus?pf(bonus.id)+' <b>'+esc(bonus.nom)+'</b> · '+(bonus.stars??0)+'★':'<p class="muted">Aucun bonus éligible.</p>')+
     '<p class="muted">Gardées d’office : '+nOff+'.</p></div></div>';
-  if(j.provisional)return setH('gdBox','<div class="card">'+ent+avert+shortlist+'<button class="ghost" onclick="go(&quot;campagne&quot;)">Ouvrir Campagne</button></div><div class="sp"></div>');
-  setH('gdBox', `<div class="card">${ent}${avert}${shortlist}<details style="margin-top:12px"><summary>Détails du calcul</summary><div class="grid g4">
+  const job=typeof E!=='undefined'?E?.job:null, busy=!!(job&&!job.fin)||(typeof window!=='undefined'&&window.v2Busy);
+  const ownRun=!!(job&&job.id===GD.jobId&&!job.fin);
+  const status=ownRun?campProgres(job.lignes||[]):null;
+  const controls='<div class="row"><button id="gdCalculate" '+(busy?'disabled':'')+' onclick="gdRun(false)">Recalculer les cartes à garder</button>'+
+    (j.suivant&&!j.provisional?'<button class="ghost" '+(busy?'disabled':'')+' onclick="gdRun(true)">Relancer la simulation personnelle</button>':'')+'</div>'+
+    (status?'<p role="status">'+esc(status.txt)+'</p><progress max="100" value="'+status.pct+'"></progress>':busy?'<p class="muted">Un calcul est en cours.</p>':'<p class="muted">Ta collection uniquement, au prochain palier. Un rapport compatible est réutilisé ; sinon la Campagne personnelle est simulée.</p>');
+  if(j.provisional)return setH('gdBox','<div class="card">'+ent+avert+shortlist+controls+'</div><div class="sp"></div>');
+  setH('gdBox', `<div class="card">${ent}${avert}${shortlist}${controls}<details style="margin-top:12px"><summary>Détails du calcul</summary><div class="grid g4">
     ${tile("Gardées d'office", nOff, nOff ? j.office.map(o => esc(court(o.nom))).join(', ') : 'aucune')}
     ${tile('Au choix', `${nCh} / ${j.places} + 1`, j.libres ? `${j.libres} place${j.libres > 1 ? 's' : ''} libre${j.libres > 1 ? 's' : ''} : rien de plus à gagner en combats` : `${j.places} cartes et 1 UR ou SSR`)}
     ${tile('Campagne gardée', `${C.gardes} / ${C.avecTout}`, `combats sûrs à 3★ (au moins ${j.seuil} %) avec ces cartes seules, ${pal}`)}

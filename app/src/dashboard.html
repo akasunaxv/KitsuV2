@@ -142,7 +142,16 @@ for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['syn
  const glyph={gear:'M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10',cards:'M4 4h12v17H4ZM9 1h11v16',sync:'M3 9a9 9 0 0 1 16-3l2 3h-6m6 6a9 9 0 0 1-16 3l-2-3h6',brain:'M12 5l7 4v7l-7 4-7-4V9ZM12 5v15M5 9l14 7M19 9 5 16'}[page];
  link.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="'+glyph+'"/></svg>'+label;
  sidebar.before(link);
- if(page==='sync')section.append(button('Importer un fichier JSON',()=>send('import-file')),button('Installer le coach',()=>send('install-coach'),'ghost'));
+ if(page==='cards'){
+  const copy=button('Exporter mes cartes et modules (JSON)',async()=>{
+   try{const x=await api('/api/collection/export');const url=URL.createObjectURL(new Blob([JSON.stringify(x,null,2)],{type:'application/json'}));
+    const a=el('a','');a.href=url;a.download='kitsu-collection-personnelle.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+    toast('Inventaire local exporté.');
+   }catch(e){toast(e.message)}
+  });
+  section.append(copy,el('p','muted','Export local automatique à partir de la dernière sauvegarde importée : MR, LR-X, LR et modules possédés. Ce fichier n’est pas une sauvegarde complète du jeu.'));
+ }
+ if(page==='sync')section.append(button('Importer un fichier JSON',()=>document.getElementById('file').click()),button('Installer le coach',()=>send('install-coach'),'ghost'));
  tools.append(button(label,()=>navigate(page)));
 }
 root.before(tools);

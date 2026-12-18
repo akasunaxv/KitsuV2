@@ -1,4 +1,9 @@
-# 6.13.20
+# 6.13.21
+
+- Progresser : recalcul personnel des cartes à garder au prochain palier, suivi du calcul et réutilisation des rapports compatibles.
+- Ma collection : export JSON local des MR, LR-X, LR possédées et du stock de modules avec équipements, distinct de la sauvegarde intégrale.
+
+## 6.13.20
 
 - Progresser : sélection de cibles PvE/PvP par gain simulé dans leur meilleur mode, au lieu de toutes les cartes des bannières. Distingue la carte manquante, le doublon et l’éveil projeté ; indique le mode et les unités.
 - Les cibles supplémentaires du catalogue proviennent uniquement d’un rapport complet compatible. Le comparatif rapide ne lance pas cette analyse.
