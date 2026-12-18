@@ -26,6 +26,7 @@ jobs:
             npm view "$p" version engines dependencies --json
           done
           npm pkg set "dependencies.electron-updater=6.8.11" "devDependencies.electron=45.8.1" "devDependencies.electron-builder=26.18.1" "overrides.electron-updater.semver=7.8.6" "overrides.app-builder-lib.semver=7.8.6"
+          node -e 'const fs=require("fs"),p=require("./package.json");Object.assign(p.overrides,{"@electron/asar":{".":"4.3.4",glob:"15.0.8",minimatch:"11.0.17"},"@electron/universal":"3.0.6","electron-winstaller":"5.4.4",temp:{rimraf:"6.1.5"},tar:"8.1.9"});p.overrides["app-builder-lib"].minimatch="11.0.17";p.engines.node=">=22.12.0";fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n");'
           npm install --package-lock-only --ignore-scripts --no-fund --no-audit
           npm audit --json > after.json || true
           npm audit --omit=dev --json > runtime.json || true
@@ -39,3 +40,44 @@ jobs:
             app/runtime.json
             app/package.json
             app/package-lock.json
+  package:
+    needs: resolve
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: dependency-candidate
+          path: candidate
+      - shell: pwsh
+        run: |
+          Copy-Item candidate/package.json app/package.json -Force
+          Copy-Item candidate/package-lock.json app/package-lock.json -Force
+      - run: npm ci
+        working-directory: app
+      - run: npm run lint
+        working-directory: app
+      - run: npm run release
+        working-directory: app
+      - run: node moteur/tests-puissance.mjs
+      - name: Install candidate and smoke test
+        shell: pwsh
+        run: |
+          $v = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
+          $exe = "KitsuV2-Setup-$v.exe"
+          $hash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes("app/dist/$exe")))
+          $manifest = Get-Content app/dist/latest.yml -Raw
+          if (!$manifest.Contains($hash) -or !$manifest.Contains($exe) -or !(Test-Path "app/dist/$exe.blockmap")) {throw "Manifeste incomplet"}
+          $dir = Join-Path $env:RUNNER_TEMP KitsuV2
+          $setup = Start-Process "app/dist/$exe" -ArgumentList "/S","/D=$dir" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) {throw "Installation impossible"}
+          $test = Start-Process "$dir/KitsuV2.exe" -ArgumentList "--verify-installation" -PassThru
+          if (!$test.WaitForExit(60000) -or $test.ExitCode -ne 0) {throw "Echec au lancement du tableau de bord"}
+          if (!(Test-Path "$dir/resources/kitsu_ai.user.js")) {throw "Coach absent"}
