@@ -720,7 +720,7 @@ http.createServer(async (req, res) => {
           brainCache.set('global',{patch,engineVersion:VER,save:null,journal:null,data:global});
         }
         const {graph,knowledge,journalExcluded,journalEligible,mechanics}=data;
-        const capture=roster==='owned'?(data.capture??=battleJournalCoverage((Array.isArray(journal)?journal:[]).filter(r=>r?.engineVersion===patch))):null;
+        const capture=roster==='owned'?(data.capture??=battleJournalCoverage((Array.isArray(journal)?journal:[]).filter(r=>r && r.engineVersion===patch))):null;
         const nativeAudit=brainAudit.status({version:VER,patch});
         const {readPatchChange}=await import('./lib/brain-patches.mjs');
         const patchChange=readPatchChange(D('data','brain'));
