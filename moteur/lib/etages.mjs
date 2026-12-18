@@ -22,7 +22,10 @@ export async function parCombat(o) {
   // Combats : index global, difficulte, paquet, place dans le paquet.
   const F = []; paquets.forEach((ps, di) => ps.forEach((p, pi) => p.f.forEach((f, k) => F.push({ f, di, pi, k }))));
   const NF = F.length, NC = cands.length, idxF = new Map(F.map((x, i) => [x.di + '|' + x.pi + '|' + x.k, i]));
-  const n = new Uint8Array(NC * NF), s = new Uint8Array(NC * NF);
+  if (!Number.isSafeInteger(conf) || conf < 1 || conf > 65532) throw new Error('Nombre de confirmations invalide');
+  const Counts = conf <= 252 ? Uint8Array : Uint16Array;
+  const n = new Counts(NC * NF), s = new Counts(NC * NF);
+  const validStars = (v, len) => typeof v === 'string' && v.length === len && /^[0-3]+$/.test(v);
   const run = async (jobs, taille) => { const r = await pool.runAll(jobs, WA, { stop3: true }, taille); simules += jobs.reduce((a, j) => a + j.fights.length * j.seeds.length, 0); return r; };
 
   // 1) candidats, paquet par paquet (journal : une ligne par trio, paquet et tirage, etoiles de chaque combat)
@@ -32,7 +35,7 @@ export async function parCombat(o) {
     const part = items.slice(a, a + 20000), todo = [];
     const cle = x => h53(`E|${sigG}|${wKey}|${paquets[x.di][x.pi].cle}|${x.seed}|${cleTrio[cands[x.ci]]}`);
     const poser = (x, st) => { for (let k = 0; k < st.length; k++) { const i = x.ci * NF + idxF.get(x.di + '|' + x.pi + '|' + k); n[i]++; if (st[k] === '3') s[i]++; } };
-    for (const x of part) { const v = J.get(cle(x)) || connu(cands[x.ci], x.di, x.pi, x.seed); if (v) { poser(x, v); repris++; } else todo.push(x); }
+    for (const x of part) { const v = J.get(cle(x)) || connu(cands[x.ci], x.di, x.pi, x.seed); if (validStars(v, paquets[x.di][x.pi].f.length)) { poser(x, v); repris++; } else todo.push(x); }
     if (todo.length) {
       const r = await run(todo.map(x => ({ type: 'etoiles', team: equipeDe(cands[x.ci]), fights: paquets[x.di][x.pi].f, seeds: [x.seed] })), 8);
       r.forEach((y, j) => { poser(todo[j], y.st); J.set(cle(todo[j]), y.st); }); J.flush();
@@ -55,7 +58,7 @@ export async function parCombat(o) {
     const part = conf2.slice(a, a + 20000), todo = [];
     const cle = x => h53(`E2|${sigG}|${wKey}|${sigCombat(F[x.fi].f)}|${conf}|${cleTrio[cands[x.ci]]}`);
     const poser = (x, st) => { const i = x.ci * NF + x.fi; for (const c of st) { n[i]++; if (c === '3') s[i]++; } };
-    for (const x of part) { const v = J.get(cle(x)); if (v) { poser(x, v); repris++; } else todo.push(x); }
+    for (const x of part) { const v = J.get(cle(x)); if (validStars(v, conf)) { poser(x, v); repris++; } else todo.push(x); }
     if (todo.length) {
       const r = await run(todo.map(x => ({ type: 'etoiles', team: equipeDe(cands[x.ci]), fights: [F[x.fi].f], seeds: seeds2 })), 16);
       r.forEach((y, j) => { poser(todo[j], y.st); J.set(cle(todo[j]), y.st); }); J.flush();
@@ -85,7 +88,7 @@ export async function parCombat(o) {
   const sousSeuil = durs.filter(fi => meilleur[fi].p < seuil).length, campPlus = durs.length - sousSeuil;
   const T = trios.length, seedsS = Array.from({ length: conf }, (_, i) => 4 + i), specs = new Map();
   const cleS = fi => h53(`S|${sigG}|${wKey}|${sigCombat(F[fi].f)}|${sigColl}|${conf}`);
-  for (const fi of durs) { const v = J.get(cleS(fi)); if (v) { specs.set(fi, JSON.parse(v)); repris++; } }
+  for (const fi of durs) { const v = J.get(cleS(fi)); if (v) { try { const rows = JSON.parse(v); if (Array.isArray(rows) && rows.every(x => Array.isArray(x.ids) && x.ids.length === 3 && Number.isInteger(x.s) && x.s >= 0 && x.n === 3 + conf && x.s <= x.n)) { specs.set(fi, rows); repris++; } } catch {} } }
   const reste = durs.filter(fi => !specs.has(fi)), msCombat = []; let debutS = Date.now(), campFini = false;
   log(`par combat : ${sousSeuil} combats sous ${Math.round(seuil * 100)} % de 3 etoiles${campPlus ? ` et ${campPlus} combats ${TOUS ? 'entre ' + Math.round(seuil * 100) + ' et 100 %' : 'de Campagne sous 100 %'}` : ''}, ${specs.size} deja cherches (journal), ${reste.length} a chercher sur tous les ${T} trios, ${o.selectionOnly ? 'présélection seule, recherche approfondie dans le moteur auto' : TOUS ? 'sans budget (recherche directe)' : `budget ${Math.round(budget / 60e3)} min`}`);
   // 5.47 : combats cherches par groupes de GS (8) : une seule tache par trio joue tous les combats du groupe qu'il n'a pas deja joues
