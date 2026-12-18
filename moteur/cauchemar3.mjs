@@ -164,15 +164,15 @@ const cleTrio = new Proxy([], { get: (o, k) => { if (k === 'length') return T; i
 // Signature d'un combat : les ennemis tels que le jeu les met en place (stats, niveau, boss).
 const sigCombat0 = f => { try { return f + JSON.stringify(B.enemies(G.setupBattle(G.findFight(f), [{ id: IDS[0], lv: 1, stars: 0 }], 1).st).map(e => [e.id, e.name, e.lv, e.atk, e.def, e.maxHp, e.spd, e.boss ? 1 : 0])); } catch { return f; } };
 const sigCache = new Map(), sigCombat = f => sigCache.get(f) ?? sigCache.set(f, sigCombat0(f)).get(f);
-const camp = G.ALL_WORLDS.filter(w => w.id !== 'halloween').flatMap(w => w.fights.map(f => f.id));
+const camp = [...new Set(G.ALL_WORLDS.filter(w => w.id !== 'halloween').flatMap(w => w.fights.map(f => f.id)))];
 // 5.51 : combats valides (3 etoiles dans ta partie : pve.stars de la sauvegarde, envoye par le script depuis la 5.45). Ils ne sont
 // simules nulle part : ni course, ni etape par combat, ni plancher. --rejouer-valides : comme avant. --valides-de fichier.json : liste
 // de combats (mesures).
 const VALIDES = new Set(ROSTER_MODE === 'global' ? [] : arg('rejouer-valides') ? [] : arg('valides-de') ? JSON.parse(readFileSync(arg('valides-de'), 'utf8')) : Object.entries(SAVE.pve?.stars || {}).filter(([, v]) => v >= 3).map(([f]) => f));
 const paquets = DIFF.map(([d, suf], di) => {
   let fl = shuffle(camp.map(f => f + suf).filter(f => { try { return !!G.findFight(f); } catch { return false; } }), 101 + di);
-  if (arg('max-combats')) fl = fl.slice(0, +arg('max-combats'));
-  fl = fl.filter(f => !VALIDES.has(f)); // 5.51 : combats deja a 3 etoiles dans ta partie, jamais rejoues
+  fl = fl.filter(f => !VALIDES.has(f));
+  if (arg('max-combats')) fl = fl.slice(0, +arg('max-combats')); // 5.51 : combats deja a 3 etoiles dans ta partie, jamais rejoues
   const out = []; for (let i = 0; i < fl.length; i += PAQ) { const f = fl.slice(i, i + PAQ); out.push({ f, cle: h53(d + '#' + f.map(sigCombat).join('|')) }); }
   return out;
 });
@@ -219,7 +219,7 @@ async function rejouerLignes(lot, lignes) {
 // Maintenant seuls les paquets joues comptent : d'abord une table (trio -> mot), puis un tableau de T mots (4 octets par trio)
 // quand plus d'un trio sur 16 a joue le paquet (en pratique le 1er tour, ou tous les trios jouent).
 const OFF = DIFF.map(() => []); let NFT = 0; paquets.forEach((ps, di) => ps.forEach((p, pi) => { OFF[di][pi] = NFT; NFT += p.f.length; }));
-const FDI = new Uint8Array(NFT), FPI = new Uint16Array(NFT), FK = new Uint16Array(NFT); // combat global -> difficulte, paquet, place
+const FDI = new Uint8Array(NFT), FPI = new Uint32Array(NFT), FK = new Uint32Array(NFT); // combat global -> difficulte, paquet, place
 paquets.forEach((ps, di) => ps.forEach((p, pi) => p.f.forEach((_, k) => { const fi = OFF[di][pi] + k; FDI[fi] = di; FPI[fi] = pi; FK[fi] = k; })));
 const JOUE = 1 << 30, BITS = PAQ <= 30 && paquets.every(ps => ps.every(p => p.f.length <= 30));
 const VU1 = DIFF.map(() => []), VU23 = new Map(), DENSE = Math.max(1024, T >> 4);
