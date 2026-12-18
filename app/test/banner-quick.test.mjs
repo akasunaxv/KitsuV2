@@ -57,13 +57,13 @@ test('les deux vues accessibles affichent des cartes lisibles sans dérouler les
  const plan=panel.slice(panel.indexOf('const nbFr ='),panel.indexOf('// ---------- 5.68 : albums'));
  runInNewContext(plan+'\nplanRender();',{
   esc,pf,setH:capture,catalogueInvocation:false,
-  PX:{j:{invocation:{mesure:true,scope:'active-banners',aRefaire:false,choix:{utile:true,serie:'Kingdom',carte:{id:1,nom:'Kanki'}},gemmes:{txt:'Comparatif uniquement'},bannieres:[{serie:'Kingdom',cartes:[{id:1,carte:'Kanki',rarete:'MR',gain:6},{id:2,carte:'Riboku',rarete:'LR',gain:3}]}]}}}
+  PX:{j:{selection:{ready:true,poolKnown:true,catalogueReady:false,banners:[{id:1,carte:'Kanki',family:'PvP',score:6,possedee:false,banners:['Souvenirs Kingdom'],evidence:[{mode:'Arène simulée',gain:6,unit:'pts'}]}]},invocation:{mesure:true,scope:'active-banners',aRefaire:false,bannieres:[{serie:'Kingdom',cartes:[{id:2,carte:'Riboku',rarete:'LR',gain:0}]}]}}}
  });
  assert.doesNotMatch(rendered,/Priorité XP|Centre stratégique|Objectif stratégique|Conseils complémentaires/);
  assert.match(rendered,/<h2>Priorité d’invocation/);
  assert.match(rendered,/id="invocationProgress"/);
- assert.match(rendered,/À regarder en premier/);
- assert.match(rendered,/Kingdom.*Kanki.*Riboku/);
+ assert.match(rendered,/Cartes utiles en bannière ouverte/);
+ assert.match(rendered,/Kanki.*PvP.*Non possédée.*Kingdom.*Arène simulée/);assert.doesNotMatch(rendered,/Riboku/);
  assert.match(rendered,/Analyse avancée/);
  assert.doesNotMatch(rendered,/Catalogue MR \/ LR-X \/ LR —/);
  const cards=panel.slice(panel.indexOf('function gdRender()'),panel.indexOf('// ---------- fiche de carte (clic'));

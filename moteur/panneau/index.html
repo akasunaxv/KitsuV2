@@ -812,7 +812,8 @@
   <section class="page" id="p-resultats">
     <div class="eyebrow">Analyses</div>
     <h1>Progresser</h1>
-    <p class="lead">Compare les bannières ouvertes avec les cartes de ta collection.</p>
+    <p class="lead">Choisis tes cartes à garder et repère les gains utiles à ta collection en PvE ou en PvP.</p>
+    <div id="gdBox" aria-live="polite"></div>
     <div id="syProg"><div class="card"><div class="muted">Chargement…</div></div></div>
   </section>
 
@@ -961,7 +962,6 @@
       <div class="coll" id="coll"><div class="skel" style="grid-column:1/-1"></div></div>
     </div>
     <div class="sp"></div>
-    <div id="gdBox" hidden></div>
   </section>
 
   <!-- ===================== NOUVEAUTES ===================== -->
@@ -1111,7 +1111,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // ---------- cartes : portraits, raretes, icones ----------
 let CARTES = null, PAR_NOM = {}, CARTES_S = {};
-async function chargerCartes() { try { const r = await api('/api/cartes?schema=2'); CARTES = r.c; CARTES_S = r.s || {}; PAR_NOM = {}; for (const [id, c] of Object.entries(CARTES)) if (!(c[0] in PAR_NOM)) PAR_NOM[c[0]] = id; HC.clear(); if (AL.j) alRender(); refresh(); if (CP.j) campRender(); colRender(); } catch { setTimeout(chargerCartes, 5000); } }
+async function chargerCartes() { try { const r = await api('/api/cartes?schema=2'); CARTES = r.c; CARTES_S = r.s || {}; PAR_NOM = {}; for (const [id, c] of Object.entries(CARTES)) if (!(c[0] in PAR_NOM)) PAR_NOM[c[0]] = id; HC.clear(); if (AL.j) alRender(); refresh(); if (CP.j) campRender(); if (GD.j) gdRender(); colRender(); } catch { setTimeout(chargerCartes, 5000); } }
 const carte = x => { const id = typeof x === 'number' || /^\d+$/.test(String(x)) ? String(x) : PAR_NOM[x]; const c = CARTES?.[id]; return c ? { id, n: c[0], r: c[1], img: c[2], s: c[3], sid: c[4], pw: c[5], atk: c[6], def: c[7], spd: c[8], crit: c[9], k: c[10] || c[1] } : { n: String(x ?? '?'), r: '', k: '', img: '' }; };
 function pf(x, big) {
   const c = carte(x), ini = c.n.replace(/\(.*\)/, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
@@ -1834,17 +1834,17 @@ function planRender() {
     h += '<p class="warnc">Cette mesure ne correspond plus à ta collection, à ton palier ou à une référence native valide. Ne dépense pas tes gemmes avec ces résultats.</p>' +
       '<p class="muted">Relance la mesure avec ta sauvegarde synchronisée.</p><div style="margin-top:12px">' +
       runButton() + '</div>';
-  } else if(iv.scope==='active-banners') {
-    const ch=iv.choix, objective=modeLabels[iv.strategicGoal]||'Équilibré';
-    h+='<p class="muted">Bannières ouvertes · recherche ciblée · objectif '+esc(objective)+'.'+(Number.isFinite(iv.elapsedMs)&&iv.elapsedMs>=0?' Dernière mesure : '+dur(Math.round(iv.elapsedMs/1000))+'.':'')+'</p>';
-    if(iv.inventoryKnown===false)h+='<p class="warnc">Modules du stock inconnus : lecture indicative sans inventaire.</p>';
-    if(ch?.utile&&ch.carte)h+='<div class="tile"><div class="k">À regarder en premier</div><div class="v">'+esc(ch.serie)+'</div><div class="s">'+pf(ch.carte.id)+' '+esc(ch.carte.nom)+'</div></div>';
-    h+='<p class="warnc">'+esc(iv.gemmes?.txt||'Estimation uniquement.')+'</p>';
-    const cards=(iv.bannieres||[]).map(b=>{
-      const rows=(b.cartes||[]).map(c=>'<div class="sy-row">'+pf(c.id)+' <strong>'+esc(c.carte)+'</strong> <span class="muted">'+esc(c.possedee?(c.evolution||'Doublon'):(c.rarete||'Nouvelle carte'))+'</span> <b>'+fmt(c.gain)+'</b></div>').join('');
-      return '<div class="card"><h3>'+esc((b.souvenir?'Souvenirs ':'')+b.serie)+'</h3><div class="muted">'+esc(b.verdict||'Analyse indicative')+'</div>'+ (rows||(b.rosterAvailable===false?'<p class="muted">La composition exacte de cette bannière est inconnue.</p>':'<p class="muted">Aucune carte LR ou MR mesurée pour cette bannière.</p>'))+'</div>';
-    }).join('');
-    h+=cards?'<div class="grid g2">'+cards+'</div>':'<p class="muted">Aucune bannière ouverte mesurée.</p>';
+  } else if(!catalogueInvocation || iv.scope==='active-banners') {
+    const sel=j.selection||{}, targeted=iv.scope==='active-banners';
+    h+='<p class="muted">'+(targeted?'Comparatif rapide des bannières':'Mesure du catalogue')+(Number.isFinite(iv.elapsedMs)?' · '+dur(Math.round(iv.elapsedMs/1000)):'')+' · estimation pour ta collection.</p>';
+    h+='<p>Le score est le <b>meilleur gain simulé dans un mode</b> face à tes trios de référence. Ce n’est ni le taux de tirage ni un bonus dans tous les modes.</p>';
+    h+='<p class="muted">Campagne : points de taux de 3★. Arène et Raid : points de taux de victoire simulé. Tour : 4 étages valent 1 point. Sélection : jusqu’à 3 cartes par famille (PvE, PvP), uniquement au-dessus de 3 points dans un mode.</p>';
+    const list=rows=>(rows||[]).map(x=>'<div class="sy-row">'+pf(x.id)+' <strong>'+esc(x.carte)+'</strong> <span class="pill">'+esc(x.family)+'</span> <b>'+fmt(x.score)+' pts</b><div class="muted">'+esc(x.projection?'Éveil projeté, pas un tirage':x.possedee?(x.evolution||'Possédée · prochain doublon'):'Non possédée · à obtenir')+(x.banners?.length?' · '+esc(x.banners.join(' / ')):'')+'</div><div>'+x.evidence.map(e=>esc(e.mode)+' '+fmt(e.gain)+' '+esc(e.unit)).join(' · ')+'</div></div>').join('');
+    h+='<h3>Cartes utiles en bannière ouverte</h3>'+(list(sel.banners)||'<p class="muted">'+(sel.ready?'Aucune cible mesurée ne dépasse le seuil.':'Mesure fiable indisponible : vérifie la synchronisation de ta collection et de tes modules, puis relance le comparatif.')+'</p>');
+    if(sel.partial)h+='<p class="muted">Certaines bannières ne sont pas couvertes par ce rapport. Relance le comparatif après un changement de bannière.</p>';
+    h+='<p class="warnc">Les gains sont simulés, pas garantis. Ils ne suffisent pas à justifier une dépense de gemmes.</p>';
+    h+='<h3>'+ (sel.poolKnown?'Autres cibles du catalogue, hors bannières ouvertes':'Autres cibles du catalogue · disponibilité non confirmée')+'</h3>';
+    h+=sel.catalogueReady?(list(sel.catalogue)||'<p class="muted">Aucune autre cible mesurée au-dessus du seuil.</p>'):'<p class="muted">Aucun catalogue complet compatible. Utilise « Lancer le catalogue complet » sous Analyse avancée pour chercher aussi les cartes hors bannière.</p>';
     h+='<div style="margin-top:12px">'+runButton()+'</div>';
   } else {
     const ch = iv.choix, c = ch?.carte;
@@ -2476,7 +2476,7 @@ function route() {
   const t = PAGES[p] || ['', p]; $('crumb').innerHTML = (t[0] ? esc(t[0]) + ' · ' : '') + `<b>${esc(t[1])}</b>`;
   document.body.classList.remove('menu'); vedette(); pageVue(p);
 }
-function pageVue(p) { if (p === 'nouveautes') chargerPatchs(); if (p === 'campagne') syCampRender(); if (p === 'tour') syTourRender(); if (p === 'modele') mdRender(); if (p === 'accueil' && !MD.j) mdCharger(); if (p === 'tour') twRender(); if (p === 'raid') rdRender(); if (p === 'event') evRender(); if (p === 'sauvegarde') { if (!COL.j && !COL.charge) colCharger(); else colRender(); gdCharger(); } if (p === 'albums') alCharger(); }
+function pageVue(p) { if (p === 'resultats') gdCharger(); if (p === 'nouveautes') chargerPatchs(); if (p === 'campagne') syCampRender(); if (p === 'tour') syTourRender(); if (p === 'modele') mdRender(); if (p === 'accueil' && !MD.j) mdCharger(); if (p === 'tour') twRender(); if (p === 'raid') rdRender(); if (p === 'event') evRender(); if (p === 'sauvegarde') { if (!COL.j && !COL.charge) colCharger(); else colRender(); } if (p === 'albums') alCharger(); }
 const menu = () => document.body.classList.toggle('menu');
 function fermer() { document.body.classList.remove('menu'); $('drawer').classList.remove('on'); $('kbar').classList.remove('on'); $('veil').classList.remove('on'); }
 const voile = () => $('veil').classList.add('on');
@@ -2879,7 +2879,7 @@ function colRender() {
 }
 // ---------- 5.69 : cartes a garder a la Transcendance (/api/garder, calcul Campagne et Tour du palier suivant) ----------
 const GD = { j: null, charge: false }, gdJour = d => jourMois(typeof d === 'number' ? d : Date.parse(d) || Date.now());
-async function gdCharger() { if (GD.charge) return; GD.charge = true; try { GD.j = await api('/api/garder'); } catch (e) { GD.j = { err: e.message }; } GD.charge = false; gdRender(); colRender(); }
+async function gdCharger() { if (GD.charge) return; GD.charge = true; try { GD.j = await api('/api/garder'); } catch (e) { GD.j = { err: e.message }; } GD.charge = false; gdRender(); }
 function gdRender() {
   const j = GD.j, ent = '<h2>Cartes à garder à la Transcendance</h2>';
   if (!j) return setH('gdBox', `<div class="card">${ent}<div class="skel"></div></div><div class="sp"></div>`);
@@ -2907,7 +2907,7 @@ function gdRender() {
       <p class="muted">« Combats » : combats sûrs perdus si on retire la carte. Les étoiles, le niveau, l'éveil et les modules équipés départagent les cartes quand leur gain en combats est équivalent. Une LR simple choisie peut passer en LR-X (une seule, au hasard) : le calcul la compte comme LR.</p></div>
     <div><h3 class="cat">Ce que tu perds</h3><table><tr><th>Difficulté</th><th class="n">Avec tout</th><th class="n">Après</th><th class="n">Combats</th></tr>${diffs}</table>
       ${alts ? `<div class="sp"></div><h3 class="cat">Autres choix proches</h3><table>${alts}</table>` : ''}
-      <p class="muted">Rien n'est choisi dans le jeu : sur l'écran Transcendance, le script encadre seulement les cartes conseillées. Calcul Campagne du ${esc(gdJour(j.campagneDate))}${j.tourDate ? ', Tour du ' + esc(gdJour(j.tourDate)) : ''}.</p></div></div></details></div><div class="sp"></div>`);
+      <p class="muted">Cette liste est un conseil : aucune carte n’est choisie automatiquement dans le jeu. Calcul Campagne du ${esc(gdJour(j.campagneDate))}${j.tourDate ? ', Tour du ' + esc(gdJour(j.tourDate)) : ''}.</p></div></div></details></div><div class="sp"></div>`);
 }
 
 // ---------- fiche de carte (clic sur un portrait) ----------

@@ -1,3 +1,4 @@
+import {liveCardPools,selectiveTargets} from './lib/card-shortlist.mjs';
 import {keepBannerReports} from './lib/banner-quick.mjs';
 import {coachOverview,coachLocalBackup} from './lib/coach-overview.mjs';
 import { analyserArene, nativeCounters } from './lib/arene.mjs';
@@ -129,12 +130,15 @@ async function storeBattleRecords(incoming){
   }catch(e){say('Brain : ingestion différée, journal conservé ('+e.message+')');}
   return {...battleJournalCoverage(next),brainIngestion};
 }
-const planCalcule = async (G, catalogueComplet=false) => {
+const planCalcule = async (G, catalogueComplet=false, shortlist=false) => {
   const S = readJc(D('data', 'sauvegarde.json')); if (!S?.owned) return { err: 'aucune sauvegarde : ouvre le jeu avec le script, ou importe-la' };
   let prive = null; if (EXT?.planPrive) { try { prive = await EXT.planPrive({ D, readJ: readJc, S }); } catch (e) { say('plan prive : ' + e.message); } }
   const R = f => readJc(D('resultats', f));
   const records=readJ(D('data','combats-observes.json'))||[],engine=VER;
-  const p=planXp({ G, S, engineVersion:VER, strategicGoal:goalOf(reglages().strategicGoal), observations:observedModel(records,engine), campagne: R('cauchemar3.json'), tour: R('tour.json'), raid: R('raid.json'), conseils: catalogueComplet?R('conseils-ia.json'):keepBannerReports(R('conseils-ia.json'),R('conseils-invocation-rapide.json'),{version:VER,profile:optimizationProfile(S),collection:collectionSignature(S),palier:Number.isInteger(S.rb?.n)?S.rb.n:0}), jeu, prive });
+  const full=R('conseils-ia.json'), signature={version:VER,profile:optimizationProfile(S),collection:collectionSignature(S),palier:Number.isInteger(S.rb?.n)?S.rb.n:0};
+  const chosen=catalogueComplet?full:keepBannerReports(full,R('conseils-invocation-rapide.json'),signature);
+  const p=planXp({ G, S, engineVersion:VER, strategicGoal:goalOf(reglages().strategicGoal), observations:observedModel(records,engine), campagne: R('cauchemar3.json'), tour: R('tour.json'), raid: R('raid.json'), conseils: chosen, jeu, prive });
+  if(shortlist)p.selection=selectiveTargets({current:chosen?.invocation,full:full?.invocation,signature,open:liveCardPools(G,S,Date.now())});
   return p;
 };
 // Le modele vivant (5.28) : instantane apres chaque calcul et a l'ouverture de la page, ajoute seulement si quelque chose a change.
@@ -848,7 +852,7 @@ http.createServer(async (req, res) => {
         }
         return send(res,200,budgetScenarios(actions,q.budget,goalOf(reglages().strategicGoal)));
       }
-      if (u.pathname === '/api/plan') return send(res, 200, await planCalcule(ENG.G,u.searchParams.get('invocation')==='catalogue'));
+      if (u.pathname === '/api/plan') return send(res, 200, await planCalcule(ENG.G,u.searchParams.get('invocation')==='catalogue',true));
       // Repond tout de suite avec l'historique ; s'il manque un instantane, il est pris apres la reponse (le panneau redemande ensuite).
       if (u.pathname === '/api/modele') { const enCours = !MODELE.aJour(); send(res, 200, { historique: MODELE.historique(), adn: MODELE.adn(), enCours }); if (enCours) setImmediate(() => noterModele().catch(e => say('modele : ' + e.message))); return; }
       // Base commune (partage des calculs Campagne) : etat de mon ID, supprimer mes envois, changer d'ID. Les interrupteurs passent par /api/reglages.

@@ -9,6 +9,7 @@ app.whenReady().then(async()=>{
   res.setHeader('Content-Type','text/html; charset=utf-8');
   if(req.url==='/host')return res.end('<script>window.ready=false;onmessage=e=>{if(e.data==="ready")window.ready=true}</script><iframe sandbox="allow-scripts allow-same-origin allow-modals allow-downloads allow-forms" src="/#accueil"></iframe>');
   if(req.url==='/')return res.end(html);
+  if(req.url==='/api/garder'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({provisional:true,palier:2,palierReel:2,places:5,office:[],cartes:[{id:1,nom:'LR témoin',stars:2,level:99}],campagne:{}}))}
   if(req.url==='/api/plan'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({invocation:{mesure:false}}))}
   res.writeHead(503,{'Content-Type':'application/json'});res.end('{"err":"Offline smoke test"}');
  });
@@ -39,10 +40,13 @@ app.whenReady().then(async()=>{
   d.querySelector('#nav a[href="#resultats"]')?.click();
   const progressPage=d.querySelector('#p-resultats');
   for(let i=0;i<60&&!progressPage?.querySelector('#invocationProgress');i++)await new Promise(r=>setTimeout(r,50));
+  for(let i=0;i<60&&!progressPage?.querySelector('#gdBox')?.textContent.includes('LR témoin');i++)await new Promise(r=>setTimeout(r,50));
+  const keepBox=progressPage?.querySelector('#gdBox');
   const progressText=progressPage?.textContent||'';
   const advanced=Array.from(progressPage?.querySelectorAll('details')||[]).find(x=>x.querySelector('summary')?.textContent==='Analyse avancée');
   advanced?.querySelector('summary')?.click();
   const progress=!!progressPage&&d.defaultView.getComputedStyle(progressPage).display!=='none'
+    &&!!keepBox&&d.defaultView.getComputedStyle(keepBox).display!=='none'&&keepBox.textContent.includes('LR témoin')&&keepBox.textContent.includes('Liste provisoire')
     &&progressText.includes('Comparer les bannières ouvertes')&&!!advanced?.open&&progressText.includes('Lancer le catalogue complet')
     &&!(/Objectif stratégique|Centre stratégique|Priorité XP|Conseils complémentaires/.test(progressText));
   return {ready:window.ready,missing,campaign:campaignVisible,progress,coach:startsClosed&&opens&&plan&&dock.hidden};

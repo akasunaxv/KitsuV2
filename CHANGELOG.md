@@ -1,4 +1,10 @@
-# 6.13.19
+# 6.13.20
+
+- Progresser : sélection de cibles PvE/PvP par gain simulé dans leur meilleur mode, au lieu de toutes les cartes des bannières. Distingue la carte manquante, le doublon et l’éveil projeté ; indique le mode et les unités.
+- Les cibles supplémentaires du catalogue proviennent uniquement d’un rapport complet compatible. Le comparatif rapide ne lance pas cette analyse.
+- Cartes à garder à la Transcendance : liste à nouveau visible sur Progresser, distincte du guide d’éveil. Aucune action sur la sauvegarde.
+
+## 6.13.19
 
 - Bannières : vedettes et pools propres à chaque bannière ; les formes éveillées ne sont plus proposées au tirage. Relancer le comparatif après la mise à jour.
 - Sauvegarde : une seule fiche par MR, avec son état éveillé si possédé. Les éditions distinctes, LR et LR-X restent séparées.
