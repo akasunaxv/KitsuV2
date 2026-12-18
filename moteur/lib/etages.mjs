@@ -45,7 +45,7 @@ export async function parCombat(o) {
 
   // 2) confirmation : les 8 meilleurs candidats de chaque combat (au moins une fois 3 etoiles) jouent `conf` tirages de plus
   const seeds2 = Array.from({ length: conf }, (_, i) => 3 + i), conf2 = [];
-  const pretT = o.dejaAu99 ? t => t >= 0 && trios[t].every(o.dejaAu99) : null, pretCi = pretT && cands.map(pretT);
+  const pretT = o.dejaAu99 ? t => Number.isInteger(t) && t >= 0 && t < trios.length && trios[t].every(o.dejaAu99) : null, pretCi = pretT && cands.map(pretT);
   for (let fi = 0; fi < NF; fi++) {
     const L = []; for (let ci = 0; ci < NC; ci++) if (s[ci * NF + fi]) L.push(ci);
     L.sort((a, b) => s[b * NF + fi] - s[a * NF + fi] || a - b); for (const ci of L.slice(0, garde)) conf2.push({ ci, fi });
@@ -71,7 +71,7 @@ export async function parCombat(o) {
   // 5.48 : plancher (o.essais : combat -> { t, p, n }, meilleur trio du dernier calcul rejoue 64 tirages) : il remplace le meilleur
   // s'il fait mieux. Combats a 3 etoiles dans ta partie (o.acquisJeu) : pas de specialistes.
   const ESS = o.essais || new Map(), AJ = o.acquisJeu || new Set(), essF = F.map(x => ESS.get(x.f) || null); let planchers = 0;
-  F.forEach((x, fi) => { const e = essF[fi]; if (e && e.p > meilleur[fi].p) { meilleur[fi] = { t: e.t, p: e.p, n: e.n, spec: false }; planchers++; } });
+  F.forEach((x, fi) => { const e = essF[fi]; if (e && Number.isInteger(e.t) && e.t >= 0 && e.t < trios.length && e.p > meilleur[fi].p) { meilleur[fi] = { t: e.t, p: e.p, n: e.n, spec: false }; planchers++; } });
 
   // 3) specialistes sur les combats sous le seuil
   // 5.27 : la Campagne N/D/E n'est plus jouee par tous les trios pendant la course. Pour que son meilleur trio reste cherche
@@ -133,13 +133,13 @@ export async function parCombat(o) {
   const restants = durs.filter(fi => !specs.has(fi)).length, msMoy = msCombat.length ? msCombat.reduce((a, b) => a + b, 0) / msCombat.length : simules ? 1.05 * T / (simules / ((Date.now() - T0) / 1000)) * 1000 : null; // sinon : estime a la vitesse de ce calcul
   const indexTrio = o.indexDe ? { get: k => o.indexDe(k.split('-').map(Number)) } : new Map(trios.map((t, i) => [t.join('-'), i])); // 5.42.1 : sans table de 7 M cles
   let trouves = 0;
-  for (const [fi, L] of specs) { const x = L[0]; if (x && x.s / x.n > meilleur[fi].p) { meilleur[fi] = { t: indexTrio.get(x.ids.join('-')), p: x.s / x.n, n: x.n, spec: true }; trouves++; } }
+  for (const [fi, L] of specs) { const x = L.find(row => Number.isInteger(indexTrio.get(row.ids.join('-')))); if (x && x.s / x.n > meilleur[fi].p) { meilleur[fi] = { t: indexTrio.get(x.ids.join('-')), p: x.s / x.n, n: x.n, spec: true }; trouves++; } }
 
   // Plan minimal : trio qui couvre le plus de combats encore non couverts (a un tirage pres du meilleur), puis le suivant.
   const tol = 1 / plein + 1e-9, couvert = new Uint8Array(NF), plan = [], planDe = new Int32Array(NF).fill(-1);
   const ciDe = new Map(cands.map((t, i) => [t, i])), pDe = (t, fi) => { if (essF[fi]?.t === t) return essF[fi].p; const ci = ciDe.get(t) ?? -1; if (ci >= 0 && n[ci * NF + fi] >= plein) return P(ci, fi); const L = specs.get(fi), x = L?.find(y => y.ids.join('-') === trios[t].join('-')); return x ? x.s / x.n : -1; };
   const vise = F.map((_, fi) => meilleur[fi].p > 0);
-  const pool2 = [...new Set([...cands, ...meilleur.filter(m => m.spec).map(m => m.t), ...essF.filter(Boolean).map(e => e.t)])];
+  const pool2 = [...new Set([...cands, ...meilleur.filter(m => m.spec).map(m => m.t), ...essF.filter(Boolean).map(e => e.t)])].filter(t => Number.isInteger(t) && t >= 0 && t < T);
   while (plan.length < 15) {
     let best = -1, bc = 0;
     for (const t of pool2) { let c = 0; for (let fi = 0; fi < NF; fi++) if (vise[fi] && !couvert[fi] && pDe(t, fi) >= meilleur[fi].p - tol) c++; if (c > bc) { bc = c; best = t; } }
@@ -150,7 +150,7 @@ export async function parCombat(o) {
 
   // Comparaison avec le script Tampermonkey (trios de tes 10 cartes les plus fortes) : meilleur trio du script sur chaque combat.
   const pScript = F.map((_, fi) => { let b = 0; for (let ci = 0; ci < NC; ci++) if (scriptSet.has(cands[ci]) && n[ci * NF + fi]) b = Math.max(b, P(ci, fi)); return b; });
-  const table = [], ti = new Map(), refT = t => { if (t < 0) return -1; if (!ti.has(t)) { ti.set(t, table.length); table.push(trios[t]); } return ti.get(t); };
+  const table = [], ti = new Map(), refT = t => { if (!Number.isInteger(t) || t < 0 || t >= T) return -1; if (!ti.has(t)) { ti.set(t, table.length); table.push(trios[t]); } return ti.get(t); };
   plan.forEach(x => refT(x.t));
   const r1 = x => Math.round(100 * x);
   // Autres trios surs de chaque combat (5.21, pour le plan d'XP) : les 6 meilleurs au-dessus du seuil, plus le meilleur dont les
