@@ -5,10 +5,12 @@ const http=require('node:http');
 const {once}=require('node:events');
 app.whenReady().then(async()=>{
  const html=readFileSync(join(__dirname,'../../moteur/panneau/index.html'),'utf8');
+ let keepPosts=0;
  const server=http.createServer((req,res)=>{
   res.setHeader('Content-Type','text/html; charset=utf-8');
   if(req.url==='/host')return res.end('<script>window.ready=false;onmessage=e=>{if(e.data==="ready")window.ready=true}</script><iframe sandbox="allow-scripts allow-same-origin allow-modals allow-downloads allow-forms" src="/#accueil"></iframe>');
   if(req.url==='/')return res.end(html);
+  if(req.url==='/api/garder/calcul'&&req.method==='POST'){keepPosts++;res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({id:42,palier:3}))}
   if(req.url==='/api/garder'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({provisional:true,palier:2,palierReel:2,places:5,office:[],cartes:[{id:1,nom:'LR témoin',stars:2,level:99}],campagne:{}}))}
   if(req.url==='/api/plan'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({invocation:{mesure:false}}))}
   res.writeHead(503,{'Content-Type':'application/json'});res.end('{"err":"Offline smoke test"}');
@@ -49,8 +51,11 @@ app.whenReady().then(async()=>{
     &&!!keepBox&&d.defaultView.getComputedStyle(keepBox).display!=='none'&&keepBox.textContent.includes('LR témoin')&&keepBox.textContent.includes('Liste provisoire')
     &&progressText.includes('Comparer les bannières ouvertes')&&!!advanced?.open&&progressText.includes('Lancer le catalogue complet')
     &&!(/Objectif stratégique|Centre stratégique|Priorité XP|Conseils complémentaires/.test(progressText));
-  return {ready:window.ready,missing,campaign:campaignVisible,progress,coach:startsClosed&&opens&&plan&&dock.hidden};
+  keepBox?.querySelector('#gdCalculate')?.click();
+  d.querySelector('#nav a[href="#collectionv2"]')?.click();await new Promise(r=>setTimeout(r,150));
+  const inventory=d.querySelector('#p-collectionv2')?.textContent.includes('Exporter mes cartes et modules');
+  return {inventory,ready:window.ready,missing,campaign:campaignVisible,progress,coach:startsClosed&&opens&&plan&&dock.hidden};
  })()`);
  console.log('Panel smoke',JSON.stringify(result));
- app.exit(result.ready&&result.campaign&&result.progress&&result.coach&&!result.missing.length?0:1);
+ app.exit(keepPosts===1&&result.inventory&&result.ready&&result.campaign&&result.progress&&result.coach&&!result.missing.length?0:1);
 }).catch(e=>{console.error(e);app.exit(1)});
