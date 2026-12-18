@@ -112,6 +112,8 @@ body{background-color:#060506}.side,.top{background:#090708f7!important}
 .kvFight .kvFix .kvLineWide{margin-bottom:0}
 @media(max-width:850px){.kvRank{grid-template-columns:1fr}.kvRankMetric{text-align:left}.kvLineWide{grid-template-columns:1fr}}
 .kbShell{min-width:0}.kbIntro h2{margin-bottom:4px}.kbControls input{min-width:180px;flex:1;background:var(--panel2);color:var(--txt);border:1px solid var(--line2);padding:10px;border-radius:8px}.kbLegend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--mute);margin:10px 0}.kbLegend i{width:9px;height:9px;display:inline-block;border-radius:50%;margin-right:5px}.kbLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,280px);gap:10px;align-items:stretch}.kbGraph{position:relative;min-width:0;min-height:380px;background:radial-gradient(ellipse at center,#1a1117,#080608 75%);border:1px solid var(--line);border-radius:12px;overflow:hidden}.kbGraph svg{display:block;width:100%;height:auto;min-height:380px;touch-action:none;cursor:grab}.kbZoom{position:absolute;z-index:2;top:10px;left:10px;display:flex;gap:4px}.kbZoom button{padding:5px 10px}.kbNode{cursor:pointer;outline:none}.kbNode:hover circle,.kbNode:focus-visible circle{stroke:white;stroke-width:2.5}.kbNode text{pointer-events:none}.kbDetail{max-height:640px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;overflow-wrap:anywhere}.kbDetail button,.kbResults button{display:inline-block;white-space:normal;text-align:left;margin:3px;padding:6px 9px;font-size:11px}.kbDetail p{margin:5px 0 10px}.kbResults{margin-top:12px}@media(max-width:900px){.kbLayout{grid-template-columns:1fr}.kbDetail{max-height:360px}}
+#v2LocalCoach{position:fixed;inset:auto;top:64px;left:clamp(12px,18vw,266px);z-index:90;width:min(400px,calc(100vw - 28px));max-height:calc(100vh - 82px);overflow:auto;border:1px solid #402735;border-left:3px solid #ff3155;border-radius:10px;background:#120d14;color:#f8edf1;box-shadow:0 12px 32px #000b;padding:0;font:13px/1.45 system-ui}
+#v2LocalCoach[hidden],#v2LocalCoach [hidden]{display:none!important}.localCoachHead,.localCoachRow{display:flex;justify-content:space-between;align-items:center;gap:8px}.localCoachHead{padding:9px 11px;background:#20151e}.localCoachTabs,.localCoachControls{display:flex;flex-wrap:wrap;gap:4px;padding:7px 10px;border-bottom:1px solid #362630}.localCoachTabs button,.localCoachHead button,#v2LocalCoach .localCoachBody button{font:650 12px system-ui;padding:5px 8px;letter-spacing:0;text-transform:none}.localCoachTabs [aria-pressed=true]{border-bottom:2px solid #ff3155;color:white}.localCoachBody{padding:10px 12px}.localCoachBody h3{margin:0 0 7px}.localCoachRow{padding:4px 0;border-bottom:1px solid #2c2129}.localCoachRow strong{text-align:right}.localCoachCard{margin:0 0 8px;padding:3px 8px;border:1px solid #3a2932;border-radius:6px}.localCoachGood{color:#70edae}.localCoachWarn{color:#ffd457}@media(max-width:720px){#v2LocalCoach{left:12px}}
 </style>
 <script>
 (()=>{
@@ -1320,6 +1322,10 @@ window.v2status=fallback=>{
  if(document.getElementById('majK')?.textContent==='Script à mettre à jour')return fallback||'Installe le Coach puis recharge kitsu.games.';
  return MAJDISPO&&status==='Application à jour'?'Nouvelle version disponible · téléchargement manuel sur GitHub':status||fallback;
 };
+try {
+ /*__LOCAL_COACH__*/
+ mountCoachDock({el,button,tools,navigate,api,coachDockModel,stateOf:()=>E,reportsOf:()=>({owned:personalCampaignReport,global:globalCampaignReport})});
+} catch (error) { console.error('Coach local',error); }
 send('ready');
 // Keep the existing dashboard independent of optional Brain initialization.
 function openBrainPage(){
