@@ -749,3 +749,21 @@ body.dashboard #alert:not([hidden]) {
     padding-left: 52px;
   }
 }
+
+
+#startup { display: none; }
+body.starting > main,
+body.starting > aside { visibility: hidden; }
+body.starting #startup {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: #100b10;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+#startup-title { color: var(--red); font-size: 30px; }
+#startup-status { margin: 0; color: #d3c4cb; }
