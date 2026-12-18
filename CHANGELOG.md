@@ -1,3 +1,8 @@
+## 6.13.11 — Panneau KitsuV2 en haut à gauche
+
+- Dans le jeu, un panneau réductible remplace le badge. Il affiche l’état du PC et ouvre Tableau de bord, Campagne ou Synchronisation dans le panneau local.
+- Les conseils en combat restent distincts : ce panneau de secours ne les réactive pas.
+
 ## 6.13.10 — Détection du script Tampermonkey
 
 - KitsuV2 détecte la version du script dès que son relais répond, même si les conseils en jeu n’ont pas démarré.
