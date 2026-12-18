@@ -70,7 +70,7 @@ function lireLignes(fichier, f) {
       for (const l of b.toString('utf8', 0, fin).split('\n')) if (l) f(l);
       reste = Buffer.from(b.subarray(fin + 1));
     }
-    if (reste.length) for (const l of reste.toString('utf8').split('\n')) if (l) f(l);
+    // Ignore a torn final record after an interrupted append.
   } finally { closeSync(fd); }
 }
 // Table cle numerique -> (valeur, generation). 14 octets par case, remplie au plus a 70 %.
@@ -94,8 +94,8 @@ export function ouvrirJournal(fichier) {
   const id = v => { let i = idDe.get(v); if (i === undefined) { i = pool.length; pool.push(v); idDe.set(v, i); } return i; };
   const poser = (k, v, gen) => { const x = nombreDe(k); if (x >= 0) T.poser(x, id(v), gen); else autres.set(k, [v, gen]); };
   if (existsSync(fichier)) lireLignes(fichier, l => {
-    if (l.startsWith('#g ')) { g = +l.slice(3) || 0; if (g > gMax) gMax = g; return; }
-    const i = l.indexOf(' '); poser(l.slice(0, i), l.slice(i + 1), g);
+    if (l.startsWith('#g ')) { const next = Number(l.slice(3)); if (!Number.isInteger(next) || next < 0 || next > 65535) return; g = next; if (g > gMax) gMax = g; return; }
+    const i = l.indexOf(' '); if (i <= 0 || i === l.length - 1) return; poser(l.slice(0, i), l.slice(i + 1), g);
   });
   const G = Math.min(gMax + 1, 65535); let tampon = [], marque = false;
   const flush = () => { if (tampon.length) { appendFileSync(fichier, (marque ? '' : `#g ${G}\n`) + tampon.join('\n') + '\n'); marque = true; tampon = []; } };
@@ -119,7 +119,7 @@ export function ouvrirJournal(fichier) {
         for (const [k, [v, g2]] of autres) if (g2 === gen) { lot.push(k + ' ' + v); if (lot.length >= 50000) vider(); }
         if (lot.length) vider();
       }
-      renameSync(tmp, fichier);
+      renameSync(tmp, fichier); marque = false;
     }
     return { avant, apres, octetsAvant, octetsApres, generation: G };
   };
