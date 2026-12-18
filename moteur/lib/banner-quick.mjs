@@ -4,9 +4,9 @@ export function browseBannerPools({lr=[],ur=[],mr=[]},quick){
 }
 export function keepBannerReports(full,quick,{version,profile,collection,palier}){
  const inv=quick?.invocation;
- if(inv?.scope!=='active-banners'||inv.version!==version||inv.profile!==profile||inv.collection!==collection||inv.palier!==palier)return full;
+ if(inv?.searchRevision!==3||inv.scope!=='active-banners'||inv.version!==version||inv.profile!==profile||inv.collection!==collection||inv.palier!==palier)return full;
  const fullInv=full?.invocation;
- if(fullInv?.version===version&&fullInv.profile===profile&&fullInv.collection===collection&&fullInv.palier===palier&&Date.parse(fullInv.date)>=Date.parse(inv.date))return full;
+ if(fullInv?.searchRevision===3&&fullInv.version===version&&fullInv.profile===profile&&fullInv.collection===collection&&fullInv.palier===palier&&Date.parse(fullInv.date)>=Date.parse(inv.date))return full;
  return {...full,invocation:inv};
 }
 export function quickPanel(rows,n){

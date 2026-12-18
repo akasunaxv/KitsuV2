@@ -127,7 +127,7 @@ t('--raretes : noms V2, ancien LR,UR,SSR et vide', raretesChoisies('SSR,MR').joi
 { const { planInvocation, collectionSignature } = await import('./lib/plan.mjs');
   const S = { owned: {}, lv: {}, stars: {}, lk: {}, rb: { n: 1 }, eveil: {}, gear: {}, lrx: {}, cardAwakenings: {}, puissance: {}, pve: { stars: {} } };
   const lr = (id, gain) => ({ id, carte: 'c' + id, rarete: 'LR', gain, chanceX10: 0.6 });
-  const inv = { date: '2026-11-29', searchRevision: 2, palier: 1, collection: collectionSignature(S), plafond: 36, combats: 120, reference: { equipe: 'x', s3: 37.5, source: 'kitsuv2-auto' }, ticketLR: { lr: 110, moyenne: 0.4, utiles: [{ id: 9, carte: 'T', gain: 13.9 }] },
+  const inv = { date: '2026-11-29', searchRevision:3, palier: 1, collection: collectionSignature(S), plafond: 36, combats: 120, reference: { equipe: 'x', s3: 37.5, source: 'kitsuv2-auto' }, ticketLR: { lr: 110, moyenne: 0.4, utiles: [{ id: 9, carte: 'T', gain: 13.9 }] },
     bannieres: [{ serie: 'Naruto', index: 3, souvenir: true, garantie: 0, parX10: 0.11, meilleure: { id: 1, carte: 'Kyubi', rarete: 'UR', gain: 8.6 } }, { serie: 'Kingdom', index: 7, souvenir: true, garantie: 1.1, parX10: 0.05, meilleure: lr(2, 3.3) }] };
   const jeu = { invoc: { tickets: 31, cap: 10, multis: 1, ki: 7099, ticketsLR: 1, pity: {}, ouvertes: [{ serie: 'Naruto', souvenir: true }, { serie: 'Kingdom', souvenir: true }] } };
   const P = planInvocation({ S, conseils: { invocation: inv }, jeu });
