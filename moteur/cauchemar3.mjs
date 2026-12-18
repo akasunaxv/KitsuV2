@@ -133,14 +133,15 @@ if (rangs) {
   TRI = t2;
 }
 const T = TRI.length / 3;
-if (!T) { log('Aucun trio legal dans ce perimetre et ce palier.'); await pool.close(); process.exit(1); }
+if (!T) { log('Aucun trio legal dans ce perimetre et ce palier.'); process.exit(1); }
 if (ROSTER_MODE === 'global') {
   globalIndex = new Map();
   for (let t = 0; t < T; t++) {
     const key = [IDS[TRI[3*t]], IDS[TRI[3*t+1]], IDS[TRI[3*t+2]]].sort((a,b)=>a-b).join(',');
     globalIndex.set(key,t);
   }
-  rosterCoverage = { ...rosterCoverage, represented: new Set(Array.from({length:T},(_,t)=>[IDS[TRI[3*t]],IDS[TRI[3*t+1]],IDS[TRI[3*t+2]]]).flat()).size, candidates:T };
+  const represented = new Set(TRI);
+  rosterCoverage = { ...rosterCoverage, represented: represented.size, candidates:T };
 }
 const trios = new Proxy([], { get: (o, k) => { if (k === 'length') return T; if (typeof k === 'string' && k.length && k.charCodeAt(0) >= 48 && k.charCodeAt(0) <= 57) { const t = +k; return t < T ? [IDS[TRI[3*t]], IDS[TRI[3*t+1]], IDS[TRI[3*t+2]]] : undefined; } return undefined; } });
 // Index d'un trio a partir de ses cartes (dans n'importe quel ordre), ou undefined.
