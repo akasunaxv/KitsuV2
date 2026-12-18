@@ -6,7 +6,7 @@ const {createHash}=require('node:crypto');
 const assert=require('node:assert/strict');
 const version=require('./package.json').version;
 const {attach}=require('./src/updater.cjs');
-const root='https://github.com/akasunaxv/KitsuV2/releases/latest/download/';
+const root='https://github.com/akasunaxv/KitsuV2/releases/download/v'+version+'/';
 const checksum=b=>createHash('sha512').update(b).digest('base64');
 const path=join(__dirname,'dev-app-update.yml');
 fs.writeFileSync(path,'provider: github\nowner: akasunaxv\nrepo: KitsuV2\nupdaterCacheDirName: kitsuv2-test\n');
@@ -33,8 +33,9 @@ app.whenReady().then(async()=>{
  for(const name of ['coach-classique.user.js','kitsu_v2.user.js','kitsu_ai.user.js']){
   const remote=await fetch(root+name);
   assert.ok(remote.ok,name);
-  const normalize=s=>s.replaceAll('\r','');
-  assert.equal(checksum(normalize(await remote.text())),checksum(normalize(fs.readFileSync(join(__dirname,'..',name),'utf8'))),name);
+  const downloaded=Buffer.from(await remote.arrayBuffer());
+  const generated=fs.readFileSync(join(__dirname,'..',name));
+  assert.equal(checksum(downloaded),checksum(generated),name+' · SHA-512 des octets exacts');
  }
  fs.writeFileSync('verified-download.txt',version+' · '+bytes.length+' octets · SHA-512 vérifié · 3 scripts conformes');
  app.exit(0);
