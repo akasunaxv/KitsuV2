@@ -2,6 +2,7 @@ const fs = require("node:fs"),
   path = require("node:path");
 const root = path.join(__dirname, "../..");
 const { version } = require("../package.json");
+const { bundleCoachDock } = require("./coach-dock-bundle.cjs");
 const coach = fs
   .readFileSync(path.join(root, "coach.user.js"), "utf8")
   .replaceAll("\r","")
@@ -406,7 +407,7 @@ const scriptV2=enhancedCoach.slice(0,at)+`
                 }
 `+enhancedCoach.slice(at);
 if(scriptV2.match(/@version\s+(\S+)/)?.[1]!==version||!scriptV2.includes("__v: '"+version+"'")||!scriptV2.includes("window.KitsuAI.__v === '"+version+"'"))throw Error('Version du Coach incohérente');
-for(const name of ['coach-classique.user.js','kitsu_ai.user.js'])fs.writeFileSync(path.join(root,name),scriptV2);
+for(const name of ['coach-classique.user.js','kitsu_ai.user.js'])fs.writeFileSync(path.join(root,name),bundleCoachDock(scriptV2,fs.readFileSync(path.join(root,'coach-dock.browser.js'),'utf8'),version));
 fs.copyFileSync(path.join(__dirname,'rescue.mjs'),path.join(filesRoot,'lib/rescue.mjs'));
 fs.copyFileSync(path.join(__dirname,'sweep.mjs'),path.join(filesRoot,'lib/sweep.mjs'));
 patch('lib/worker.mjs',"if(j.type==='v2auto'){",`if(j.type==='survey'){

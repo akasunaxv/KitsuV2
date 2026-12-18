@@ -1,3 +1,8 @@
+## 6.13.14 — Panneau KitsuV2 pour Tampermonkey
+
+- Le bouton « Installer ou mettre à jour » distribue le panneau à sept onglets. Pas de script à copier : Tampermonkey conserve le canal de mise à jour existant.
+- Le panneau en jeu affiche le Plan, la Roadmap, les tirages et la santé du relais local. Les conseils en combat direct restent indisponibles si le Coach historique ne démarre pas.
+
 ## 6.13.13 — Coach local dans KitsuV2
 
 - Ouvre le dock depuis Tableau de bord → Coach ou Alt+K dans l’application Windows. Vue Équipe, Plan, Roadmap, Tirage et Santé alimentée par les résultats locaux existants.
