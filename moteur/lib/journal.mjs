@@ -24,13 +24,15 @@ const norm = s => s.replace(/(?<![\w$])[A-Za-z_$][\w$]*/g, w => KW.has(w) || w.l
 export function signatureCombat(G, B, S, W) {
   const code = Object.keys(B).sort().filter(k => typeof B[k] === 'function').map(k => k + ':' + norm(B[k].toString())).join('|');
   const ids = Object.values(G.CHAR_BY_ID).filter(c => ['M', 'L', 'E'].includes(c.r)).map(c => c.id).sort((x, y) => x - y);
-  const pol = S.smartPol(W), w0 = G.ALL_WORLDS[0].fights, out = [];
+  const pol = S.smartPol(W), w0 = G.ALL_WORLDS.find(w => w.fights?.length)?.fights || [], out = [];
+  if (ids.length < 3 || !w0.length) throw new Error('Catalogue incomplet : signature de combat impossible');
   for (let k = 0; k < 12; k++) {
     const team = [0, 1, 2].map(j => ({ id: ids[(k * 37 + j * 101) % ids.length], lv: 50 + k, stars: k % 4 }));
     const f = w0[(k * 7) % w0.length].id + ['', '@x', '@xn'][k % 3], r = S.fight(f, team, k + 1, pol);
     out.push([r.win, r.ko, r.cycle, r.stars].join(','));
   }
-  return h53(code + '#' + out.join(';'));
+  const simCode = Object.keys(S).sort().filter(k => typeof S[k] === 'function').map(k => k + ':' + S[k].toString()).join('|');
+  return h53(code + '#' + simCode + '#' + out.join(';'));
 }
 
 // Signature d'une carte : ses stats, son kit et les collectifs ou elle apparait.
