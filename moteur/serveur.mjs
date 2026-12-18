@@ -1,3 +1,4 @@
+import { patchArchive, readPatchAnnouncements } from './lib/patch-announcements.mjs';
 import {cardBaseId,ownedBaseIds} from './lib/invocation.mjs';
 import {personalCollection,keepCalculation} from './lib/personal-collection.mjs';
 import {liveCardPools,selectiveTargets} from './lib/card-shortlist.mjs';
@@ -965,16 +966,21 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/poids-historique') { const p = readJ(D('data', 'poids.json')); return send(res, 200, { actuel: p ? { regles: p.t || null, gains: p.gains || {}, equipes: Object.keys(p.equipes || {}).length, imitation: !!p.distillation, restaure: p.restaure || null } : null, copies: listerPoids() }); }
       if (u.pathname === '/api/poids-restaurer' && req.method === 'POST') { if (job && !job.fin) return send(res, 409, { err: 'attends la fin du calcul en cours' }); const { f } = JSON.parse(await body(req)); try { restaurerPoids(f); } catch (e) { return send(res, 400, { err: e.message }); } say('reglages de l\'IA restaures (' + f + ')'); return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/patchs' && req.method === 'GET') {
-        const patchs = readJc(D('data', 'patchs.json')) || [];
+        const patchs = patchArchive(readJc(D('data', 'patchs.json')) || [], readJc(D('data', 'patch-announcements-read.json')));
         return send(res, 200, { patchs, total: patchs.length, nonLus: patchs.filter(p => !p.vu && !p.vide).length });
       }
       if (u.pathname === '/api/patch-vu' && req.method === 'POST') {
         const f = D('data', 'patchs.json'), all = readJ(f) || [], q = JSON.parse(await body(req) || '{}');
-        if (q.tout) all.forEach(p => p.vu = true);
-        else if (q.de && q.vers) { const p = all.find(x => x.de === q.de && x.vers === q.vers); if (p) p.vu = true; }
-        else all.forEach(p => p.vu = true); // compatibilite avec les anciens boutons sans cible
-        writeFileSync(f, JSON.stringify(all));
-        return send(res, 200, { ok: true, total: all.length, nonLus: all.filter(p => !p.vu && !p.vide).length });
+        const announcements = D('data', 'patch-announcements-read.json');
+        const seen = readPatchAnnouncements(readJ(announcements), q);
+        if (q.tout === true || (q.de && q.vers && q.de !== 'annonce-kitsu')) {
+          if (q.tout === true) all.forEach(p => p.vu = true);
+          else { const p = all.find(x => x.de === q.de && x.vers === q.vers); if (p) p.vu = true; }
+          writeFileSync(f, JSON.stringify(all));
+        }
+        writeFileSync(announcements, JSON.stringify(seen));
+        const archive = patchArchive(all, seen);
+        return send(res, 200, { ok: true, total: archive.length, nonLus: archive.filter(p => !p.vu && !p.vide).length });
       }
       if (u.pathname === '/api/alertes-test' && req.method === 'POST') { alertes.push({ id: Date.now(), type: 'test', titre: 'Alerte de test', texte: 'Les notifications KitsuV2 fonctionnent.', t: Date.now() }); return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/script/code') { const f = scriptFile(); return send(res, f ? 200 : 404, f ? readFileSync(f, 'utf8') : 'introuvable', 'text/plain; charset=utf-8'); }

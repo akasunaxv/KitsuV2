@@ -34,46 +34,9 @@ async function prepare(root, data, files) {
   const current = join(engineRoot, "current.txt");
   const previous = await readFile(current, "utf8").catch(() => "");
   const oldVersion = previous.trim() || null;
-  if (oldVersion !== version) {
-    await new Promise((resolve) => {
-      const patch = spawn(
-        process.execPath,
-        [join(root, "resumer-patch.mjs"), version, oldVersion || ""],
-        {
-          cwd: root,
-          windowsHide: true,
-          env: {
-            ...process.env,
-            ELECTRON_RUN_AS_NODE: "1",
-            KITSU_DATA: data,
-          },
-        },
-      );
-      let settled = false;
-      const timer = setTimeout(() => {
-        patch.kill();
-        console.warn("Comparaison du patch trop longue · moteur conservé.");
-        finish();
-      }, 45000);
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve();
-      };
-      patch.stdout.on("data", (chunk) => console.log(String(chunk).trim()));
-      patch.stderr.on("data", (chunk) => console.warn(String(chunk).trim()));
-      patch.once("error", (error) => {
-        console.warn("Historique du patch indisponible : " + error.message);
-        finish();
-      });
-      patch.once("close", (code) => {
-        if (code !== 0)
-          console.warn("Le moteur sera installé sans comparaison de patch.");
-        finish();
-      });
-    });
-  }
+  const pending = join(dir, "patch-pending.txt");
+  if (oldVersion !== version)
+    await writeFile(pending, /^[a-f0-9]{16}$/.test(oldVersion || "") ? oldVersion : "-");
 
   await writeFile(current + ".tmp", version);
   try {
@@ -83,7 +46,42 @@ async function prepare(root, data, files) {
     await rm(current, { force: true });
     await rename(current + ".tmp", current);
   }
+  comparePendingPatch(root, data, version, pending).catch(error =>
+    console.warn("Historique du patch à réessayer : " + error.message));
   return version;
+}
+
+let patchQueue = Promise.resolve();
+async function comparePendingPatch(root, data, version, pending) {
+  const operation = patchQueue.then(async () => {
+    const previous = await readFile(pending, "utf8").catch(error => {
+      if (error.code !== "ENOENT") throw error;
+      return "";
+    });
+    if (previous !== "-" && !/^[a-f0-9]{16}$/.test(previous)) return;
+    await new Promise((resolve, reject) => {
+      const patch = spawn(process.execPath, [join(root, "resumer-patch.mjs"), version,
+        previous === "-" ? "" : previous], {
+        cwd: root, windowsHide: true,
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", KITSU_DATA: data },
+      });
+      const timer = setTimeout(() => {
+        patch.kill();
+        reject(Error("délai de comparaison dépassé"));
+      }, 45000);
+      patch.stdout.on("data", chunk => console.log(String(chunk).trim()));
+      patch.stderr.on("data", chunk => console.warn(String(chunk).trim()));
+      patch.once("error", error => { clearTimeout(timer); reject(error); });
+      patch.once("close", code => {
+        clearTimeout(timer);
+        if (code === 0) resolve();
+        else reject(Error("comparaison non enregistrée"));
+      });
+    });
+    if (await readFile(pending, "utf8") === previous) await rm(pending, { force: true });
+  });
+  patchQueue = operation.catch(() => {});
+  return operation;
 }
 
 async function startPrepared(root, data, version, appVersion, closed, save) {
