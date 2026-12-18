@@ -1,3 +1,9 @@
+## 6.13.16 — Bannières rapides et cartes à garder
+
+- Le bouton « Comparer les bannières ouvertes » analyse les LR et MR actuellement disponibles, avec un budget réduit. Le catalogue complet, les tickets LR et l’audit des modules restent séparés dans Analyse avancée.
+- Les cartes à garder donnent une liste provisoire immédiatement depuis la collection si aucun calcul Campagne personnel compatible n’existe. Le bonus UR/SSR et les cartes gardées d’office sont séparés ; les détails s’ouvrent à la demande.
+- Aucun changement au jeu, au Coach de combat ou à la sauvegarde. Un aperçu ne valide ni une dépense de gemmes ni une Transcendance.
+
 ## 6.13.15 — Résultats KitsuV2 dans le panneau en jeu
 
 - Équipe : cartes nommées, choix du monde, trio Global de référence et modules vraiment simulés.

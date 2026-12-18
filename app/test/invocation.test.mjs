@@ -104,7 +104,7 @@ test("Progresser ne présente plus les classements historiques ni l'équipe idé
   assert.match(panel, /Priorité XP/);
   assert.match(panel, /Valeur \/ ×10/);
   assert.match(panel, /Rentabilité/);
-  assert.match(panel, /Remesurer les bannières/);
+  assert.match(panel, /Comparer les bannières ouvertes/);
   assert.doesNotMatch(panel, /o_cequipes|Équipes PVE\/PVP|Meilleur trio avec elle|equipePve|equipePvp/);
 });
 
@@ -341,8 +341,8 @@ test("La mesure des bannières est bornée par défaut mais l'exhaustif reste di
   const source=readFileSync(new URL("../../moteur/conseils.mjs",import.meta.url),"utf8");
   assert.match(server,/o\.search==='exhaustive'\?'exhaustive':'quick'/);
   assert.match(source,/arg\('invocation-search','quick'\)/);
-  assert.match(source,/sampleInvocationTrios\(previewRoster,baseCard,okT,null,320,seedTeams\)/);
-  assert.match(source,/sampleInvocationTrios\(previewRoster,baseCard,okT,id,64,seedTeams\)/);
+  assert.match(source,/sampleInvocationTrios\(previewRoster,baseCard,okT,null,budgetQuick\.base,seedTeams\)/);
+  assert.match(source,/sampleInvocationTrios\(previewRoster,baseCard,okT,id,budgetQuick\.perCard,seedTeams\)/);
 });
 
 test("Une ancienne mesure de bannière est invalidée après la mise à jour du moteur de recherche",()=>{
