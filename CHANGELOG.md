@@ -1,4 +1,8 @@
-# 6.13.22
+# 6.13.23
+
+- Ma collection : import local des aperçus JSON, avec validation et confirmation, séparé de la sauvegarde, des modules et des simulations.
+
+## 6.13.22
 
 - Priorité d’invocation : jusqu’à 10 cibles manquantes par famille (PvP/PvE), sans proposer de doublon. Le détail indique les partenaires mesurés et la couverture de l’Arène.
 - Arène : présélection dédiée de trios légaux et adversaires simulés à deux niveaux d’étoiles ; anciennes mesures à recalculer.

@@ -780,6 +780,23 @@ http.createServer(async (req, res) => {
           motors,mechanics:{summary:mechanics.summary,plan:mechanicPlan},facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
           contradictions:knowledge.contradictions.filter(f=>subjects.has(f.subject)).length,learningReady:false});
       }
+      if(u.pathname==='/api/collection/apercu'){
+        const f=D('data','collection-apercu.json');
+        if(req.method==='GET')return send(res,200,readJ(f)||{cartes:[]});
+        if(req.method==='POST'){
+          const {source,confirmer}=JSON.parse(await body(req));
+          if(!ENG?.G)return send(res,409,{err:'Catalogue du jeu indisponible.'});
+          const {previewCollection}=await import('./lib/collection-preview.mjs');
+          const result=previewCollection(source,ENG.G.CHAR_BY_ID,classeRarete,readJ(f)?.cartes||[]);
+          if(confirmer===true&&result.importees){
+            mkdirSync(D('data'),{recursive:true});
+            const old=readJ(f);
+            if(old){writeFileSync(f+'.precedent.tmp',JSON.stringify(old));renameSync(f+'.precedent.tmp',f+'.precedent');}
+            writeFileSync(f+'.tmp',JSON.stringify({cartes:result.cartes,t:Date.now()}));renameSync(f+'.tmp',f);
+          }
+          return send(res,200,result);
+        }
+      }
       if(u.pathname==='/api/collection/export'&&req.method==='GET'){
         const report=inventoryExport();return send(res,report?200:404,report||{err:'Aucune collection locale disponible.'});
       }
