@@ -17,6 +17,23 @@ jobs:
       KITSU_REQUIRE_SIGNATURE: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
       KITSU_PUBLISHER_NAME: ${{ vars.KITSU_PUBLISHER_NAME }}
     steps:
+      - name: Vérifier la configuration de signature Windows
+        if: env.KITSU_REQUIRE_SIGNATURE == 'true'
+        shell: pwsh
+        env:
+          HAS_CERTIFICATE: ${{ secrets.WIN_CSC_LINK != '' }}
+          HAS_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD != '' }}
+        run: |
+          $missing = @()
+          if ($env:HAS_CERTIFICATE -ne 'true') { $missing += 'secret WIN_CSC_LINK' }
+          if ($env:HAS_PASSWORD -ne 'true') { $missing += 'secret WIN_CSC_KEY_PASSWORD' }
+          if ([string]::IsNullOrWhiteSpace($env:KITSU_PUBLISHER_NAME)) { $missing += 'variable KITSU_PUBLISHER_NAME' }
+          if ($missing.Count) {
+            $reason = 'Publication bloquée. Paramètres GitHub Actions manquants — ' + ($missing -join ', ')
+            Write-Output "::error::$reason"
+            Add-Content $env:GITHUB_STEP_SUMMARY "$reason. Après configuration, relancer KitsuV2 Windows sur main."
+            exit 1
+          }
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
