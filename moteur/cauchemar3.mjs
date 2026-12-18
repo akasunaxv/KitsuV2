@@ -80,7 +80,7 @@ if (IDS.length < 3) { console.log(ROSTER_MODE === 'global' ? 'Moins de trois car
 const sigCarte = makeSigCarte(G, B), sigG = signatureCombat(G, B, SIM, WA), wKey = h53(JSON.stringify(WA));
 const carte = (id, lk = LK(id)) => ({ id, lv: LV(id), stars: ET(id), ...(lk ? { lk } : {}), ...EV.champs(id), ...(AW(id) ? { awakened: true } : {}) });
 // Cle inchangee pour une carte non eveillee (journaux et base commune gardes) ; Eveil du compte et de la carte ajoutes sinon.
-const cleCarte = (id, lk = LK(id)) => { const e = EV.cle(id); return `${id}:${LV(id)}:${ET(id)}:${(lk || []).join('+')}:${sigCarte(id)}${e ? ':' + e : ''}`; };
+const cleCarte = (id, lk = LK(id)) => { const e = ROSTER_MODE === 'global' && AW(id) ? 'global-awakened' : EV.cle(id); return `${id}:${LV(id)}:${ET(id)}:${(lk || []).join('+')}:${sigCarte(id)}${e ? ':' + e : ''}`; };
 // 5.42.1 : trios ranges en tableau compact (3 x 16 bits par trio : place des cartes dans IDS) au lieu de 7 M petits tableaux, et
 // cles de journal calculees a la demande depuis la cle de chaque carte (avant : 7 M chaines gardees en memoire).
 // trios[t] et cleTrio[t] s'utilisent comme avant (meme ordre, memes valeurs).
@@ -181,7 +181,7 @@ const NREST = NCOMB.slice(0, 3).reduce((a, b) => a + b, 0), SEUIL_DIRECT = +arg(
 const CACHE_PREFIX = ROSTER_MODE === 'global' ? 'cauchemar3-global-' : 'cauchemar3-';
 const FJ = D('cache', `${CACHE_PREFIX}${sigG}-${wKey}${ROSTER_MODE === 'global' ? '-reference-v2' : ''}.jsonl`), J = ouvrirJournal(FJ);
 // 5.42 : journaux d'un ancien code de combat ou d'une ancienne IA, inutilises depuis 30 jours, supprimes.
-const ANCIENS = nettoyerAnciens(D('cache'), CACHE_PREFIX, FJ);
+const ANCIENS = nettoyerAnciens(D('cache'), ROSTER_MODE === 'global' ? CACHE_PREFIX : `${CACHE_PREFIX}${sigG}-`, FJ);
 const cle = (di, pi, seed, ck) => h53(`${sigG}|${wKey}|${paquets[di][pi].cle}|${seed}|${ck}`);
 
 // ---------- base commune : recuperer, envoyer, controler ----------
