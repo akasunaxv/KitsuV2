@@ -129,3 +129,13 @@ test('Le bouton de mise à jour ouvre le téléchargement de secours dans le nav
  assert.ok(ui.includes('api.downloadRelease(msg.version)'));
  assert.ok(ui.includes('api.releases()'));
 });
+
+test('Le calcul global est mis en file si un autre calcul occupe le moteur',()=>{
+ assert.ok(source.includes("activeCampaignRoster='global';"));
+ assert.ok(source.includes("lancer('cauchemar3',true,{roster:'global'},true)"));
+ assert.ok(source.includes("Calcul global ajouté à la file"));
+});
+test('Le bouton Ajouter transmet le vrai paramètre enqueue',()=>{
+ assert.ok(source.includes("lancer(queueSelect.value,true,{},true)"));
+ assert.ok(!source.includes("lancer(queueSelect.value,true,true)"));
+});
