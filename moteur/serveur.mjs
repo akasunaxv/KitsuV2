@@ -20,7 +20,7 @@ import http from 'node:http';
 import os from 'node:os';
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync, renameSync } from 'node:fs';
 import { spawn, exec } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadEngine } from './lib/charger.mjs';
@@ -604,11 +604,53 @@ const body = req => new Promise((res, rej) => { let b = ''; req.on('data', d => 
 const send = (res, code, obj, type = 'application/json', extra = {}) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...extra }); res.end(typeof obj === 'string' || Buffer.isBuffer(obj) ? obj : JSON.stringify(obj)); };
 const CORS = { 'Access-Control-Allow-Origin': 'https://kitsu.games', 'Access-Control-Allow-Headers': 'Content-Type' };
 const own = req => req.headers['x-kitsu-token'] === TOKEN && (!req.headers.origin || req.headers.origin === `http://127.0.0.1:${PORT}`);
+const previewPairFile=()=>D('data','collection-relais-cle.json');
+const previewRelayFile=()=>D('data','collection-relais-apercu.json');
+const previewKeyHash=k=>createHash('sha256').update(k).digest();
+let previewLast=0,previewInFlight=false;
+const validPreviewKey=k=>{
+  if(typeof k!=='string'||!/^[a-f0-9]{48}$/.test(k))return false;
+  const hash=readJ(previewPairFile())?.hash;
+  return typeof hash==='string'&&/^[a-f0-9]{64}$/.test(hash)&&timingSafeEqual(previewKeyHash(k),Buffer.from(hash,'hex'));
+};
+const writePreviewFile=(file,value)=>{
+  mkdirSync(D('data'),{recursive:true});
+  writeFileSync(file+'.tmp',JSON.stringify(value),{mode:0o600});renameSync(file+'.tmp',file);
+};
+async function previewRequestBody(req){
+  let bytes=0;const chunks=[];
+  for await(const chunk of req){bytes+=chunk.length;if(bytes>256000)throw Error('Aperçu trop grand.');chunks.push(chunk);}
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
 // Extension locale facultative (dossier prive/, jamais publie) : routes en plus, chargees seulement si le fichier existe.
 let EXT = null; const extF = [D('prive', 'serveur.mjs'), path.join(here, 'prive', 'serveur.mjs')].find(f => existsSync(f)); if (extF) { try { EXT = await import(pathToFileURL(extF).href); if (EXT.actions) Object.assign(ACTIONS, EXT.actions); say('extension locale chargee'); } catch (e) { say('extension locale : ' + e.message); } }
 http.createServer(async (req, res) => {
   const u = new URL(req.url, `http://127.0.0.1:${PORT}`);
   try {
+    if(u.pathname==='/relais/collection-visible'){
+      if(req.method!=='POST')return send(res,405,{err:'Méthode refusée.'});
+      if(req.headers.host!=='127.0.0.1:'+PORT||(req.headers.origin&&req.headers.origin!=='https://kitsu.games'))return send(res,403,{err:'Relais local seulement.'});
+      const key=req.headers['x-kitsu-collection-key'];
+      if(!validPreviewKey(key))return send(res,403,{err:'Appairage absent ou révoqué.'});
+      if(previewInFlight||Date.now()-previewLast<20000)return send(res,429,{err:'Aperçu déjà reçu récemment.'});
+      if(req.headers['content-type']!=='application/json')return send(res,415,{err:'JSON attendu.'});
+      if(Number(req.headers['content-length'])>256000)return send(res,413,{err:'Aperçu trop grand.'});
+      previewInFlight=true;
+      try{
+        const source=await previewRequestBody(req);
+        await moteur();
+        if(!validPreviewKey(key))return send(res,403,{err:'Appairage révoqué.'});
+        if(!ENG?.G)return send(res,409,{err:'Catalogue indisponible.'});
+        const {previewCollection}=await import('./lib/collection-preview.mjs');
+        const result=previewCollection(source,ENG.G.CHAR_BY_ID,classeRarete);
+        if(!validPreviewKey(key))return send(res,403,{err:'Appairage révoqué.'});
+        if(!result.importees)return send(res,422,{err:'Aucune carte reconnue.'});
+        writePreviewFile(previewRelayFile(),{t:Date.now(),cartes:result.cartes,ignorees:result.ignorees});
+        previewLast=Date.now();
+        return send(res,200,{ok:true});
+      }catch{return send(res,400,{err:'Aperçu non valide.'});}
+      finally{previewInFlight=false;}
+    }
     if (req.method === 'OPTIONS') return send(res, 204, '', 'text/plain', CORS);
     if (EXT?.route && await EXT.route({ req, res, u, send, body, ENG, CORS, own, say, D })) return;
     // Pour le script du jeu
@@ -779,6 +821,17 @@ http.createServer(async (req, res) => {
         return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,journalEligible,journalStats:data.journalStats,assistant,patchChange,diagnostic,capture,nativeAudit,quarantinedObservations:knowledge.quarantinedObservations,
           motors,mechanics:{summary:mechanics.summary,plan:mechanicPlan},facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
           contradictions:knowledge.contradictions.filter(f=>subjects.has(f.subject)).length,learningReady:false});
+      }
+      if(u.pathname==='/api/collection/relais'){
+        if(req.method==='GET')return send(res,200,{...readJ(previewRelayFile()),actif:!!readJ(previewPairFile())?.hash});
+        if(req.method==='POST'){
+          const {activer}=JSON.parse(await body(req));
+          if(activer!==true&&activer!==false)return send(res,400,{err:'Action non reconnue.'});
+          const code=activer?randomBytes(24).toString('hex'):null;
+          writePreviewFile(previewPairFile(),{hash:code?previewKeyHash(code).toString('hex'):null});
+          writePreviewFile(previewRelayFile(),{cartes:[]});previewLast=0;
+          return send(res,200,{code});
+        }
       }
       if(u.pathname==='/api/collection/apercu'){
         const f=D('data','collection-apercu.json');

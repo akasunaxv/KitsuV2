@@ -164,6 +164,31 @@ for(const [page,label] of [['gear','Sanctuaire'],['cards','Ma collection'],['syn
    }catch(e){toast(e.message)}finally{pick.value='';}
   });
   section.append(button('Importer un aperçu de cartes (JSON)',()=>pick.click()),pick,dialog,preview);
+  const relay=el('details','card'),relayState=el('p','muted'),relayCode=el('p','muted'),relayCards=el('div','coll');
+  relay.append(el('summary','','Cartes visibles du jeu · aperçu automatique'),relayState,relayCode,relayCards);
+  const pair=async(activer)=>{
+   if(!activer&&!window.confirm('Désactiver le relais et effacer son aperçu ?'))return;
+   if(activer&&!window.confirm('Créer un code local pour ton compte Kitsu et remplacer le code précédent ?'))return;
+   try{
+    const r=await api('/api/collection/relais',{method:'POST',body:JSON.stringify({activer})});
+    relayCode.textContent=r.code?'Menu Tampermonkey → KitsuV2 : appairer la collection visible. Colle ce code : '+r.code:'';
+    await readRelay();
+   }catch(e){toast(e.message)}
+  };
+  relay.append(button('Créer un code d’appairage',()=>pair(true)),button('Désactiver et effacer',()=>pair(false),'ghost'));
+  let relayRendered='';
+  async function readRelay(){
+   if(!relay.open||document.hidden||pageAct()!==id)return;
+   try{
+    const r=await api('/api/collection/relais'),key=JSON.stringify([r,CARTES!=null]);if(key===relayRendered)return;relayRendered=key;
+    relayState.textContent=(r.actif?'Appairage autorisé. ':'Non appairé. ')+(r.t?'Dernier changement : '+new Date(r.t).toLocaleString('fr-FR')+' · '+r.cartes.length+' cartes reconnues'+(r.ignorees?' · '+r.ignorees+' ignorées':'')+'. ':'En attente des cartes. ')+
+      'Ouvre Collection → Mes cartes dans le jeu. Aperçu partiel : pas de modules, de sauvegarde ni de simulations.';
+    relayCards.innerHTML=(r.cartes||[]).map(c=>'<div class="it">'+pf(c.id,true)+'<span>'+esc(c.nom)+'</span><small>'+esc(c.rarete)+(c.niveau==null?'':' · niv. '+c.niveau)+(c.etoiles==null?'':' · '+c.etoiles+'★')+'</small></div>').join('');
+   }catch{relayState.textContent='Relais local indisponible.';}
+  }
+  relay.addEventListener('toggle',()=>{if(!relay.open)relayCode.textContent='';void readRelay();});
+  setInterval(()=>{void readRelay();},5000);
+  section.append(relay);
   const copy=button('Exporter mes cartes et modules (JSON)',async()=>{
    try{const x=await api('/api/collection/export');const url=URL.createObjectURL(new Blob([JSON.stringify(x,null,2)],{type:'application/json'}));
     const a=el('a','');a.href=url;a.download='kitsu-collection-personnelle.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);

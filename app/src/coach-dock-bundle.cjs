@@ -7,11 +7,11 @@ function bundleCoachDock(legacy, dock, version) {
   }
   const launcher = `
 ${dock}
-  const runDock = () => mountBrowserDock({version:${JSON.stringify(version)},port:47124,gmRequest:GM_xmlhttpRequest,gmGet:GM_getValue,gmSet:GM_setValue});
+  const runDock = () => mountBrowserDock({version:${JSON.stringify(version)},port:47124,gmRequest:GM_xmlhttpRequest,gmGet:GM_getValue,gmSet:GM_setValue,gmMenu:GM_registerMenuCommand});
   if(document.body)runDock();
   else document.addEventListener('DOMContentLoaded',runDock,{once:true});
 `;
   return (legacy.slice(0,start)+launcher+legacy.slice(end))
-    .replace('// @grant        GM_xmlhttpRequest', '// @grant        GM_xmlhttpRequest\n// @grant        GM_getValue\n// @grant        GM_setValue');
+    .replace('// @grant        GM_xmlhttpRequest', '// @grant        GM_xmlhttpRequest\n// @grant        GM_getValue\n// @grant        GM_setValue\n// @grant        GM_registerMenuCommand');
 }
 module.exports={bundleCoachDock};
