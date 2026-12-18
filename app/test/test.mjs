@@ -15,8 +15,8 @@ test("Version Windows, Tampermonkey et canal de distribution", () => {
       script.includes('version = "' + version + '"'),
   );
   assert.equal(build.productName, "KitsuV2");
-  assert.equal(build.publish[0].owner, "akasunaxv");
-  assert.equal(build.publish[0].repo, "KitsuV2");
+  assert.equal(build.publish[0].provider, "generic");
+  assert.equal(build.publish[0].url, "https://github.com/akasunaxv/KitsuV2/releases/latest/download/");
   assert.doesNotMatch(
     script,
     /\.click\s*\(|dispatchEvent|localStorage\.(setItem|clear|removeItem)|XMLHttpRequest/,
