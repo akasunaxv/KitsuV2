@@ -350,7 +350,9 @@ else
         .catch(() => app.exit(4));
     } else {
       check();
-      setInterval(check, 14400000).unref();
+      const updateTimer = setInterval(check, 15 * 60 * 1000);
+      updateTimer.unref();
+      win.on('focus', () => check());
     }
   });
 app.on("second-instance", () => {
