@@ -13,7 +13,7 @@
 //   journal : --garder-journal (pas de nettoyage a la fin)  --journal-calculs 2 (lignes gardees si servies par l'un des N derniers calculs)
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { loadEngine } from './lib/charger.mjs';
-import { worldCandidates } from './lib/arena-world.mjs';
+import { worldCandidates } from '../app/src/arena-world.mjs';
 import { makePool } from './lib/pool.mjs';
 import { makeSim } from './lib/sim.mjs';
 import { arg, log, SAVE, WA as WA_PC, WC, shuffle } from './lib/commun.mjs';
