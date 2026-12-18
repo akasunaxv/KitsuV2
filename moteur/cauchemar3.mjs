@@ -416,7 +416,7 @@ for (const w of G.ALL_WORLDS) for (const f of w.fights) { for (const [, suf] of 
 const pc1 = (a, n) => n ? +(100 * a / n).toFixed(1) : null;
 // Un trio joue tous les combats (tirage 1) ; resultats regroupes par difficulte, par monde et boss / autres.
 async function complet(tr, lvf = LV) {
-  const team = tr.map(id => ({ id, lv: lvf(id), stars: ET(id), ...(LK(id) ? { lk: LK(id) } : {}) })), groupes = [];
+  const team = tr.map(id => ({ ...carte(id), lv: lvf(id) })), groupes = [];
   DIFF.forEach((_, di) => { const fl = paquets[di].flatMap(p => p.f), g = new Map(); for (const f of fl) { const k = mondeDe.get(f) + '|' + (bossDe.has(f) ? 1 : 0); (g.get(k) || g.set(k, []).get(k)).push(f); } for (const [k, f] of g) groupes.push({ di, monde: k.split('|')[0], boss: k.endsWith('|1'), f }); });
   const r = await pool.runAll(groupes.map(g => ({ team, fights: g.f, seeds: [1] })), WA, {}, 2);
   return DIFF.map(([d], di) => {
@@ -426,11 +426,11 @@ async function complet(tr, lvf = LV) {
 }
 const details = new Map();
 for (const t of new Set(tops.flatMap(x => x.map(y => y.t)))) details.set(t, await complet(trios[t]));
-const LVA = id => SAVE.lv?.[id]?.l || 1;
+const LVA = id => ROSTER_MODE === 'global' ? LV(id) : (SAVE.lv?.[id]?.l || 1);
 const ligne = (x, o) => ({ equipe: trios[x.t].map(nom), ids: trios[x.t], niveaux: trios[x.t].map(LVA), etoiles: trios[x.t].map(ET), troisEtoiles: +(100 * x.p).toFixed(1), marge: +(200 * x.se).toFixed(1), objectif: OBJ[o], parDifficulte: details.get(x.t) });
 log(`detail complet : ${details.size} trios`);
 // Ton equipe (niveaux actuels et niveau 99) et les 5 meilleurs trios a tes niveaux actuels : ce qui est faisable tout de suite.
-const equipe = (SAVE.team || []).map(Number).filter(id => CH[id]);
+const equipe = ROSTER_MODE === 'global' ? [] : (SAVE.team || []).map(Number).filter(id => CH[id]);
 const equipeActuelle = equipe.length === 3 ? { equipe: equipe.map(nom), ids: equipe, niveaux: equipe.map(LVA), actuel: await complet(equipe, LVA), niveau99: await complet(equipe, () => 99) } : null;
 const maintenant = []; for (const x of tops[IMOY].slice(0, 5)) maintenant.push({ equipe: trios[x.t].map(nom), ids: trios[x.t], niveaux: trios[x.t].map(LVA), parDifficulte: await complet(trios[x.t], LVA) });
 // Cartes qui reviennent le plus dans les 50 meilleurs trios de chaque objectif.
@@ -482,7 +482,7 @@ if (!arg('sans-etages')) {
   if (classes.length < NCE) classes.push(...ecartesTop(NCE - classes.length, () => true));
   const cur = indexTrio.get(equipe.slice().sort((a, b) => a - b).join('-'));
   // 5.43 : plus les meilleurs trios deja prets (3 cartes au niveau 99), pour que chaque combat ait un trio jouable tout de suite.
-  const au99 = id => (SAVE.lv?.[id]?.l || 1) >= 99, NPRET = +arg('candidats-prets', 40);
+  const au99 = id => LVA(id) >= 99, NPRET = +arg('candidats-prets', 40);
   // 5.43.2 : comme la 5.43.0, les NPRET premiers trios prets de tout le classement (en course d'abord, puis les ecartes).
   const prets = NIV !== '99' ? [] : (() => { const L = vivants.filter(x => trios[x.t].every(au99)).slice(0, NPRET); return [...L, ...ecartesTop(NPRET - L.length, t => trios[t].every(au99))].map(x => x.t); })();
   const cands = [...new Set([...classes.slice(0, NCE).map(x => x.t), ...prets, ...scriptSet, ...(cur != null ? [cur] : [])])];
@@ -493,7 +493,7 @@ if (!arg('sans-etages')) {
   // Combats a 3 etoiles dans ta partie (pve.stars de la sauvegarde, envoye par le script depuis la 5.45) : pas de specialistes.
   // --sans-acquis-jeu : specialistes aussi sur ces combats.
   const NPL = 64, essais = new Map(), tousF = new Set(paquets.flatMap(ps => ps.flatMap(p => p.f)));
-  const pst = arg('sans-acquis-jeu') ? {} : SAVE.pve?.stars || {}, acquisJeu = new Set(Object.keys(pst).filter(f => pst[f] >= 3 && tousF.has(f)));
+  const pst = ROSTER_MODE === 'global' || arg('sans-acquis-jeu') ? {} : SAVE.pve?.stars || {}, acquisJeu = new Set(Object.keys(pst).filter(f => pst[f] >= 3 && tousF.has(f)));
   if (!arg('sans-plancher')) {
     let prec = null; try { prec = JSON.parse(readFileSync(D('resultats', F3), 'utf8')).etages; } catch {}
     const aTester = []; for (const c of prec?.combats || []) { const ids = prec.trios?.[c[2]], t = ids ? indexDe(ids) : undefined; if (tousF.has(c[0]) && t != null) aTester.push({ f: c[0], t }); }
