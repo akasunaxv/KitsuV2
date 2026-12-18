@@ -336,10 +336,10 @@ $("file").onchange = async (e) => {
   try {
     if(busy)return error('Attends la fin du calcul avant de changer de collection.');
     const snapshot=JSON.parse(await e.target.files[0].text());
-    if(!panelReady)return error('Ouvre le tableau de bord puis réessaie l’import.');
-    panel.contentWindow.postMessage({type:'manual-collection-import',snapshot},originPanel);
-  } catch {
-    error("Fichier JSON illisible.");
+    await api.importCollection(snapshot);
+    load(snapshot);
+  } catch (reason) {
+    error(reason?.message||"Fichier JSON illisible.");
   }
   e.target.value = "";
 };

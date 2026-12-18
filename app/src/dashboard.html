@@ -124,12 +124,6 @@ for(const [url,key] of Object.entries(byPath))localArt[key]=localArt[url];
 const send=x=>parent.postMessage(x,'*');
 const el=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n};
 const button=(txt,fn,cls='')=>{let b=el('button',cls,txt);b.onclick=fn;return b};
-window.addEventListener('message',async event=>{
- if(event.source!==parent||event.data?.type!=='manual-collection-import')return;
- try{await api('/api/sauvegarde',{method:'POST',body:JSON.stringify(event.data.snapshot)});
- send('inventory-imported');toast('Collection locale importée.');refresh();colCharger();
- }catch(e){toast(e.message)}
-});
 const tools=el('div','');tools.id='v2tools';
 const routes={campaign:'campagne',tower:'tour',arena:'arene0',raid:'raid',gear:'sanctuaire',cards:'collectionv2',sync:'synchrov2',brain:'brainv2',home:'accueil'};
 const navigate=m=>{if(routes[m])location.hash=routes[m]};

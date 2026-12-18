@@ -145,4 +145,17 @@ async function seed(data, save) {
   }
 }
 
-module.exports = { start, prepare, startPrepared, seed };
+// Only called from the trusted Electron main frame after manual file selection.
+async function importCollection(data,save){
+  const valid=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  if(!valid(save?.owned)||!valid(save.lv)||!Object.keys(save.owned).length)throw Error('Sauvegarde complète requise.');
+  const folder=join(data,'data'),file=join(folder,'sauvegarde.json'),previous=join(folder,'sauvegarde.precedente.json');
+  await mkdir(folder,{recursive:true});
+  // Sync writes serialize desktop imports on the main event loop; separate temp
+  // name avoids racing the local engine's rename for an incoming snapshot.
+  const fs=require('node:fs');
+  if(fs.existsSync(file)){const bytes=fs.readFileSync(file);fs.writeFileSync(previous+'.desktop.tmp',bytes);fs.renameSync(previous+'.desktop.tmp',previous)}
+  fs.writeFileSync(file+'.desktop.tmp',JSON.stringify(save),{mode:0o600});fs.renameSync(file+'.desktop.tmp',file);
+  return true;
+}
+module.exports = { start, prepare, startPrepared, seed, importCollection };
