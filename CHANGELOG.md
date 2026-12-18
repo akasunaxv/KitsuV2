@@ -1,3 +1,9 @@
+## 6.13.17 — Progression du comparatif des bannières
+
+- Progresser → Priorité d’invocation affiche l’étape, le temps écoulé et une barre avec les cartes traitées sur le total des bannières ouvertes.
+- Le temps restant est estimé après au moins trois nouvelles mesures, pas à partir du pourcentage d’une animation. La durée du dernier comparatif est conservée.
+- Aucun changement aux simulations, aux résultats ou à la sauvegarde.
+
 ## 6.13.16 — Bannières rapides et cartes à garder
 
 - Le bouton « Comparer les bannières ouvertes » analyse les LR et MR actuellement disponibles, avec un budget réduit. Le catalogue complet, les tickets LR et l’audit des modules restent séparés dans Analyse avancée.

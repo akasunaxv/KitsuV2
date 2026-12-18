@@ -1246,7 +1246,7 @@ async function refresh() {
   ].join('');
   // resultats
   renderRes();
-  sideRender(run); dashRender(); vedette(); const pa = pageAct(); if (pa === 'event') evRender(); if (pa === 'tour') twRender(); if (pa === 'raid') rdRender(); if (pa === 'sauvegarde') colRender(); if (pa === 'resultats') planCharger(); mdMaj(); syMaj();
+  sideRender(run); dashRender(); vedette(); const pa = pageAct(); if (pa === 'event') evRender(); if (pa === 'tour') twRender(); if (pa === 'raid') rdRender(); if (pa === 'sauvegarde') colRender(); if (pa === 'resultats'){updateInvocationProgress(E.job);planCharger();} mdMaj(); syMaj();
 }
 let consTab = 'collectifs';
 function renderCons() {
@@ -1855,6 +1855,33 @@ function afficherCatalogueInvocation(value){catalogueInvocation=value;return pla
 function lancerInvocation(exhaustive){catalogueInvocation=exhaustive;return lancer('invocation',{search:exhaustive?'exhaustive':'quick'});}
 async function planCharger(force) { if (!force && Date.now() - PX.t < 5000) return; PX.t = Date.now(); const [p,a]=await Promise.all([api(catalogueInvocation?'/api/plan?invocation=catalogue':'/api/plan').catch(e=>({err:e.message})),api('/api/strategie').catch(e=>({err:e.message}))]); PX.j=p;PX.audit=a;planRender();renderCons(); }
 const nbFr = x => String(x).replace('.', ',');
+function invocationProgress(job, now=Date.now()) {
+  if(job?.action!=='invocation')return '';
+  const elapsed=dur(Math.max(0,Math.floor(((job.fin||now)-job.debut)/1000)));
+  if(job.fin)return '<p class="muted" role="status">'+(job.code===0?'Analyse terminée en ':'Analyse interrompue après ')+elapsed+'</p>';
+  let cards=null, phase='Préparation du moteur', estimate='';
+  for(const line of Array.isArray(job.lignes)?job.lignes:[]){
+    const m=/Bannières · cartes (\d+)\/(\d+) · (\d+) ms · (\d+) reprises/.exec(line);
+    if(m){
+      const [done,total,ms,reused]=m.slice(1).map(Number);
+      if(!Number.isSafeInteger(total)||done>total||reused>done)continue;
+      cards={done,total};phase=done+' / '+total+' cartes de bannière traitées'+(reused?' · '+reused+' reprises':'');
+      const fresh=done-reused;
+      estimate=!job.pause&&fresh>=3&&ms>=5000&&done<total?' · reste estimé : '+dur(Math.max(1,Math.ceil(ms/fresh*(total-done)/1000))):'';
+    }else if(line.includes('Bannières · référence')){
+      cards=null;estimate='';phase='Calcul de la référence avec ta collection';
+    }else if(line.includes('Bannières · enregistrement')){
+      cards=null;estimate='';phase='Enregistrement des résultats';
+    }else if(line.includes('Bannières · analyse du catalogue')){
+      cards=null;estimate='';phase='Analyse avancée : ticket LR et catalogue';
+    }
+  }
+  const value=cards?.total?' value="'+cards.done+'" max="'+cards.total+'"':'';
+  return '<p class="muted">'+phase+' · écoulé : '+elapsed+estimate+'</p><progress aria-label="Progression des bannières"'+value+' style="width:100%;height:8px;accent-color:var(--acc)"></progress>';
+}
+function updateInvocationProgress(job){
+  if($('invocationProgress'))setH('invocationProgress',invocationProgress(job));
+}
 function planRender() {
   const j = PX.j; if (!j) return;
   if (j.err) return setH('syProg', '<div class="card"><h2>Progresser</h2><div class="muted">' + esc(j.err) + '</div></div>');
@@ -1898,9 +1925,10 @@ function planRender() {
       '</div>';
   }
 
+  const progressHTML='<div id="invocationProgress" role="status">'+(typeof E==='undefined'?'':invocationProgress(E?.job))+'</div>';
   const runButton = () => '<button data-act="invocation" onclick="lancerInvocation(false)">Comparer les bannières ouvertes</button> <details style="margin-top:8px"><summary>Analyse avancée</summary><p class="muted">Catalogue complet, ticket LR et comparaisons de modules. Ce calcul peut durer longtemps.</p>' + (catalogueInvocation ? '<button class="ghost" onclick="afficherCatalogueInvocation(false)">Revenir au comparatif</button>' : '<button class="ghost" onclick="afficherCatalogueInvocation(true)">Afficher le dernier catalogue</button>') + ' <button class="ghost" data-act="invocation" onclick="lancerInvocation(true)">Lancer le catalogue complet</button></details>';
   if (!iv?.mesure) {
-    h += '<div class="sp"></div><div class="card hot"><h2>2. Priorité d’invocation</h2>' +
+    h += '<div class="sp"></div><div class="card hot"><h2>2. Priorité d’invocation</h2>' + progressHTML +
       '<p class="muted">Le comparatif rapide mesure les LR et MR des bannières ouvertes avec ta collection. Le catalogue et le ticket LR sont séparés.</p>' +
       '<div style="margin-top:12px">' + runButton() + '</div></div>';
     setH('syProg', h); return;
@@ -1908,7 +1936,7 @@ function planRender() {
 
   const date = iv.date ? new Date(iv.date).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
   h += '<div class="sp"></div><div class="card hot"><h2>2. Priorité d’invocation <span class="r">' +
-    (iv.aRefaire ? 'Mesure à actualiser' : 'Mesure du ' + date) + '</span></h2>';
+    (iv.aRefaire ? 'Mesure à actualiser' : 'Mesure du ' + date) + '</span></h2>'+progressHTML;
 
   if (iv.aRefaire) {
     h += '<p class="warnc">Cette mesure ne correspond plus à ta collection, à ton palier ou à une référence native valide. Ne dépense pas tes gemmes avec ces résultats.</p>' +
@@ -1916,7 +1944,7 @@ function planRender() {
       runButton() + '</div>';
   } else if(iv.scope==='active-banners') {
     const ch=iv.choix, objective=modeLabels[iv.strategicGoal]||'Équilibré';
-    h+='<p class="muted">Bannières ouvertes · recherche ciblée · objectif '+esc(objective)+'.</p>';
+    h+='<p class="muted">Bannières ouvertes · recherche ciblée · objectif '+esc(objective)+'.'+(Number.isFinite(iv.elapsedMs)&&iv.elapsedMs>=0?' Dernière mesure : '+dur(Math.round(iv.elapsedMs/1000))+'.':'')+'</p>';
     if(iv.inventoryKnown===false)h+='<p class="warnc">Modules du stock inconnus : lecture indicative sans inventaire.</p>';
     if(ch?.utile&&ch.carte)h+='<div class="tile"><div class="k">À regarder en premier</div><div class="v">'+esc(ch.serie)+'</div><div class="s">'+pf(ch.carte.id)+' '+esc(ch.carte.nom)+'</div></div>';
     h+='<p class="warnc">'+esc(iv.gemmes?.txt||'Estimation uniquement.')+'</p>';
