@@ -1291,7 +1291,7 @@ function detailPatch(p, query = '') {
       + ((groups.length || !matched) ? '<h3>Collectifs annoncés</h3>' + list(matched ? groups : p.collectifsAnnonces) : '');
   }
   const arr = x => Array.isArray(x) ? x : [];
-  const f = v => typeof v === 'number' ? String(+v.toFixed(3)).replace('.', ',') : esc(v ?? '-');
+  const f = v => typeof v === 'boolean' ? (v ? 'oui' : 'non') : typeof v === 'number' ? String(+v.toFixed(3)).replace('.', ',') : esc(v ?? '-');
   const parts = [];
   const mine = arr(p.tesCartes);
   if (mine.length) parts.push('<div class="note" style="margin-bottom:12px"><b>Tes cartes touchées :</b> ' + mine.map(c => esc(c.n) + (c.equipe ? ' (ton équipe)' : '')).join(', ') + '. Relance l’analyse.</div>');
@@ -1307,8 +1307,28 @@ function detailPatch(p, query = '') {
     }).join('');
     parts.push('<h3 class="cat" style="margin:6px 0 10px">Nouvelles cartes · ' + cards.length + '</h3><div class="pk-series">' + seriesHtml + '</div>');
   }
+  const coverage = p.couverture;
+  if (coverage) {
+    const source = coverage.descriptif
+      ? coverage.capacitesComparees + ' capacités et ' + coverage.passifsCompares + ' passifs comparables'
+        + (coverage.capacitesPartielles ? ' · ' + coverage.capacitesPartielles + ' capacités partiellement lisibles' : '')
+        + (coverage.collectifs ? ' · collectifs comparés' : ' · collectifs non comparables')
+        + (coverage.collectifsAmbigus ? ' · ' + coverage.collectifsAmbigus + ' collectifs ambigus ignorés' : '')
+      : 'relevé ancien : seuls les champs numériques présents des deux côtés sont comparables';
+    parts.push('<p class="muted">' + coverage.cartesComparees + ' cartes rapprochées par ID · ' + esc(source) + '. Les effets présents uniquement dans le code ou absents des relevés ne sont pas déduits.</p>');
+  }
   const modified = arr(p.cartesModifiees);
-  if (modified.length) parts.push('<details class="pk-sub"><summary><b>Cartes modifiées</b><span>' + modified.length + '</span></summary><ul class="patch-list">' + modified.map(c => '<li><b>' + esc(c.n) + '</b> <span class="muted">' + esc(c.r || '') + '</span> : ' + arr(c.changements).map(x => esc(x.quoi) + ' · ' + f(x.avant) + ' → ' + f(x.apres)).join(' ; ') + '</li>').join('') + '</ul></details>');
+  if (modified.length) {
+    const filtered = query ? modified.filter(r => patchSearchKey([r.id,r.n,r.serie,...arr(r.changements).map(x => x.quoi)].join(' ')).includes(query)) : modified;
+    const rows = filtered.length ? filtered : modified;
+    const key = p.de + '|' + p.vers, pageSize = 50;
+    const page = Math.min(PATCH_PAGES.get(key) || 0, Math.ceil(rows.length / pageSize) - 1);
+    const start = page * pageSize;
+    const pagination = rows.length > pageSize ? '<div class="pk-actions"><span>' + (start + 1) + '–' + Math.min(start + pageSize, rows.length) + ' / ' + rows.length + '</span>'
+      + (page > 0 ? '<button class="ghost" data-patch-page="' + (page - 1) + '">Précédent</button>' : '')
+      + (start + pageSize < rows.length ? '<button class="ghost" data-patch-page="' + (page + 1) + '">Suivant</button>' : '') + '</div>' : '';
+    parts.push('<details class="pk-sub"' + (query || PATCH_PAGES.has(key) ? ' open' : '') + '><summary><b>Cartes modifiées</b><span>' + modified.length + '</span></summary>' + pagination + '<ul class="patch-list">' + rows.slice(start,start+pageSize).map(c => '<li><b>' + esc(c.n) + '</b> <span class="muted">' + esc(c.r || '') + (c.id ? ' · #' + esc(c.id) : '') + '</span> : ' + arr(c.changements).map(x => esc(x.quoi) + ' · ' + f(x.avant) + ' → ' + f(x.apres)).join(' ; ') + '</li>').join('') + '</ul></details>');
+  }
   const removed = arr(p.cartesRetirees);
   if (removed.length) parts.push('<details class="pk-sub"><summary><b>Cartes retirées</b><span>' + removed.length + '</span></summary><ul class="patch-list">' + removed.map(c => '<li>' + esc(c.n) + '</li>').join('') + '</ul></details>');
   const worlds = arr(p.nouveauxMondes), changedWorlds = arr(p.mondesModifies);
@@ -1318,6 +1338,8 @@ function detailPatch(p, query = '') {
   return parts.join('') || '<p class="muted">Aucun détail supplémentaire pour ce patch.</p>';
 }
 let PATCHES = null, PATCHES_AT = 0, PATCHES_BUSY = false, PATCHES_VISIBLE = [];
+const PATCH_PAGES = new Map();
+let lastPatchQuery = "";
 const patchSearchKey = text => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr');
 function renderPatchs() {
   if (!PATCHES) return;
@@ -1332,6 +1354,7 @@ function renderPatchs() {
   const stats = $('pkStats');
   if (stats) stats.innerHTML = '<div class="pk-stat"><b>' + all.length + '</b><span>Patchs archivés</span></div><div class="pk-stat"><b>' + unread + '</b><span>À lire</span></div><div class="pk-stat"><b>' + added.toLocaleString('fr-FR') + '</b><span>Ajouts recensés</span></div><div class="pk-stat"><b>' + changed.toLocaleString('fr-FR') + '</b><span>Modifications mesurées</span></div>';
   const query = patchSearchKey(($('pkSearch')?.value || '').trim());
+  if (query !== lastPatchQuery) { PATCH_PAGES.clear(); lastPatchQuery = query; }
   const filter = $('pkFilter')?.value || 'all';
   const visible = all.filter(p => {
     if (filter === 'unread' && p.vu) return false;
@@ -1340,7 +1363,7 @@ function renderPatchs() {
     if (filter === 'announcements' && p.source !== 'annonce') return false;
     if (filter === 'banners' && !(p.nouvellesBannieres || []).length) return false;
     if (query) {
-      const text = [p.de, p.vers, p.titre, ...(p.cartesAnnoncees || []).flat(), ...(p.collectifsAnnonces || []).flat(), ...(p.resumeNouvelles || []).map(x => x.serie), ...(p.nouvellesCartes || []).map(x => x.n), ...(p.cartesModifiees || []).map(x => x.n), ...(p.cartesRetirees || []).map(x => x.n), ...(p.nouveauxMondes || []).map(x => x.nom), ...(p.nouveauxEvenements || []).map(x => x.titre), ...(p.nouvellesBannieres || []).map(x => x.serie)].join(' ');
+      const text = [p.de, p.vers, p.titre, ...(p.cartesAnnoncees || []).flat(), ...(p.collectifsAnnonces || []).flat(), ...(p.resumeNouvelles || []).map(x => x.serie), ...(p.nouvellesCartes || []).map(x => x.n), ...(p.cartesModifiees || []).map(x => [x.id,x.n,x.serie,...(x.changements || []).map(v=>v.quoi)].join(' ')), ...(p.cartesRetirees || []).map(x => x.n), ...(p.nouveauxMondes || []).map(x => x.nom), ...(p.nouveauxEvenements || []).map(x => x.titre), ...(p.nouvellesBannieres || []).map(x => x.serie)].join(' ');
       if (!patchSearchKey(text).includes(query)) return false;
     }
     return true;
@@ -1351,8 +1374,14 @@ function renderPatchs() {
   host.innerHTML = visible.map((p, i) => {
     const status = p.vu ? '<span class="pk-status">Lu</span>' : '<span class="pk-status new">À lire</span>';
     const action = p.vu ? '' : '<button class="ghost" data-patch-read="' + i + '">Marquer comme lu</button>';
-    return '<details class="rel pk-entry"' + (query && p.source === 'annonce' ? ' open' : '') + '><summary><b>' + esc(p.titre || (p.de + ' → ' + p.vers)) + '</b><span class="pk-meta">' + quand(p.date) + ' · ' + esc(resumePatch(p)) + '</span>' + status + '</summary><div class="body">' + detailPatch(p, query) + '<div class="pk-actions">' + action + '</div></div></details>';
+    return '<details class="rel pk-entry" data-patch-entry="' + i + '"' + (query || PATCH_PAGES.has(p.de + '|' + p.vers) ? ' open' : '') + '><summary><b>' + esc(p.titre || (p.de + ' → ' + p.vers)) + '</b><span class="pk-meta">' + quand(p.date) + ' · ' + esc(resumePatch(p)) + '</span>' + status + '</summary><div class="body">' + detailPatch(p, query) + '<div class="pk-actions">' + action + '</div></div></details>';
   }).join('') || '<div class="muted">' + (all.length ? 'Aucun patch ne correspond à ta recherche.' : 'Aucun patch détecté depuis l’installation. KitsuV2 compare chaque nouvelle version du jeu à la précédente.') + '</div>';
+  host.querySelectorAll('[data-patch-page]').forEach(button => button.addEventListener('click', () => {
+    const p = PATCHES_VISIBLE[Number(button.closest('[data-patch-entry]')?.dataset.patchEntry)];
+    if (!p) return;
+    PATCH_PAGES.set(p.de + '|' + p.vers, Number(button.dataset.patchPage));
+    renderPatchs();
+  }));
   host.querySelectorAll('[data-patch-read]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); patchLire(Number(b.dataset.patchRead)); }));
 }
 async function chargerPatchs(force = false) {

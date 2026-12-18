@@ -37,6 +37,16 @@ async function prepare(root, data, files) {
   const pending = join(dir, "patch-pending.txt");
   if (oldVersion !== version)
     await writeFile(pending, /^[a-f0-9]{16}$/.test(oldVersion || "") ? oldVersion : "-");
+  else if (!(await readFile(pending, "utf8").catch(() => ""))) {
+    // Migrate only a predecessor already recorded for this exact installed fingerprint.
+    const snapshot = await readFile(join(dir, "resume.json"), "utf8").then(JSON.parse).catch(() => null);
+    if (snapshot?.schema !== 2) {
+      const journal = await readFile(join(data, "data", "patchs.json"), "utf8").then(JSON.parse).catch(() => []);
+      const predecessor = (Array.isArray(journal) ? journal : []).find(p =>
+        p.vers === version && p.de !== version && /^[a-f0-9]{16}$/.test(p.de || ""));
+      await writeFile(pending, predecessor?.de || "-");
+    }
+  }
 
   await writeFile(current + ".tmp", version);
   try {

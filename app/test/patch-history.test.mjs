@@ -7,11 +7,12 @@ import { Script } from "node:vm";
 
 const dataRoot = mkdtempSync(join(tmpdir(), "kitsuv2-patch-history-"));
 process.env.KITSU_DATA = dataRoot;
-const { enregistrer } = await import("../../moteur/lib/resume.mjs");
+const { enregistrer, resumer } = await import("../../moteur/lib/resume.mjs");
 after(() => rmSync(dataRoot, { recursive: true, force: true }));
 
 test("le journal conserve plus de 30 patchs et évite les doublons", () => {
-  const snapshot = version => ({ version, cartes: {}, mondes: {}, evenements: {}, bannieres: {} });
+  const catalogue = { CHAR_BY_ID:{1:{id:1,n:"Témoin"}}, ALL_WORLDS:[] };
+  const snapshot = version => resumer(catalogue, {}, version);
   mkdirSync(join(dataRoot, "engine", "old"), { recursive: true });
   mkdirSync(join(dataRoot, "engine", "new"), { recursive: true });
   mkdirSync(join(dataRoot, "data"), { recursive: true });
@@ -20,7 +21,7 @@ test("le journal conserve plus de 30 patchs et évite les doublons", () => {
   const previous = Array.from({ length: 35 }, (_, i) => ({ de: "old-" + i, vers: "v-" + i, date: i, vu: true }));
   writeFileSync(join(dataRoot, "data", "patchs.json"), JSON.stringify(previous));
 
-  enregistrer({}, {}, "new", "old");
+  enregistrer(catalogue, {}, "new", "old");
   const file = join(dataRoot, "data", "patchs.json");
   const first = JSON.parse(readFileSync(file, "utf8"));
   assert.equal(first.length, 36);
@@ -29,7 +30,7 @@ test("le journal conserve plus de 30 patchs et évite les doublons", () => {
   assert.equal(first.filter(p => p.de === "old" && p.vers === "new").length, 1);
   assert.ok(first.some(p => p.vers === "v-0"));
 
-  enregistrer({}, {}, "new", "old");
+  enregistrer(catalogue, {}, "new", "old");
   const second = JSON.parse(readFileSync(file, "utf8"));
   assert.equal(second.length, 36);
   assert.equal(second.filter(p => p.de === "old" && p.vers === "new").length, 1);
