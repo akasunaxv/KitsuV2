@@ -47,3 +47,21 @@ test('Observations are paired once only and distant fights cannot form a pair',(
  const r=arenaHpDiagnostic([a,b,c,d,b]);
  assert.equal(r.patches[0].pairedMatches,1);assert.equal(r.patches[0].eligiblePvp,2);assert.equal(r.excluded.duplicate,1);
 });
+
+test('Diagnostic export gives capped, exact per-card evidence and no raw match identifiers',()=>{
+ const rows=Array.from({length:25},(_,i)=>[match('pve','private-pve-'+i),match('pvp','private-pvp-'+i,3)]).flat();
+ const r=arenaHpDiagnostic(rows),p=r.patches[0];
+ assert.equal(p.pairedMatches,25);assert.equal(p.diagnosticExamples.length,20);
+ const e=p.diagnosticExamples[0];
+ assert.equal(e.cards.length,3);assert.equal(e.cards[1].hpPve,20000);assert.equal(e.cards[1].hpPvp,60000);
+ assert.equal(e.cards[0].pveSource,'live-initial-state');assert.equal(e.cards[0].pvpSource,'match-initial-key');
+ assert.equal(e.cards[0].modules[0].id,'m');
+ assert.equal(JSON.stringify(r).includes('private-'),false);
+ assert.equal('startedAt' in e,false);assert.equal(r.verifiedMultiplier,null);
+});
+test('Diagnostic examples remain isolated by patch and configuration',()=>{
+ const a=match('pve','a'),b=match('pvp','b',3,'e2');
+ assert.equal(arenaHpDiagnostic([a,b]).patches.flatMap(p=>p.diagnosticExamples).length,0);
+ b.engineVersion='e1';b.ownTeam[0].modules[0].level=2;
+ assert.equal(arenaHpDiagnostic([a,b]).patches[0].diagnosticExamples.length,0);
+});
