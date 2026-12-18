@@ -21,7 +21,7 @@ app.whenReady().then(async()=>{
  const result=await win.webContents.executeJavaScript(`(async()=>{
   for(let i=0;i<80&&!window.ready;i++)await new Promise(r=>setTimeout(r,100));
   const d=document.querySelector('iframe').contentDocument;
-  const selectors=['#nav','#p-accueil','#dbModes','#v2tools','#p-campagne','#v2profile','#v2global-profile'];
+  const selectors=['#nav','#p-accueil','#dbModes','#v2tools','#p-campagne','#v2campaign','#v2campaign-global'];
   const missing=selectors.filter(x=>!d.querySelector(x));
   const link=d.querySelector('#nav a[href="#campagne"]');
   if(link)link.click();
