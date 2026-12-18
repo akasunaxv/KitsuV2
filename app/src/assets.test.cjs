@@ -108,3 +108,29 @@ test("fingerprints are independent of object insertion order", () => {
     fingerprint({ "a.js": "a", "b.js": "b" }),
   );
 });
+
+test("same-version refresh preserves rollback and offline recovery verifies both engines", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kitsuv2-restore-"));
+  t.after(() => fs.rm(dir, {recursive:true,force:true}));
+  const first = await load(dir,source(makeEngine("first")));
+  const next = await load(dir,source(makeEngine("next")));
+  await load(dir,source(makeEngine("next")));
+  const asset = files => path.join(dir,"versions",fingerprint(files),"assets",ENGINE_NAME);
+  await fs.writeFile(asset(next),"incomplete");
+  const fallback = await load(dir, async()=>response("offline",404));
+  assert.equal(fallback.__stale,true);
+  assert.equal(fingerprint(fallback),fingerprint(first));
+  await fs.writeFile(asset(first),"broken");
+  assert.equal(await readCache(dir),null);
+});
+test("an invalid engine is never promoted to rollback", async t=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"kitsuv2-preserve-"));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const first=await load(dir,source(makeEngine("one")));
+  const second=await load(dir,source(makeEngine("two")));
+  const corrupt=files=>fs.writeFile(path.join(dir,"versions",fingerprint(files),"assets",RUNTIME_NAME),"bad");
+  await corrupt(second);
+  const third=await load(dir,source(makeEngine("three")));
+  await corrupt(third);
+  assert.deepEqual(await readCache(dir),first);
+});
