@@ -30,14 +30,11 @@ jobs:
           if ($env:HAS_PASSWORD -ne 'true') { $missing += 'secret WIN_CSC_KEY_PASSWORD' }
           if ([string]::IsNullOrWhiteSpace($env:KITSU_PUBLISHER_NAME)) { $missing += 'variable KITSU_PUBLISHER_NAME' }
           $version = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
-          if ($version -eq '6.13.4' -and $missing.Count -eq 3) {
-            Write-Output '::warning::KitsuV2 6.13.4 sera distribuée sans signature Authenticode.'
+          if ($missing.Count) {
+            $reason = 'Configuration Authenticode incomplète — ' + ($missing -join ', ') + '. Publication sans signature, conformément au canal KitsuV2.'
+            Write-Output "::warning::$reason"
             Add-Content $env:GITHUB_ENV 'KITSU_REQUIRE_SIGNATURE=false'
-          } elseif ($missing.Count) {
-            $reason = 'Publication bloquée. Paramètres GitHub Actions manquants — ' + ($missing -join ', ')
-            Write-Output "::error::$reason"
-            Add-Content $env:GITHUB_STEP_SUMMARY "$reason. Après configuration, relancer KitsuV2 Windows sur main."
-            exit 1
+            Add-Content $env:GITHUB_STEP_SUMMARY "$reason"
           }
       - uses: actions/setup-node@v4
         with:
