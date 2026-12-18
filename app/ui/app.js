@@ -76,19 +76,20 @@ let page = "home",
   save;
 let coachImportPending = false, syncFeedback = "";
 let worker = new Worker("./worker.js", { type: "module" });
-let engineFiles;
+let engineFiles, pendingEngineFiles;
 function error(msg) {
   $("alert").textContent = msg;
   $("alert").hidden = !msg;
   if (msg && panelReady) sendPanel();
 }
-function stop() {
+function stop(applyPending = true) {
   queue = [];
   busy = false;
   paused = false;
   $("job").hidden = true;
   $("pause").textContent = "Pause";
   render();
+  if (applyPending) applyPendingEngineFiles();
 }
 const workerError = (e) => {
   stop();
@@ -245,10 +246,62 @@ const workerMessage = ({ data: d }) => {
 };
 function bindWorker(){worker.onerror=workerError;worker.onmessage=workerMessage;}
 bindWorker();
+function applyEngineFiles(files) {
+  if (busy) {
+    pendingEngineFiles = files;
+    return;
+  }
+  const wasReady = ready;
+  ready = false;
+  $("status").textContent = "● Vérification du nouveau moteur…";
+  const candidate = new Worker("./worker.js", { type: "module" });
+  let settled = false;
+  const timer = setTimeout(
+    () => rejectCandidate("délai de chargement dépassé"),
+    30000,
+  );
+  const rejectCandidate = (message) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    candidate.terminate();
+    ready = wasReady;
+    $("status").textContent = wasReady
+      ? "● Ancien moteur conservé"
+      : "Moteur indisponible";
+    error("Mise à jour du moteur refusée : " + message);
+  };
+  candidate.onerror = (event) =>
+    rejectCandidate(event.message || "chargement impossible");
+  candidate.onmessage = ({ data }) => {
+    if (data.error) return rejectCandidate(data.error);
+    if (!data.ready || settled) return;
+    settled = true;
+    clearTimeout(timer);
+    worker.terminate();
+    worker = candidate;
+    engineFiles = files;
+    info = undefined;
+    profile = undefined;
+    results = {};
+    bindWorker();
+    workerMessage({ data });
+  };
+  candidate.postMessage({ files });
+}
+function applyPendingEngineFiles() {
+  if (busy || !pendingEngineFiles) return;
+  const files = pendingEngineFiles;
+  pendingEngineFiles = null;
+  applyEngineFiles(files);
+}
 function cancelWorker(){
  worker.terminate();ready=false;
- worker=new Worker("./worker.js",{type:"module"});bindWorker();stop();
- if(engineFiles)worker.postMessage({files:engineFiles});
+ worker=new Worker("./worker.js",{type:"module"});bindWorker();
+ const files=pendingEngineFiles||engineFiles;
+ pendingEngineFiles=null;
+ stop(false);
+ if(files){engineFiles=files;worker.postMessage({files});}
 }
 const pendingNativeResults=new Map();
 function flushNativeResults(){
@@ -499,7 +552,10 @@ function counterView(r){
 }
 function moduleInventory(){
  if(!Array.isArray(info?.inventory))return '<section><h2>Mes modules</h2><p>Connecte le jeu ou importe une sauvegarde contenant ton inventaire du Sanctuaire.</p><button data-page="sync">Ouvrir la synchronisation</button></section>';
- const balance=save?.gear||{},stock=info.inventory;
+ const balance=save?.gear||{},stock=info.inventory,catalog=info.catalog||[];
+ const findDef=m=>catalog.find(x=>String(x.id)===String(m.id)&&Number(x.r)===Number(m.r));
+ const known=stock.filter(m=>findDef(m));
+ const unknown=stock.filter(m=>!findDef(m));
  const shards=Number.isFinite(balance.shards)?fmt(balance.shards):'Inconnu';
  const frags=Number.isFinite(balance.frags)?fmt(balance.frags):'Inconnu';
  const grouped=new Map();
@@ -508,11 +564,12 @@ function moduleInventory(){
   if(row)row.count++;
   else grouped.set(key,{...m,count:1});
  }
- const rows=[...grouped.values()].sort((a,b)=>a.r-b.r||String(a.id).localeCompare(String(b.id))||a.lv-b.lv).map(m=>{
-  const def=info.catalog?.find(x=>x.id===m.id&&x.r===m.r);
-  const name=def?.name||m.name||('Module '+m.id),grade=def?.grade||m.grade||'';
-  const next=def?.steps?.find(x=>x.from===m.lv);
-  const remaining=(def?.steps||[]).filter(x=>x.from>=m.lv).reduce((sum,x)=>({shards:sum.shards+x.shards,frags:sum.frags+x.frags}),{shards:0,frags:0});
+ const rows=[...grouped.values()].sort((a,b)=>Number(a.r)-Number(b.r)||String(a.id).localeCompare(String(b.id))||Number(a.lv)-Number(b.lv)).map(m=>{
+  const def=findDef(m);
+  if(!def)return '<div class="row module-stock-row module-stock-unknown"><div class="module-stock-main"><strong>Entrée non reconnue</strong><small>ID : '+esc(m.id)+' · rareté : '+esc(m.r)+' · niveau : +'+esc(m.lv)+' · '+fmt(m.count)+' exemplaire'+(m.count>1?'s':'')+'</small></div><div class="module-stock-cost"><b>Non répertorié</b><small>Cette entrée ne correspond à aucun module du catalogue actuel. Elle n’est pas considérée comme un module valide.</small></div></div>';
+  const name=def.name||m.name||('Module '+m.id),grade=def.grade||m.grade||'';
+  const next=def.steps?.find(x=>Number(x.from)===Number(m.lv));
+  const remaining=(def.steps||[]).filter(x=>Number(x.from)>=Number(m.lv)).reduce((sum,x)=>({shards:sum.shards+x.shards,frags:sum.frags+x.frags}),{shards:0,frags:0});
   const affordable=!!next&&Number.isFinite(balance.shards)&&Number.isFinite(balance.frags)&&balance.shards>=next.shards&&balance.frags>=next.frags;
   const state=next?(affordable?'Ressources suffisantes':'Ressources insuffisantes ou inconnues'):'Niveau maximum atteint';
   return '<div class="row module-stock-row"><button class="item r'+m.r+'" data-item="'+esc(m.id)+'" data-r="'+m.r+'" title="'+esc(name)+'">'+icon({...m,name})+'</button>'+
@@ -520,8 +577,9 @@ function moduleInventory(){
    '<div class="module-stock-cost">'+(next?'<b>Prochain niveau : +'+next.to+'</b><small>'+fmt(next.shards)+' éclats · '+fmt(next.frags)+' fragments</small><small>Jusqu’au maximum : '+fmt(remaining.shards)+' éclats · '+fmt(remaining.frags)+' fragments</small>':'<b>Niveau maximum atteint</b>')+
    '<small class="'+(affordable?'ok':'dim')+'">'+state+'</small></div></div>';
  }).join('');
- return '<section class="module-inventory"><h2>Mes modules possédés</h2><p>Inventaire synchronisé · '+fmt(stock.length)+' exemplaires distincts.</p>'+
-  '<div class="module-stats"><div><small>Modules possédés</small><strong>'+fmt(stock.length)+'</strong></div><div><small>Éclats disponibles</small><strong>'+shards+'</strong></div><div><small>Fragments disponibles</small><strong>'+frags+'</strong></div></div>'+
+ return '<section class="module-inventory"><h2>Mes modules possédés</h2><p>Inventaire synchronisé · '+fmt(known.length)+' exemplaires reconnus.'+(unknown.length?' <span class="dim">· '+fmt(unknown.length)+' entrée'+(unknown.length>1?'s':'')+' non reconnue'+(unknown.length>1?'s':'')+'</span>':'')+'</p>'+
+  (unknown.length?'<p class="dim">Les entrées non reconnues sont isolées : elles ne sont ni présentées comme des modules ni considérées comme ayant atteint le niveau maximum.</p>':'')+
+  '<div class="module-stats"><div><small>Modules possédés</small><strong>'+fmt(known.length)+'</strong></div><div><small>Éclats disponibles</small><strong>'+shards+'</strong></div><div><small>Fragments disponibles</small><strong>'+frags+'</strong></div></div>'+
   (rows?'<div class="module-stock-list">'+rows+'</div>':'<p>Aucun module dans le stock synchronisé.</p>')+
   '<p class="dim">Les coûts indiquent la prochaine amélioration et le total restant jusqu’au niveau maximum. KitsuV2 lit ton inventaire et calcule les coûts ; l’amélioration reste à effectuer dans le jeu, puis synchronise à nouveau.</p></section>';
 }
@@ -750,7 +808,11 @@ function sync() {
     esc(state.version) +
     '</strong></div><div class="row">Script <strong>' +
     esc(state.script || (state.lastScript ? "Déconnecté · dernière version vue : "+state.lastScript : "Non détecté")) +
+    "</strong></div><div class=\"row\">Moteur du jeu <strong>" +
+    esc(state.engineVersion || "En attente") +
     "</strong></div><p>" +
+    esc(state.engineStatus || "Vérification automatique au démarrage et toutes les 15 minutes.") +
+    "</p><p>" +
     esc(
       {
         compatible: "Coach connecté · versions compatibles",
@@ -1011,7 +1073,8 @@ const panel = $("panel");
 const originPanel = "http://127.0.0.1:47124";
 let panelReady = false,
   target = "accueil",
-  opening = false;
+  opening = false,
+  panelReloadPending = false;
 function sendPanel(where) {
   if (!panelReady) return;
   const teams = modes.map((m) => {
@@ -1080,6 +1143,15 @@ api.ended?.(() => {
   closePanel();
   error("Panneau interrompu. Clique sur Tableau de bord pour le relancer.");
 });
+api.onPanelReload?.(() => {
+  const reopen = panel.hasAttribute("src") && !panel.hidden;
+  panelReady = false;
+  panel.removeAttribute("src");
+  if (reopen) {
+    if (opening) panelReloadPending = true;
+    else openPanel(target);
+  }
+});
 async function openPanel(where) {
   target = where;
   if (panelReady) {
@@ -1104,6 +1176,10 @@ async function openPanel(where) {
     error(e.message);
   } finally {
     opening = false;
+    if (panelReloadPending) {
+      panelReloadPending = false;
+      openPanel(target);
+    }
   }
 }
 window.addEventListener("message", (e) => {
@@ -1170,6 +1246,19 @@ window.addEventListener("message", (e) => {
 });
 render();
 api.state().then(update);
+api.onEngineUpdate(async () => {
+  try {
+    const files = await api.engine();
+    if (busy) {
+      pendingEngineFiles = files;
+      $("status").textContent = "● Mise à jour prête · après le calcul";
+    } else {
+      applyEngineFiles(files);
+    }
+  } catch {
+    error("Nouveau moteur indisponible · version actuelle conservée.");
+  }
+});
 api
   .engine()
   .then((files) => {

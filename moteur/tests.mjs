@@ -11,6 +11,79 @@ t('moteur charge', G.ALL_WORLDS.length > 5 && Object.keys(G.CHAR_BY_ID).length >
 const ids = Object.values(G.CHAR_BY_ID).filter(c => c.r === 'M').slice(0, 3).map(c => c.id), team = ids.map(id => ({ id, lv: 99, stars: 0 }));
 const fights = []; for (const w of G.ALL_WORLDS) w.fights.forEach((f, i) => { if (i % 25 === 0) fights.push(f.id + '@xn'); });
 const a = fights.map(f => S.fight(f, team, 7, pol)), b = fights.map(f => S.fight(f, team, 7, pol));
+
+{
+  // Arène PvP : vérifie la reproductibilité de la vraie chaîne duel() -> BattleCore.seeded(seed) -> auto().
+  // Ce test utilise le moteur réellement installé, pas un faux générateur aléatoire.
+  const { duel, auto } = await import('../app/src/search.mjs');
+  const pool = Object.entries(G.CHAR_BY_ID).filter(([, c]) => c?.r === 'M' && !c.prototype);
+  const picked = [], bases = new Set();
+  for (const [rawId] of pool) {
+    const id = Number(rawId), base = G.baseCardId?.(id) ?? id;
+    if (!Number.isSafeInteger(id) || bases.has(base)) continue;
+    bases.add(base); picked.push(id);
+    if (picked.length === 6) break;
+  }
+  if (picked.length === 6 && typeof B.seeded === 'function') {
+    const arenaG = Object.create(G); arenaG.BC = B;
+    const cards = picked.map(id => ({ id, lv: 99, stars: 0, lk: [], aw: 0, awakened: false, g: [] }));
+    const allies = cards.slice(0, 3), enemies = cards.slice(3, 6);
+    const ref = x => x && typeof x === 'object' ? (x.key ?? x.id ?? null) : (x ?? null);
+    const brief = x => Array.isArray(x) ? x.map(e => [e?.t ?? null, ref(e?.src), ref(e?.dst), e?.amount ?? e?.damage ?? e?.value ?? null]) : null;
+    const replay = seed => {
+      const trace = [], originals = {}, nativeRandom = Math.random;
+      const hooks = {
+        nextActor: (args, r) => ['actor', ref(r)],
+        startTurn: (args, r) => ['turn', ref(args[1]), !!r?.skip, brief(r?.ev)],
+        autoChoice: (args, r) => ['choice', ref(args[1]), r?.kind ?? null, ref(r?.target)],
+        autoGear: (args, r) => ['gear', ref(args[1]), ref(r)],
+        castGear: (args, r) => ['castGear', ref(args[1]), args[2] ?? null, ref(args[3]), brief(r)],
+        act: (args, r) => ['act', ref(args[1]), args[2] ?? null, ref(args[3]), brief(r)],
+        skipTurn: args => ['skip', ref(args[0])]
+      };
+      try {
+        Math.random = () => { throw new Error('Math.random global détecté : aléatoire non contrôlé par la graine'); };
+        for (const [name, project] of Object.entries(hooks)) {
+          if (typeof B[name] !== 'function') continue;
+          originals[name] = B[name];
+          B[name] = function (...args) {
+            const result = originals[name].apply(this, args);
+            trace.push(project(args, result));
+            return result;
+          };
+        }
+        const st = duel(arenaG, allies, enemies, seed, false);
+        const result = auto(arenaG, st, true);
+        return {
+          trace,
+          result,
+          outcome: B.outcome(st),
+          cycle: st.cycle,
+          units: st.units.map(u => ({
+            key: u.key, alive: !!u.alive, hp: u.hp, maxHp: u.maxHp,
+            atk: u.atk, def: u.def, spd: u.spd, energy: u.energy
+          }))
+        };
+      } finally {
+        Math.random = nativeRandom;
+        for (const [name, original] of Object.entries(originals)) B[name] = original;
+      }
+    };
+    try {
+      const seed = 0x4b495453;
+      const first = replay(seed), second = replay(seed);
+      t('Arène PvP : même graine = même trace complète et même état final',
+        JSON.stringify(first) === JSON.stringify(second),
+        JSON.stringify({ actions: first.trace.length, outcome: first.outcome, cycle: first.cycle }));
+    } catch (e) {
+      t('Arène PvP : rejeu déterministe sans Math.random global', false, e?.stack || String(e));
+    }
+  } else {
+    t('Arène PvP : test de rejeu déterministe (6 cartes MR distinctes et BattleCore.seeded requis)', false,
+      `cartes disponibles : ${picked.length}, seeded : ${typeof B.seeded}`);
+  }
+}
+
 // 5.45 : la fiche de carte lit les stats d'une unite apres setupBattle (PV, ATK, DEF, VIT, critique) et les liens actifs d'un trio.
 { const u = B.allies(G.setupBattle(G.findFight(fights[0]), [{ id: ids[0], lv: 99, stars: 0 }], 1).st)[0], u1 = B.allies(G.setupBattle(G.findFight(fights[0]), [{ id: ids[0], lv: 1, stars: 0 }], 1).st)[0];
   t('fiche : stats d une unite lisibles (PV, ATK, DEF, VIT, crit)', ['maxHp', 'atk', 'def', 'spd'].every(k => +u[k] > 0) && typeof u.crit === 'number' && u.maxHp > u1.maxHp, JSON.stringify({ maxHp: u?.maxHp, atk: u?.atk, def: u?.def, spd: u?.spd, crit: u?.crit, pv1: u1?.maxHp }));

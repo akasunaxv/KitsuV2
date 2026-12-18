@@ -167,3 +167,44 @@ test('Le parcours unifié ne demande que les jobs auto et reprend exactement ses
  assert.equal(calls,before);assert.equal(second.tests,0);assert.ok(second.reused>0);
  assert.deepEqual(second.worlds,first.worlds);
 });
+
+test('Le profil global large parcourt toutes les équipes légales, pas seulement la présélection',async()=>{
+ const ids=[1,2,3,4],trios=[[1,2,3]];
+ const G={GEAR:[],CHAR_BY_ID:Object.fromEntries(ids.map(id=>[id,{id,n:'Carte '+id}])),
+  ALL_WORLDS:[{id:'w',fights:[{id:'a',t:'A',boss:true},{id:'b',t:'B',boss:false}]}],
+  gearState:()=>({items:[],eq:{}}),gearSlots:()=>1,gearTeamClash:()=>false,teamPowerSum:()=>3,gearPower:()=>0,
+  linkPlan:ids=>({kept:Object.fromEntries(ids.map(id=>[id,[]])),active:[]}),linkKey:x=>x.id,baseCardId:id=>id,
+  cardRarityForOwner:()=>({name:'LR'}),findFight:f=>({id:f})};
+ const cache=new Map(),J={get:k=>cache.get(k),set:(k,v)=>cache.set(k,v),flush:()=>{}};
+ const {h53}=await import('../../moteur/lib/journal.mjs');
+ const pool={runAll:async jobs=>jobs.map(j=>{
+   const good=!j.team.some(c=>c.id===4);
+   return j.type==='survey'?[good?20000:0,0,2000]:{points:good?j.count:0,wins:j.count,ko:0,late:0,cycles:j.count*2};
+ })};
+ const args={G,SAVE:{owned:{1:1,2:1,3:1,4:1}},carte:id=>({id,lv:99,stars:0}),idsAll:ids,legal:()=>true,cap:99,pool,WA:{},
+  paquets:[[{f:['a@n','b@n']}]],mondeDe:new Map([['a@n','w'],['b@n','w']]),MONDES:[{id:'w',nom:'W'}],
+  out:{trios:1,eligibleCount:4,niveaux:'99',raretes:['LR']},J,h53,sigG:'wide-synthetic',version:'synthetic',log:()=>{},check:async()=>{},
+  request:{kind:'off',mode:'wide',nativeSelection:true,selectionLimited:false,practice:'reuse'},trios};
+ const report=await finishCampaign(args);
+ assert.equal(report.scan.tested,4);
+ assert.equal(report.scan.total,4);
+ assert.equal(report.scan.exhaustive,true);
+});
+
+test('Le profil limité reste explicitement non exhaustif même en mode large',async()=>{
+ const ids=[1,2,3,4],trios=[[1,2,3]];
+ const G={GEAR:[],CHAR_BY_ID:Object.fromEntries(ids.map(id=>[id,{id,n:'Carte '+id}])),
+  ALL_WORLDS:[{id:'w',fights:[{id:'a',t:'A',boss:true},{id:'b',t:'B',boss:false}]}],
+  gearState:()=>({items:[],eq:{}}),gearSlots:()=>1,gearTeamClash:()=>false,teamPowerSum:()=>3,gearPower:()=>0,
+  linkPlan:ids=>({kept:Object.fromEntries(ids.map(id=>[id,[]])),active:[]}),linkKey:x=>x.id,baseCardId:id=>id,
+  cardRarityForOwner:()=>({name:'LR'}),findFight:f=>({id:f})};
+ const J={get:()=>null,set:()=>{},flush:()=>{}},h53=value=>String(value).length+':'+String(value).slice(0,32);
+ const pool={runAll:async jobs=>jobs.map(j=>j.type==='survey'?[20000,0,2000]:{points:j.count,wins:j.count,ko:0,late:0,cycles:j.count*2})};
+ const args={G,SAVE:{owned:{1:1,2:1,3:1,4:1}},carte:id=>({id,lv:99,stars:0}),idsAll:ids,legal:()=>true,cap:99,pool,WA:{},
+  paquets:[[{f:['a@n','b@n']}]],mondeDe:new Map([['a@n','w'],['b@n','w']]),MONDES:[{id:'w',nom:'W'}],
+  out:{trios:1,eligibleCount:4,niveaux:'99',raretes:['LR']},J,h53,sigG:'limited-synthetic',version:'synthetic',log:()=>{},check:async()=>{},
+  request:{kind:'off',mode:'wide',nativeSelection:true,selectionLimited:true,practice:'reuse'},trios};
+ const report=await finishCampaign(args);
+ assert.equal(report.scan.tested,1);
+ assert.equal(report.scan.exhaustive,false);
+});

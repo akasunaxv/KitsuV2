@@ -3,6 +3,12 @@ export function worldArenaProfile(){
   return {owned:{},lv:{},stars:{},lk:{},rb:{n:9},eveil:{aw:0,cartes:[]}};
 }
 const WORLD_ARENA_RARITIES = new Set(['MR','LR-X','LR']);
+export function worldCombinationCount(cardCount){
+  if(!Number.isSafeInteger(cardCount)||cardCount<0)return null;
+  if(cardCount<3)return 0;
+  const count=cardCount*(cardCount-1)*(cardCount-2)/6;
+  return Number.isSafeInteger(count)?count:null;
+}
 function worldArenaRarity(c){
   if(c.appearanceRarity==='MR'||c.appearanceRarity==='LR-X')return c.appearanceRarity;
   return c.r==='M'?(c.awakenX?'LR-X':'LR'):c.r==='L'?(c.awakenX?'UR-X':'UR'):c.r==='E'?(c.awakenX?'SSR-X':'SSR'):c.r;
@@ -37,6 +43,65 @@ export function worldReferenceCompositions(cards){
   const anchors=[...new Map(selected.map(c=>[c.id,c])).values()];
   return {teams:[],anchors:anchors.map(c=>c.id),anchorNames:anchors.map(c=>c.name||String(c.id)),groups:[]};
 }
+
+export function countLegalWorldTeams(cardCount, legal) {
+  if (!Number.isSafeInteger(cardCount) || cardCount < 0 || typeof legal !== "function")
+    throw Error("Invalid global team count inputs");
+  let count = 0;
+  for (let a = 0; a < cardCount; a++)
+    for (let b = a + 1; b < cardCount; b++)
+      for (let c = b + 1; c < cardCount; c++)
+        if (legal(a, b, c)) count++;
+  return count;
+}
+
+export function worldCampaignCandidates(G, ids, legal, options = {}) {
+  const allowed = new Set((ids || []).map(Number));
+  const cards = worldArenaCards(G)
+    .filter(card => allowed.has(card.id))
+    .map(card => ({
+      ...card,
+      // Global LR-X references are level 100; MR/LR references are level 99.
+      power: (Number(G.cardPower?.(card.id)) || Number(G.CHAR_BY_ID?.[card.id]?.pw) || Number(card.power) || 0) * (card.awakened ? 100 / 99 : 1),
+    }));
+  const source = Array.isArray(G?.LINKS)
+    ? G.LINKS
+    : typeof G?.activeLinks === "function"
+      ? G.activeLinks(cards.map(card => card.id)) || []
+      : [];
+  const availableBases = new Set(cards.map(card => Number(card.base)));
+  const links = [...new Map(source
+    .filter(link => Array.isArray(link?.ids))
+    .map(link => {
+      const linkIds = [...new Set(link.ids.map(Number))]
+        .filter(id => Number.isSafeInteger(id) && availableBases.has(id))
+        .sort((a, b) => a - b);
+      if (linkIds.length < 2) return null;
+      const key = linkIds.join(",") + "|" + String(link.series || link.name || "");
+      return [key, { ids: linkIds, pct: Number(link.pct) || 0 }];
+    })
+    .filter(Boolean)).values()];
+  const reference = worldReferenceCompositions(cards);
+  const teams = worldCandidates(
+    cards,
+    legal,
+    Math.max(1, Math.min(96, Number(options.perCard) || 24)),
+    Number.isSafeInteger(options.salt) ? options.salt : 71,
+    {
+      ...options,
+      links,
+      anchors: [...new Set([...(options.anchors || []), ...reference.anchors])],
+    },
+  );
+  return {
+    cards,
+    teams,
+    links,
+    anchors: reference.anchors,
+    seriesGroups: new Set(cards.map(card => card.seriesKey).filter(x => x != null && x !== "").map(String)).size,
+    represented: new Set(teams.flatMap(team => team.map(card => card.id))).size,
+  };
+}
 // Bounded sampler: native links/series create synergy candidates before the generic fallback.
 export function worldCandidates(cards,legal,perCard=6,salt=0,options={}){
   if(cards.length<3)return [];
@@ -50,12 +115,20 @@ export function worldCandidates(cards,legal,perCard=6,salt=0,options={}){
     }
   }
   const coverage=new Map(cards.map(c=>[c.id,0]));
+  const attempted=new Set(),diagnostics=options.diagnostics||null;
+  const count=(key)=>{if(diagnostics)diagnostics[key]=(diagnostics[key]||0)+1;};
   const add=team=>{
-    if(!Array.isArray(team)||team.length!==3||team.some(x=>!x)||new Set(team.map(x=>x.id)).size!==3)return false;
-    if(!options.allowVariantDuplicates&&new Set(team.map(x=>x.base)).size!==3)return false;
+    count('generatedProposals');
+    if(!Array.isArray(team)||team.length!==3||team.some(x=>!x)){count('invalidShape');return false;}
+    const ids=team.map(x=>x.id);
+    if(new Set(ids).size!==3){count('duplicateCardIds');return false;}
     const ordered=[...team].sort((x,y)=>x.id-y.id),key=ordered.map(x=>x.id).join(',');
-    if(seen.has(key)||!legal(ordered))return false;
-    seen.add(key);out.push(ordered);
+    if(attempted.has(key)){count('duplicateProposals');return false;}
+    attempted.add(key);count('uniqueCandidatesExamined');
+    if(!options.allowVariantDuplicates&&new Set(ordered.map(x=>x.base)).size!==3){count('rejectedDuplicateBase');return false;}
+    if(!legal(ordered)){count('rejectedByRules');return false;}
+    if(seen.has(key))return false;
+    seen.add(key);out.push(ordered);count('legalCandidates');
     for(const c of ordered)coverage.set(c.id,(coverage.get(c.id)||0)+1);
     return true;
   };
@@ -264,4 +337,27 @@ export function diverseWorldRows(rows,limit,order){
     const row=rest.splice(best,1)[0];chosen.push(row);add(row);
   }
   return chosen.sort(order);
+}
+
+
+// Count actual graded compositions by unordered card identity, independent of module variants.
+export function worldTrialAccounting(){
+ const fresh=new Set(),cached=new Set();
+ return {
+  record(team,newDuels,reusedDuels){
+   const key=team.map(c=>c.id).sort((a,b)=>a-b).join(',');
+   if(newDuels>0)fresh.add(key);
+   if(reusedDuels>0)cached.add(key);
+  },
+  summary(){return {newTrios:fresh.size,reusedTrios:cached.size,uniqueTrios:new Set([...fresh,...cached]).size};}
+ };
+}
+// Run counters are distinct from the historical report's original measurement counters.
+export function worldRunCounts({newDuels,reusedDuels,reportReusedDuels=0,trios=null,reusedReport=false}){
+ for(const n of [newDuels,reusedDuels,reportReusedDuels])if(!Number.isSafeInteger(n)||n<0)throw Error('Invalid Arena counters');
+ if(reportReusedDuels>reusedDuels)throw Error('Invalid reused report count');
+ const unique=Number.isSafeInteger(trios?.uniqueTrios)?trios.uniqueTrios:null;
+ return {newDuels,reusedDuels,totalDuels:newDuels+reusedDuels,journalReusedDuels:reusedDuels-reportReusedDuels,reportReusedDuels,
+  newTrios:reusedReport?0:(trios?.newTrios??null),reusedTrios:reusedReport?unique:(trios?.reusedTrios??null),uniqueTrios:unique,
+  reusedReport:!!reusedReport};
 }

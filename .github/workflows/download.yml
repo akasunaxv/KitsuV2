@@ -19,6 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -26,6 +27,9 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: npm ci
         working-directory: app
+      - name: Régénérer les scripts depuis les sources exactes de la version
+        working-directory: app
+        run: node src/prepare.cjs
       - name: Télécharger en utilisant Electron et contrôler le manifeste
         working-directory: app
         shell: pwsh

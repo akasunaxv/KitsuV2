@@ -1,5 +1,7 @@
 import { analyserArene, nativeCounters } from './lib/arene.mjs';
 import { goalOf, mergeObservations, observedModel, investmentPreview } from './lib/strategie.mjs';
+import { mergeBattleRecords, battleJournalCoverage } from './lib/battle-journal.mjs';
+import {createBrainAudit} from './lib/brain-audit.mjs';
 import {learnArenaCalibration,arenaHistory} from './lib/arena-learning.mjs';
 import { auditPredictions, weaknessReport, nativeFarm, nativeAwakenings, budgetScenarios, calendar, diagnostic, transcendencePreview } from './lib/strategic-audit.mjs';
 import { validateSnapshot } from './lib/sync-save.mjs';
@@ -17,6 +19,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadEngine } from './lib/charger.mjs';
+import { worldCampaignCandidates, countLegalWorldTeams } from './lib/arena-world.mjs';
 import { fiche } from './lib/fiche.mjs';
 import { makePool, baisserPriorite } from './lib/pool.mjs';
 import { dir as D, DATA, CODE } from './lib/chemins.mjs';
@@ -34,7 +37,6 @@ import { limitePuissance, eveilDe, PALIERS, RARETES_V2, classeRarete, raretesCho
 import { guidePalier } from './lib/guide.mjs';
 import { cartesAGarder, estOffice, peutLRX } from './lib/garder.mjs';
 import { albums as albumsDe } from './lib/albums.mjs';
-import { worldCandidates } from './lib/arena-world.mjs';
 import { probes } from './lib/sweep.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = +(process.env.KITSU_PORT || 47123), TOKEN = randomBytes(16).toString('hex');
@@ -58,6 +60,10 @@ const readJ = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch {
 // Lecture gardee en memoire tant que le fichier ne change pas (5.18) : le panneau demande l'etat toutes les 1,5 s et relisait/reparsait
 // chaque fois sauvegarde, poids, patchs, dernier resultat... Seulement pour etat(), qui ne modifie pas ces objets (copie JSON a l'envoi).
 const jCache = new Map();
+// At most one bounded source graph per collection scope, invalidated by native engine or save/journal revision.
+const brainCache=new Map();
+const brainAudit=createBrainAudit({engineRoot:D('engine')});
+let brainDiagnosticBusy=false;
 let ALB = { S: null, v: null, j: null };
 const readJc = f => { let st; try { st = statSync(f); } catch { jCache.delete(f); return null; } const c = jCache.get(f), k = st.mtimeMs + ':' + st.size; if (c && c.k === k) return c.v; const v = readJ(f); jCache.set(f, { k, v }); return v; };
 // Arena archives can include many thousands of observations and detailed simulations.
@@ -83,7 +89,7 @@ let jeu = null;
 // 5.70 : plan d'invocation pour le script (banniere conseillee, ordre de paiement, LR utiles du ticket LR et de la boutique).
 const invocationScript = v => !v?.mesure ? { mesure: false } : { mesure: true, strategicGoal:v.strategicGoal??'balanced', objectiveGain:v.objectiveGain??null, aRefaire: !!v.aRefaire, choix: v.choix ? { serie: v.choix.serie, index: v.choix.index, souvenir: v.choix.souvenir, carte: v.choix.carte && { nom: v.choix.carte.nom, rarete: v.choix.carte.rarete, gain: v.choix.carte.gain, gainPve:v.choix.carte.gainPve,gainPvp:v.choix.carte.gainPvp,gainTour:v.choix.carte.gainTour,gainRaid:v.choix.carte.gainRaid,gainEveilTour:v.choix.carte.gainEveilTour,gainEveilRaid:v.choix.carte.gainEveilRaid,gainEveilPvp:v.choix.carte.gainEveilPvp, pveRank:v.choix.carte.pveRank, pveLabel:v.choix.carte.pveLabel, pvpRank:v.choix.carte.pvpRank, pvpLabel:v.choix.carte.pvpLabel, possedee:v.choix.carte.possedee, duplicate:v.choix.carte.duplicate, evolution:v.choix.carte.evolution, copiesToSeven:v.choix.carte.copiesToSeven, eveilPossible:v.choix.carte.eveilPossible, gainDoublon:v.choix.carte.gainDoublon, gainEveil:v.choix.carte.gainEveil }, utile: v.choix.utile } : null, gemmes: v.gemmes?.verdict || 'garder', gemmesTxt: v.gemmes?.txt || '', utilesLR: (v.ticketLR?.utiles || []).map(c => c.id), date: v.date || null, roadmap:v.roadmap??null, coverage:v.coverage??null, palier: v.palier ?? null, bruit: v.bruit ?? 3, bannieres: (v.bannieres || []).map(b => ({ serie: b.serie, souvenir: !!b.souvenir, carte: b.carte, rarete: b.rarete, gain: b.gain, pity: b.pity, garantie:b.garantie, parX10:b.parX10, meilleurGain:b.meilleurGain, verdict:b.verdict,probabilitesVerifiees:b.probabilitesVerifiees, cartes:(b.cartes||[]).map(c=>({id:c.id,carte:c.carte,rarete:c.rarete,gain:c.gain,gainPve:c.gainPve,gainPvp:c.gainPvp,gainTour:c.gainTour,gainRaid:c.gainRaid,gainEveilTour:c.gainEveilTour,gainEveilRaid:c.gainEveilRaid,gainEveilPvp:c.gainEveilPvp,pveRank:c.pveRank,pveLabel:c.pveLabel,pvpRank:c.pvpRank,pvpLabel:c.pvpLabel,possedee:c.possedee,duplicate:c.duplicate,evolution:c.evolution,copiesToSeven:c.copiesToSeven,eveilPossible:c.eveilPossible,gainDoublon:c.gainDoublon,gainEveil:c.gainEveil})) })) };
 function arenaLearningState(rows=readJ(D('data','combats-observes.json'))||[]){
-  const version=MAN?.dom;
+  const version=VER;
   if(!version)return {version:null,active:null,generations:[]};
   const file=D('data','arena-calibration.json'),bank=readJ(file)||{},previous=bank[version]||null;
   const model=learnArenaCalibration(rows,version,previous);
@@ -95,16 +101,36 @@ function arenaLearningState(rows=readJ(D('data','combats-observes.json'))||[]){
 }
 function storeObserved(incoming){
   if(!Array.isArray(incoming)||!incoming.length)return;
-  const file=D('data','combats-observes.json'),old=readJ(file)||[],next=mergeObservations(old,incoming);
+  const file=D('data','combats-observes.json'),old=readJ(file)||[],tagged=incoming.map(x=>x&&typeof x==='object'?{...x,ver:VER}:x),next=mergeObservations(old,tagged);
   if(JSON.stringify(old)===JSON.stringify(next))return;
   mkdirSync(D('data'),{recursive:true});writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});renameSync(file+'.new',file);
   arenaLearningState(next);
+}
+async function storeBattleRecords(incoming){
+  const file=D('data','combats-complets.json'),old=readJ(file)||[];
+  if(!Array.isArray(incoming)||!incoming.length)return battleJournalCoverage(old);
+  const next=mergeBattleRecords(old,incoming,10000);
+  if(JSON.stringify(old)!==JSON.stringify(next)){
+    mkdirSync(D('data'),{recursive:true});
+    writeFileSync(file+'.new',JSON.stringify(next),{mode:0o600});
+    renameSync(file+'.new',file);
+  }
+  // Persist admissible observations on Coach sync, even when Brain is closed.
+  // Retry after a failed memory write without losing the underlying raw journal.
+  let brainIngestion=null;
+  try{
+    const {ingestBattleJournal}=await import('./lib/brain-service.mjs');
+    const changedIds=new Set(incoming.slice(-200).map(r=>r?.id));
+    brainIngestion=ingestBattleJournal(D('data','brain'),next.filter(r=>changedIds.has(r.id)));
+    brainCache.delete('owned');
+  }catch(e){say('Brain : ingestion différée, journal conservé ('+e.message+')');}
+  return {...battleJournalCoverage(next),brainIngestion};
 }
 const planCalcule = async G => {
   const S = readJc(D('data', 'sauvegarde.json')); if (!S?.owned) return { err: 'aucune sauvegarde : ouvre le jeu avec le script, ou importe-la' };
   let prive = null; if (EXT?.planPrive) { try { prive = await EXT.planPrive({ D, readJ: readJc, S }); } catch (e) { say('plan prive : ' + e.message); } }
   const R = f => readJc(D('resultats', f));
-  const records=readJ(D('data','combats-observes.json'))||[],engine=MAN?.dom;
+  const records=readJ(D('data','combats-observes.json'))||[],engine=VER;
   const p=planXp({ G, S, engineVersion:VER, strategicGoal:goalOf(reglages().strategicGoal), observations:observedModel(records,engine), campagne: R('cauchemar3.json'), tour: R('tour.json'), raid: R('raid.json'), conseils: R('conseils-ia.json'), jeu, prive });
   return p;
 };
@@ -171,22 +197,25 @@ function previsionGlobal(){
       const c=CH[id];return c&&!c.prototype&&['MR','LR-X','LR'].includes(classeRarete(c));
     }).sort((a,b)=>a-b);
     const LIM=limitePuissance(G,sv,{transcendance:9});
-    const cards=ids.map(id=>({id,base:G.baseCardId(id),power:(Number(G.cardPower(id))||Number(CH[id]?.pw)||0)*(String(classeRarete(CH[id])||'').endsWith('-X')?100/99:1)}));
-    const candidates=worldCandidates(cards,team=>LIM.ok(team.map(c=>c.id)),12,71);
-    const represented=new Set(candidates.flatMap(team=>team.map(c=>c.id)));
+    const bases=ids.map(id=>G.baseCardId(id));
+    const powerPosition=LIM.actif?LIM.okPositions(ids):()=>true;
+    const legalPosition=(a,b,c)=>bases[a]!==bases[b]&&bases[a]!==bases[c]&&bases[b]!==bases[c]&&powerPosition(a,b,c);
+    const search=worldCampaignCandidates(G,ids,team=>LIM.ok(team.map(c=>c.id)),{perCard:24,salt:71});
+    const candidates=search.teams;
+    const eligible=countLegalWorldTeams(ids.length,legalPosition);
     const worlds=G.ALL_WORLDS.filter(w=>w.id!=='halloween');
     const suffixes=['@n','@hn','@xn','','@h','@x'];
     const lists=suffixes.map(suffix=>worlds.flatMap(w=>w.fights.map(f=>f.id+suffix).filter(id=>{try{return !!G.findFight(id)}catch{return false}})));
     const meta=id=>{let f;try{f=G.findFight(id)}catch{}return {index:f?.idx??0,boss:!!f?.boss}};
     const keys=['normal','difficile','extreme','campNormal','campDifficile','campExtreme'];
-    GLOBAL_CAMPAIGN_PREVIEW={version:VER,data:{cards:ids.length,candidates:candidates.length,represented:represented.size,worlds:worlds.length,combatsByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,lists[i].length])),probesByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,probes([lists[i]],meta).length]))}};
+    GLOBAL_CAMPAIGN_PREVIEW={version:VER,data:{cards:ids.length,candidates:candidates.length,represented:search.represented,eligible,links:search.links.length,seriesGroups:search.seriesGroups,worlds:worlds.length,combatsByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,lists[i].length])),probesByDifficulty:Object.fromEntries(keys.map((k,i)=>[k,probes([lists[i]],meta).length]))}};
   }
   let journalOctets=0;
   try{for(const f of readdirSync(D('cache')).filter(x=>/^cauchemar3-global-.*\.jsonl$/.test(x)))journalOctets+=statSync(D('cache',f)).size}catch{}
   const raw=readJ(D('resultats','cauchemar3-global.json'));
-  const last=raw&&(raw.rosterMode==='global'||raw.modulesV2?.manifest?.rosterMode==='global')?{date:raw.date||null,duration:raw.duree??Math.round((raw.modulesV2?.elapsedMs||0)/1000),cards:raw.cartes??null,trios:raw.trios??null,difficultyCount:raw.difficulties?.length||3,mode:raw.modulesV2?.mode||'quick',trials:raw.modulesV2?.n||64,specialistsMinutes:raw.modulesV2?.manifest?.specialistsMinutes??60,tests:raw.modulesV2?.tests||0,reused:raw.modulesV2?.reused||0,elapsedMs:raw.modulesV2?.elapsedMs||0,peakKiB:raw.modulesV2?.peakKiB||0,probeFights:raw.modulesV2?.scan?.fights?.length||0}:null;
-  const personal=readJ(D('resultats','cauchemar3.json')),speedReport=last||personal,speedModules=speedReport?.modulesV2;
-  const speed=speedModules?.elapsedMs>0?((speedModules.tests||0)+(speedModules.reused||0))/(speedModules.elapsedMs/1000):Number(speedReport?.vitesse)||0;
+  const last=raw&&(raw.rosterMode==='global'||raw.modulesV2?.manifest?.rosterMode==='global')?{date:raw.date||null,duration:raw.duree??Math.round((raw.modulesV2?.elapsedMs||0)/1000),cards:raw.cartes??null,trios:raw.trios??null,eligible:raw.eligibleCount??raw.modulesV2?.manifest?.eligible??null,difficultyCount:raw.difficulties?.length||3,mode:raw.modulesV2?.mode||'quick',trials:raw.modulesV2?.n||64,specialistsMinutes:raw.modulesV2?.manifest?.specialistsMinutes??60,tests:raw.modulesV2?.tests||0,reused:raw.modulesV2?.reused||0,elapsedMs:raw.modulesV2?.elapsedMs||0,peakKiB:raw.modulesV2?.peakKiB||0,probeFights:raw.modulesV2?.scan?.fights?.length||0,scanTested:raw.modulesV2?.scan?.tested||0,scanElapsedMs:raw.modulesV2?.scan?.elapsedMs||0,scanTests:raw.modulesV2?.scan?.tests||0,scanReused:raw.modulesV2?.scan?.reused||0,exhaustive:!!raw.modulesV2?.scan?.exhaustive}:null;
+  const scan=last?.scanTested?last:null;
+  const speed=scan?.scanElapsedMs>0?((scan.scanTests||0)+(scan.scanReused||0))/(scan.scanElapsedMs/1000):0;
   return {...GLOBAL_CAMPAIGN_PREVIEW.data,journalOctets,last,speed};
 }
 
@@ -277,7 +306,7 @@ function calculConseille() {
   return out;
 }
 const scriptFile = () => [path.join(CODE, '..', 'kitsu_ai.user.js'), path.join(CODE, 'kitsu_ai.user.js')].find(f => existsSync(f));
-function scriptInfo() { const f = scriptFile(); if (!f) return { trouve: false, vu: scriptsVus.current() }; const t = readFileSync(f, 'utf8'); return { trouve: true, version: (t.match(/@version\s+(\S+)/) || [])[1], taille: t.length, lignes: t.split('\n').length, vu: scriptsVus.current(), url: 'https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js' }; }
+function scriptInfo() { const f = scriptFile(); if (!f) return { trouve: false, vu: scriptsVus.current() }; const t = readFileSync(f, 'utf8'); return { trouve: true, version: (t.match(/@version\s+(\S+)/) || [])[1], taille: t.length, lignes: t.split('\n').length, vu: scriptsVus.current(), url: 'https://github.com/akasunaxv/KitsuV2/releases/download/v6.13.1-beta.2/coach-classique.user.js' }; }
 
 // ---------- Raid (5.20) : conseil du tour et meilleur trio au salon, demandes par le script ----------
 // Tour : l'etat du combat lu par le script (celui que la page affiche), son siege, les actions deja prevues par les partenaires.
@@ -472,10 +501,16 @@ let job = null; const history = []; let CARTES = {};
 function lancer(action, o = {}) {
   if (job && !job.fin) throw new Error('une tache tourne deja : ' + job.nom);
   if (CHAINES[action]) return lancerChaine(action, o);
+  if (action === 'telecharger' && process.env.KITSU_APP_VERSION) {
+    say('Le moteur du jeu est géré automatiquement par KitsuV2.');
+    return null;
+  }
   return lancerEtape(action, o);
 }
 function lancerChaine(action, o) {
-  const C = CHAINES[action], etapes = C.etapes.map(([a, d]) => [a, { ...d, ...(o[a] || {}) }]);
+  const C = CHAINES[action], etapes = C.etapes
+    .filter(([a]) => !(a === 'telecharger' && process.env.KITSU_APP_VERSION))
+    .map(([a, d]) => [a, { ...d, ...(o[a] || {}) }]);
   const chaine = { nom: C.nom, etapes: etapes.map(([a]) => ACTIONS[a].nom), i: 0, debut: Date.now(), lignes: [], arretee: false };
   const suivante = () => {
     if (chaine.arretee || chaine.i >= etapes.length) { chaine.fin = Date.now(); job = { ...job, nom: C.nom, fin: chaine.fin, code: chaine.arretee ? 1 : 0, chaine }; noterModele().catch(() => {}); say(`${C.nom} : ${chaine.arretee ? 'arretee' : 'terminee'} (${Math.round((chaine.fin - chaine.debut) / 1000)} s)`); return; }
@@ -561,7 +596,7 @@ http.createServer(async (req, res) => {
     if (u.pathname === '/ping') {
       const versionScript = u.searchParams.get('v');
       if (versionScript) scriptsVus.record(versionScript);
-      return send(res, 200, { ok: true, version: VER, dom: MAN.dom, fils: NPOOL, poidsT: readJ(D('data', 'poids.json'))?.t || 0, scriptVu: scriptsVus.current() }, 'application/json', CORS);
+      return send(res, 200, { ok: true, version: VER, dom: MAN.dom, fils: NPOOL, busy: !!(job && !job.fin) || poolActifs > 0 || !!(lastConseil?.t && Date.now() - lastConseil.t < 30000), poidsT: readJ(D('data', 'poids.json'))?.t || 0, scriptVu: scriptsVus.current() }, 'application/json', CORS);
     }
     if (u.pathname === '/poids') { const p = readJ(D('data', 'poids.json')); return send(res, p ? 200 : 404, p || {}, 'application/json', CORS); }
     const duScript = req.headers['x-kitsu-script'] === '1';
@@ -586,9 +621,12 @@ http.createServer(async (req, res) => {
       return send(res, 200, { ok: true }, 'application/json', CORS);
     }
     if (u.pathname === '/jeu' && req.method === 'POST') {
-      const {observations,...state}=JSON.parse(await body(req));
+      const {observations,battleRecords,...state}=JSON.parse(await body(req));
       storeObserved(observations);
-      jeu={...state,t:Date.now()};verifierAlertes();const calibration=arenaLearningState();return send(res,200,{ok:true,arenaCalibration:{version:calibration.version,active:calibration.active}},'application/json',CORS);
+      const battleJournal=await storeBattleRecords(battleRecords);
+      if(Object.keys(state).length)jeu={...state,t:Date.now()};
+      verifierAlertes();const calibration=arenaLearningState();
+      return send(res,200,{ok:true,arenaCalibration:{version:calibration.version,active:calibration.active},battleJournal},'application/json',CORS);
     }
     if (u.pathname === '/arene-contre' && req.method === 'POST') {
       const q = JSON.parse(await body(req));
@@ -643,8 +681,72 @@ http.createServer(async (req, res) => {
     if (u.pathname.startsWith('/api/')) {
       await moteur();
       if (!own(req)) return send(res, 403, { err: 'jeton invalide (recharge le panneau)' });
+      if (u.pathname === '/api/brain/diagnostic' && req.method === 'POST') {
+        if(brainDiagnosticBusy||(job&&!job.fin))return send(res,409,{err:'Un calcul local est déjà en cours.'});
+        const patch=MAN?.dom||VER,save=readJc(D('data','sauvegarde.json'));
+        if(!save?.owned)return send(res,409,{err:'Collection non synchronisée'});
+        const mode='campaign'; // PvP and cooperative modes require verified contexts.
+        brainDiagnosticBusy=true;
+        try{
+          const {nativeDiagnosticPlans,defaultCampaignFight}=await import('./lib/brain-native.mjs');
+          const {runDiagnosticBatch,storeDiagnostic}=await import('./lib/brain-diagnostic.mjs');
+          const adapters=await import('./lib/v2search/search.mjs');
+          const profile=profileV2(save);
+          const fight=defaultCampaignFight(ENG.G,save);
+          const spec=nativeDiagnosticPlans(ENG.G,save,{patch,mode,scenario:{fight},adapters,limit:2});
+          const result=await runDiagnosticBatch(spec,{validate:config=>adapters.valid(ENG.G,config.team,config.scenario.cap??Infinity,false),
+            runAll:jobs=>avecPool(pool=>pool.runAll(jobs,{}, {},4))});
+          if(profileV2(readJc(D('data','sauvegarde.json')))!==profile||(MAN?.dom||VER)!==patch)
+            return send(res,409,{err:'Collection ou patch modifié pendant le diagnostic'});
+          return send(res,200,storeDiagnostic(D('data','brain'),{patch,profile,mode,result}));
+        }finally{brainDiagnosticBusy=false}
+      }
+      if (u.pathname === '/api/brain' && req.method === 'GET') {
+        const roster=u.searchParams.get('roster')||'owned';
+        if(!['owned','global'].includes(roster))return send(res,400,{err:'Catalogue invalide'});
+        const patch=MAN?.dom||VER,save=roster==='owned'?readJc(D('data','sauvegarde.json')):null,journal=roster==='owned'?readJc(D('data','combats-complets.json')):null;
+        if(roster==='owned'&&!save?.owned)return send(res,409,{err:'Synchronise ta collection pour ouvrir le cerveau personnel.'});
+        const {refreshBrain}=await import('./lib/brain-service.mjs'),{projectBrainGraph}=await import('./lib/brain-view.mjs');
+        const cached=brainCache.get(roster);
+        let data;
+        if(cached&&cached.patch===patch&&cached.engineVersion===VER&&cached.save===save&&cached.journal===journal&&u.searchParams.get('refresh')!=='1')data=cached.data;
+        else{
+          data=refreshBrain(D('data','brain'),{G:ENG.G,B:ENG.B,SAVE:save||{},patch,roster,journal:journal||[]});
+          brainCache.set(roster,{patch,engineVersion:VER,save,journal,data});
+        }
+        // Detect a new native catalogue even when the personal view opens first.
+        if(roster==='owned'&&(brainCache.get('global')?.patch!==patch||brainCache.get('global')?.engineVersion!==VER)){
+          const global=refreshBrain(D('data','brain'),{G:ENG.G,B:ENG.B,SAVE:{},patch,roster:'global',journal:[]});
+          brainCache.set('global',{patch,engineVersion:VER,save:null,journal:null,data:global});
+        }
+        const {graph,knowledge,journalExcluded,journalEligible,mechanics}=data;
+        const capture=roster==='owned'?(data.capture??=battleJournalCoverage((journal||[]).filter(r=>r.engineVersion===patch))):null;
+        const nativeAudit=brainAudit.status({version:VER,patch});
+        const {readPatchChange}=await import('./lib/brain-patches.mjs');
+        const patchChange=readPatchChange(D('data','brain'));
+        const view=projectBrainGraph(graph,{query:(u.searchParams.get('query')||'').slice(0,120),focus:(u.searchParams.get('focus')||'').slice(0,240),kind:u.searchParams.get('kind')||'all'});
+        const {planMechanics}=await import('./lib/brain-mechanics.mjs');
+        const focused=view.details?.kind==='card'?Number(view.details.key.split(':')[1]):null;
+        const mechanicPlan=planMechanics(mechanics,{focus:focused,limit:12});
+        const subjects=new Set(graph.nodes.map(n=>n.key));
+        const {brainMotorPlan}=await import('./lib/brain-motors.mjs');
+        const suffix=roster==='global'?'-global':'';
+        const motors=brainMotorPlan({patch,engineVersion:VER,roster,journal:journal||[],patchChange,
+          reports:{campaign:readJc(D('resultats','cauchemar3'+suffix+'.json')),
+            ...Object.fromEntries(['arena','tower','raid'].map(mode=>[mode,readJc(D('resultats','optimisation-'+mode+suffix+'.json'))]))},
+          profiles:roster==='owned'?{campaign:profileV2(save),...Object.fromEntries(['arena','tower','raid'].map(mode=>[mode,optimizationProfile(save)]))}:{},
+          arenaContext:roster==='owned'?arenaContext(save):null});
+        const {answerBrain}=await import('./lib/brain-assistant.mjs');
+        const {readDiagnostic}=await import('./lib/brain-diagnostic.mjs');
+        const question=u.searchParams.get('ask');
+        const assistant=question?answerBrain(question.slice(0,300),{graph,motors,mechanics,patchChange,knowledge}):null;
+        const diagnostic=roster==='owned'?readDiagnostic(D('data','brain'),{patch,profile:profileV2(save),mode:'campaign',patchChange}):null;
+        return send(res,200,{patch,roster,summary:graph.summary,view,journalExcluded,journalEligible,assistant,patchChange,diagnostic,capture,nativeAudit,quarantinedObservations:knowledge.quarantinedObservations,
+          motors,mechanics:{summary:mechanics.summary,plan:mechanicPlan},facts:knowledge.facts.filter(f=>subjects.has(f.subject)).length,hypotheses:knowledge.hypotheses.length,
+          contradictions:knowledge.contradictions.filter(f=>subjects.has(f.subject)).length,learningReady:false});
+      }
       if (u.pathname === '/api/etat') return send(res, 200, etat());
-      if (u.pathname === '/api/lancer' && req.method === 'POST') { const q = JSON.parse(await body(req)); return send(res, 200, { id: lancer(q.action, q.options || {}) }); }
+      if (u.pathname === '/api/lancer' && req.method === 'POST') { if(brainDiagnosticBusy)return send(res,409,{err:'Un diagnostic Brain est en cours.'}); const q = JSON.parse(await body(req)); return send(res, 200, { id: lancer(q.action, q.options || {}) }); }
       if (u.pathname === '/api/arreter' && req.method === 'POST') { if (job && !job.fin) { if (job.chaine) job.chaine.arretee = true; job.proc.kill(); say(job.nom + ' : arrete'); } return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/script') return send(res, 200, scriptInfo(false));
       if (u.pathname === '/api/reglages' && req.method === 'POST') { const r = { ...reglages(), ...JSON.parse(await body(req)) }; r.strategicGoal=goalOf(r.strategicGoal); mkdirSync(D('data'), { recursive: true }); writeFileSync(D('data', 'reglages.json'), JSON.stringify(r, null, 1)); say('reglages enregistres'); return send(res, 200, r); }
@@ -656,7 +758,7 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/garder') return send(res, 200, garderCalcule());
       if (u.pathname === '/api/arene-observations' && req.method==='GET'){
         const rows=readJ(D('data','combats-observes.json'))||[];
-        const h=arenaHistory(rows,MAN?.dom,arenaLearningState(rows)),name=id=>ENG?.G?.CHAR_BY_ID?.[id]?.n||String(id);
+        const h=arenaHistory(rows,VER,arenaLearningState(rows)),name=id=>ENG?.G?.CHAR_BY_ID?.[id]?.n||String(id);
         h.matches=h.matches.map(m=>({...m,teamNames:m.team.map(name),enemyNames:m.enemy?.map(name)||null}));
         h.opponents=h.opponents.map(m=>({...m,enemyNames:m.enemy.map(name)}));
         return send(res,200,h);
@@ -707,8 +809,8 @@ http.createServer(async (req, res) => {
         const now=Date.now(),fresh=jeu&&now-jeu.t<15*60000?jeu:null,records=readJ(D('data','combats-observes.json'))||[];
         let installed=null,guide=null;try{installed=readFileSync(D('engine','current.txt'),'utf8').trim()}catch{}try{guide=garderCalcule()}catch{}
         const raw=readJc(D('resultats','conseils-ia.json'))?.invocation;
-        return send(res,200,{audit:auditPredictions(records,MAN?.dom),weakness:weaknessReport(records,MAN?.dom),
-          observedCounts:Object.fromEntries(['campaign','arena','tower','raid'].map(mode=>[mode,records.filter(x=>x.version===MAN?.dom&&x.mode===mode).length])),
+        return send(res,200,{audit:auditPredictions(records,VER),weakness:weaknessReport(records,VER),
+          observedCounts:Object.fromEntries(['campaign','arena','tower','raid'].map(mode=>[mode,records.filter(x=>x.version===VER&&x.mode===mode).length])),
           farm:nativeFarm(ENG.G,S,now,fresh?.energie?.v??null),awakening:nativeAwakenings(ENG.G,S,now,fresh?.awakeningStatus),
           calendar:calendar(fresh,now),calendarFresh:!!fresh,transcendence:transcendencePreview(ENG.G,S,guide),
           diagnostic:diagnostic({engine:VER,installed,save:S,script:scriptInfo(),invocation:iv,job,now}),
@@ -764,7 +866,7 @@ http.createServer(async (req, res) => {
       if (u.pathname === '/api/resultat') { const f = path.basename(u.searchParams.get('f') || ''); const p = D('resultats', f); if (!existsSync(p)) return send(res, 404, { err: 'introuvable' }); return send(res, 200, readFileSync(p), /\.json$/.test(f) ? 'application/json' : 'text/plain; charset=utf-8'); }
       if (u.pathname === '/api/sauvegarde' && req.method === 'POST') { const b = await body(req); const j = JSON.parse(b); if (!j.owned || !j.lv) return send(res, 400, { err: "ce n'est pas un export KitsuV2" }); mkdirSync(D('data'), { recursive: true }); writeFileSync(D('data', 'sauvegarde.json'), b); say(`sauvegarde importee (${Object.keys(j.owned).length} cartes)`); return send(res, 200, { ok: true }); }
       if (u.pathname === '/api/dossier' && req.method === 'POST') { const d = { resultats: 'resultats', data: 'data', moteur: '.' }[JSON.parse(await body(req)).d] || '.'; const p = D(d); mkdirSync(p, { recursive: true }); exec(process.platform === 'win32' ? `explorer "${p}"` : `xdg-open "${p}"`); return send(res, 200, { ok: true }); }
-      if (u.pathname === '/api/redemarrer-pool' && req.method === 'POST') { await fermerPool(); ENG = await loadEngine(); VER = ENG.version; MAN = JSON.parse(readFileSync(D('engine', VER, 'manifest.json'), 'utf8')); say(`moteur recharge : ${VER}`); return send(res, 200, { ok: true, version: VER }); }
+      if (u.pathname === '/api/redemarrer-pool' && req.method === 'POST') { await fermerPool(); ENG = await loadEngine(); VER = ENG.version; MAN = JSON.parse(readFileSync(D('engine', VER, 'manifest.json'), 'utf8')); brainCache.clear(); brainAudit.reset(); say(`moteur recharge : ${VER}`); return send(res, 200, { ok: true, version: VER }); }
     }
     send(res, 404, { err: 'introuvable' });
   } catch (e) { send(res, 500, { err: String(e.message || e) }); }

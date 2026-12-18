@@ -1,3 +1,11 @@
+## 6.13.1 — Kitsu Brain
+
+- Accès à Kitsu Brain depuis le tableau de bord et le menu. Mémoire locale et journal des combats observés par le Coach.
+- Recherche Campagne globale et personnelle, suivi de la couverture et conservation des correctifs Cauchemar.
+- Actualisation automatique du moteur avec conservation du dernier moteur validé.
+- Arène avec décompte des simulations et export du diagnostic. Les projections restent à comparer aux combats réels.
+- Sanctuaire avec identification des entrées inconnues et contrôle de signature Windows pour la distribution.
+
 ## 6.12.10 — Campagne et Cauchemar
 
 - Correction des éveils et du calcul de puissance pour les trios personnels et globaux.

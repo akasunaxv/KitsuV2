@@ -8,8 +8,8 @@
 // @run-at       document-start
 // @noframes
 // @homepageURL  https://github.com/akasunaxv/KitsuV2
-// @updateURL    https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js
-// @downloadURL  https://github.com/akasunaxv/KitsuV2/releases/latest/download/kitsu_ai.user.js
+// @updateURL    https://github.com/akasunaxv/KitsuV2/releases/download/v6.13.1-beta.2/coach-classique.user.js
+// @downloadURL  https://github.com/akasunaxv/KitsuV2/releases/download/v6.13.1-beta.2/coach-classique.user.js
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
 // @connect      localhost
@@ -94,8 +94,7 @@
     };
     installPvpSocketObserver();
     // 5.61 : le moteur du jeu n'est plus forcement dans dom-*.js (maj du 28/11 : clock-*.js) : on attend seulement app-*.js.
-    const ready = () => window.BattleCore && window.CHAR_BY_ID
-      && performance.getEntriesByType('resource').some(r => /\/assets\/app-[^/]+\.js$/.test(r.name));
+    const ready = () => !!(document.head && document.body && window.BattleCore && window.CHAR_BY_ID);
     const boot = () => {
       // KitsuAI v5.17.0 : conseiller de combat, d'equipe et de tirage pour kitsu.games
       // Lecture seule : ne clique rien, n'envoie rien au serveur. Tout est simule localement
@@ -132,7 +131,7 @@
         const W_NM = [-0.3042,-0.8322,0.7914,1.6557,-0.2005,1.2199,0.9199,0.3791,0.5382,0.0507,1.0024,0.5477,1.5751,-0.6616,0.5372,-0.6145,-0.0156,0.7633,-0.8152];
         const W_TOWER = [-0.2911,-0.7984,0.8698,2.0784,-0.1861,0.9833,1.0596,1.5232,0.2841,0.6186,1.5002,0.9077,1.6502,-0.4352,0.1318,-0.6398,0.4653,0.7975,0.1358];
         const NF = W_NORM.length;
-        const LS = { w: 'kitsu_ai_w3', log: 'kitsu_ai_log', ver: 'kitsu_ai_ver', pulls: 'kitsu_ai_pulls' };
+        const LS = { w: 'kitsu_ai_w3', log: 'kitsu_ai_log', ver: 'kitsu_ai_ver', pulls: 'kitsu_ai_pulls', battles: 'kitsu_ai_battle_journal_pending' };
         const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
         const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
         const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -161,7 +160,11 @@
         // (avant : JSON.parse complet a chaque appel, donc beaucoup de travail et de memoire a ramasser pendant que tu joues).
         let svRaw = null, svObj = {};
         const save = () => { try { const r = localStorage.getItem('shokan_save_v1'); if (r !== svRaw) { svObj = (r && JSON.parse(r)) || {}; svRaw = r; } return svObj; } catch { return {}; } };
-        const assetUrl = re => performance.getEntriesByType('resource').map(r => r.name).find(n => re.test(n));
+        const assetUrls = () => [...new Set([
+          ...performance.getEntriesByType('resource').map(r => r.name),
+          ...[...document.querySelectorAll('script[type="module"][src], link[rel="modulepreload"][href]')].map(e => e.src || e.href)
+        ])].filter(n => { try { const u=new URL(n,location.href); return u.origin===location.origin && /\/assets\/[^/]+\.js$/.test(u.pathname); } catch { return false; } });
+        const assetUrl = re => assetUrls().find(n => re.test(new URL(n).pathname));
         // 5.61 : fichier du moteur du jeu trouve d'apres son CONTENU (un export avec setupBattle + ALL_WORLDS, un autre avec act + enemyAct),
         // plus d'apres son nom : la maj du 28/11 l'a sorti de dom-*.js (devenu un petit module graphique) vers clock-*.js, et les noms
         // d'export sont minifies. On essaie dom-*.js d'abord (anciennes versions), puis seulement les modules charges au demarrage par
@@ -171,13 +174,15 @@
         let MOTEUR = null;
         const trouveMoteur = async () => {
           if (MOTEUR) return MOTEUR;
-          const urls = [...new Set(performance.getEntriesByType('resource').map(r => r.name).filter(n => /\/assets\/[^/]+\.js$/.test(n)))];
+          const urls = assetUrls();
           const page = new Set([...document.querySelectorAll('script[type="module"][src], link[rel="modulepreload"][href]')].map(e => e.src || e.href));
-          const ordre = [...urls.filter(u => /\/dom-[^/]+\.js$/.test(u)), ...urls.filter(u => page.has(u) && !/\/(dom|app)-[^/]+\.js$/.test(u))];
+          const isDom=u=>/\/dom-[^/]+\.js$/.test(new URL(u).pathname);
+          const isApp=u=>/\/app-[^/]+\.js$/.test(new URL(u).pathname);
+          const ordre = [...urls.filter(isDom), ...urls.filter(u => page.has(u) && !isDom(u) && !isApp(u)), ...urls.filter(u=>!page.has(u)&&!isDom(u)&&!isApp(u))];
           for (const u of ordre) {
             let m, vals; try { m = await import(u); vals = Object.values(m); } catch { continue; }
             const g = estG(m.g) ? m.g : vals.find(estG);
-            if (g && vals.some(estB)) return (MOTEUR = { url: u, file: u.split('/').pop(), mod: m, g });
+            if (g && (vals.some(estB)||estB(window.BattleCore))) return (MOTEUR = { url: u, file: new URL(u).pathname.split('/').pop(), mod: m, g });
           }
           return null;
         };
@@ -325,6 +330,7 @@
           try { window.onPvpEvent = wrapped; } catch {}
         };
         let arenaApiCache = { signature: '', until: 0, battle: null };
+        let arenaWsBattleRef = null;
         // Only use an explicitly named team-winner field; an unknown result format stays unknown.
         const officialArenaOutcome=match=>{const winner=match?.result?.winnerTeam??match?.winnerTeam,me=match?.me;
           if(winner==null||me==null||winner===''||me===''||![0,1].includes(Number(winner))||![0,1].includes(Number(me)))return null;
@@ -430,7 +436,7 @@
                 d.visibleActor = label.slice(0, 120); d.replayMismatch = true;
                 continue; // Ignore une ancienne réponse qui ne correspond plus au tour affiché.
               }
-              pvpBattle = { st: replayed.st, active: replayed.active, over: replayed.over, actions: match.actions, pvp: true, fid: id, observedMatch, officialOutcome };
+              pvpBattle = { st: replayed.st, active: replayed.active, over: replayed.over, actions: match.actions, match, pvp: true, fid: id, observedMatch, officialOutcome };
               d.apiCandidates++; d.stateFound = true; d.actor = String(replayed.active?.name || '').slice(0, 100);
               d.actorLabel = label.slice(0, 120); d.unitCount = replayed.st.units.length; d.actionsReplayed = replayed.actionsReplayed; d.source = 'api-match';
               foundPath = frame.path; break;
@@ -462,7 +468,17 @@
               const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
               const n = norm(label), active = n ? state.units.find(u => { const x = norm(u?.name); return x && (x === n || n.includes(x) || x.includes(n)); }) : null;
               if (!active) continue;
-              pvpBattle = { st: state, active, over: !!B.outcome(state), actions: [], pvp: true, fid: `arena-ws-${frame.at}` };
+              const wsOver=!!B.outcome(state),unitSignature=state.units.map(u=>String(u?.key??u?.id??'')).join('|');
+              const wsCycle=Number.isFinite(+state.cycle)?+state.cycle:null,wsActions=Array.isArray(state.actions)?state.actions.length:null;
+              const suppliedMatchId=frame.payload?.matchId??frame.payload?.match?.id??state.matchId??state.fightId??state.gameId??state.startedAt??state.createdAt;
+              const previous=arenaWsBattleRef;
+              const reset=!previous||previous.unitSignature!==unitSignature||
+                (wsCycle!=null&&previous.cycle!=null&&wsCycle<previous.cycle)||
+                (wsActions!=null&&previous.actions!=null&&wsActions<previous.actions)||
+                (previous.over&&!wsOver);
+              const wsFid=suppliedMatchId!=null?'arena-ws-'+String(suppliedMatchId).slice(0,120):(reset?'arena-ws-'+frame.at:(previous?.fid||'arena-ws-'+unitSignature));
+              arenaWsBattleRef={fid:wsFid,unitSignature,cycle:wsCycle,actions:wsActions,over:wsOver};
+              pvpBattle = { st: state, active, over: wsOver, actions: Array.isArray(state.actions)?state.actions:[], match:frame.payload?.match||null, pvp: true, fid: wsFid, wsIdentityStable:suppliedMatchId!=null||wsCycle!=null||wsActions!=null };
               d.apiCandidates++; d.stateFound = true; d.actor = String(active.name || '').slice(0, 100); d.actorLabel = label.slice(0, 120); d.unitCount = state.units.length; d.source = 'websocket-state';
               foundPath = frame.path; break;
             }
@@ -476,7 +492,15 @@
             if (!active && foundState.turnOf?.key) active = units.find(u => u.key === foundState.turnOf.key) || null;
             if (!active) { try { const next = B.nextActor(clone(foundState)); active = next?.key ? units.find(u => u.key === next.key) || null : null; } catch {} }
             let over = false; try { over = !!B.outcome(foundState); } catch {}
-            battle = { st: foundState, active, over, actions: [], pvp: true, fid: 'arena-api' };
+            const stateSig=units.map(u=>String(u?.key??u?.id??'')).join('|'),stateCycle=Number.isFinite(+foundState.cycle)?+foundState.cycle:null,stateActions=Array.isArray(foundState.actions)?foundState.actions.length:null;
+            const stateMatchId=foundState.matchId??foundState.fightId??foundState.gameId??foundState.startedAt??foundState.createdAt;
+            const previous=arenaWsBattleRef,reset=!previous||previous.unitSignature!==stateSig||
+              (stateCycle!=null&&previous.cycle!=null&&stateCycle<previous.cycle)||
+              (stateActions!=null&&previous.actions!=null&&stateActions<previous.actions)||
+              (previous.over&&!over);
+            const stateFid=stateMatchId!=null?'arena-api-'+String(stateMatchId).slice(0,120):(reset?'arena-api-'+Date.now():(previous?.fid||'arena-api-'+stateSig));
+            arenaWsBattleRef={fid:stateFid,unitSignature:stateSig,cycle:stateCycle,actions:stateActions,over};
+            battle = { st: foundState, active, over, actions: Array.isArray(foundState.actions)?foundState.actions:[], pvp: true, fid: stateFid };
             d.stateFound = true; d.actor = String(active?.name || '').slice(0, 100); d.actorLabel = label.slice(0, 120); d.unitCount = units.length; d.source = 'api-state';
           }
           d.found = !!battle; d.path = foundPath || (foundState ? 'api-state' : '');
@@ -894,7 +918,9 @@
             const bans = (G.BANNERS || []).filter(b => b.until && b.until > now && (b.opens || b.from || 0) <= now).map(b => ({ serie: b.series, fin: b.until, pity: `${S.pity?.[b.series] || 0}/${(() => { try { return G.pityMax ? G.pityMax(b) : 50; } catch { return 50; } })()}` }));
             let invoc = null; try { invoc = invocEtat(S, now); } catch {}
             const awakeningStatus=[];if(typeof G.cardAwakeningStatus==='function')for(const id of Object.keys(S.owned||{}).map(Number)){if(!(S.owned[id]>0))continue;try{const x=G.cardAwakeningStatus(S,id,now);if(x&&(x.ready||Number.isFinite(x.cost)))awakeningStatus.push({id,ready:x.ready===true,cost:Number.isFinite(x.cost)?x.cost:null,balance:Number.isFinite(x.balance)?x.balance:null});}catch{}}
-            const stateReply=await localAsk('/jeu', { awakeningStatus, energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc, observations: lsGet(LS.log, []).filter(x=>x.source==='observed-game'&&x.done).slice(-300) }, 3000);
+            const battleBatch=lsGet(LS.battles,[]).slice(-100),sentBattleRecords=new Map(battleBatch.map(x=>[x.id,JSON.stringify(x)]));
+            const stateReply=await localAsk('/jeu', { awakeningStatus, energie: en, guilde: gd ? { boss: gd.boss?.left || 0, raid: gd.pain?.left || 0 } : null, evenements: evs, bannieres: bans, invoc, observations: lsGet(LS.log, []).filter(x=>x.source==='observed-game'&&x.done).slice(-300), battleRecords:battleBatch }, 5000);
+            if(stateReply?.ok){lsSet(LS.battles,lsGet(LS.battles,[]).filter(x=>!sentBattleRecords.has(x.id)||JSON.stringify(x)!==sentBattleRecords.get(x.id)));window.__kitsuBattleJournalStatus=stateReply.battleJournal||null;}
             if(stateReply?.arenaCalibration?.version===domFile())lsSet('kitsu_arena_calibration',stateReply.arenaCalibration);
             // Plan d'XP du PC (5.21) : tous les modes (Campagne, Tour, Raid, Arene en prive). Relu toutes les 10 min,
             // chaque minute sur l'ecran des bannieres (5.70.1 : une mesure toute fraiche du launcher est vue tout de suite).
@@ -998,6 +1024,235 @@
           return Math.max(0, Math.min(1, p + shift * Math.min(1, c.n / 30)));
         };
         let curLog = null;
+        // Journal local des combats : lecture seule, liste blanche stricte, aucune trame réseau brute ni donnée d'authentification.
+        let currentBattleRecord = null, battleJournalBusy = false, battleJournalSeq = 0;
+        const finiteValue = v => v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
+        const battleName = v => typeof v === 'string' ? v.slice(0,120) : null;
+        const battleDescription = (v,rank=null) => Array.isArray(v)?(Number.isFinite(Number(rank))&&Number(rank)>0?battleName(v[Math.max(0,Math.min(v.length-1,Number(rank)-1))]):null):battleName(v);
+        const normalizePassiveRefs = raw => {
+          if (raw == null) return null;
+          const values = Array.isArray(raw) ? raw : [raw], out = [];
+          for (const p of values.slice(0,16)) {
+            if (typeof p === 'string' || typeof p === 'number') {
+              const key = String(p), def = G?.PASSIVES?.[key];
+              out.push({ id:key.slice(0,100), name:battleName(def?.name), description:battleDescription(def?.pdesc||def?.desc||def?.description,null) });
+            } else if (p && typeof p === 'object') {
+              const key = p.id ?? p.key ?? p.passiveId;
+              if (key == null && !p.name && !p.label) continue;
+              const def = G?.PASSIVES?.[String(key)] || p;
+              out.push({ id:key == null ? null : String(key).slice(0,100), name:battleName(def.name || p.label), description:battleDescription(def.pdesc||def.desc||def.description||p.pdesc||p.desc,p.r??p.rank??null) });
+            }
+          }
+          return out;
+        };
+        const normalizeModuleRefs = raw => {
+          if (raw == null) return null;
+          const values = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? Object.values(raw) : []);
+          return values.slice(0,8).map((m,index) => {
+            if (typeof m === 'string' || typeof m === 'number') { const meta=G?.GEAR?.find(x=>String(x.id)===String(m)); return { id:String(m).slice(0,80), slot:index, name:battleName(meta?.name), description:battleDescription(meta?.pdesc||meta?.desc,null), rarity:null, level:null }; }
+            if (!m || typeof m !== 'object') return null;
+            const key = m.id ?? m.moduleId ?? m.key;
+            if (key == null) return null;
+            const meta=G?.GEAR?.find(x=>String(x.id)===String(key));
+            return { id:String(key).slice(0,80), slot:finiteValue(m.slot??m.index??index), name:battleName(m.name||meta?.name), description:battleDescription(m.pdesc||m.desc||meta?.pdesc||meta?.desc,m.rarity??m.r), rarity:finiteValue(m.rarity ?? m.r), level:finiteValue(m.level ?? m.lv) };
+          }).filter(Boolean);
+        };
+        const battleGearFor = (unit, id, owned, S, gearState) => {
+          if (owned && Array.isArray(gearState?.items) && S?.gear?.eq && Array.isArray(S.gear.eq[id])) {
+            const byUid = new Map(gearState.items.map(m => [String(m.uid), m]));
+            return S.gear.eq[id].map((uid,slot) => ({module:byUid.get(String(uid)),slot})).filter(x=>x.module)
+              .map(({module:m,slot}) => { const meta=G?.GEAR?.find(x=>String(x.id)===String(m.id)); return { id:String(m.id), slot, name:battleName(meta?.name), description:battleDescription(meta?.pdesc||meta?.desc,m.r), rarity:finiteValue(m.r), level:finiteValue(m.lv) }; });
+          }
+          return normalizeModuleRefs(unit?.gear ?? unit?.modules ?? unit?.equipment);
+        };
+        const battleLinkPlan = (units, side, S) => {
+          const ids = units.map(u => Number(u?.id)).filter(x => Number.isSafeInteger(x) && x > 0);
+          if (!ids.length || typeof G?.linkPlan !== 'function') return null;
+          try {
+            const plan = G.linkPlan(ids, side === 'ally' ? (S?.lk || {}) : {});
+            return ids.map(id => ({ cardId:id, links:(plan.kept?.[id] || []).map(x => String(G.linkKey(x))) }));
+          } catch { return null; }
+        };
+        const battleCollectives = (units, side, S) => {
+          const ids = units.map(u => Number(u?.id)).filter(x => Number.isSafeInteger(x) && x > 0);
+          if (ids.length !== 3 || typeof G?.activeLinks !== 'function') return null;
+          try {
+            const active = G.activeLinks(ids) || [], plan = battleLinkPlan(units, side, S) || [];
+            const selectedByLink = new Map();
+            for(const row of plan)for(const key of row.links){
+              const cards=selectedByLink.get(String(key))||[];
+              cards.push(row.cardId);selectedByLink.set(String(key),cards);
+            }
+            return active.map(link => {
+              const key=String(G.linkKey(link)),selectedCards=selectedByLink.get(key)||[];
+              return {
+                id:key, name:battleName(link.name), series:battleName(link.series),description:battleName(link.desc||link.description),
+                stat:battleName(link.stat), value:finiteValue(link.pct),
+                cardIds:selectedCards.length?selectedCards:(Array.isArray(link.ids)?link.ids.filter(id=>ids.includes(+id)).map(Number):null),
+                selected:side==='ally'?selectedCards.length>0:null
+              };
+            });
+          } catch { return null; }
+        };
+        const battleHpOutsideCache = new Map();
+        const battleHpOutside = (id, level, stars, owned, S, rawUnit) => {
+          if (!Number.isSafeInteger(id) || !Number.isFinite(level) || !Number.isFinite(stars) || !G?.setupBattle || !G?.findFight) return null;
+          const awakened=owned?!!(G.cardIsAwakened?.(S,id)||S?.eveil?.cartes?.includes(id)):!!rawUnit?.awakened;
+          const aw=owned?(S?.eveil?.aw||0):finiteValue(rawUnit?.aw)||0;
+          const key=[domFile(),id,level,stars,awakened?1:0,aw,owned?S?.rb?.n||0:0].join('|');
+          if (battleHpOutsideCache.has(key)) return battleHpOutsideCache.get(key);
+          let value=null;
+          try {
+            const first=G.ALL_WORLDS?.[0]?.fights?.[0]?.id, fight=first&&G.findFight(first+'@xn');
+            let team=[{id,lv:level,stars,...(awakened?{aw,awakened:true}:{})}];
+            if (owned && typeof G.withAwOf==='function') team=G.withAwOf(S,team);
+            const state=G.setupBattle(fight,team,1).st, unit=B.allies(state)[0];
+            if (Number.isFinite(+unit?.maxHp)) value=+unit.maxHp;
+          } catch {}
+          if (battleHpOutsideCache.size>1000) battleHpOutsideCache.clear();
+          battleHpOutsideCache.set(key,value);
+          return value;
+        };
+        const battleHpOutsideTeam = (units,S,gearState) => {
+          try{
+            if(!Array.isArray(units)||units.length!==3||!Array.isArray(gearState?.items)||!S?.gear?.eq||typeof G?.allyBase!=='function'||typeof G?.withLk!=='function'||typeof G?.gearUp!=='function'||typeof G?.applyBonuses!=='function')return null;
+            const cards=units.map(u=>{
+              const id=Number(u?.id),lv=finiteValue(S.lv?.[id]?.l??S.lv?.[id]),stars=finiteValue(S.stars?.[id]||0);
+              if(!Number.isSafeInteger(id)||!S.owned?.[id]||lv==null||stars==null||!G.CHAR_BY_ID?.[id])return null;
+              return {id,lv,stars,awakened:!!(G.cardIsAwakened?.(S,id)||S.eveil?.cartes?.includes(id)),aw:S.eveil?.aw||0};
+            });
+            if(cards.some(x=>!x))return null;
+            const withAw=typeof G.withAwOf==='function'?G.withAwOf(S,cards):cards,ids=withAw.map(x=>x.id);
+            const plan=G.linkPlan(ids,S.lk||{}).kept||{},byUid=new Map(gearState.items.map(m=>[String(m.uid),m]));
+            const key=JSON.stringify([domFile(),withAw.map(x=>[x.id,x.lv,x.stars,x.aw,x.awakened,(S.gear.eq?.[x.id]||[]).map(uid=>{const m=byUid.get(String(uid));return m?[m.id,m.r,m.lv]:String(uid)}),(plan[x.id]||[]).map(G.linkKey)])]);
+            if(battleHpOutsideCache.has('team:'+key))return battleHpOutsideCache.get('team:'+key);
+            const team=withAw.map(card=>{
+              const ch=G.CHAR_BY_ID[card.id],unit=B.ally(G.allyBase(ch,card.lv,card.stars),ch);
+              G.withLk(unit,(plan[card.id]||[]).map(G.linkKey),card.aw,card.awakened);
+              const modules=(S.gear.eq?.[card.id]||[]).map(uid=>byUid.get(String(uid))).filter(Boolean);
+              G.gearUp(unit,modules);
+              return unit;
+            });
+            G.applyBonuses(team,[]);
+            const result=new Map(team.map((u,i)=>[withAw[i].id,finiteValue(u.maxHp)]));
+            if(battleHpOutsideCache.size>1000)battleHpOutsideCache.clear();
+            battleHpOutsideCache.set('team:'+key,result);
+            return result;
+          }catch{return null;}
+        };
+        const battleUnitSnapshot = (unit, side, S, rawUnit, collectiveRows, captureQuality, configuredHp, gearState) => {
+          const cardId=Number(unit?.id), card=window.CHAR_BY_ID?.[cardId], owned=side==='ally'&&!!S?.owned?.[cardId];
+          const raw=rawUnit||unit;
+          const level=owned?finiteValue(S.lv?.[cardId]?.l??S.lv?.[cardId]):finiteValue(raw?.lv??raw?.level??raw?.lvl);
+          const stars=owned?finiteValue(S.stars?.[cardId]||0):finiteValue(raw?.stars??raw?.star??raw?.st);
+          const awakened=owned?(!!(G.cardIsAwakened?.(S,cardId)||S.eveil?.cartes?.includes(cardId)||card?.appearanceRarity==='LR-X')):(typeof raw?.awakened==='boolean'?raw.awakened:null);
+          const explicitPassive=raw?.passives??raw?.passive??raw?.passiveIds??raw?.passiveId??card?.passives??card?.passive??card?.passiveId;
+          const ownLinks=owned?(collectiveRows?collectiveRows.filter(x=>x.selected&&x.cardIds?.includes(cardId)).map(x=>x.id):null):(Array.isArray(raw?.links)?raw.links.map(String):null);
+          const links=collectiveRows?collectiveRows.filter(x=>x.cardIds?.includes(cardId)):null;
+          const startSource=rawUnit||(captureQuality==='start'?unit:null);
+          const hpMaxAtStart=finiteValue(startSource?.maxHp);
+          const hpMaxAtCapture=finiteValue(unit?.maxHp??raw?.maxHp);
+          const hp=finiteValue(unit?.hp);
+          return {
+            cardId:Number.isSafeInteger(cardId)&&cardId>0?cardId:null,name:battleName(card?.n||unit?.name),
+            rarity:battleName(card?.appearanceRarity||card?.r),
+            level,stars,awakened,
+            modules:battleGearFor(raw,cardId,owned,S,gearState),
+            passives:normalizePassiveRefs(explicitPassive),
+            collectives:links?links.map(link=>({id:link.id,name:link.name,series:link.series,description:link.description,stat:link.stat,value:link.value,cardIds:link.cardIds,selected:link.selected})):null,
+            selectedLinks:ownLinks,
+            hpOutsideCombat:configuredHp?.has(cardId)?configuredHp.get(cardId):null,
+            hpOutsideSolo:level!=null&&stars!=null?battleHpOutside(cardId,level,stars,owned,S,raw):null,
+            hpOutsideSource:configuredHp?.has(cardId)?'native-team-setup-modules-links-bonuses':(side==='ally'?'single-card-pve-setup-no-team-modules':'opponent-configuration-not-exposed'),
+            hpMaxAtStart:captureQuality==='start'?hpMaxAtStart:null,hpMaxAtCapture,hpAtCapture:hp,
+            atkAtStart:finiteValue(startSource?.atk),defAtStart:finiteValue(startSource?.def),spdAtStart:finiteValue(startSource?.spd),
+            effects:Array.isArray(unit?.effects)?unit.effects.slice(0,32).map(e=>typeof e==='string'?e:{id:e?.id??e?.key??null,stacks:e?.stacks??null,remaining:e?.remaining??e?.turns??null}):null
+          };
+        };
+        const battleSnapshot = (T, endOnly=false) => {
+          const S=save(), allies=B.allies(T.st), enemies=B.enemies(T.st), matchUnits=Array.isArray(T.match?.units)?T.match.units:[];
+          let gearState=null;try{if(Array.isArray(S?.gear?.items)&&typeof G?.gearState==='function')gearState=G.gearState(structuredClone(S));}catch{}
+          const rawByKey=new Map();for(const raw of matchUnits){if(raw?.key!=null)rawByKey.set('key:'+String(raw.key),raw);if(raw?.id!=null&&!rawByKey.has('id:'+String(raw.id)))rawByKey.set('id:'+String(raw.id),raw);}
+          const actionCount=Array.isArray(T.match?.actions)?T.match.actions.length:Array.isArray(T.actions)?T.actions.length:null;
+          const cycleValue=finiteValue(T.st?.cycle),cycle=cycleValue??0;
+          const quality=endOnly?'end-only':(isPvp(T)&&matchUnits.length?'start':(cycleValue!=null&&cycle<=1&&actionCount===0?'start':'first-observed'));
+          const ownLinks=battleCollectives(allies,'ally',S),enemyLinks=battleCollectives(enemies,'enemy',S),ownOutside=battleHpOutsideTeam(allies,S,gearState);
+          const make=(units,side,collectives,configuredHp)=>units.map(u=>{
+            const exact=u.key==null?null:rawByKey.get('key:'+String(u.key));
+            const raw=exact||rawByKey.get('id:'+String(u.id));
+            const row=battleUnitSnapshot(u,side,S,raw,collectives,quality,configuredHp,gearState);
+            // Do not mistake an opponent with the same card ID for our initial unit.
+            row.hpStartSource=quality!=='start'?null:isPvp(T)?
+              (T.observedMatch===true&&exact&&Number(exact.id)===Number(u.id)&&finiteValue(exact.maxHp)>0?'match-initial-key':null):
+              (!raw&&finiteValue(u.maxHp)>0?'live-initial-state':null);
+            return row;
+          }).filter(x=>x.cardId);
+          const ownTeam=make(allies,'ally',ownLinks,ownOutside),enemyTeam=make(enemies,'enemy',enemyLinks,null);
+          const mode=isPvp(T)?'pvp':'pve',runtimeId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown')).slice(0,200),fightId=mode==='pvp'?'arena':runtimeId;
+          return {
+            schema:1,id:mode+':'+String(domFile()||'engine').slice(0,80)+':'+Date.now()+':'+(++battleJournalSeq),
+            mode,submode:mode==='pvp'?'arena':(T.tower||T.st?.__tower?'tower':T.raid?'raid':'campaign'),
+            fightId,engineVersion:domFile(),gameVersion:versionSig()?.app||null,
+            accountAwakening:finiteValue(S?.eveil?.aw),transcendences:finiteValue(S?.rb?.n),
+            observedPvp:mode==='pvp'?T.observedMatch===true:null,
+            startedAt:Date.now(),captureQuality:quality,cycleAtCapture:cycle,actionsAtCapture:actionCount,
+            ownTeam,enemyTeam,actionCount
+          };
+        };
+        const syncBattleJournal = async () => {
+          if (battleJournalBusy || !localPC.connected) return false;
+          const pending=lsGet(LS.battles,[]);
+          if(!Array.isArray(pending)||!pending.length)return true;
+          battleJournalBusy=true;
+          try{
+            const batch=pending.slice(-100),sent=new Map(batch.map(x=>[x.id,JSON.stringify(x)]));
+            const reply=await localAsk('/jeu',{battleRecords:batch},5000);
+            if(!reply?.ok)return false;
+            const current=lsGet(LS.battles,[]);
+            lsSet(LS.battles,current.filter(x=>!sent.has(x.id)||JSON.stringify(x)!==sent.get(x.id)));
+            window.__kitsuBattleJournalStatus=reply.battleJournal||null;
+            return true;
+          }catch{return false;}finally{battleJournalBusy=false;}
+        };
+        const queueBattleJournal = record => {
+          try{
+            const rows=lsGet(LS.battles,[]),next=(Array.isArray(rows)?rows:[]).filter(x=>x?.id!==record.id);
+            next.push(record);lsSet(LS.battles,next.slice(-300));
+            syncBattleJournal().catch(()=>{});
+          }catch(e){health.err('journal local : '+e.message);}
+        };
+        const beginBattleJournal = (T) => {
+          if(!T?.st||!Array.isArray(T.st.units))return;
+          const mode=isPvp(T)?'pvp':'pve',runtimeId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown'));
+          if(!runtimeId||runtimeId==='unknown')return;
+          const signature=mode+'|'+runtimeId+'|'+T.st.units.map(u=>u?.key||u?.id).join(',');
+          if(currentBattleRecord?.signature===signature)return;
+          if(currentBattleRecord&&!currentBattleRecord.record.endedAt){
+            currentBattleRecord.record.endedAt=Date.now();currentBattleRecord.record.result='unknown';currentBattleRecord.record.resultSource='unknown';
+            queueBattleJournal(currentBattleRecord.record);currentBattleRecord=null;
+          }
+          const endOnly=!!T.over,record=battleSnapshot(T,endOnly);
+          if(!record?.ownTeam?.length||!record?.enemyTeam?.length)return;
+          currentBattleRecord={signature,runtimeId,record};
+          queueBattleJournal(record);
+        };
+        const finishBattleJournal = T => {
+          if(!currentBattleRecord||!T?.st)return;
+          const mode=isPvp(T)?'pvp':'pve',fightId=String(T.f?.id||T.fid|| (mode==='pvp'?'arena':'unknown'));
+          if(currentBattleRecord.runtimeId!==fightId)return;
+          const replay=(()=>{try{return B.outcome(T.st)}catch{return null}})();
+          const official=isPvp(T)?T.officialOutcome:null;
+          const result=official||(['win','lose','draw'].includes(replay)?replay:'unknown');
+          const row=currentBattleRecord.record;
+          row.endedAt=Date.now();row.durationMs=Math.max(0,row.endedAt-row.startedAt);
+          row.result=result;row.resultSource=official?'server':(['win','lose','draw'].includes(replay)?(isPvp(T)?'replay':'game-state'):'unknown');
+          row.replayResult=['win','lose','draw'].includes(replay)?replay:null;
+          row.turns=Math.max(0,Math.floor(finiteValue(T.st.cycle)||0));
+          row.ownKnockouts=B.allies(T.st).filter(u=>!u.alive).length;
+          row.enemyKnockouts=B.enemies(T.st).filter(u=>!u.alive).length;
+          row.actionCount=Array.isArray(T.actions)?T.actions.length:Array.isArray(T.match?.actions)?T.match.actions.length:row.actionCount;
+          queueBattleJournal(row);currentBattleRecord=null;
+        };
         const observedFightId=T=>{const id=String(T.f?.id||T.fid||'');return isPvp(T)&&T.observedMatch!==true?'':id;};
         const beginObservedArena=T=>{
           if(!T||!isPvp(T)||!observedFightId(T))return;
@@ -1381,8 +1636,14 @@
           _train: null,
 
           async start() {
-            await loadModules();
             this.dock();
+            let lastError;
+            for(let attempt=0;attempt<12;attempt++){
+              try{await loadModules();lastError=null;break;}
+              catch(e){lastError=e;window.__kitsuCoachBoot={stage:'waiting-modules',attempt:attempt+1,message:String(e.message||e)};await sleep(2500);}
+            }
+            if(lastError){window.__kitsuCoachBoot={stage:'modules-unavailable',message:String(lastError.message||lastError)};throw lastError;}
+            window.__kitsuCoachBoot={stage:'starting-advisors'};
             this.live(); this.teamAdvisor(); this.pullAdvisor(); this.rewardTracker(); this.planAdvisor(); this.roadAdvisor(); if (lsGet('kitsu_ai_guide', true) !== false) this.guide(true); this.healthPanel(); this.arenaDraftAdvisor(); this.forecast(); this.energyAlert(); this.raidAdvisor();
             this.checkVersion();
             const tw = lsGet('kitsu_ai_tower', null); if (!tw || Date.now() - tw.t > 86400000) setTimeout(() => this.tower(8, 4).catch(() => {}), 20000);
@@ -1398,6 +1659,7 @@
             setTimeout(() => this.selfCheck().catch(() => {}), 15000);
             const lvSnap = () => { const S0 = save(), h = lsGet('kitsu_ai_lvhist', []); if (!h.length || Date.now() - h[h.length - 1].t > 6 * 3600000) { h.push({ t: Date.now(), lv: Object.fromEntries(Object.keys(S0.owned || {}).filter(id => ['E', 'L', 'M'].includes(window.CHAR_BY_ID?.[id]?.r)).map(id => [id, S0.lv?.[id]?.l || 1])) }); lsSet('kitsu_ai_lvhist', h.filter(x => Date.now() - x.t < 3 * 86400000).slice(-12)); } };
             lvSnap(); clearInterval(window.__kitsuLvT); window.__kitsuLvT = setInterval(lvSnap, 3600000);
+            window.__kitsuCoachBoot={stage:'ready'};
             return 'KitsuAI v5.74.11 actif';
           },
 
@@ -1880,6 +2142,7 @@
             });
             clearInterval(window.__kitsuDockT);
             const dockPas = () => {
+              if(!d.isConnected && document.body && !document.getElementById('kitsuDock'))document.body.appendChild(d);
               // 5.58 : le dock tourne aussi onglet cache (demande d'Adrien du 21/11)
               adopt();
               const rel = {}; for (const [k, , id] of tabs) { const el = document.getElementById(id); rel[k] = !!el && el.style.display !== 'none' && (!!el.firstElementChild || el.textContent.trim() !== ''); }
@@ -1894,6 +2157,10 @@
               if (kc == null && !priv && d.dataset.voir) delete d.dataset.voir;
               if (d.classList.contains('exact') !== exact) d.classList.toggle('exact', exact);
               let ctx = '· ' + (tabs.find(t => t[0] === d.dataset.tab)?.[1] || '');
+              const bootStage=window.__kitsuCoachBoot?.stage;
+              if(bootStage==='waiting-modules')ctx='· Chargement du moteur';
+              if(bootStage==='modules-unavailable')ctx='· Moteur non détecté';
+              if(bootStage==='failed')ctx='· Erreur Coach';
               if (priv) ctx = '· ' + String(privEl.firstElementChild.dataset.ctx || 'Privé').replace(/[&<>"]/g, '');
               if (exact) { const c = window.__kitsuCoup, same = !!c && c.kind + '|' + (c.tgt || '') === kc; ctx = !kc || !c ? '· Public · conseil exact du privé' : `· Public · ${c.label}<span class="k-chip ${same ? 'ok' : 'warn'}">${same ? '=' : '≠'}</span>`; }
               if (ctxEl._v !== ctx) { ctxEl._v = ctx; ctxEl.innerHTML = ctx; }
@@ -2818,9 +3085,10 @@
                 if (wasOver && !force && !isArenaRoute() && (++tick & 3)) return;
                 if(isArenaRoute()&&wasOver&&!force&&Date.now()-missingAt<450)return;
                 const T = liveAdviceBattle();
+                if(T)try{beginBattleJournal(T)}catch(e){health.err('journal debut : '+e.message)}
                 if (!T || T.over) {
                   missingAt=Date.now();
-                  if(T?.over)logEnd(T);
+                  if(T?.over){try{finishBattleJournal(T)}catch(e){health.err('journal fin : '+e.message)}logEnd(T);}
                   if(!T&&!wasOver&&!isArenaRoute())curLog=null;
                   if (isArenaRoute() && !T) showArenaMissing();
                   else { box.style.display = 'none'; box.style.pointerEvents = 'none'; arenaDiagUiSig = ''; }
@@ -3656,13 +3924,19 @@
         console.log('KitsuAI v3 pret : await KitsuAI.start()');
       })();
 
-      window.KitsuAI.start().then(m => console.log('KitsuAI :', m)).catch(e => console.warn('KitsuAI :', e.message));
+      window.KitsuAI.start().then(m => console.log('KitsuAI :', m)).catch(e => {
+        if(window.__kitsuCoachBoot?.stage!=='modules-unavailable')window.__kitsuCoachBoot={stage:'failed',message:String(e.message||e)};
+        console.warn('KitsuAI :', e.message);
+      });
     };
     let tries = 0;
-    const t = setInterval(() => {
-      if (ready()) { clearInterval(t); boot(); }
-      else if (++tries > 240) { clearInterval(t); console.warn('KitsuAI : jeu non detecte'); }
-    }, 500);
+    window.__kitsuCoachBoot={stage:'waiting-game'};
+    const checkReady = () => {
+      if (ready()) { try { boot(); } catch(e) {window.__kitsuCoachBoot={stage:'failed',message:String(e.message||e)};console.warn('KitsuAI :',e.message);} return; }
+      if (++tries===240)console.warn('KitsuAI : jeu non detecte, nouvelle tentative automatique');
+      setTimeout(checkReady,tries<240?500:5000);
+    };
+    checkReady();
   }
   // Début du relais KitsuV2 : exécuté dans le contexte privilégié de Tampermonkey.
   const allowedLocal = new Set(['/conseil','/poids','/equipes','/sauvegarde','/jeu','/raid','/plan','/arene-contre']);

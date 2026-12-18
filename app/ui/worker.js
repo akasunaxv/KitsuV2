@@ -75,20 +75,48 @@ self.onmessage = async ({ data }) => {
   try {
     if (data.files) {
       engine=await Promise.all(Object.keys(data.files).sort().map(async name=>[name,await hash(data.files[name])]));
-      const urls = {};
-      for (const [name, source] of Object.entries(data.files).sort(([a], [b]) =>
-        b.localeCompare(a),
-      )) {
+      const urls = {}, creating = new Set();
+      async function moduleUrl(name) {
+        if (urls[name]) return urls[name];
+        if (creating.has(name))
+          throw Error("Dépendance circulaire dans le moteur : " + name);
+        const source = data.files[name];
+        if (typeof source !== "string")
+          throw Error("Module du moteur absent : " + name);
+        creating.add(name);
         let code = source;
-        for (const [f, url] of Object.entries(urls))
-          code = code.replaceAll("./" + f, url);
+        const imports = [
+          ...code.matchAll(
+            /(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["']([^"']+\.js(?:\?[^"']*)?)["']/g,
+          ),
+        ];
+        for (const match of imports) {
+          const specifier = match[1];
+          let dependency;
+          try {
+            dependency = new URL(specifier, "https://kitsu.games/assets/")
+              .pathname.split("/")
+              .pop();
+          } catch {
+            continue;
+          }
+          if (Object.hasOwn(data.files, dependency)) {
+            const url = await moduleUrl(dependency);
+            code = code.replaceAll(specifier, url);
+          }
+        }
+        creating.delete(name);
         urls[name] = URL.createObjectURL(
           new Blob([code], { type: "text/javascript" }),
         );
+        return urls[name];
       }
-      const m = await import(
-        urls[Object.keys(urls).find((f) => f.startsWith("clock-"))]
-      );
+      const names = Object.keys(data.files);
+      const engineName =
+        names.find((name) => name.startsWith("clock-kitsu-engine-")) ||
+        names.find((name) => name.startsWith("clock-"));
+      if (!engineName) throw Error("Module de combat Kitsu introuvable.");
+      const m = await import(await moduleUrl(engineName));
       G = Object.values(m).find((x) => x?.BC && x?.setupBattle);
       if (!G) throw Error("Moteur incompatible");
       postMessage({ ready: true });
