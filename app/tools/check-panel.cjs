@@ -9,6 +9,7 @@ app.whenReady().then(async()=>{
   res.setHeader('Content-Type','text/html; charset=utf-8');
   if(req.url==='/host')return res.end('<script>window.ready=false;onmessage=e=>{if(e.data==="ready")window.ready=true}</script><iframe sandbox="allow-scripts allow-same-origin allow-modals allow-downloads allow-forms" src="/#accueil"></iframe>');
   if(req.url==='/')return res.end(html);
+  if(req.url==='/api/plan'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({invocation:{mesure:false}}))}
   res.writeHead(503,{'Content-Type':'application/json'});res.end('{"err":"Offline smoke test"}');
  });
  server.listen(0,'127.0.0.1');await once(server,'listening');
@@ -34,8 +35,18 @@ app.whenReady().then(async()=>{
   dock?.querySelector('[data-coach-tab="plan"]')?.click();
   const plan=!!dock?.querySelector('#v2LocalCoachBody')?.textContent.includes('Aucun rapport calculé');
   dock?.querySelector('button[aria-label="Fermer le Coach"]')?.click();
-  return {ready:window.ready,missing,campaign:!!campaign&&d.defaultView.getComputedStyle(campaign).display!=='none',coach:startsClosed&&opens&&plan&&dock.hidden};
+  const campaignVisible=!!campaign&&d.defaultView.getComputedStyle(campaign).display!=='none';
+  d.querySelector('#nav a[href="#resultats"]')?.click();
+  const progressPage=d.querySelector('#p-resultats');
+  for(let i=0;i<60&&!progressPage?.querySelector('#invocationProgress');i++)await new Promise(r=>setTimeout(r,50));
+  const progressText=progressPage?.textContent||'';
+  const advanced=Array.from(progressPage?.querySelectorAll('details')||[]).find(x=>x.querySelector('summary')?.textContent==='Analyse avancée');
+  advanced?.querySelector('summary')?.click();
+  const progress=!!progressPage&&d.defaultView.getComputedStyle(progressPage).display!=='none'
+    &&progressText.includes('Comparer les bannières ouvertes')&&!!advanced?.open&&progressText.includes('Lancer le catalogue complet')
+    &&!(/Objectif stratégique|Centre stratégique|Priorité XP|Conseils complémentaires/.test(progressText));
+  return {ready:window.ready,missing,campaign:campaignVisible,progress,coach:startsClosed&&opens&&plan&&dock.hidden};
  })()`);
  console.log('Panel smoke',JSON.stringify(result));
- app.exit(result.ready&&result.campaign&&result.coach&&!result.missing.length?0:1);
+ app.exit(result.ready&&result.campaign&&result.progress&&result.coach&&!result.missing.length?0:1);
 }).catch(e=>{console.error(e);app.exit(1)});
