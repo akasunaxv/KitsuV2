@@ -51,7 +51,7 @@ test("Les conseils de gemmes sont bloqués après un changement de collection", 
   const S = save(), now = 1000;
   const invocation = {
     collection: collectionSignature(S),
-    searchRevision: 3,
+    searchRevision: 4,
     palier: 2,
     version: "engine-test",
     date: new Date(now).toISOString(),
@@ -178,7 +178,7 @@ test("Le plan XP accepte Tour et Raid uniquement avec une empreinte de collectio
 test("La priorité d'invocation conserve plusieurs cartes par bannière et leurs valeurs PVE/PVP", () => {
   const S=save(),now=1000;
   const invocation={
-    collection:collectionSignature(S),searchRevision:3,palier:2,version:"engine-test",date:new Date(now).toISOString(),bruit:3,
+    collection:collectionSignature(S),searchRevision:4,palier:2,version:"engine-test",date:new Date(now).toISOString(),bruit:3,
     reference:{source:"kitsuv2-auto"},
     bannieres:[{
       serie:"Bannière test",fin:now+10000,parX10:1,garantie:8,verdict:"Prioritaire",
@@ -350,6 +350,6 @@ test("Une ancienne mesure de bannière est invalidée après la mise à jour du 
   const legacy={collection:collectionSignature(S),palier:2,version:"engine-test",reference:{source:"kitsuv2-auto"},bannieres:[]};
   const old=planInvocation({S,conseils:{invocation:legacy},jeu:{invoc:{}},now});
   assert.equal(old.aRefaire,true);
-  const current=planInvocation({S,conseils:{invocation:{...legacy,searchRevision:3}},jeu:{invoc:{}},now});
+  const current=planInvocation({S,conseils:{invocation:{...legacy,searchRevision:4}},jeu:{invoc:{}},now});
   assert.equal(current.aRefaire,false);
 });

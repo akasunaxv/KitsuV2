@@ -5,7 +5,7 @@ import {browseBannerPools,keepBannerReports,quickBannerBudget,quickPanel} from '
 import {cartesAGarder} from '../../moteur/lib/garder.mjs';
 import {collectionSignature,planInvocation} from '../../moteur/lib/plan.mjs';
 import {optimizationProfile} from '../src/campaign.mjs';
-const main={searchRevision:3,version:'patch',profile:'a',collection:'b',palier:2};
+const main={searchRevision:4,version:'patch',profile:'a',collection:'b',palier:2};
 const quick={invocation:{...main,scope:'active-banners',date:'2026-12-18T13:00:00Z'}};
 test('bannières ouvertes : seuls les candidats LR et MR entrent dans le calcul rapide',()=>{
  assert.deepEqual(browseBannerPools({lr:[1],ur:[2],mr:[3]},true),[[[1],'LR'],[[3],'MR']]);
@@ -27,7 +27,7 @@ test('le résultat rapide n’écrase jamais le catalogue, et un mauvais profil 
 });
 test('aperçu bannières sans inventaire : indicatif, aucune recommandation de dépense',()=>{
  const S={owned:{1:1},lv:{1:{l:99}},rb:{n:2}};
- const inv={...quick.invocation,inventoryKnown:false,nativePaired:true,profile:optimizationProfile(S),collection:collectionSignature(S),reference:{source:'kitsuv2-auto'},searchRevision:3,searchMode:'quick',bannieres:[]};
+ const inv={...quick.invocation,inventoryKnown:false,nativePaired:true,profile:optimizationProfile(S),collection:collectionSignature(S),reference:{source:'kitsuv2-auto'},searchRevision:4,searchMode:'quick',bannieres:[]};
  const out=planInvocation({S,conseils:{invocation:inv},engineVersion:'patch'});
  assert.equal(out.aRefaire,false);
  assert.equal(out.scope,'active-banners');

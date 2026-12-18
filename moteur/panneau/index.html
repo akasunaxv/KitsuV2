@@ -1838,13 +1838,27 @@ function planRender() {
     const sel=j.selection||{}, targeted=iv.scope==='active-banners';
     h+='<p class="muted">'+(targeted?'Comparatif rapide des bannières':'Mesure du catalogue')+(Number.isFinite(iv.elapsedMs)?' · '+dur(Math.round(iv.elapsedMs/1000)):'')+' · estimation pour ta collection.</p>';
     h+='<p>Le score est le <b>meilleur gain simulé dans un mode</b> face à tes trios de référence. Ce n’est ni le taux de tirage ni un bonus dans tous les modes.</p>';
-    h+='<p class="muted">Campagne : points de taux de 3★. Arène et Raid : points de taux de victoire simulé. Tour : 4 étages valent 1 point. Sélection : jusqu’à 3 cartes par famille (PvE, PvP), uniquement au-dessus de 3 points dans un mode.</p>';
-    const list=rows=>(rows||[]).map(x=>'<div class="sy-row">'+pf(x.id)+' <strong>'+esc(x.carte)+'</strong> <span class="pill">'+esc(x.family)+'</span> <b>'+fmt(x.score)+' pts</b><div class="muted">'+esc(x.projection?'Éveil projeté, pas un tirage':x.possedee?(x.evolution||'Possédée · prochain doublon'):'Non possédée · à obtenir')+(x.banners?.length?' · '+esc(x.banners.join(' / ')):'')+'</div><div>'+x.evidence.map(e=>esc(e.mode)+' '+fmt(e.gain)+' '+esc(e.unit)).join(' · ')+'</div></div>').join('');
-    h+='<h3>Cartes utiles en bannière ouverte</h3>'+(list(sel.banners)||'<p class="muted">'+(sel.ready?'Aucune cible mesurée ne dépasse le seuil.':'Mesure fiable indisponible : vérifie la synchronisation de ta collection et de tes modules, puis relance le comparatif.')+'</p>');
+    h+='<p class="muted">Campagne : points de taux de 3★. Arène et Raid : points de taux de victoire simulé. Tour : 4 étages valent 1 point. Sélection : jusqu’à 10 cartes manquantes par catégorie. Gain simulé supérieur à 3 points, ou à 12 étages en Tour. Aucun remplissage avec des cartes à zéro.</p>';
+    const list=rows=>(rows||[]).map(x=>'<div class="sy-row">'+pf(x.id)+' <strong>'+esc(x.carte)+'</strong> <span class="pill">'+esc(x.family)+'</span> <b>'+fmt(x.score)+' pts</b><div class="muted">'+esc(x.projection?'Éveil projeté, pas un tirage':x.possedee?(x.evolution||'Possédée · prochain doublon'):'Non possédée · à obtenir')+(x.banners?.length?' · '+esc(x.banners.join(' / ')):'')+'</div><div>'+x.evidence.map(e=>esc(e.mode)+' '+fmt(e.gain)+' '+esc(e.unit)+(e.partners?.length?' avec '+esc(e.partners.join(' + ')):'' )).join(' · ')+'</div></div>').join('');
+    const familyRows=rows=>{
+      const all=rows||[],pvp=all.filter(x=>(x.section||x.family)==='PvP').sort((a,b)=>b.pvp-a.pvp),pve=all.filter(x=>(x.section||x.family)!=='PvP').sort((a,b)=>b.pve-a.pve);
+      return '<h4>PvP · Arène simulée</h4>'+(list(pvp)||'<p class="muted">Aucune cible PvP au-dessus du seuil dans cette sélection.</p>')+
+        '<h4>PvE · Campagne, Tour et Raid</h4>'+(list(pve)||'<p class="muted">Aucune autre cible PvE au-dessus du seuil.</p>')+
+        (pvp.some(x=>x.family==='PvE + PvP')?'<p class="muted">Les cartes utiles dans les deux catégories ne sont affichées qu’une fois.</p>':'');
+    };
+    h+='<h3>Cartes utiles en bannière ouverte</h3>';
+    if(sel.ready){
+      const a=sel.arena||{};
+      h+='<p class="muted">Arène : '+(Number.isFinite(a.measured)?a.measured+' / '+a.candidates+' cartes manquantes mesurées':'couverture inconnue')+
+        (Number.isFinite(a.reference)?' · ton trio de référence : '+nbFr(100*a.reference)+' % de victoires simulées':' · référence non renseignée')+
+        (a.opponents?' · '+a.opponents+' scénarios (adversaires simulés à 0 et 7 étoiles)':'')+'. '+
+        (a.reference===1?'Référence à 100 % : impossible de mesurer un gain sur ce panel.':a.measured===0?'Aucune comparaison Arène exploitable.':'')+'</p>'+familyRows(sel.banners);
+    }else h+='<p class="muted">Mesure fiable indisponible : vérifie la synchronisation de ta collection et de tes modules, puis relance le comparatif.</p>';
+    if(sel.ready&&sel.watch?.length)h+='<details><summary>Pistes à tester, pas des conseils de tirage ('+sel.watch.length+')</summary><p class="muted">Petit gain simulé (1 à 3 points normalisés), sous le seuil retenu. Ne dépense pas de gemmes sur cette base.</p>'+sel.watch.map(c=>'<div class="sy-row">'+pf(c.id)+' <strong>'+esc(c.carte)+'</strong> · '+esc(c.mode)+' '+fmt(c.gain)+' '+esc(c.unit)+' · '+esc(c.banner||'')+'</div>').join('')+'</details>';
     if(sel.partial)h+='<p class="muted">Certaines bannières ne sont pas couvertes par ce rapport. Relance le comparatif après un changement de bannière.</p>';
     h+='<p class="warnc">Les gains sont simulés, pas garantis. Ils ne suffisent pas à justifier une dépense de gemmes.</p>';
     h+='<h3>'+ (sel.poolKnown?'Autres cibles du catalogue, hors bannières ouvertes':'Autres cibles du catalogue · disponibilité non confirmée')+'</h3>';
-    h+=sel.catalogueReady?(list(sel.catalogue)||'<p class="muted">Aucune autre cible mesurée au-dessus du seuil.</p>'):'<p class="muted">Aucun catalogue complet compatible. Utilise « Lancer le catalogue complet » sous Analyse avancée pour chercher aussi les cartes hors bannière.</p>';
+    h+=sel.catalogueReady?familyRows(sel.catalogue):'<p class="muted">Aucun catalogue complet compatible. Utilise « Lancer le catalogue complet » sous Analyse avancée pour chercher aussi les cartes hors bannière.</p>';
     h+='<div style="margin-top:12px">'+runButton()+'</div>';
   } else {
     const ch = iv.choix, c = ch?.carte;

@@ -1,3 +1,4 @@
+import {cardBaseId,ownedBaseIds} from './lib/invocation.mjs';
 import {personalCollection,keepCalculation} from './lib/personal-collection.mjs';
 import {liveCardPools,selectiveTargets} from './lib/card-shortlist.mjs';
 import {keepBannerReports} from './lib/banner-quick.mjs';
@@ -151,7 +152,7 @@ const planCalcule = async (G, catalogueComplet=false, shortlist=false) => {
   const full=R('conseils-ia.json'), signature={version:VER,profile:optimizationProfile(S),collection:collectionSignature(S),palier:Number.isInteger(S.rb?.n)?S.rb.n:0};
   const chosen=catalogueComplet?full:keepBannerReports(full,R('conseils-invocation-rapide.json'),signature);
   const p=planXp({ G, S, engineVersion:VER, strategicGoal:goalOf(reglages().strategicGoal), observations:observedModel(records,engine), campagne: R('cauchemar3.json'), tour: R('tour.json'), raid: R('raid.json'), conseils: chosen, jeu, prive });
-  if(shortlist)p.selection=selectiveTargets({current:chosen?.invocation,full:full?.invocation,signature,open:liveCardPools(G,S,Date.now())});
+  if(shortlist){const base=id=>cardBaseId(G,id), owned=ownedBaseIds(G,S);p.selection=selectiveTargets({base,owned:id=>owned.has(base(id)),name:id=>G.CHAR_BY_ID?.[id]?.n||String(id),current:chosen?.invocation,full:full?.invocation,signature,open:liveCardPools(G,S,Date.now())});}
   return p;
 };
 // Le modele vivant (5.28) : instantane apres chaque calcul et a l'ouverture de la page, ajoute seulement si quelque chose a change.
