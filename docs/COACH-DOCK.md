@@ -19,3 +19,16 @@ Le rapport personnel n’est montré que s’il correspond à la collection sync
 Avant livraison du dock dans le jeu, vérifier : montage autorisé sans modifier les protections du site, onglets accessibles au clavier, synchronisation correcte, couleur du coup et de la cible sur une partie de test fournie par l’équipe du jeu, et absence de conseil obsolète au changement de combat. Aucune action automatique n’est nécessaire.
 
 Tests : `node --test app/test/coach-dock-model.test.mjs` depuis la racine.
+
+### Cartes visibles (facultatif)
+
+Dans **Ma collection → Cartes visibles du jeu**, créer un code d’appairage. Dans le menu
+Tampermonkey du Coach, choisir **KitsuV2 : appairer la collection visible**, puis
+coller ce code. Ne pas partager le code. Ouvrir **Collection → Mes cartes** sur
+kitsu.games avec le compte voulu. Le script lit uniquement les cartes MR, LR-X et LR
+rendues dans cette liste, toutes les 30 secondes environ, et envoie les changements à
+l’application locale. Il n’observe pas un onglet masqué : la collection doit être ouverte
+et active. L’aperçu ne représente pas les cartes absentes de la vue ; les modules,
+la sauvegarde et les simulations ne sont pas modifiés. Le script ne vérifie pas l’identité
+du compte Kitsu : désactiver et recréer l’appairage avant de changer de compte.
+**Désactiver et effacer** révoque le code et supprime l’aperçu automatique.

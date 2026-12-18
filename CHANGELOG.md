@@ -2,6 +2,10 @@
 
 - Ma collection : import local des aperçus JSON, avec validation et confirmation, séparé de la sauvegarde, des modules et des simulations.
 
+## 6.13.24
+
+- Aperçu automatique des cartes visibles sous Ma collection, avec appairage local révocable. Aucun changement de sauvegarde ou de calcul.
+
 ## 6.13.22
 
 - Priorité d’invocation : jusqu’à 10 cibles manquantes par famille (PvP/PvE), sans proposer de doublon. Le détail indique les partenaires mesurés et la couverture de l’Arène.

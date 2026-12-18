@@ -1,7 +1,26 @@
-function mountBrowserDock({version, port, gmRequest, gmGet, gmSet}) {
+function mountBrowserDock({version, port, gmRequest, gmGet, gmSet, gmMenu}) {
   if (location.origin !== 'https://kitsu.games' || window.top !== window || !document.body || document.getElementById('kv2-sandbox-dock')) return;
 
   const VERSION = version, LOCAL = 'http://127.0.0.1:' + port;
+function scanCollectionPreview(doc) {
+  const view=doc.querySelector('#view-collection');
+  if(!view||view.closest('[hidden],[aria-hidden="true"]'))return [];
+  const selected=view.querySelectorAll('#collModes [data-cv-filter][aria-pressed="true"]');
+  if(selected.length!==1||selected[0].getAttribute('data-cv-filter')!=='mine')return [];
+  const grid=view.querySelector('#collGrid');
+  if(!grid||grid.closest('[hidden],[aria-hidden="true"]'))return [];
+  const cards=new Map();
+  for(const node of grid.querySelectorAll('.card.collector-card[data-id]')){
+    if(node.closest('[hidden],[aria-hidden="true"]')||node.classList.contains('missing'))continue;
+    const id=node.getAttribute('data-id'),rar=node.querySelector('.card-rar')?.textContent.trim();
+    if(!/^\d{1,12}$/.test(id)||!['MR','LR-X','LR'].includes(rar))continue;
+    const l=node.querySelector('.card-lv')?.textContent.trim().match(/^Lv\s*(\d{1,3})$/i);
+    const st=Array.from(node.querySelector('.card-stars')?.classList||[]).map(x=>x.match(/^st-([0-7])$/)).find(Boolean);
+    cards.set(id,{id,rarete:rar,niveau:l&&+l[1]>=1&&+l[1]<=100?+l[1]:null,etoiles:st?+st[1]:null});
+  }
+  return [...cards.values()].sort((a,b)=>a.id.localeCompare(b.id));
+}
+
   const liveReady = () => document.documentElement.getAttribute('data-kitsu-coach-ready') === '1';
   const names = [null,'Équipe','Plan','Roadmap','Tirage','Avenir','Santé'];
   const session = {tab:6, pc:null, plan:null, world:0, readAt:0, request:null, error:null};
@@ -226,6 +245,36 @@ function mountBrowserDock({version, port, gmRequest, gmGet, gmSet}) {
       else if(!main.hidden)await loadPlan(force);
     } finally {pinging=false;render();}
   }
+  // Independent, opt-in and write-only. Never pass the pairing key to the game.
+  let sentPreview='',previewBusy=false;
+  if(typeof gmMenu==='function'){
+    gmMenu('KitsuV2 : appairer la collection visible',()=>{
+      const key=window.prompt('Colle le code affiché dans KitsuV2 → Ma collection. Utilise uniquement ton compte Kitsu.', '');
+      if(typeof key==='string'&&/^[a-f0-9]{48}$/.test(key.trim())){
+        setPref('collection-preview-key',key.trim());sentPreview='';void sendCollectionPreview();
+      }
+    });
+    gmMenu('KitsuV2 : arrêter la synchronisation visible',()=>{setPref('collection-preview-key','');sentPreview='';});
+  }
+  async function sendCollectionPreview(){
+    if(previewBusy||document.hidden)return;
+    const key=getPref('collection-preview-key','');
+    if(!/^[a-f0-9]{48}$/.test(key))return;
+    const cartes=scanCollectionPreview(document), signature=JSON.stringify(cartes);
+    if(!cartes.length||cartes.length>2500||sentPreview===signature)return;
+    previewBusy=true;
+    try{
+      const path='/relais/collection-visible';
+      await new Promise(resolve=>{
+        gmRequest({method:'POST',url:LOCAL+path,anonymous:true,redirect:'error',timeout:4500,
+          headers:{'X-Kitsu-Collection-Key':key,'Content-Type':'application/json'},
+          data:JSON.stringify({format:'inventaire_partiel_non_restauration',cartes}),
+          onload:r=>{if(r.status===200&&(!r.finalUrl||r.finalUrl===LOCAL+path))sentPreview=signature;resolve();},
+          onerror:resolve,ontimeout:resolve,onabort:resolve});
+      });
+    }catch{}finally{previewBusy=false;}
+  }
+  setInterval(()=>{void sendCollectionPreview();},30000);
   function updateVisibility() {
     const hidden=liveReady();
     host.style.display=hidden?'none':'';
