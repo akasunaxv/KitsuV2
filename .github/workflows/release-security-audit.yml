@@ -1,0 +1,58 @@
+name: Audit et intégrité de distribution (branche isolée)
+on:
+  push:
+    branches: [fix/release-integrity-security]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Audit committed lockfile without changes
+        working-directory: app
+        shell: bash
+        run: |
+          npm audit --json > audit.json
+          npm audit --omit=dev --json > runtime.json
+          node -e 'for(const name of ["audit","runtime"]){const a=require("./"+name+".json");if(!a.metadata?.vulnerabilities)throw Error("Audit indisponible "+name);console.log("AUDIT "+name,JSON.stringify(a.metadata.vulnerabilities));if(a.metadata.vulnerabilities.total!==0)process.exitCode=1}'
+          git diff --exit-code -- package.json package-lock.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-audit
+          path: |
+            app/audit.json
+            app/runtime.json
+  stable-download:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - run: node src/prepare.cjs
+        working-directory: app
+      - name: Verify the exact stable files without installing
+        working-directory: app
+        shell: pwsh
+        run: |
+          Copy-Item ../tools/download-check.cjs ./download-check.cjs
+          node node_modules/electron/cli.js download-check.cjs
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path "verified-download.txt")) { throw "Échec de vérification du canal" }
+          Get-Content verified-download.txt
