@@ -309,7 +309,10 @@ if (PARTS.includes('invocation')) {
   // Bound the quick pass to the strongest local modules; keep physical copies for legal loadouts.
   const stock=quick?fullStock.slice().sort((a,b)=>(b.r??0)-(a.r??0)||(b.lv??0)-(a.lv??0)).slice(0,budgetQuick.gear):fullStock;
   const panelAll=scenes(G,{mode:'arena',cap:LIM.plafond}).filter(x=>valid(G,x.team,LIM.plafond,true));
-  const enemies=Array.from({length:Math.min(quick?6:12,panelAll.length)},(_,i)=>panelAll[Math.floor((i+.5)*panelAll.length/Math.min(quick?6:12,panelAll.length))]);
+  const regularEnemies=Array.from({length:Math.min(quick?6:12,panelAll.length)},(_,i)=>panelAll[Math.floor((i+.5)*panelAll.length/Math.min(quick?6:12,panelAll.length))]);
+  // The old quick panel sampled only six zero-star opponents. Include a clearly labelled
+  // stronger synthetic scenario for the same legal opponents, shared by every candidate.
+  const enemies=regularEnemies.flatMap(e=>[e,{...e,team:e.team.map(c=>({...c,stars:7}))}]);
   const allRaids=(G.RAIDS||[]).map(r=>r.id),raidIds=quick?quickPanel(allRaids,2):allRaids;
   const partnerPool=Object.values(CH).filter(c=>c.r==='M'&&!c.prototype).sort((a,b)=>force(b.id)-force(a.id)||a.id-b.id);
   // Fixed partners from a separate neutral roster, never the player's own tested cards.
@@ -355,7 +358,7 @@ if (PARTS.includes('invocation')) {
     for(let i=0;i<teams.length;i+=24){
       const chunk=teams.slice(i,i+24), full=stage==='holdout'||stage==='select';
       const fights=full?bench:stage==='screen'?opening.filter((_,k)=>k%4===0):opening;
-      const panel=full?enemies:stage==='screen'?enemies.filter((_,k)=>k%4===0):enemies.filter((_,k)=>k%2===0);
+      const panel=full?enemies:stage==='screen'?enemies.filter((_,k)=>k%8===0||k%8===5):enemies.filter((_,k)=>k%4===0||k%4===3);
       const {count,seed}=invocationStage(stage);
       const seeds=Array.from({length:count},(_,k)=>seed+k*7919);
       const jobs=chunk.flatMap(team=>mode==='pvp'?panel.map(e=>({type:'coachDuel',team,enemy:e.team,seeds})):
@@ -419,8 +422,8 @@ if (PARTS.includes('invocation')) {
     adaptStats.validated++;
     return (await measure([winner.t],mode,'holdout'))[0]??null;
   };
-  const meilleur=async(trios,o)=>{
-    const pve=await meilleurMode(trios,o,'pve'),pvp=await meilleurMode(trios,o,'pvp');
+  const meilleur=async(trios,o,arenaTrios=trios)=>{
+    const pve=await meilleurMode(trios,o,'pve'),pvp=await meilleurMode(arenaTrios,o,'pvp');
     const tower=await meilleurMode(trios,o,'tower'),raid=await meilleurMode(trios,o,'raid');
     return pve?{...pve,t:pve.t.map(c=>c.id),pvp:pvp?.v??null,tower:tower?.v??null,raid:raid?.v??null,details:{pve,pvp,tower,raid}}:null;
   };
@@ -434,11 +437,15 @@ if (PARTS.includes('invocation')) {
   }
   const activeCount=new Set(openBanners.flatMap(({pools})=>pools.flatMap(([ids])=>ids.filter(id=>CH[id])))).size;
   const quickBase=searchMode==='quick'?sampleInvocationTrios(previewRoster,baseCard,okT,null,budgetQuick.base,seedTeams):null;
+  // Apply role limits BEFORE the bounded sample is filled, not after.
+  const arenaSeedTeams=[...pvpGlobalTeams.map(x=>x.ids.map(id=>refByBase.get(baseCard(id)))).filter(t=>t.every(Number.isSafeInteger)),...seedTeams];
+  const sampleArena=(target,limit)=>sampleInvocationTrios(previewRoster,baseCard,t=>okT(t)&&!G.pvpRoleOver(t),target,limit,arenaSeedTeams);
+  const arenaBase=quick?sampleArena(null,budgetQuick.base):null;
   const tri=()=>quickBase||legalInvocationTrios(ref,baseCard,okT);
   let triCount=0;for(const t of tri())if(t.length===3)triCount++;
   log('invocation · recherche '+(searchMode==='quick'?'bornée':'exhaustive')+' · '+ref.length+' partenaires · '+(searchMode==='quick'?budgetQuick.base+' trios de référence / '+budgetQuick.perCard+' par carte, bannières ouvertes seulement':triCount+' trios légaux'));
   log('Bannières · référence · '+activeCount+' cartes à comparer');
-  const base=(await meilleur(tri))||{t:null,v:null,pvp:null,tower:null,raid:null,s2:null,s3:null};
+  const base=(await meilleur(tri,undefined,()=>arenaBase||tri()))||{t:null,v:null,pvp:null,tower:null,raid:null,s2:null,s3:null};
   log('invocation · référence de collection mesurée');
   const vu = new Map();
   const activeStarted=Date.now();
@@ -483,7 +490,8 @@ if (PARTS.includes('invocation')) {
         pveRank:rankPve,pveLabel:rankPve?'Top '+rankPve+' PVE global':pveGlobalFresh?'Hors du top 5 PVE global':'Analyse PVE globale à lancer',
         pvpRank:rankPvp,pvpLabel:rankPvp?'Compo mondiale #'+rankPvp:pvpGlobalFresh?'Hors du classement PVP global mesuré':'Analyse PVP globale à lancer' };
     } else {
-      const x = await meilleur(cand); immediate=x; const gainPve = x ? +(100*(x.v-base.v)).toFixed(1) : null;
+      const arenaCard=quick?sampleArena(id,budgetQuick.perCard):null;
+      const x = await meilleur(cand,undefined,()=>arenaCard||cand()); immediate=x; const gainPve = x ? +(100*(x.v-base.v)).toFixed(1) : null;
       r = { possedee:false, duplicate:false, s3:x?pct(x.s3):null, gainPve, gainPvp:x?.pvp!=null&&base.pvp!=null?+(100*(x.pvp-base.pvp)).toFixed(1):null, gain:gainPve,
         pveRank:rankPve,pveLabel:rankPve?'Top '+rankPve+' PVE global':pveGlobalFresh?'Hors du top 5 PVE global':'Analyse PVE globale à lancer',
         pvpRank:rankPvp,pvpLabel:rankPvp?'Compo mondiale #'+rankPvp:pvpGlobalFresh?'Hors du classement PVP global mesuré':'Analyse PVP globale à lancer',
@@ -518,10 +526,10 @@ if (PARTS.includes('invocation')) {
   log(quick?'Bannières · enregistrement':'Bannières · analyse du catalogue');
   bannieres.sort((x,y)=>(y.parX10??-1)-(x.parX10??-1)||y.meilleurGain-x.meilleurGain||(y.garantie??-1)-(x.garantie??-1));
   if(quick){
-    const summary={scope:'active-banners',searchRevision:3,searchMode,searchBudget:budgetQuick,elapsedMs:Date.now()-invocationStarted,version,date:new Date().toISOString(),palier:LIM.rb,
+    const summary={scope:'active-banners',searchRevision:4,searchMode,searchBudget:budgetQuick,elapsedMs:Date.now()-invocationStarted,version,date:new Date().toISOString(),palier:LIM.rb,
       nativePaired:true,profile:optimizationProfile(SAVE),inventoryKnown,collection:collectionSignature(SAVE),bruit:3,partenaires:ref.length,
       combats:bench.length,compositionsTestees:triCount,simulationsReutilisees:reused,simulationsNouvelles:simulated,resumedCards,
-      reference:base.t?{s3:pct(base.s3),s2:pct(base.s2),source:'kitsuv2-auto',origine:NATIVE_TEAMS.length?'campagne':'simulation-collection'}:{source:'indisponible'},
+      arenaPanelSize:enemies.length,modes:{arene:base.pvp},reference:base.t?{s3:pct(base.s3),s2:pct(base.s2),source:'kitsuv2-auto',origine:NATIVE_TEAMS.length?'campagne':'simulation-collection'}:{source:'indisponible'},
       bannieres,ticketLR:null};
     checkpoints.flush();journal.flush();
     ecrire('conseils-invocation-rapide.json',{invocation:summary});
@@ -612,7 +620,7 @@ if (PARTS.includes('invocation')) {
   mkdirSync(D('data'),{recursive:true});writeFileSync(snapshotFile+'.new',JSON.stringify({...snapshot,metaChanges,regression}));renameSync(snapshotFile+'.new',snapshotFile);
   checkpoints.flush();
   journal.flush();
-  out.invocation = { catalogue, coverage, metaChanges, regression, searchRevision:3, searchMode, searchBudget:searchMode==='quick'?{base:320,perCard:64}:null, resumedCards, adaptStats, moduleComparisons, synergyComparisons, observedTraining:observations.n, observedModes:Object.fromEntries(Object.entries(observationsByMode).map(([k,v])=>[k,v.n])), date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, inventoryKnown, nativePaired:true, profile:optimizationProfile(SAVE), bruit: 3, partenaires: ref.length, compositionsTestees: triCount, simulationsReutilisees:reused, simulationsNouvelles:simulated, raidScenario:raidReady?'partenaires simulés fixes':'indisponible', modes:{campagne:base.v,arene:base.pvp,tour:base.tower,raid:base.raid}, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
+  out.invocation = { catalogue, coverage, metaChanges, regression, searchRevision:4, searchMode, searchBudget:searchMode==='quick'?{base:320,perCard:64}:null, resumedCards, adaptStats, moduleComparisons, synergyComparisons, observedTraining:observations.n, observedModes:Object.fromEntries(Object.entries(observationsByMode).map(([k,v])=>[k,v.n])), date: new Date().toISOString(), version, palier: LIM.rb, plafond: LIM.actif ? LIM.plafond : null, combats: BENCH.length, inventoryKnown, nativePaired:true, profile:optimizationProfile(SAVE), bruit: 3, partenaires: ref.length, compositionsTestees: triCount, simulationsReutilisees:reused, simulationsNouvelles:simulated, arenaPanelSize:enemies.length,raidScenario:raidReady?'partenaires simulés fixes':'indisponible', modes:{campagne:base.v,arene:base.pvp,tour:base.tower,raid:base.raid}, souvenirsInconnus: !!(LIM.rb && !SAVE.rb?.at),
     reference: base.t ? { s3: pct(base.s3), s2: pct(base.s2), source: 'kitsuv2-auto', origine: NATIVE_TEAMS.length ? 'campagne' : 'simulation-collection' } : { source: 'indisponible' }, collection: collectionSignature(SAVE), bannieres, ticketLR };
   }
 }

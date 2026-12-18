@@ -165,7 +165,7 @@ export function planInvocation({ S, conseils, jeu, now = Date.now(), engineVersi
   if (!inv) return { mesure: false, etat: { ki, tickets, cap, multis, ticketsLR } };
 
   // Never advise spending from an old collection, old Transcendence tier, or a historical baseline.
-  const aRefaire = (engineVersion != null && inv.version !== engineVersion) || (inv.nativePaired && ((inv.scope!=='active-banners'&&inv.inventoryKnown !== true) || inv.profile !== optimizationProfile(S))) || inv.palier !== palier || inv.collection !== collectionSignature(S) || inv.reference?.source !== 'kitsuv2-auto' || inv.searchRevision !== 3;
+  const aRefaire = (engineVersion != null && inv.version !== engineVersion) || (inv.nativePaired && ((inv.scope!=='active-banners'&&inv.inventoryKnown !== true) || inv.profile !== optimizationProfile(S))) || inv.palier !== palier || inv.collection !== collectionSignature(S) || inv.reference?.source !== 'kitsuv2-auto' || inv.searchRevision !== 4;
   const ouv = Array.isArray(iv?.ouvertes) ? iv.ouvertes : null;
   const ouverte = b => (b.souvenir || !b.fin || b.fin > now) && (!ouv || ouv.some(o => o.serie === b.serie && (!b.souvenir || o.souvenir)));
   const L = (aRefaire ? [] : inv.bannieres || []).filter(ouverte).map(b=>goalBanner(b,goal,goal==='balanced'&&!inv.nativePaired));

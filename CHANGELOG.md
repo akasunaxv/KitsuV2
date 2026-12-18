@@ -1,4 +1,9 @@
-# 6.13.21
+# 6.13.22
+
+- Priorité d’invocation : jusqu’à 10 cibles manquantes par famille (PvP/PvE), sans proposer de doublon. Le détail indique les partenaires mesurés et la couverture de l’Arène.
+- Arène : présélection dédiée de trios légaux et adversaires simulés à deux niveaux d’étoiles ; anciennes mesures à recalculer.
+
+## 6.13.21
 
 - Progresser : recalcul personnel des cartes à garder au prochain palier, suivi du calcul et réutilisation des rapports compatibles.
 - Ma collection : export JSON local des MR, LR-X, LR possédées et du stock de modules avec équipements, distinct de la sauvegarde intégrale.
